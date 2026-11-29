@@ -1,6 +1,6 @@
 import pytest
 
-from app.pipeline.layout import MBlock, MPart, decide_choice_layout, pack_section
+from app.pipeline.layout import MBlock, MPart, decide_choice_layout, pack_exam, pack_section
 
 
 # ------------------------------------------------------------ choice layout
@@ -112,3 +112,13 @@ def test_first_page_capacity_used_for_first_two_columns():
     blocks = [blk("a", 800), blk("b", 800), blk("c", 950)]
     plan = pack_section(blocks, first_cap=850, cap=1000, gap=40, safety=0)
     assert ids(plan) == [["a"], ["b"], ["c"]]
+
+
+def test_note_alone_on_new_page_is_avoided_by_tighter_gaps():
+    blocks = [blk("q1", 450), blk("q2", 450), blk("q3", 300), blk("q4", 300), blk("q5", 220)]
+    note = blk("note", 60)
+    loose = pack_section(blocks, 1000, 1000, 60, note=note, safety=0)
+    assert loose.n_pages == 2 and [f.id for col in loose.pages()[-1] for f in col] == ["note"]
+    tight = pack_exam(blocks, 1000, 1000, 60, note, safety=0)
+    assert tight.n_pages == 1 and tight.columns[1][-1].id == "note"
+    assert any("간격" in w for w in tight.warnings)

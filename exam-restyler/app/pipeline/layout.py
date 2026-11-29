@@ -248,6 +248,29 @@ def pack_section(
     return plan
 
 
+def note_only_last_page(plan: SectionPlan, note_id: str) -> bool:
+    pages = plan.pages()
+    if len(pages) < 2:
+        return False
+    frags = [f for col in pages[-1] for f in col]
+    return bool(frags) and all(f.id == note_id for f in frags)
+
+
+def pack_exam(blocks: list[MBlock], first_cap: float, cap: float, gap: float, note: MBlock | None,
+              safety: float = 3.0, squeeze: tuple[float, ...] = (0.85, 0.7)) -> SectionPlan:
+    """pack_section, but if the final note would sit alone on an extra page, retry with tighter
+    question gaps (never below 0.7×) so the note fits on the last page with the questions."""
+    plan = pack_section(blocks, first_cap, cap, gap, note=note, safety=safety)
+    if note is None or not note_only_last_page(plan, note.id):
+        return plan
+    for f in squeeze:
+        alt = pack_section(blocks, first_cap, cap, gap * f, note=note, safety=safety)
+        if alt.n_pages < plan.n_pages:
+            alt.warnings.append(f"확인사항이 혼자 새 쪽으로 넘어가지 않도록 문항 간격을 {round(f * 100)}% 로 줄였습니다")
+            return alt
+    return plan
+
+
 # ---------------------------------------------------------------- Playwright driver
 
 @dataclass
@@ -289,7 +312,7 @@ def run_layout(page, cfg_safety: float = 3.0) -> LayoutResult:
     note = next((b for b in blocks if b.id == "final-note"), None)
     answers = [b for b in blocks if b.section == "answers"]
 
-    plan = pack_section(exam, geo["first_col_h"], geo["col_h"], geo["q_gap"], note=note, safety=cfg_safety)
+    plan = pack_exam(exam, geo["first_col_h"], geo["col_h"], geo["q_gap"], note=note, safety=cfg_safety)
     warnings += plan.warnings
     sections = [plan.to_js("tpl-exam-first", "tpl-exam-rest")]
     n_ans = 0
