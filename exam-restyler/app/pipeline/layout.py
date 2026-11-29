@@ -121,6 +121,36 @@ class SectionPlan:
         }
 
 
+def simulate_split(b: MBlock, c: int, y: float, capacity, gap: float):
+    """Split block ``b`` starting at column ``c``/offset ``y``. Returns (frags, end_col, end_y, warnings)."""
+    units = b.units()
+    last = len(b.parts) - 1
+    frags: list[tuple[int, Frag]] = []
+    warns: list[str] = []
+    s = 0
+    while s < len(units):
+        g = gap if y > 0 else 0.0
+        avail = capacity(c) - (y + g)
+        e = s - 1
+        while e + 1 < len(units) and b.frag_height(units[s][0], units[e + 1][1]) <= avail:
+            e += 1
+        if e < s:
+            if y > 0:
+                c, y = c + 1, 0.0
+                continue
+            e = s
+            warns.append(f"'{b.id}' 의 일부가 한 단보다 길어 단 아래로 넘칠 수 있습니다 "
+                         f"({b.frag_height(units[s][0], units[s][1]):.0f}px > {capacity(c):.0f}px)")
+        start, end = units[s][0], units[e][1]
+        fh = b.frag_height(start, end)
+        frags.append((c, Frag(b.id, start, end, y + g, fh, start == 0 and end == last)))
+        y += g + fh
+        s = e + 1
+        if s < len(units):
+            c, y = c + 1, 0.0
+    return frags, c, y, warns
+
+
 def pack_section(
     blocks: list[MBlock],
     first_cap: float,
@@ -185,30 +215,18 @@ def pack_section(
             y = h
             continue
 
-        # --- taller than a column: split at allowed boundaries
-        units = b.units()
-        s = 0
-        while s < len(units):
-            avail = capacity(c) - (y + gap_at(y))
-            e = s - 1
-            while e + 1 < len(units) and b.frag_height(units[s][0], units[e + 1][1]) <= avail:
-                e += 1
-            if e < s:
-                if y > 0:
-                    new_col()
-                    continue
-                e = s
-                plan.warnings.append(
-                    f"'{b.id}' 의 일부가 한 단보다 길어 단 아래로 넘칠 수 있습니다 "
-                    f"({b.frag_height(units[s][0], units[s][1]):.0f}px > {capacity(c):.0f}px)"
-                )
-            start, end = units[s][0], units[e][1]
-            fh = b.frag_height(start, end)
-            plan.columns[c].append(Frag(b.id, start, end, y + gap_at(y), fh, start == 0 and end == last))
-            y += gap_at(y) + fh
-            s = e + 1
-            if s < len(units):
-                new_col()
+        # --- taller than a column: split at allowed boundaries.  Try starting here and starting on a
+        # fresh column; keep whichever ends earlier / uses fewer fragments.
+        options = [simulate_split(b, c, y, capacity, gap)]
+        if y > 0:
+            options.append(simulate_split(b, c + 1, 0.0, capacity, gap))
+        frags, c_end, y_end, warns = min(options, key=lambda o: (o[1], len(o[0]), o[2]))
+        for ci, fr in frags:
+            while len(plan.columns) <= ci:
+                plan.columns.append([])
+            plan.columns[ci].append(fr)
+        plan.warnings.extend(warns)
+        c, y = c_end, y_end
 
     if note is not None:
         nh = note.whole_height

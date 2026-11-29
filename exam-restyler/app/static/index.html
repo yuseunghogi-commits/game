@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>시험지 변환기</title>
+<link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo">⊠</span> 시험지 변환기 <small>Exam Restyler</small></div>
+  <div id="health" class="health">상태 확인 중…</div>
+</header>
+
+<div id="apikey-warning" class="banner danger" hidden></div>
+
+<main class="layout">
+  <section class="panel" id="new-job">
+    <h2>1. 파일 올리기</h2>
+    <label id="drop" class="drop" tabindex="0">
+      <input id="file-input" type="file" multiple accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,.bmp,.tif,.tiff" hidden>
+      <div class="drop-icon">⇪</div>
+      <div><b>PDF·사진 파일을 여기에 끌어다 놓거나 클릭해서 고르세요</b></div>
+      <div class="muted">여러 개를 올릴 수 있고, 목록 순서대로 이어 붙입니다. 끌어서 순서를 바꿀 수 있습니다.</div>
+    </label>
+    <ol id="file-list" class="file-list"></ol>
+
+    <h2>2. 시험지 머리말</h2>
+    <form id="header-form" class="grid" autocomplete="off">
+      <label>학년도<input name="school_year" placeholder="2025"></label>
+      <label>학기·고사명<input name="exam_name" placeholder="2학기 2차 고사"></label>
+      <label>학년<input name="grade" placeholder="1"></label>
+      <label>과목<input name="subject" placeholder="비워 두면 자동 인식"><span id="subject-hint" class="hint"></span></label>
+      <label>해당 학년<input name="target_classes" placeholder="1학년 1~8반"></label>
+      <label>실시 일자<input name="exam_date" type="date"></label>
+      <label>교시<input name="period" placeholder="1"></label>
+      <fieldset class="paper"><legend>용지</legend>
+        <label class="inline"><input type="radio" name="paper" value="B4" checked> B4</label>
+        <label class="inline"><input type="radio" name="paper" value="A4"> A4</label>
+      </fieldset>
+      <label class="check"><input type="checkbox" name="ai_solve"> AI로 정답 풀기 <span class="muted">(문항마다 Claude 호출 1회, 결과는 "AI 추정" 표시)</span></label>
+      <label class="check"><input type="checkbox" name="include_answer_page" checked> 정답표 페이지 포함 <span class="muted">(정답이 있을 때만 붙습니다)</span></label>
+    </form>
+
+    <div class="actions">
+      <button id="generate" class="primary" disabled>생성</button>
+      <span id="gen-note" class="muted"></span>
+    </div>
+  </section>
+
+  <section class="panel" id="job-panel" hidden>
+    <div class="job-head">
+      <h2 id="job-title">진행 상황</h2>
+      <span id="job-status" class="pill"></span>
+    </div>
+    <div id="wait-banner" class="banner warn" hidden></div>
+    <div id="progress-box">
+      <div class="step-line"><b id="step-label">대기 중</b> <span id="step-count" class="muted"></span> <span id="elapsed" class="muted"></span></div>
+      <div class="bar"><div id="bar-fill"></div></div>
+      <div id="step-msg" class="muted"></div>
+      <div id="active-calls" class="calls"></div>
+      <ol id="steps" class="steps"></ol>
+      <details id="log-box"><summary>진행 기록</summary><ul id="log" class="log"></ul></details>
+    </div>
+    <div id="error-box" class="banner danger" hidden></div>
+    <div id="result" hidden>
+      <div class="actions">
+        <a id="pdf-link" class="button primary" href="#">PDF 다운로드</a>
+        <a id="pdf-view" class="button" href="#" target="_blank" rel="noopener">새 창에서 보기</a>
+        <button id="rerender" title="저장된 추출 결과와 그림으로 PDF 만 다시 만듭니다 (Claude 호출 없음). 위의 머리말 값을 반영합니다.">머리말 반영해 다시 렌더링</button>
+      </div>
+      <div id="summary" class="summary"></div>
+      <details id="report" class="report" open><summary>보고서</summary><div id="report-body"></div></details>
+    </div>
+    <div class="actions" id="resume-box" hidden>
+      <button id="resume">이어서 실행</button>
+      <span class="muted">이미 끝난 단계(추출·그림)는 다시 하지 않습니다.</span>
+    </div>
+  </section>
+
+  <section class="panel" id="jobs">
+    <div class="job-head"><h2>작업 목록</h2><button id="refresh-jobs" class="small">새로고침</button></div>
+    <table class="jobs">
+      <thead><tr><th>시각</th><th>제목</th><th>상태</th><th>쪽</th><th></th></tr></thead>
+      <tbody id="jobs-body"></tbody>
+    </table>
+  </section>
+</main>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
