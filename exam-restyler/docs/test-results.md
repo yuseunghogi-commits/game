@@ -2,7 +2,7 @@
 
 ## Automated suite — `pytest` (no Claude calls)
 
-`65 passed, 2 skipped` in ~40 s. Skipped = the two opt-in golden tests (`RUN_GOLDEN=1`).
+`66 passed, 2 skipped` in ~40 s. Skipped = the two opt-in golden tests (`RUN_GOLDEN=1`).
 
 | File | Covers |
 |---|---|
@@ -45,7 +45,7 @@ Reviewed `qa/compare_pXX.png` (source | output) for the fixture runs and the ren
 social-studies/economics fixture with (가)/(나) passages, titled 자료 box, rowspan/colspan table, dialogue,
 answer template). Fixed during review: points spacing, parenthesised blanks breaking across lines, SVG label
 fonts overridden by CSS, answer-page points, wasted page for the final note, instruction range fallback,
-3-fragment split of oversized blocks, final note in the right column (§5).
+3-fragment split of oversized blocks, final note in the right column (§5), final note alone on an extra page (found in a real run through the web UI: 1-page source → now 1 page, question gaps squeezed to 85 %).
 
 ## Still open (needs the school samples)
 
