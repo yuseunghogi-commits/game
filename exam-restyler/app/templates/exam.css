@@ -1,0 +1,277 @@
+/* =====================================================================
+   Exam paper style — 인천포스코고등학교 중간·기말고사 양식
+   Every tunable value is a CSS variable in :root below.
+   docs/style-notes.md documents each value and where it came from.
+   ===================================================================== */
+:root {
+  /* ---- fonts: swap here (e.g. '함초롬바탕', 'HY신명조', 'HY견고딕') ---- */
+  --font-body: 'Noto Serif KR', 'KaTeX_Main', 'KaTeX_AMS', serif;
+  --font-gothic: 'Noto Sans KR', 'KaTeX_AMS', sans-serif;
+  --font-wordmark: 'Noto Sans KR', sans-serif;
+  --font-var: 'KaTeX_Math', 'Noto Serif KR', serif;
+
+  /* ---- paper (the template sets --page-w, --page-h and --k inline) ---- */
+  --page-w: 257mm;
+  --page-h: 364mm;
+  --k: 1;
+
+  /* ---- page frame (fractions of page size) ---- */
+  --m-left: calc(var(--page-w) * 0.105);
+  --m-right: calc(var(--page-w) * 0.095);
+  --m-top-first: calc(var(--page-h) * 0.06);
+  --m-top: calc(var(--page-h) * 0.055);
+  --m-bottom: calc(var(--page-h) * 0.08);
+  --gutter: calc(var(--page-w) * 0.025);
+  --text-w: calc(var(--page-w) - var(--m-left) - var(--m-right));
+  --col-w: calc((var(--text-w) - var(--gutter)) / 2);
+  --rule-thick: calc(2pt * var(--k));
+  --rule-cover: calc(1.6pt * var(--k));
+  --rule-thin: calc(0.6pt * var(--k));
+  --top-rule-gap: calc(3mm * var(--k));        /* top rule → column start (pages 2+) */
+  --footer-gap: calc(4mm * var(--k));          /* column bottom → footer rule */
+  --footer-pad: calc(1.6mm * var(--k));        /* footer rule → footer text */
+
+  /* ---- type ---- */
+  --fs-body: calc(10pt * var(--k));
+  --lh: 1.55;
+  --line: calc(var(--fs-body) * var(--lh));
+  --fs-qnum: calc(10.5pt * var(--k));
+  --fs-small: calc(7pt * var(--k));
+  --fs-guide: calc(9pt * var(--k));
+  --fs-table: calc(9.5pt * var(--k));
+  --fs-caption: calc(9.5pt * var(--k));
+  --fs-footer: calc(10pt * var(--k));
+  --fs-footer-pg: calc(12pt * var(--k));
+  --fs-wm-s: calc(7pt * var(--k));
+  --fs-wm-l: calc(13pt * var(--k));
+  --fs-title1: calc(13pt * var(--k));
+  --fs-title2: calc(16pt * var(--k));
+  --fs-cover: calc(10pt * var(--k));
+  --fs-note: calc(9pt * var(--k));
+
+  /* ---- question block ---- */
+  --qnum-w: 1.95em;                       /* hanging indent for "12." */
+  --q-gap: calc(var(--line) * 2.5);        /* between questions */
+  --part-gap: calc(var(--line) * 1.2);     /* stem / figure / 보기 / choices */
+  --para-gap: calc(var(--line) * 0.15);
+  --box-pad-v: calc(2mm * var(--k));
+  --box-pad-h: calc(2.5mm * var(--k));
+  --box-title-room: 0.45em;
+  --fig-gap: calc(5mm * var(--k));
+  --fig-max-h: 0.55;                       /* × column height (applied by the renderer) */
+  --choice-gap: 1em;
+  --choice-label-w: 1.55em;
+  --bogi-label-w: 1.7em;
+  --cover-gap: calc(2.5mm * var(--k));
+}
+
+@page { margin: 0; }
+html, body { margin: 0; padding: 0; background: #fff; }
+body {
+  font-family: var(--font-body);
+  font-size: var(--fs-body);
+  line-height: var(--lh);
+  color: #000;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+  font-kerning: normal;
+  font-synthesis: none;
+  text-rendering: geometricPrecision;
+}
+p { margin: 0; }
+p + p { margin-top: var(--para-gap); }
+b, strong { font-weight: 700; }
+u { text-decoration: underline; text-decoration-thickness: calc(0.08em); text-underline-offset: 0.16em; }
+
+/* ---------------------------------------------------------------- pages */
+.page {
+  position: relative;
+  width: var(--page-w);
+  height: var(--page-h);
+  overflow: hidden;
+  break-after: page;
+  page-break-after: always;
+  background: #fff;
+}
+.page:last-child { break-after: auto; page-break-after: auto; }
+.top-rule {
+  position: absolute;
+  left: var(--m-left); right: var(--m-right);
+  top: var(--m-top);
+  border-top: var(--rule-thick) solid #000;
+}
+.col { position: absolute; width: var(--col-w); }
+.page .col { top: calc(var(--m-top) + var(--rule-thick) + var(--top-rule-gap));
+             height: calc(var(--page-h) - var(--m-top) - var(--rule-thick) - var(--top-rule-gap) - var(--m-bottom)); }
+.page.first .col { top: var(--m-top-first); height: calc(var(--page-h) - var(--m-top-first) - var(--m-bottom)); }
+.col-l { left: var(--m-left); }
+.col-r { left: calc(var(--m-left) + var(--col-w) + var(--gutter)); }
+.col > .blk { position: absolute; left: 0; right: 0; }
+
+.footer {
+  position: absolute;
+  left: var(--m-left); right: var(--m-right);
+  top: calc(var(--page-h) - var(--m-bottom) + var(--footer-gap));
+  border-top: var(--rule-thick) solid #000;
+  padding-top: var(--footer-pad);
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: baseline;
+  font-family: var(--font-gothic);
+  line-height: 1.2;
+}
+.f-left { font-size: var(--fs-footer); font-weight: 700; }
+.f-center { font-size: var(--fs-footer); font-weight: 500; text-align: center; white-space: nowrap; }
+.f-center .pg { font-size: var(--fs-footer-pg); font-weight: 700; margin-left: 0.35em; }
+.f-right { text-align: right; white-space: nowrap; font-family: var(--font-wordmark); }
+.wm-s { font-size: var(--fs-wm-s); font-weight: 500; margin-right: 0.12em; }
+.wm-l { font-size: var(--fs-wm-l); font-weight: 900; letter-spacing: -0.02em; }
+
+/* ---------------------------------------------------------------- blocks */
+#measure { position: absolute; left: 0; top: 0; }
+#measure .col-measure { width: var(--col-w); }
+#measure .blk + .blk { margin-top: 40px; }
+.blk { position: relative; display: flow-root; }
+.blk.q, .blk.instr { padding-left: var(--qnum-w); }
+.part { position: relative; display: flow-root; }
+.blk > .part + .part { margin-top: var(--part-gap); }
+.blk.frag > .part:first-child { margin-top: 0; }
+.blk > .part.tight { margin-top: calc(var(--line) * 0.35); }
+
+.stem p, .instr-text, .passage p, .sub-body p { text-align: justify; word-break: keep-all; overflow-wrap: anywhere; }
+.qnum {
+  position: absolute;
+  left: calc(-1 * var(--qnum-w));
+  top: 0;
+  font-family: var(--font-gothic);
+  font-weight: 700;
+  font-size: var(--fs-qnum);
+  line-height: var(--line);
+  white-space: nowrap;
+}
+.pts { white-space: nowrap; }
+.pts-mark { display: inline-block; width: 0; }
+.pts.own-line { display: block; text-align: right; }
+.pts.r { float: right; margin-left: 0.6em; }
+.unc { }
+.nw { white-space: nowrap; }
+
+/* ---------------------------------------------------------------- figures & tables */
+.figs { text-align: center; }
+.fig-row { display: flex; justify-content: space-evenly; align-items: flex-end; gap: var(--fig-gap); }
+.fig-row.single { justify-content: center; }
+.fig { margin: 0; flex: none; }
+.fig-art { width: 100%; font-family: var(--font-gothic); line-height: 1; }
+.fig-art > svg, .fig-art > img { display: block; width: 100%; height: auto; }
+.fig figcaption { text-align: center; font-size: var(--fs-caption); line-height: 1.3; margin-top: 0.25em; }
+.fig-missing { border: 1px dashed #888; color: #666; font-size: var(--fs-small); padding: 2em 0; text-align: center; }
+
+table.tbl { border-collapse: collapse; margin: 0 auto; font-size: var(--fs-table); line-height: 1.4; }
+table.tbl.w-full { width: 100%; }
+table.tbl.w-half { width: 50%; }
+table.tbl.w-third { width: 33%; }
+.fig table.tbl { width: 100%; }
+table.tbl td, table.tbl th {
+  border: var(--rule-thin) solid #000;
+  padding: 0.22em 0.45em;
+  text-align: center;
+  vertical-align: middle;
+  word-break: keep-all;
+  font-weight: 400;
+}
+table.tbl .hdr { font-weight: 400; }
+table.tbl .shade { background: #d9d9d9; }
+table.tbl .al-left { text-align: left; }
+table.tbl .al-right { text-align: right; }
+.tbl-cap { text-align: center; font-size: var(--fs-caption); margin-top: 0.25em; }
+
+/* ---------------------------------------------------------------- boxes */
+.passage { position: relative; border: var(--rule-thin) solid #000; padding: var(--box-pad-v) var(--box-pad-h); }
+.passage.unboxed { border: 0; padding: 0; }
+.passage.titled, .bogi { padding-top: calc(var(--box-pad-v) + var(--box-title-room)); }
+.passage > * + * { margin-top: calc(var(--line) * 0.4); }
+.passage > .fig-row, .passage > table { margin-top: calc(var(--line) * 0.5); }
+.plabel { margin-right: 0.3em; }
+.box-title {
+  position: absolute;
+  top: 0; left: 50%;
+  transform: translate(-50%, -52%);
+  background: #fff;
+  padding: 0 0.55em;
+  line-height: 1;
+  white-space: nowrap;
+}
+.bogi { position: relative; border: var(--rule-thin) solid #000; padding-left: var(--box-pad-h); padding-right: var(--box-pad-h); padding-bottom: var(--box-pad-v); }
+.bogi-item { display: flex; }
+.bogi-item + .bogi-item { margin-top: calc(var(--line) * 0.1); }
+.bogi-item .bl { flex: none; width: var(--bogi-label-w); }
+.bogi-item .bt { flex: 1 1 auto; min-width: 0; text-align: justify; word-break: keep-all; overflow-wrap: anywhere; }
+
+/* ---------------------------------------------------------------- choices */
+.choices .ch { display: flex; align-items: baseline; }
+.choices .cl { flex: none; width: var(--choice-label-w); }
+.choices .ct { flex: 1 1 auto; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.choices.measure .ch { display: inline-flex; width: max-content; white-space: nowrap; margin-right: 2em; }
+.choices.measure .ct { flex: none; }
+.choices[data-layout="row"] { display: grid; grid-template-columns: repeat(var(--n), 1fr); }
+.choices[data-layout="row-flex"] { display: flex; justify-content: space-between; }
+.choices[data-layout="row-flex"] .ch { white-space: nowrap; }
+.choices[data-layout="row-flex"] .ct { flex: none; }
+.choices[data-layout="grid3"] { display: grid; grid-template-columns: repeat(3, 1fr); row-gap: calc(var(--line) * 0.25); column-gap: var(--choice-gap); }
+.choices[data-layout="grid2"] { display: grid; grid-template-columns: repeat(2, 1fr); row-gap: calc(var(--line) * 0.25); column-gap: var(--choice-gap); }
+.choices[data-layout="col"] .ch + .ch { margin-top: calc(var(--line) * 0.08); }
+.choices .ch.figch { align-items: flex-start; }
+.choices .ch.figch .ct { flex: none; }
+
+/* ---------------------------------------------------------------- 서답형 */
+.sub-head { display: flex; align-items: baseline; }
+.sub-label { flex: none; margin-right: 0.45em; font-weight: 700; white-space: nowrap; }
+.sub-body { flex: 1 1 auto; min-width: 0; }
+.sub-body > * + * { margin-top: calc(var(--line) * 0.6); }
+.ans-template { border: var(--rule-thin) solid #000; padding: calc(1.4mm * var(--k)) var(--box-pad-h); margin-top: calc(var(--line) * 0.5); text-align: left; }
+.ans-space { width: 100%; }
+.ibox { display: inline-block; border: var(--rule-thin) solid #000; min-width: 1.5em; padding: 0 0.3em; line-height: 1.25; text-align: center; vertical-align: -0.12em; text-indent: 0; }
+.ibox.empty { width: 2.4em; padding: 0; }
+.blank { display: inline-block; border-bottom: var(--rule-thin) solid #000; height: 0.95em; vertical-align: baseline; }
+
+/* ---------------------------------------------------------------- instruction (shared passage) */
+.blk.instr { padding-left: 0; }
+.instr-text .rng { font-family: var(--font-gothic); font-weight: 700; margin-right: 0.35em; }
+
+/* ---------------------------------------------------------------- cover block (page 1) */
+.cover { font-size: var(--fs-cover); }
+.title-tbl { width: 100%; border-collapse: collapse; border: var(--rule-cover) solid #000; font-family: var(--font-gothic); line-height: 1.35; }
+.title-tbl td, .title-tbl th { border: var(--rule-thin) solid #000; text-align: center; padding: calc(1.3mm * var(--k)) calc(2mm * var(--k)); }
+.title-tbl .title-cell { padding: calc(2.2mm * var(--k)) calc(2mm * var(--k)); border-bottom-width: var(--rule-cover); }
+.title-tbl .t1 { font-size: var(--fs-title1); font-weight: 700; }
+.title-tbl .t2 { font-size: var(--fs-title2); font-weight: 700; margin-top: 0.15em; }
+.title-tbl th { width: 30%; font-weight: 700; }
+.title-tbl td.val { font-weight: 500; }
+.copyright { border: var(--rule-thin) solid #000; margin-top: var(--cover-gap); padding: calc(1.2mm * var(--k)) calc(2mm * var(--k)); font-size: var(--fs-small); line-height: 1.45; text-align: justify; word-break: keep-all; }
+.guide { border: var(--rule-thin) solid #000; margin-top: var(--cover-gap); padding: calc(1.6mm * var(--k)) calc(2.6mm * var(--k)); font-size: var(--fs-guide); line-height: 1.6; word-break: keep-all; }
+.guide-title { text-align: center; font-family: var(--font-gothic); font-weight: 700; margin-bottom: 0.15em; }
+.guide .g-line { padding-left: 1.2em; text-indent: -1.2em; }
+
+/* ---------------------------------------------------------------- final note */
+.note-box { border: var(--rule-thin) solid #000; padding: calc(1.6mm * var(--k)) calc(2.4mm * var(--k)); font-size: var(--fs-note); line-height: 1.5; word-break: keep-all; }
+.note-box b { font-family: var(--font-gothic); }
+
+/* ---------------------------------------------------------------- answer key pages */
+.ans-head { font-family: var(--font-gothic); text-align: center; border: var(--rule-cover) solid #000; padding: calc(2mm * var(--k)); line-height: 1.35; }
+.ans-head .t1 { font-size: var(--fs-title1); font-weight: 700; }
+.ans-head .t2 { font-size: var(--fs-title2); font-weight: 900; letter-spacing: 0.3em; margin-top: 0.1em; }
+.ans-sec { font-family: var(--font-gothic); font-weight: 700; font-size: var(--fs-qnum); }
+table.ans { width: 100%; border-collapse: collapse; font-size: var(--fs-table); line-height: 1.5; }
+table.ans th, table.ans td { border: var(--rule-thin) solid #000; text-align: center; padding: 0.15em 0.3em; }
+table.ans th { font-family: var(--font-gothic); font-weight: 700; background: #ececec; }
+.ans-w { display: flex; align-items: baseline; }
+.ans-w .aw-label { flex: none; font-family: var(--font-gothic); font-weight: 700; margin-right: 0.5em; white-space: nowrap; }
+.ans-w .aw-text { flex: 1 1 auto; min-width: 0; text-align: justify; word-break: keep-all; overflow-wrap: anywhere; }
+.ai { font-size: 0.8em; vertical-align: 0.35em; margin-left: 0.1em; }
+.ans-foot { font-size: var(--fs-note); }
+
+/* ---------------------------------------------------------------- KaTeX tuning */
+.katex { font-size: 1.04em; font-family: KaTeX_Main, 'Noto Serif KR', serif; text-indent: 0; }
+.katex .text { font-family: KaTeX_Main, 'Noto Serif KR', serif; }
+.katex-display { margin: 0.3em 0; }
+.m-err { color: #000; font-family: var(--font-var); font-style: italic; }

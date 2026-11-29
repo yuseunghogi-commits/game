@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>{{ title_line1 }} {{ title_line2 }}</title>
+<link rel="stylesheet" href="{{ base }}/assets/fonts/fonts.css">
+<link rel="stylesheet" href="{{ base }}/assets/katex/katex.min.css">
+<link rel="stylesheet" href="{{ base }}/assets/exam.css">
+<style>
+  @page { size: {{ paper.w }}mm {{ paper.h }}mm; margin: 0; }
+  :root { --page-w: {{ paper.w }}mm; --page-h: {{ paper.h }}mm; --k: {{ paper.k }}; }
+</style>
+</head>
+<body>
+
+{#- ===================================================================== macros -#}
+
+{% macro footer(center_tail) -%}
+<div class="footer">
+  <div class="f-left">{{ footer_left }}</div>
+  <div class="f-center">{{ footer_center }}{{ center_tail }}</div>
+  <div class="f-right"><span class="wm-s">{{ school.wordmark_small }}</span><span class="wm-l">{{ school.wordmark_large }}</span></div>
+</div>
+{%- endmacro %}
+
+{% macro table(t, extra_cls='') -%}
+<table class="tbl {{ extra_cls }}">
+  {%- if t.col_widths %}<colgroup>{% for w in t.col_widths %}<col style="width:{{ (w / (t.col_widths | sum) * 100) | round(2) }}%">{% endfor %}</colgroup>{% endif %}
+  {%- for row in t.rows %}
+  <tr>{% for c in row %}<td{% if c.colspan > 1 %} colspan="{{ c.colspan }}"{% endif %}{% if c.rowspan > 1 %} rowspan="{{ c.rowspan }}"{% endif %} class="{% if c.header %}hdr {% endif %}{% if c.shade %}shade {% endif %}{% if c.align and c.align != 'center' %}al-{{ c.align }}{% endif %}">{{ c.text | rti }}</td>{% endfor %}</tr>
+  {%- endfor %}
+</table>
+{%- endmacro %}
+
+{% macro fig_or_table_cell(it) -%}
+{%- if it.type == 'figure' -%}{{ fig_html(it) }}
+{%- else -%}<figure class="fig" style="width:{{ table_width(it) }}%">{{ table(it) }}{% if it.caption %}<figcaption>{{ it.caption | rti }}</figcaption>{% endif %}</figure>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro group_row(g) -%}
+<div class="fig-row{% if g | length == 1 %} single{% endif %}">{% for it in g %}{{ fig_or_table_cell(it) }}{% endfor %}</div>
+{%- endmacro %}
+
+{% macro passage(p) -%}
+<div class="passage{% if not p.boxed %} unboxed{% endif %}{% if p.title %} titled{% endif %}">
+  {%- if p.title %}<div class="box-title">{{ p.title | rti }}</div>{% endif %}
+  {%- for g in group_items(p.content) %}
+    {%- if g.kind == 'text' -%}
+      {{ g.item.text | rt(label=(p.label if loop.first else None)) }}
+    {%- elif g.kind == 'group' -%}
+      {%- if loop.first and p.label %}<p><span class="plabel">{{ p.label }}</span></p>{% endif %}{{ group_row(g.members) }}
+    {%- else -%}
+      {%- if loop.first and p.label %}<p><span class="plabel">{{ p.label }}</span></p>{% endif %}{{ table(g.item, 'w-' ~ g.item.layout_hint) }}{% if g.item.caption %}<div class="tbl-cap">{{ g.item.caption | rti }}</div>{% endif %}
+    {%- endif %}
+  {%- endfor %}
+</div>
+{%- endmacro %}
+
+{#- Render a list of stem items as .part elements.
+    first_prefix: HTML placed at the start of the first part (question number).
+    pts: points HTML appended to the text item with index pts_idx. -#}
+{% macro stem_parts(items, first_prefix='', pts='', pts_idx=-1, keep_first=False) -%}
+{%- set groups = group_items(items) -%}
+{%- if not groups and (first_prefix or pts) %}
+<div class="part stem"{% if keep_first %} data-keep="1"{% endif %}>{{ first_prefix }}<p>{% if pts %}<span class="pts-mark"></span>{{ pts }}{% endif %}&#8203;</p></div>
+{%- endif %}
+{%- for g in groups %}
+  {%- set prev = groups[loop.index0 - 1] if loop.index0 > 0 else None %}
+  {%- set tight = prev and prev.kind == 'text' and g.kind == 'text' %}
+  {%- set keep = keep_first if loop.first else False %}
+  <div class="part stem{% if tight %} tight{% endif %}"{% if keep %} data-keep="1"{% endif %}>
+  {%- if loop.first %}{{ first_prefix }}{% endif %}
+  {%- if g.kind == 'text' -%}
+    {{ g.item.text | rt(pts=(pts if g.index == pts_idx else None)) }}
+  {%- elif g.kind == 'group' -%}
+    <div class="figs">{{ group_row(g.members) }}</div>
+  {%- elif g.kind == 'table' -%}
+    {{ table(g.item, 'w-' ~ g.item.layout_hint) }}{% if g.item.caption %}<div class="tbl-cap">{{ g.item.caption | rti }}</div>{% endif %}
+  {%- elif g.kind == 'passage' -%}
+    {{ passage(g.item) }}
+  {%- endif %}
+  {%- if pts and pts_idx == -1 and loop.last %}<p style="text-align:right">{{ pts }}</p>{% endif %}
+  </div>
+{%- endfor %}
+{%- endmacro %}
+
+{% macro bogi(items) -%}
+<div class="part"><div class="bogi"><div class="box-title">&lt; 보 기 &gt;</div>
+  {%- for b in items %}<div class="bogi-item"><span class="bl">{{ b.label | bogi_label }}</span><span class="bt">{{ b.text | rti }}</span></div>{% endfor %}
+</div></div>
+{%- endmacro %}
+
+{% macro choices(q) -%}
+<div class="part choices-wrap" data-keep="1"><div class="choices measure" data-cid="{{ q.new_label }}">
+  {%- for c in q.choices %}<div class="ch{% if c.figure %} figch{% endif %}"><span class="cl">{{ c.label }}</span><span class="ct">{% if c.figure %}{{ fig_html(c.figure, in_choice=True) }}{% endif %}{% if c.text %}{{ c.text | rti }}{% endif %}</span></div>{% endfor %}
+</div></div>
+{%- endmacro %}
+
+{% macro answer_tail(template, lines) -%}
+{%- if template %}<div class="ans-template">{{ template | rt }}</div>{% endif %}
+{%- if lines %}<div class="ans-space" style="height: calc(var(--line) * {{ lines }})"></div>{% endif %}
+{%- endmacro %}
+
+{% macro question(q) -%}
+{%- set written = q.kind == 'written' -%}
+{%- set label = ('서답형' ~ q.number ~ '.') if written else (q.number ~ '.') -%}
+{%- set has_sub = q.subparts | length > 0 -%}
+{%- set pts_html = points_html(q.points) -%}
+<div class="blk q {{ q.kind }}" data-id="q-{{ q.new_label }}">
+  {{ stem_parts(q.stem, first_prefix=qnum_html(label), pts=pts_html, pts_idx=last_text_index(q.stem)) }}
+  {%- if q.bogi %}{{ bogi(q.bogi) }}{% endif %}
+  {%- if q.choices %}{{ choices(q) }}{% endif %}
+  {%- if written and not has_sub and (q.answer_template or default_lines(q.answer_lines)) %}
+  <div class="part" data-keep="1">{{ answer_tail(q.answer_template, default_lines(q.answer_lines)) }}</div>
+  {%- elif q.answer_template %}
+  <div class="part" data-keep="1"><div class="ans-template">{{ q.answer_template | rt }}</div></div>
+  {%- endif %}
+  {%- for sp in q.subparts %}
+  <div class="part sub">
+    <div class="sub-head"><span class="sub-label">{{ sp.new_label or sp.label }}</span><div class="sub-body">
+      {%- set sgroups = group_items(sp.stem) %}
+      {%- set sp_pts = points_html(sp.points, right=True) %}
+      {%- set sidx = last_text_index(sp.stem) %}
+      {%- if not sgroups %}<p>{% if sp_pts %}{{ sp_pts }}{% endif %}&#8203;</p>{% endif %}
+      {%- for g in sgroups %}
+        {%- if g.kind == 'text' %}{{ g.item.text | rt(pts=(sp_pts if g.index == sidx else None)) }}
+        {%- elif g.kind == 'group' %}<div class="figs">{{ group_row(g.members) }}</div>
+        {%- elif g.kind == 'table' %}{{ table(g.item, 'w-' ~ g.item.layout_hint) }}
+        {%- elif g.kind == 'passage' %}{{ passage(g.item) }}{% endif %}
+        {%- if loop.last and sidx == -1 and sp_pts %}<p>{{ sp_pts }}</p>{% endif %}
+      {%- endfor %}
+      {{ answer_tail(sp.answer_template, default_lines(sp.answer_lines)) }}
+    </div></div>
+  </div>
+  {%- endfor %}
+</div>
+{%- endmacro %}
+
+{% macro instruction(it, idx) -%}
+<div class="blk instr" data-id="i-{{ idx }}" data-kwn="1">
+  <div class="part"><p class="instr-text">{% if it.new_range %}<span class="rng">[{{ it.new_range }}]</span>{% endif %}{{ it.text | rti }}</p></div>
+  {{ stem_parts(it.content) }}
+</div>
+{%- endmacro %}
+
+{#- ===================================================================== geometry probes -#}
+<div id="geo" style="position:absolute;left:0;top:0;visibility:hidden">
+  <div class="page first"><div class="col col-l"></div></div>
+  <div class="page rest"><div class="top-rule"></div><div class="col col-l"></div></div>
+  <div class="gap-probe" style="height:var(--q-gap)"></div>
+</div>
+
+{#- ===================================================================== blocks to measure -#}
+<div id="measure"><div class="col-measure">
+
+<div class="blk cover" data-id="cover">
+  <div class="part">
+  <table class="title-tbl">
+    <tr><td colspan="2" class="title-cell"><div class="t1">{{ title_line1 }}</div><div class="t2">{{ title_line2 }}</div></td></tr>
+    <tr><th>해당 학년</th><td class="val">{{ target_line }}</td></tr>
+    <tr><th>실시 일자</th><td class="val">{{ date_line }}</td></tr>
+  </table>
+  <div class="copyright">{{ school.copyright }}</div>
+  <div class="guide">
+    <div class="guide-title">&lt;문항 수 및 배점, 서답형 답안 안내&gt;</div>
+    {%- for g in guide_lines %}<div class="g-line">{{ g }}</div>{% endfor %}
+  </div>
+  </div>
+</div>
+
+{%- for it in items %}
+{%- if it.type == 'question' %}{{ question(it) }}{% else %}{{ instruction(it, loop.index) }}{% endif %}
+{%- endfor %}
+
+<div class="blk note" data-id="final-note"><div class="part"><div class="note-box">{{ school.final_note | note_html }}</div></div></div>
+
+{%- if answers %}
+<div class="blk ans-head-blk" data-id="ans-head" data-section="answers"><div class="part"><div class="ans-head"><div class="t1">{{ title_line1 }} {{ title_line2 }}</div><div class="t2">정답표</div></div></div></div>
+{%- if answers.mc_chunks %}
+<div class="blk" data-id="ans-mc" data-section="answers">
+  <div class="part"><div class="ans-sec">선택형</div></div>
+  {%- for chunk in answers.mc_chunks %}
+  <div class="part tight"><table class="ans"><tr><th style="width:22%">문항</th><th>정답</th><th style="width:22%">배점</th></tr>
+    {%- for a in chunk %}<tr><td>{{ a.label }}</td><td>{{ a.answer }}{% if a.ai %}<span class="ai">*</span>{% endif %}</td><td>{{ a.points }}</td></tr>{% endfor %}
+  </table></div>
+  {%- endfor %}
+</div>
+{%- endif %}
+{%- if answers.written %}
+<div class="blk" data-id="ans-w" data-section="answers">
+  <div class="part"><div class="ans-sec">서답형</div></div>
+  {%- for a in answers.written %}
+  <div class="part tight"><div class="ans-w"><span class="aw-label">{{ a.label }}</span><span class="aw-text">{{ a.answer | rt(pts=answer_tail_html(a)) }}</span></div></div>
+  {%- endfor %}
+</div>
+{%- endif %}
+{%- if answers.any_ai %}
+<div class="blk" data-id="ans-foot" data-section="answers"><div class="part"><div class="ans-foot">* AI가 풀어 추정한 정답</div></div></div>
+{%- endif %}
+{%- endif %}
+
+</div></div>
+
+{#- ===================================================================== page templates -#}
+<template id="tpl-exam-first"><div class="page first"><div class="col col-l"></div><div class="col col-r"></div>{{ footer(Markup('<span class="pg">[<span class="pg-n">1</span>/<span class="pg-t">1</span>]</span>')) }}</div></template>
+<template id="tpl-exam-rest"><div class="page rest"><div class="top-rule"></div><div class="col col-l"></div><div class="col col-r"></div>{{ footer(Markup('<span class="pg">[<span class="pg-n">1</span>/<span class="pg-t">1</span>]</span>')) }}</div></template>
+<template id="tpl-ans"><div class="page rest answers"><div class="top-rule"></div><div class="col col-l"></div><div class="col col-r"></div>{{ footer(Markup('<span class="pg">[정답표]</span>')) }}</div></template>
+
+<div id="pages"></div>
+
+<script src="{{ base }}/assets/katex/katex.min.js"></script>
+<script src="{{ base }}/assets/layout.js"></script>
+</body>
+</html>

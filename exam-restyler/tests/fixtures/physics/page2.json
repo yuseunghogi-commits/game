@@ -1,0 +1,49 @@
+{
+  "continues_from_previous": false,
+  "continues_on_next": false,
+  "inferred": {"subject": "물리학", "grade": "1"},
+  "blocks": [
+    {
+      "type": "question", "kind": "mc", "source_number": "7", "points": 3.6,
+      "stem": [{"type": "text", "text": "(다)에서 입자가 자기장 영역에 처음 들어간 직후, 입자에 작용하는 자기력의 방향으로 가장 적절한 것은?"}],
+      "choices": [
+        {"label": "①", "figure": {"bbox": [100, 120, 160, 180], "kind": "diagram", "description": "오른쪽 화살표"}},
+        {"label": "②", "figure": {"bbox": [170, 120, 230, 180], "kind": "diagram", "description": "왼쪽 화살표"}},
+        {"label": "③", "figure": {"bbox": [240, 120, 300, 180], "kind": "diagram", "description": "위쪽 화살표"}},
+        {"label": "④", "figure": {"bbox": [310, 120, 370, 180], "kind": "diagram", "description": "아래쪽 화살표"}},
+        {"label": "⑤", "figure": {"bbox": [380, 120, 440, 180], "kind": "diagram", "description": "힘이 작용하지 않음 (점)"}}
+      ]
+    },
+    {
+      "type": "question", "kind": "mc", "source_number": "8", "points": 4.8,
+      "stem": [
+        {"type": "text", "text": "그림은 수평면에 정지해 있던 질량 $2\\,\\mathrm{kg}$인 물체에 수평 방향으로 작용한 알짜힘 $F$를 시간 $t$에 따라 나타낸 것이다."},
+        {"type": "figure", "bbox": [120, 260, 380, 420], "kind": "graph", "layout_hint": "half", "description": "F-t 그래프: 0~2 s 동안 4 N, 2~4 s 동안 -2 N"},
+        {"type": "text", "text": "$t=4\\,\\mathrm{s}$일 때 물체의 속력은? (단, 물체의 크기와 모든 마찰은 무시한다.)"}
+      ],
+      "choices": [
+        {"label": "①", "text": "$1\\,\\mathrm{m/s}$"}, {"label": "②", "text": "$2\\,\\mathrm{m/s}$"}, {"label": "③", "text": "$3\\,\\mathrm{m/s}$"},
+        {"label": "④", "text": "$4\\,\\mathrm{m/s}$"}, {"label": "⑤", "text": "$6\\,\\mathrm{m/s}$"}
+      ]
+    },
+    {
+      "type": "question", "kind": "written", "source_number": "서답형1",
+      "stem": [
+        {"type": "text", "text": "그림과 같이 지면으로부터 높이 $h$인 곳에서 질량이 $m$인 물체를 가만히 놓았다. (단, 중력 가속도는 $g$이고, 공기 저항은 무시한다.)"},
+        {"type": "figure", "bbox": [560, 150, 760, 330], "kind": "diagram", "layout_hint": "half", "description": "높이 h에서 떨어지는 물체, 지면"}
+      ],
+      "subparts": [
+        {"label": "(1)", "stem": ["물체가 지면에 도달하는 순간의 속력을 $g$, $h$를 이용하여 쓰시오."], "points": 3, "answer_lines": 3},
+        {"label": "(2)", "stem": ["물체가 높이 $\\frac{h}{2}$인 지점을 지날 때, 물체의 운동 에너지와 퍼텐셜 에너지의 비를 풀이 과정과 함께 쓰시오."], "points": 4, "answer_lines": 5}
+      ]
+    },
+    {
+      "type": "question", "kind": "written", "source_number": "서답형2", "points": 6,
+      "stem": [
+        {"type": "text", "text": "다음은 코일에 자석을 가까이 할 때 나타나는 현상에 대한 설명이다. ㉠, ㉡에 들어갈 알맞은 말을 쓰고, 검류계 Ⓖ에 흐르는 전류의 방향을 화살표로 나타내시오."}
+      ],
+      "answer_template": "자석을 코일에 가까이 할 때 코일을 통과하는 자기 선속은 ( ㉠ )하고, 이 변화를 방해하는 방향으로 ( ㉡ )가 흐른다.\n전류의 방향: [[box]] → Ⓖ → [[box]]",
+      "answer_lines": 2
+    }
+  ]
+}

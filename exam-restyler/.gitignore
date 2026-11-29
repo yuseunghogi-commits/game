@@ -1,0 +1,15 @@
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+build/
+.pytest_cache/
+/jobs/*
+!/jobs/.gitkeep
+/settings.json
+/config.local.toml
+/samples/*.pdf
+/samples/*.png
+/samples/*.jpg
+/samples/*.jpeg
+/tests/golden/out/

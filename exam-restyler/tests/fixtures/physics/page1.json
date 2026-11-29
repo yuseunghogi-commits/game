@@ -1,0 +1,102 @@
+{
+  "continues_from_previous": false,
+  "continues_on_next": true,
+  "inferred": {"subject": "물리학", "grade": "1", "exam_title": "2학기 2차 고사"},
+  "blocks": [
+    {
+      "type": "question", "kind": "mc", "source_number": "1", "points": 3.9,
+      "stem": [
+        {"type": "text", "text": "그림은 직선 도로에서 운동하는 자동차 A의 속도를 시간에 따라 나타낸 것이다."},
+        {"type": "figure", "bbox": [120, 150, 400, 330], "kind": "graph", "description": "v-t 그래프: 0~2초 동안 0에서 4 m/s까지 증가, 2~4초 동안 4 m/s로 일정"},
+        {"type": "text", "text": "이에 대한 설명으로 **__옳은__** 것만을 <보기>에서 있는 대로 고른 것은?"}
+      ],
+      "bogi": [
+        {"label": "ㄱ", "text": "0초부터 2초까지 A의 가속도의 크기는 $2\\,\\mathrm{m/s^2}$이다."},
+        {"label": "ㄴ", "text": "2초부터 4초까지 A는 등속도 운동을 한다."},
+        {"label": "ㄷ", "text": "0초부터 4초까지 A의 이동 거리는 $12\\,\\mathrm{m}$이다."}
+      ],
+      "choices": [
+        {"label": "①", "text": "ㄱ"}, {"label": "②", "text": "ㄷ"}, {"label": "③", "text": "ㄱ, ㄴ"},
+        {"label": "④", "text": "ㄴ, ㄷ"}, {"label": "⑤", "text": "ㄱ, ㄴ, ㄷ"}
+      ]
+    },
+    {
+      "type": "question", "kind": "mc", "source_number": "2", "points": 4.2,
+      "stem": [
+        {"type": "text", "text": "다음은 일상생활에서 관찰할 수 있는 여러 가지 현상이다. 이 중 관성으로 설명할 수 **__없는__** 것은?"}
+      ],
+      "choices": [
+        {"label": "①", "text": "버스가 갑자기 출발하면 서 있던 승객의 몸이 뒤로 쏠린다."},
+        {"label": "②", "text": "이불을 막대로 두드리면 이불에 붙어 있던 먼지가 떨어진다."},
+        {"label": "③", "text": "망치 자루를 바닥에 내리치면 망치 머리가 자루에 단단히 박힌다."},
+        {"label": "④", "text": "로켓이 연료를 뒤로 분출하면서 앞으로 나아간다."},
+        {"label": "⑤", "text": "달리던 사람이 돌부리에 걸리면 앞으로 넘어진다."}
+      ]
+    },
+    {
+      "type": "question", "kind": "mc", "source_number": "3", "points": 4.5,
+      "stem": [
+        {"type": "text", "text": "그림 (가)는 마찰이 없는 수평면에서 질량이 $m$인 물체 A가 속력 $v$로 정지해 있는 물체 B를 향해 운동하는 모습을, (나)는 A와 B가 충돌한 후 한 덩어리가 되어 운동하는 모습을 나타낸 것이다."},
+        {"type": "figure", "bbox": [90, 520, 250, 600], "kind": "diagram", "caption": "(가)", "layout_hint": "half", "group_id": "g1"},
+        {"type": "figure", "bbox": [270, 520, 430, 600], "kind": "diagram", "caption": "(나)", "layout_hint": "half", "group_id": "g1"},
+        {"type": "text", "text": "B의 질량이 $2m$일 때, 충돌 후 한 덩어리의 속력은?"}
+      ],
+      "choices": [
+        {"label": "①", "text": "$\\frac{1}{4}v$"}, {"label": "②", "text": "$\\frac{1}{3}v$"}, {"label": "③", "text": "$\\frac{1}{2}v$"},
+        {"label": "④", "text": "$\\frac{2}{3}v$"}, {"label": "⑤", "text": "$v$"}
+      ]
+    },
+    {
+      "type": "question", "kind": "mc", "source_number": "4", "points": 3.9,
+      "stem": [
+        {"type": "text", "text": "표는 마찰이 없는 수평면에서 운동하는 물체 A, B, C의 질량과 속력을 나타낸 것이다."},
+        {"type": "table", "rows": [
+          [{"text": "물체", "header": true, "shade": true}, {"text": "질량(kg)", "header": true, "shade": true}, {"text": "속력(m/s)", "header": true, "shade": true}],
+          [{"text": "A"}, {"text": "2"}, {"text": "3"}],
+          [{"text": "B"}, {"text": "1"}, {"text": "4"}],
+          [{"text": "C"}, {"text": "4"}, {"text": "1"}]
+        ], "layout_hint": "full"},
+        {"type": "text", "text": "A, B, C의 운동량의 크기를 옳게 비교한 것은?"}
+      ],
+      "choices": [
+        {"label": "①", "text": "A > B > C"}, {"label": "②", "text": "A > C > B"}, {"label": "③", "text": "B > A > C"},
+        {"label": "④", "text": "B > C > A"}, {"label": "⑤", "text": "C > A > B"}
+      ]
+    },
+    {
+      "type": "question", "kind": "mc", "source_number": "5", "points": 4.2,
+      "stem": [
+        {"type": "text", "text": "그림과 같이 저항값이 각각 $R$, $2R$인 저항 $\\mathrm{R_1}$, $\\mathrm{R_2}$를 전압이 $V$로 일정한 전원 장치에 병렬로 연결하였다."},
+        {"type": "figure", "bbox": [560, 140, 800, 300], "kind": "circuit", "description": "전원 V에 R1(R), R2(2R)가 병렬 연결된 회로"},
+        {"type": "text", "text": "$\\mathrm{R_1}$, $\\mathrm{R_2}$에 흐르는 전류의 세기를 각각 $I_1$, $I_2$라고 할 때, $I_1 : I_2$는?"}
+      ],
+      "choices": [
+        {"label": "①", "text": "1 : 1"}, {"label": "②", "text": "1 : 2"}, {"label": "③", "text": "2 : 1"},
+        {"label": "④", "text": "1 : 3"}, {"label": "⑤", "text": "3 : 1"}
+      ]
+    },
+    {
+      "type": "instruction", "text": "다음은 자기장 속에서 운동하는 대전 입자에 대한 탐구 활동이다. 물음에 답하시오.",
+      "range_first": "6", "range_last": "7",
+      "content": [
+        {"type": "passage", "title": "탐구 과정", "content": [
+          {"type": "text", "text": "(가) 종이면에 수직으로 들어가는 방향(⊗)의 균일한 자기장 영역을 만든다.\n(나) 양(+)전하를 띤 입자를 자기장 영역의 왼쪽 경계에 수직으로 입사시키고, 입자가 운동하는 경로를 관찰한다.\n(다) 입사 속력만 2배로 하여 (나)를 반복한다."},
+          {"type": "figure", "bbox": [560, 480, 800, 640], "kind": "field", "description": "⊗ 자기장 영역에 왼쪽에서 입사하는 양전하 입자"}
+        ]}
+      ]
+    },
+    {
+      "type": "question", "kind": "mc", "source_number": "6", "points": 4.5,
+      "stem": [{"type": "text", "text": "위 탐구 결과에 대한 설명으로 **__옳은__** 것만을 <보기>에서 있는 대로 고른 것은? (단, 중력과 공기 저항은 무시한다.)"}],
+      "bogi": [
+        {"label": "ㄱ", "text": "(나)에서 입자는 자기장 영역에서 등속 원운동을 한다."},
+        {"label": "ㄴ", "text": "(나)에서 입자가 자기장 영역에 들어가는 순간 입자에 작용하는 자기력의 방향은 종이면 위쪽이다."},
+        {"label": "ㄷ", "text": "(다)에서 입자가 그리는 원궤도의 반지름은 (나)에서의 ⟦?2⟧배이다."}
+      ],
+      "choices": [
+        {"label": "①", "text": "ㄱ"}, {"label": "②", "text": "ㄴ"}, {"label": "③", "text": "ㄱ, ㄷ"},
+        {"label": "④", "text": "ㄴ, ㄷ"}, {"label": "⑤", "text": "ㄱ, ㄴ, ㄷ"}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "is_answer_key_page": true,
+  "blocks": [],
+  "answer_key": [
+    {"source_number": "1", "answer": "3", "kind": "mc"},
+    {"source_number": "2", "answer": "④", "kind": "mc"},
+    {"source_number": "3", "answer": "2", "kind": "mc"},
+    {"source_number": "4", "answer": "1", "kind": "mc"},
+    {"source_number": "5", "answer": "③", "kind": "mc"},
+    {"source_number": "6", "answer": "③", "kind": "mc"},
+    {"source_number": "7", "answer": "③", "kind": "mc"},
+    {"source_number": "8", "answer": "④", "kind": "mc"},
+    {"source_number": "서답형1", "answer": "(1) $\\sqrt{2gh}$  (2) 운동 에너지 : 퍼텐셜 에너지 = 1 : 1", "kind": "written"},
+    {"source_number": "서답형2", "answer": "㉠ 증가, ㉡ 유도 전류", "kind": "written"}
+  ]
+}

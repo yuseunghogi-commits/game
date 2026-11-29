@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "exam-restyler"
+version = "0.1.0"
+description = "시험 문제 이미지/PDF를 학교 시험지 양식 PDF로 다시 조판하는 로컬 웹 앱"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.110",
+  "uvicorn>=0.29",
+  "python-multipart>=0.0.9",
+  "pydantic>=2.6,<3",
+  "pymupdf>=1.24",
+  "pillow>=10.3",
+  "opencv-python-headless>=4.9",
+  "numpy>=1.26",
+  "jinja2>=3.1",
+  # Pinned: run.bat installs the Chromium build that matches this exact version.
+  "playwright==1.63.0",
+]
+
+[project.optional-dependencies]
+heic = ["pillow-heif>=0.16"]
+dev = ["pytest>=8", "httpx>=0.27", "fonttools>=4.50", "brotli>=1.1"]
+
+[tool.setuptools]
+packages = ["app", "app.pipeline"]
+
+[tool.setuptools.package-data]
+app = ["prompts/*.md", "templates/**/*", "static/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "browser: needs Playwright Chromium",
+  "golden: real claude round-trip on samples/ (set RUN_GOLDEN=1)",
+]

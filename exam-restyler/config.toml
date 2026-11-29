@@ -1,0 +1,81 @@
+# Exam Restyler 설정 파일
+# 이 파일을 직접 고치거나, 같은 폴더에 config.local.toml 을 만들어 일부 값만 덮어쓸 수 있습니다
+# (config.local.toml 은 git에 올라가지 않습니다).
+
+[server]
+# 보안상 127.0.0.1 에만 바인딩합니다 (다른 값은 무시됩니다).
+port = 8765
+open_browser = true
+
+[claude]
+# claude CLI 실행 파일 이름 또는 전체 경로
+executable = "claude"
+# 동시에 실행할 claude -p 호출 수 (Max 사용량 한도 + 8GB RAM 기준 최대 2 권장)
+concurrency = 2
+# 호출 1회 제한 시간(초). 그림 다시 그리기는 출력이 길어서 따로 둡니다.
+timeout_seconds = 180
+figure_timeout_seconds = 300
+# 실패 시 재시도 횟수 (백오프 포함)
+retries = 2
+# JSON 검증 실패 시 오류를 붙여 다시 요청하는 횟수
+max_repairs = 2
+# 모델 지정 ("" = claude CLI 기본 모델). 작업별로 덮어쓸 수 있습니다.
+model = ""
+model_extract = ""
+model_figure = ""
+model_verify = ""
+model_solve = ""
+# 추론 강도 ("" = 기본값, 또는 low / medium / high / xhigh / max)
+effort = ""
+# claude 에 항상 붙일 추가 인자. 지원하지 않는 옵션은 시작할 때 자동으로 빠집니다.
+extra_args = ["--strict-mcp-config", "--no-session-persistence"]
+# 사용량 한도(rate limit)에 걸렸을 때 자동으로 기다리는 최대 시간(분)
+rate_limit_max_wait_minutes = 300
+
+[ingest]
+# PDF 래스터화 해상도
+dpi = 200
+# 사진 등 큰 이미지는 긴 변을 이 픽셀 수로 줄입니다
+max_long_edge = 3000
+# 이 각도(도)보다 기울어져 있을 때만 수평 보정
+deskew_min_angle = 0.3
+# Claude 에게 보내는 이미지 한 장의 최대 크기 (긴 변 픽셀 / 전체 픽셀 수)
+vision_max_long_edge = 1568
+vision_max_pixels = 1150000
+# 페이지를 확대 조각(tile)으로 나눠 함께 보내 글자 인식 정확도를 높입니다
+use_tiles = true
+
+[figures]
+# 그림 잘라내기 여백 (그림 크기 대비 비율)
+padding = 0.04
+# SVG 검증 후 수정 라운드 최대 횟수
+max_revisions = 2
+# SVG 결과를 원본과 비교 검증할지 여부
+verify = true
+# Claude 에게 보낼 그림 조각의 최소 긴 변 (작은 그림은 확대)
+min_crop_long_edge = 900
+# 이 종류는 SVG 로 다시 그리지 않고 정리된 원본 이미지를 사용합니다
+raster_kinds = ["illustration", "photo"]
+
+[layout]
+# 기본 용지 (B4 또는 A4). 웹 화면에서 바꿀 수 있습니다.
+paper = "B4"
+# A4 를 고르면 B4 시험지를 축소한 것처럼 모든 크기를 이 비율로 줄입니다 (210/257 = 0.817)
+a4_scale = 0.817
+# 문항 사이 / 단 아래쪽 안전 여유 (px, 96dpi 기준)
+column_safety_px = 3
+
+[school]
+name = "인천포스코고등학교"
+wordmark_small = "Incheon"
+wordmark_large = "poscoAcademy"
+copyright = "이 시험 문제 저작권은 인천포스코고등학교에 있습니다. 저작권법에 의해 보호받는 저작물이므로 전재와 복제를 금하며, 이를 어길 시 저작권법에 의거 처벌될 수 있습니다."
+final_note = "확인사항 : 답안지의 해당란에 필요한 내용을 정확히 기입(표기)했는지 확인하세요."
+
+[render]
+# 비워두면 Playwright 가 설치한 Chromium 을 씁니다.
+# Chromium 설치가 안 될 때는 browser_channel = "msedge" 로 윈도우 기본 Edge 를 쓸 수 있습니다.
+chromium_executable = ""
+browser_channel = ""
+# 검토용 비교 이미지(qa/compare_pXX.png) 생성
+qa_images = true
