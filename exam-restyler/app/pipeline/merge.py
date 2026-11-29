@@ -204,6 +204,10 @@ def renumber(doc: ExamDocument, raw: list[Question | Instruction]) -> None:
                     it.new_range = f"서답형{a.number}~{b.number}" if a is not b else f"서답형{a.number}"
                 else:
                     it.new_range = f"{a.new_label}~{b.new_label}"
+            elif a:
+                it.new_range = f"{a.number}" if a.kind == "mc" else f"서답형{a.number}"
+                doc.warnings.append(
+                    f"지시문 [{it.range_first}~{it.range_last}] 의 마지막 문항을 찾지 못해 [{it.new_range}] 로 표시했습니다")
             else:
                 doc.warnings.append(f"지시문 [{it.range_first}~{it.range_last}] 의 문항 번호를 찾지 못했습니다")
     doc.items = items

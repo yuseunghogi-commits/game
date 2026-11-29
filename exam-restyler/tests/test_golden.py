@@ -65,3 +65,64 @@ def test_round_trip(pdf: Path):
                 missing.append(para[:80])
         assert not missing, "text differs for:\n" + "\n".join(missing)
     print(f"\n{pdf.name}: {rep['stats']}")
+
+
+FIXTURE_TEXT_THRESHOLD = 0.97
+
+
+@pytest.mark.skipif(os.environ.get("RUN_GOLDEN") != "1", reason="set RUN_GOLDEN=1 to run real claude calls")
+def test_fixture_round_trip(tmp_path):
+    """Real claude round trip on the hand-written fixture (ground truth known): render it to a PDF, run the
+    whole pipeline, compare every extracted text item, point value and count with the fixture JSON."""
+    from app.config import load_config
+    from app.jobs import JobManager
+    from app.main import build_runner
+    from app.pipeline.merge import merge_pages
+    from app.pipeline.render import build_html, render_pdf
+    from app.pipeline.run import load_document
+    from app.richtext import strip_uncertain
+    from app.schemas import ExamHeader, Passage, TableData, TextItem, iter_items
+    from app.tools.render_fixture import fixture_assets, load_fixture_pages
+
+    fdir = ROOT / "tests" / "fixtures" / "physics"
+    cfg = load_config()
+    ref = merge_pages(load_fixture_pages(fdir))
+    html = build_html(ref, ExamHeader(subject="물리학", exam_date="2025-12-10"), cfg, fixture_assets(ref, fdir))
+    src = tmp_path / "fixture_source.pdf"
+    render_pdf(html, "B4", cfg, src)
+    ref = merge_pages(load_fixture_pages(fdir))  # fresh copy (fixture_assets mutated ids)
+
+    runner, status = build_runner(cfg)
+    assert runner is not None, status
+    mgr = JobManager(cfg, runner, start_workers=False)
+    job = mgr.create(ExamHeader(exam_date="2025-12-10"), [(src.name, src.read_bytes())])
+    mgr.execute(job, "full")
+    assert job.status == "done", job.error
+    got = load_document(job.dir)
+
+    def items(q):
+        out = []
+        for it in iter_items(q.stem):
+            if isinstance(it, TextItem):
+                out.append(it.text)
+            elif isinstance(it, TableData):
+                out += [c.text for r in it.rows for c in r]
+            elif isinstance(it, Passage) and it.title:
+                out.append(it.title)
+        out += [b.label + "." + b.text for b in (q.bogi or [])]
+        out += [c.label + c.text for c in (q.choices or [])]
+        for sp in q.subparts:
+            out += [it.text for it in sp.stem if isinstance(it, TextItem)]
+        return [strip_uncertain(x) for x in out]
+
+    rq, gq = ref.questions(), got.questions()
+    assert [q.new_label for q in rq] == [q.new_label for q in gq]
+    assert [q.points for q in rq] == [q.points for q in gq]
+    assert got.counts.mc_points == ref.counts.mc_points and got.counts.written_points == ref.counts.written_points
+    pairs = [(x, y) for a, b in zip(rq, gq) for x, y in zip(items(a), items(b))]
+    same = sum(1 for x, y in pairs if x == y)
+    diffs = [f"REF {x}\nGOT {y}" for x, y in pairs if x != y]
+    print(f"\nidentical text items {same}/{len(pairs)}\n" + "\n".join(diffs))
+    assert same / len(pairs) >= FIXTURE_TEXT_THRESHOLD
+    rep = json.loads((job.dir / "report.json").read_text(encoding="utf-8"))
+    assert not [f for f in rep["figures"] if f["status"] == "png_fallback"]

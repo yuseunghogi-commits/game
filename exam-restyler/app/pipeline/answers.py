@@ -66,11 +66,11 @@ def solve_all(cfg: AppConfig, runner: ClaudeRunner, job_dir: Path, doc: ExamDocu
             imgs = []
             pg = pages.get(q.source_page or 0)
             if pg:
-                imgs.append((job_dir / pg.overview).as_posix())
+                imgs.append(str(job_dir / pg.overview))
             for f in q.all_figures():
                 p = job_dir / "crops" / f"{f.id}_view.png"
                 if p.exists():
-                    imgs.append(p.as_posix())
+                    imgs.append(str(p))
             prompt = render_prompt("solve", question_json=question_json(q), pages=imgs)
             call = ClaudeCall(prompt=prompt, label=f"{q.new_label}번 풀기", cwd=job_dir, add_dirs=[job_dir],
                               model=cfg.claude.model_for("solve"), timeout=cfg.claude.timeout_seconds,

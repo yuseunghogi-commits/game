@@ -68,7 +68,9 @@ Passage = { "type": "passage", "label"?: string, "title"?: string, "boxed": bool
 ### Fidelity (most important)
 - Copy every stem, passage, <보기> item, choice, table cell, caption and point value EXACTLY as printed.
   Never paraphrase, summarise, translate, correct, complete, reorder or add anything.
-- Keep Korean spacing (띄어쓰기) exactly as printed, even when it looks unusual.
+- Keep Korean spacing (띄어쓰기) exactly as printed, even when it looks unusual. Justified lines stretch the gaps
+  between words — a wide gap is still ONE space, and Korean particles (은/는/이/가/을/를/에/의/와/과/로/에서 …)
+  stay attached to the word, number or symbol before them ("Ⓖ에", "㉠의", "2배", "A와").
 - Only fix unambiguous OCR-type artefacts (a character broken by print noise). If you are not sure which
   character is printed, write your best guess wrapped as ⟦?x⟧ — e.g. `갑과 ⟦?을⟧의 대화`. Use it whenever
   you are uncertain; a person reviews every ⟦?⟧.

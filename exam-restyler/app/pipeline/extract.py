@@ -30,8 +30,8 @@ def parse_page(text: str, page: PageInfo) -> ExtractedPage:
 
 
 def build_extract_prompt(job_dir: Path, page: PageInfo) -> str:
-    ov = (job_dir / page.overview).as_posix()
-    tiles = [{"path": (job_dir / t.path).as_posix(), "desc": t.desc} for t in page.tiles]
+    ov = str(job_dir / page.overview)
+    tiles = [{"path": str(job_dir / t.path), "desc": t.desc} for t in page.tiles]
     w, h = (page.overview_size + [0, 0])[:2]
     return render_prompt(
         "extract", overview=ov, ov_w=w, ov_h=h, tiles=tiles, source_file=page.source_file,

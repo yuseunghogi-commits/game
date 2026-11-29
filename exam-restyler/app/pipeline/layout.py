@@ -159,6 +159,7 @@ def pack_section(
     note: MBlock | None = None,
     safety: float = 3.0,
     cols_per_page: int = 2,
+    note_gap: float | None = None,
 ) -> SectionPlan:
     """Greedy column packing.
 
@@ -229,10 +230,17 @@ def pack_section(
         c, y = c_end, y_end
 
     if note is not None:
+        # §5: final page, bottom of the RIGHT column (last column of the page); a new page if it does not fit.
         nh = note.whole_height
         last = len(note.parts) - 1
-        if y + gap_at(y) + nh > capacity(c):
+        right = cols_per_page - 1
+        if c % cols_per_page != right:
+            while c % cols_per_page != right:
+                new_col()
+        elif y + (note_gap if note_gap is not None else gap * 0.4 if y > 0 else 0.0) + nh > capacity(c):
             new_col()
+            while c % cols_per_page != right:
+                new_col()
         plan.columns[c].append(Frag(note.id, 0, last, max(0.0, capacity(c) + safety - nh), nh, True, bottom=True))
 
     while plan.columns and not plan.columns[-1] and len(plan.columns) > 1:

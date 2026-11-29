@@ -86,12 +86,18 @@ def test_keep_with_next_moves_instruction_with_first_part_of_question():
     assert ids(plan) == [["q1"], ["instr", "q2"]]
 
 
-def test_final_note_bottom_of_last_column_or_next():
+def test_final_note_bottom_of_right_column_of_last_page():
+    # content ends in the left column → note at the bottom of the (empty) right column
     plan = pack_section([blk("q1", 300)], 1000, 1000, 40, note=blk("note", 60), safety=0)
-    note = plan.columns[0][-1]
-    assert note.id == "note" and note.bottom and note.y == 940
-    plan2 = pack_section([blk("q1", 960)], 1000, 1000, 40, note=blk("note", 60), safety=0)
-    assert [f.id for f in plan2.columns[1]] == ["note"]
+    assert ids(plan) == [["q1"], ["note"]]
+    note = plan.columns[1][0]
+    assert note.bottom and note.y == 940 and plan.n_pages == 1
+    # content ends in the right column with room → same column
+    plan2 = pack_section([blk("q1", 900), blk("q2", 300)], 1000, 1000, 40, note=blk("note", 60), safety=0)
+    assert ids(plan2) == [["q1"], ["q2", "note"]]
+    # right column full → new page, right column
+    plan3 = pack_section([blk("q1", 900), blk("q2", 960)], 1000, 1000, 40, note=blk("note", 60), safety=0)
+    assert ids(plan3) == [["q1"], ["q2"], [], ["note"]] and plan3.n_pages == 2
 
 
 def test_pages_and_page_count():

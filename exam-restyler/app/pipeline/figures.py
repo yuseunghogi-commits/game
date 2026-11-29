@@ -314,7 +314,7 @@ class FigureStage:
         if fig.kind in self.cfg.figures.raster_kinds:
             return self._fallback(fj, "png_kind", f"'{fig.kind}' 종류는 원본 이미지를 정리해서 사용", 0, [])
         g = self._geom(fj)
-        crop_view = (self.job_dir / "crops" / f"{fid}_view.png").as_posix()
+        crop_view = str(self.job_dir / "crops" / f"{fid}_view.png")
         svg_path = self.svg_dir / f"{fid}.svg"
         render_png = self.svg_dir / f"{fid}_render.png"
         base_ctx = dict(crop=crop_view, question=fj.owner, kind=fig.kind, caption=fig.caption or "",
@@ -336,7 +336,7 @@ class FigureStage:
             if not self.cfg.figures.verify:
                 return self._done(fj, "svg_unverified", rounds, [], None)
             try:
-                vprompt = render_prompt("verify_svg", crop=crop_view, render=render_png.as_posix())
+                vprompt = render_prompt("verify_svg", crop=crop_view, render=str(render_png))
                 verdict = self.runner.run_json(self._call(vprompt, f"그림 {fid} 검증", "verify"),
                                                lambda t: SvgVerdict.model_validate(extract_json(t)))
             except ClaudeError as e:
@@ -351,8 +351,8 @@ class FigureStage:
                                       rounds, issues)
             rounds += 1
             try:
-                rprompt = render_prompt("revise_svg", crop=crop_view, svg_path=svg_path.as_posix(),
-                                        render=render_png.as_posix(), issues=issues, **g)
+                rprompt = render_prompt("revise_svg", crop=crop_view, svg_path=str(svg_path),
+                                        render=str(render_png), issues=issues, **g)
                 svg = self.runner.run_json(self._call(rprompt, f"그림 {fid} 수정 {rounds}", "figure"), self._parse_svg)
             except ClaudeError as e:
                 return self._fallback(fj, "png_fallback", f"SVG 수정 실패: {str(e)[:200]}", rounds, issues)

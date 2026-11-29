@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 300"><g fill="none" stroke="#000" stroke-width="2">
+<circle cx="120" cy="120" r="40"/><path d="M80 260 Q120 170 160 260"/><circle cx="480" cy="120" r="40"/><path d="M440 260 Q480 170 520 260"/>
+<rect x="190" y="30" width="110" height="60" rx="18"/><rect x="300" y="110" width="110" height="60" rx="18"/></g>
+<text x="120" y="290" font-family="Noto Sans KR" font-size="26" text-anchor="middle">갑</text>
+<text x="480" y="290" font-family="Noto Sans KR" font-size="26" text-anchor="middle">을</text>
+<text x="245" y="68" font-family="Noto Sans KR" font-size="20" text-anchor="middle">…</text>
+<text x="355" y="148" font-family="Noto Sans KR" font-size="20" text-anchor="middle">…</text></svg>
