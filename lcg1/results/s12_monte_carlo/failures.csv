@@ -1,11 +1,11 @@
 failure,runs,R-06_pass,guards_seen,altitude_loss_p50_m,altitude_loss_max_m,recover_time_max_s,bank_max_deg,handback_max_s,R-07_pass
-roll hard-over,42,42,piston_mismatch,1.84365,5.49545,0,31.2721,0.06,42/42
-pitch hard-over,34,34,piston_mismatch,1.83158,4.56979,0,26.9974,0.06,34/34
-roll stuck,59,59,piston_mismatch,1.59195,5.50346,0,30.2726,0.06,59/59
-pitch stuck,47,47,piston_mismatch,1.46273,4.62893,0,28.4339,0.06,47/47
-roll cell leak,49,49,"none, roll_saturation",2.94348,9.42213,0.5,42.5301,0.06,42/42
-pitch cell leak,54,54,none,3.31334,10.0534,0,28.6503,n/a,0/0
-air in a loop,61,61,none,3.2156,7.91207,0,28.0381,n/a,0/0
-pump stuck on,50,50,none,2.64075,9.13633,0,28.0888,n/a,0/0
-script crash,46,46,none,1.74208,5.0178,0,26.7542,0.08,46/46
-RC loss,44,44,failsafe,2.43411,6.23886,0,26.7976,0.08,44/44
+roll hard-over,33,33,piston_mismatch,0.701271,3.30759,0,31.0884,0.06,33/33
+pitch hard-over,26,26,"none, piston_mismatch",0.782661,4.50691,0,28.3633,0.06,24/24
+roll stuck,47,47,"piston_mismatch, pitch_saturation",1.18575,5.55133,0,30.3918,0.06,47/47
+pitch stuck,35,35,"none, piston_mismatch, pitch_saturation",1.50451,4.92503,0,27.9444,0.06,33/33
+roll cell leak,43,43,"none, pitch_saturation, roll_saturation",3.06076,7.47322,0.31,28.1396,0.06,41/41
+pitch cell leak,43,43,"none, pitch_saturation",2.93153,8.52924,0,28.7409,0.06,23/23
+air in a loop,46,46,"none, pitch_saturation",2.56515,5.69638,1.24,28.4731,0.06,4/4
+pump stuck on,38,38,"none, pitch_saturation",2.40229,9.22504,0,28.2545,0.06,3/3
+script crash,35,35,none,1.072,4.86395,1.25,26.7162,0.08,35/35
+RC loss,32,32,failsafe,1.37384,6.34014,0,26.4803,0.08,32/32

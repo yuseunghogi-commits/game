@@ -1,12 +1,11 @@
 output,parameter,rank_correlation
-turn: airspeed error,sigma_scale,0.494797
-turn: bank error after 3 s,sigma_scale,0.583544
-turn: bank error after 3 s,scale_Clp,0.210294
-turn: altitude error,sigma_scale,0.283591
-step: settling time,scale_Clp,0.823312
-step: settling time,scale_Cnb,-0.349989
-step: settling time,scale_Cnp,0.191317
-spray: altitude deviation,sigma_scale,0.301954
-"static margin, lowest corner",xnp_shift,-0.846235
-"static margin, lowest corner",cg_dx,0.496012
-"static margin, lowest corner",scale_CLa,0.175523
+turn: airspeed error,sigma_scale,0.190175
+turn: bank error after 3 s,sigma_scale,0.495016
+turn: bank error after 3 s,scale_Clp,0.16842
+step: settling time,scale_Clp,0.780017
+step: settling time,scale_Cnb,-0.399915
+step: settling time,scale_Cnp,0.212135
+spray: altitude deviation,sigma_scale,0.166657
+"static margin, lowest corner",xnp_shift,-0.847202
+"static margin, lowest corner",cg_dx,0.491742
+"static margin, lowest corner",scale_CLa,0.172205

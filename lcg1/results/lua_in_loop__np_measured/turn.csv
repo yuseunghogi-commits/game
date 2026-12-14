@@ -1,0 +1,5 @@
+controller,turbulence,completed_360,bank_err_settled_deg,airspeed_err_max_mps,altitude_err_max_m,liquid_throughout,guard
+python,False,True,0.489079,0.13385,0.196503,True,0
+lua,False,True,0.479416,0.120438,0.178909,True,0
+python,True,True,1.73219,0.70816,2.62312,True,0
+lua,True,True,1.74924,0.693907,2.46337,True,0

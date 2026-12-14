@@ -142,6 +142,9 @@ def recovery_metrics(cfg: dict, log: dict, k: int, t_fail: float, h0: float, par
     if tripped:
         j = min(i_trip + 1, len(t) - 1)
         cmd_zero = bool(abs(log["xr_cmd"][k, j]) < 1e-6 and abs(log["xp_cmd"][k, j]) < 1e-6)
+    # a guard can trip before the failure is injected (e.g. the pitch-saturation guard in a turn with the pitch
+    # end stops at their initial setting): then there is no "before the guard" interval
+    before_guard = (t >= t_fail) & (t <= t_trip) if tripped else np.zeros(len(t), dtype=bool)
     out = {"guard_tripped": tripped, "guard": ctl.GUARD_NAMES[reason] if tripped else "none",
            "detect_time_s": (t_trip - t_fail) if tripped else np.nan,
            "handback_delay_s": handback, "airspeed_filter_lag_s": lag, "centre_cmd_immediate": cmd_zero,
@@ -149,7 +152,8 @@ def recovery_metrics(cfg: dict, log: dict, k: int, t_fail: float, h0: float, par
            "airspeed_min_mps": float(v[after].min()), "airspeed_max_mps": float(v[after].max()),
            "altitude_loss_m": alt_loss, "altitude_min_m": float(h[after].min()),
            "altitude_at_guard_m": float(h[i_trip]) if tripped else np.nan,
-           "altitude_loss_before_guard_m": float(h[i_f] - h[(t >= t_fail) & (t <= t_trip)].min()) if tripped else np.nan,
+           "altitude_loss_before_guard_m": float(h[i_f] - h[before_guard].min()) if before_guard.any() else np.nan,
+           "guard_before_failure": bool(tripped and t_trip < t_fail - 1e-9),
            "altitude_loss_after_guard_m": float(h[i_trip] - h[t >= t_trip].min()) if tripped else np.nan,
            "bank_at_guard_deg": float(abs(phi[i_trip])) if tripped else np.nan,
            "recover_time_s": t_rec, "stable_at_end": stable_end,

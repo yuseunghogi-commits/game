@@ -15,12 +15,13 @@ flown through:
   R-01    bank step in still air at a random speed within v_ref +- band, random
           direction and spray fill;
   R-02/3  360 deg turn in turbulence at a random speed within the band;
-  R-04    the whole tank sprayed in turbulence, half the runs straight and half
-          in a 25 deg turn;
+  R-04    the whole tank sprayed in turbulence (SPRAY_DEMO, at the demonstration
+          height of the YAML), half the runs straight and half in a 25 deg turn;
   R-05    static-margin window and lateral balance over the corners (piston end
           stops x spray fill), from the mass model of each airframe;
   R-06/7  one random failure per run (jam, hard-over, leak, air, pump stuck on,
-          script crash, RC loss) in turbulence;
+          script crash, RC loss) in turbulence, at 80 m (above the SPRAY_DEMO
+          window: the spray switch has no effect there, a stuck pump still runs);
   robust  R-02/3, R-04 and R-05 again with the bag up to 20 mm off its place.
 
 A run in which the trim check refuses LIQUID_FULL is counted separately
@@ -36,6 +37,7 @@ from .. import control as ctl
 from .. import failures as F
 from .. import metrics
 from .. import montecarlo as mc
+from .. import sizing
 from ..aero import aero_model
 from ..config import deep_merge
 from ..flight import trim_prediction
@@ -121,7 +123,8 @@ def batch_spray(cfg, smp, pt, rng, seed):
     r4 = cfg["requirements"]["R-04"]
     turn = np.arange(n) % 2 == 1
     phi = np.where(turn, np.radians(float(cfg["requirements"]["R-02"]["bank_deg"])) * np.where(rng.random(n) < 0.5, 1.0, -1.0), 0.0)
-    sim = start(cfg, n, perturb=pt, turbulence_on=True, seed=seed, sigma_scale=smp["sigma_scale"])
+    h_demo = float(cfg["spray"]["logic"]["modes"]["demo"]["agl_nominal_m"])   # SPRAY_DEMO: the pump runs only inside its height window
+    sim = start(cfg, n, h=h_demo, perturb=pt, turbulence_on=True, seed=seed, sigma_scale=smp["sigma_scale"])
     log = sim.run(52.0, engage(2) + [(T_CMD, lambda s: s.set_cmd(phi=phi)), (T_SPRAY, lambda s: s.set_cmd(spray=True))])
     t = log["t"]
     i0 = int(np.argmax(t >= T_SPRAY))
@@ -129,7 +132,7 @@ def batch_spray(cfg, smp, pt, rng, seed):
     i1 = np.where(flow_on.any(axis=1), flow_on.shape[1] - 1 - np.argmax(flow_on[:, ::-1], axis=1), i0)
     idx = np.arange(len(t))[None, :]
     w = (idx >= i0) & (t[None, :] <= (t[i1] + 5.0)[:, None])
-    alt = np.where(w, np.abs(log["h"] - H0), 0.0).max(axis=1)
+    alt = np.where(w, np.abs(log["h"] - h_demo), 0.0).max(axis=1)
     entered = log["mode"][:, i0 - 1] == 2
     tripped = np.isfinite(log["t_trip"])
     held = np.where(w, log["mode"] == 2, True).all(axis=1)
@@ -194,25 +197,23 @@ def batch_failure(cfg, smp, pt, rng, seed):
     return out, log
 
 
-def static_r05(cfg, pt, n, measured=False):
+def static_r05(cfg, pt, n, stop=None):
     """Static-margin window and lateral balance for each airframe over the corners.
 
-    ``measured``: the fore-aft CG and neutral-point errors are scaled down to the accuracy assumed after the
-    neutral-point flight test (``monte_carlo.after_np_measurement``)."""
+    The pitch piston moves between its mechanical end stops (``pitch_loop.end_stop.fraction``, or ``stop``).  The
+    fore-aft CG and neutral-point errors are those of the sample: as built, or what is left after the neutral-point
+    measurement when the configuration is in the state ``np_measured`` (see sim/montecarlo.py)."""
     r5 = cfg["requirements"]["R-05"]
-    mcfg = cfg["monte_carlo"]
     mm, aero = MassModel(cfg), aero_model(cfg)
     cg_shift, xnp = np.array(pt["cg_shift"], dtype=float), np.array(pt["xnp_shift"], dtype=float)
-    if measured:
-        cg_shift[:, 0] *= float(mcfg["after_np_measurement"]["cg_x_m"]) / float(mcfg["cg_x_m"])
-        xnp *= float(mcfg["after_np_measurement"]["x_np_m"]) / float(mcfg["x_np_m"])
+    f_stop = sizing.pitch_stop(cfg) if stop is None else float(stop)
     fast = FastMass(mm, n, extra_mass=pt["extra_mass"], extra_pos=pt["extra_pos"], bag_error=pt["bag_error"], cg_shift=cg_shift)
     z, one = np.zeros(n), np.ones(n)
     tank = float(cfg["spray"]["tank_nominal_m3"])
     v_mid_r, v_mid_p = 0.5 * mm.roll.v_c + mm.roll.residual, 0.5 * mm.pitch.v_c + mm.pitch.residual
     x_np = aero.x_np + xnp
     sm, ycg, mass_full = [], [], None
-    for xp in (-1.0, 0.0, 1.0):
+    for xp in (-f_stop, 0.0, f_stop):
         for fill in (0.0, 1.0):
             vp_plus = v_mid_p + 0.5 * mm.pitch.v_c * xp
             vp_minus = v_mid_p - 0.5 * mm.pitch.v_c * xp
@@ -312,17 +313,34 @@ def run(cfg: dict) -> dict:
         r["selected"] = bool(r["v_ref_mps"] == v_sel)
     report.write_csv(out / "v_ref_selection.csv", sel_rows)
     v_yaml = float(fl["v_ref"])
+    # Gate-2 decision C: the reference speed is confirmed by the user.  The rule above is then only a check of that
+    # speed (it must still qualify); the requirement batches fly the confirmed speed.
+    confirmed = bool(fl.get("v_ref_confirmed", False)) and v_yaml in per_v
+    v_rule = v_sel
+    if confirmed:
+        v_sel = v_yaml
+    row_used = next(r for r in sel_rows if r["v_ref_mps"] == v_sel)
+    for r in sel_rows:
+        r["selected"] = bool(r["v_ref_mps"] == v_sel)
+        r["lowest_by_rule"] = bool(r["v_ref_mps"] == v_rule)
+    report.write_csv(out / "v_ref_selection.csv", sel_rows)
     cv, smp, pt, turn = per_v[v_sel]
     report.write_json(out / "selection.json", {"v_ref_selected": v_sel, "v_ref_yaml": v_yaml, "variant": cfg["meta"]["variant"],
                                                "a_candidate_qualifies": bool(qualifying), "guard_speed_mps": v_guard,
-                                               "lowest_by_monte_carlo_alone": min(mc_only) if mc_only else None})
+                                               "lowest_by_monte_carlo_alone": min(mc_only) if mc_only else None,
+                                               "confirmed_by_user": confirmed, "lowest_by_rule": v_rule,
+                                               "confirmed_speed_qualifies": bool(row_used["qualifies"])})
 
     # ---- 2. requirement batches at the selected speed ---------------------------------------------------
     step, _ = batch_step(cv, smp, pt, np.random.default_rng(seed + 12))
     spray, _ = batch_spray(cv, smp, pt, np.random.default_rng(seed + 13), seed + 2)
     fail, _ = batch_failure(cv, smp, pt, np.random.default_rng(seed + 14), seed + 3)
     r05 = static_r05(cv, pt, n)
-    r05_m = static_r05(cv, pt, n, measured=True)
+    es = cv["pitch_loop"]["end_stop"]
+    measured = es.get("state", "as_built") == "np_measured"
+    tol_cg = float(mcfg["after_np_measurement"]["cg_x_m"] if measured else mcfg["cg_x_m"])
+    tol_np = float(mcfg["after_np_measurement"]["x_np_m"] if measured else mcfg["x_np_m"])
+    state_text = "after the neutral-point measurement" if measured else "as built (before the neutral-point measurement)"
     # ---- 3. robustness: bag up to 20 mm off ----------------------------------------------------------
     bag_r = float(mcfg["bag_error_robust_m"])
     smp_r, pt_r = airframes(cv, n, bag=bag_r)
@@ -344,11 +362,9 @@ def run(cfg: dict) -> dict:
              line("R-02", "360 deg turn, turbulence", turn["R-02"], turn["entered"]),
              line("R-03", "360 deg turn, turbulence", turn["R-03"], turn["entered"]),
              line("R-04", "whole tank sprayed, turbulence", spray["R-04"], spray["entered"]),
-             line("R-05", "static margin window and lateral balance, all corners; as built", r05["R-05"], all_in,
-                  "mass model, no flight; CG and neutral point as uncertain as before any flight test"),
-             line("R-05", "same, after the neutral-point flight test", r05_m["R-05"], all_in,
-                  f"CG known to +-{1e3 * float(mcfg['after_np_measurement']['cg_x_m']):.0f} mm, neutral point to "
-                  f"+-{1e3 * float(mcfg['after_np_measurement']['x_np_m']):.0f} mm (EST)"),
+             line("R-05", f"static margin window and lateral balance, all corners; {state_text}", r05["R-05"], all_in,
+                  f"mass model, no flight; pitch end stops at {100 * float(es['fraction']):.0f} % of the stroke, CG +-{1e3 * tol_cg:.0f} mm, "
+                  f"neutral point +-{1e3 * tol_np:.0f} mm"),
              line("R-06", "one random failure per run", fail["R-06"], fail["entered"]),
              line("R-07", "failure runs in which a guard tripped or the script stopped", fail["R-07"], fail["R-07_defined"]),
              line("R-08", "full-tank mass <= cap (mass uncertainty included)", r05["cap_ok"], all_in, "D-09 ratio: see S0")]
@@ -374,11 +390,18 @@ def run(cfg: dict) -> dict:
     report.write_csv(out / "failures.csv", by_fail)
 
     # guard trips that are not caused by an injected failure
-    reasons = {}
+    false_trip_rows, sat_trips, sat_runs = [], 0, 0
     for name, res in (("bank step", step), ("turn", turn), ("spray", spray)):
-        for code in np.unique(res["reason"][res["tripped"]]):
-            reasons[f"{name}: {ctl.GUARD_NAMES[int(code)]}"] = int((res["tripped"] & (res["reason"] == code)).sum())
-    false_trip_rows = [{"batch_and_guard": k, "runs": v} for k, v in sorted(reasons.items())] or [{"batch_and_guard": "none", "runs": 0}]
+        ent = res["entered"]
+        sat_runs += int(ent.sum())
+        sat_trips += int((res["tripped"] & ent & np.isin(res["reason"], (10, 11))).sum())
+        for code in np.unique(res["reason"][res["tripped"] & ent]):
+            k = int((res["tripped"] & ent & (res["reason"] == code)).sum())
+            false_trip_rows.append({"batch": name, "guard": ctl.GUARD_NAMES[int(code)], "runs_tripped": k, "runs_entered": int(ent.sum()),
+                                    "rate_pct": 100.0 * k / max(int(ent.sum()), 1), "upper_95_pct": upper(k, int(ent.sum()))})
+    if not false_trip_rows:
+        false_trip_rows = [{"batch": "all", "guard": "none", "runs_tripped": 0, "runs_entered": sat_runs, "rate_pct": 0.0,
+                            "upper_95_pct": upper(0, sat_runs)}]
     report.write_csv(out / "guard_trips_without_failure.csv", false_trip_rows)
 
     table = {k: np.asarray(v, dtype=float) for k, v in smp["table"].items()}
@@ -431,12 +454,18 @@ def run(cfg: dict) -> dict:
 
     target_rate = float(mcfg["pass_rate_target_pct"])
     flight_reqs = [r for r in rates if r["requirement"] in ("R-01", "R-02", "R-03", "R-04", "R-06", "R-07")]
-    passed = bool(all(r["rate_pct"] >= target_rate for r in flight_reqs) and abs(v_sel - v_yaml) < 1e-9 and qualifying)
+    passed = bool(all(r["rate_pct"] >= target_rate for r in flight_reqs) and abs(v_sel - v_yaml) < 1e-9 and qualifying
+                  and row_used["qualifies"])
     sm_lo, sm_hi = np.percentile(r05["sm_min_pct"], [1, 50]), np.percentile(r05["sm_max_pct"], [50, 99])
     ne_turn = int((~turn["entered"]).sum())
     md = header("S12 Monte Carlo", cfg) + [
         f"{n} airframes, seed {seed}.  Rates are observed pass rates; `lower_95_pct` is the one-sided 95 % lower confidence bound for that number of runs.", "",
-        f"**Reference speed: {v_sel:.1f} m/s selected**" + ("" if qualifying else " (**no candidate qualifies** — highest candidate shown)") + ".  Rule: the "
+        (f"**Reference speed: {v_sel:.1f} m/s, confirmed at Gate 2 (decision C)** — it {'meets' if row_used['qualifies'] else '**does not meet**'} "
+         f"the rule below; the lowest candidate that meets it is {v_rule:.1f} m/s"
+         + ("" if abs(v_rule - v_sel) < 1e-9 else f" (by {next(r for r in sel_rows if r['v_ref_mps'] == v_rule)['R03_band_above_guard_mps']:.2f} m/s on "
+            "condition 2; the confirmed speed is kept)") if confirmed else
+         f"**Reference speed: {v_sel:.1f} m/s selected**" + ("" if qualifying else " (**no candidate qualifies** — highest candidate shown)"))
+        + ".  Rule: the "
         f"lowest candidate that (1) keeps the airspeed-guard trip rate of the R-02/R-03 turn below {limit:.0f} % (95 % upper confidence bound, {reps * n} "
         f"airframes per test) both (a) at random speeds within v_ref +- {band:.1f} m/s and (b) with every run at the lower edge of that range, and "
         + ("(2) keeps the whole R-03 airspeed tolerance above the guard speed at that lower edge.  " if need_clear else "(2) — not required by the YAML.  ")
@@ -455,19 +484,21 @@ def run(cfg: dict) -> dict:
         f"not for a threshold) -> **{pf(all(r['rate_pct'] >= target_rate for r in flight_reqs))}**.",
         f"- LIQUID_FULL refused by the trim check in {ne_turn} of {n} turn runs ({100 * ne_turn / n:.1f} %): these airframes have a loading error larger than the "
         "tolerance of Gate-1 decision 6 and stay in LIQUID_ROLL.",
-        f"- R-05 `as built`: fore-aft CG uncertain by +-{1e3 * float(mcfg['cg_x_m']):.0f} mm and the neutral point by +-{1e3 * float(mcfg['x_np_m']):.0f} mm "
-        f"(both EST).  Lowest static margin over the corners: median {sm_lo[1]:.2f} %, 1st percentile {sm_lo[0]:.2f} %; highest: median {sm_hi[0]:.2f} %, "
-        f"99th percentile {sm_hi[1]:.2f} % (window {100 * rq['R-05']['sm_min']:.0f}-{100 * rq['R-05']['sm_max']:.0f} %).  The end stops of D-04 limit how far "
-        "the pitch loop moves the CG; they cannot remove the uncertainty of where the neutral point is.  The nominal design passes (S1); whether a built "
-        "airframe passes can only be shown by measuring its neutral point (elevon trim against speed at two or three fixed pitch-piston positions, "
-        "ELEVON mode) and re-balancing — second R-05 row.", "",
+        f"- R-05, {state_text}: pitch end stops at {100 * float(es['fraction']):.0f} % of the stroke each way; fore-aft CG uncertain by "
+        f"+-{1e3 * tol_cg:.0f} mm and the neutral point by +-{1e3 * tol_np:.0f} mm (EST).  Lowest static margin over the corners: median {sm_lo[1]:.2f} %, "
+        f"1st percentile {sm_lo[0]:.2f} %; highest: median {sm_hi[0]:.2f} %, 99th percentile {sm_hi[1]:.2f} % (window "
+        f"{100 * rq['R-05']['sm_min']:.0f}-{100 * rq['R-05']['sm_max']:.0f} %).  The end-stop setting is the largest one for which the worst corner of "
+        "these tolerances stays inside the window (Gate-2 item 10; derivation and the neutral-point measurement: S17).", "",
         f"## Robustness: bag up to {1e3 * bag_r:.0f} mm off its place", "",
         report.md_table(robust, digits=4), "",
         "## Failures (R-06, R-07)", "",
         "In turbulence the recovered state is judged with wider bands than in S8-S11 (bank within 10 deg of the command, vertical speed within 3 m/s).", "",
         report.md_table(by_fail, digits=3), "",
-        "## Guard trips without an injected failure", "",
-        report.md_table(false_trip_rows), "",
+        "## Guard trips without an injected failure (nuisance trips, all guards on)", "",
+        report.md_table(false_trip_rows, digits=3), "",
+        f"Saturation guards (dwell {cfg['control']['guard']['roll_saturation_time_s']:g} s roll, {cfg['control']['guard']['pitch_saturation_time_s']:g} s "
+        f"pitch): {sat_trips} trips in {sat_runs} healthy runs ({100.0 * sat_trips / max(sat_runs, 1):.2f} %, 95 % upper bound "
+        f"{upper(sat_trips, sat_runs):.2f} %).", "",
         "## What drives the scatter (rank correlation, four strongest per output)", "",
         report.md_table(sens, digits=2), "",
         "## Runs that fail a flight requirement", "",
@@ -480,4 +511,5 @@ def run(cfg: dict) -> dict:
         + f"; LIQUID_FULL refused in {100 * ne_turn / n:.1f} %; with the bag 20 mm off: "
         + ", ".join(f"{r['requirement']} {r['rate_pct']:.1f} %" for r in robust) + "."))
     return {"passed": passed, "requirements": {}, "rates": rates, "robust": robust, "selection": sel_rows, "v_ref_selected": v_sel,
-            "failures": by_fail, "dir": str(out)}
+            "failures": by_fail, "nuisance_trips": false_trip_rows, "saturation_trips": {"trips": sat_trips, "runs": sat_runs},
+            "not_entered_turn": ne_turn, "dir": str(out)}

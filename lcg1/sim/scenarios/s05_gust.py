@@ -73,7 +73,8 @@ def part_a(cfg):
                 "roll_servo_current_mean_A": float(log["i_roll_servo"][idx][:, w].mean()),
                 "pitch_servo_current_mean_A": float(log["i_pitch_servo"][idx][:, w].mean()),
                 "elevon_travel_deg_per_s": float(np.abs(np.diff(deg(log["de_left"][idx][:, w]), axis=1)).sum(axis=1).mean() / (w.sum() * dt)),
-                "guard_trips": int((log["reason_final"][idx] != 0).sum())})
+                "guard_trips": int((log["reason_final"][idx] != 0).sum()),
+                "saturation_guard_trips": int(np.isin(log["reason_final"][idx], (10, 11)).sum()), "runs": int(len(idx))})
     return rows, log, combos
 
 
@@ -175,16 +176,20 @@ def run(cfg: dict) -> dict:
         bad_amps = sorted(float(r["gust"].split()[2]) for r in sweep if r["controller"] == name and r["guard"] != 0)
         limit[name] = (max([x for x in ok_amps if not bad_amps or x < bad_amps[0]], default=0.0), bad_amps[0] if bad_amps else None)
     trips = sum(r["guard_trips"] for r in rows_a if r["controller"] != "ELEVON")
+    sat_trips = sum(r["saturation_guard_trips"] for r in rows_a if r["controller"] != "ELEVON")
     cols_a = ["sigma_w_mps", "controller", "bank_rms_deg", "bank_max_deg", "sideslip_rms_deg", "airspeed_err_rms_mps", "airspeed_err_max_mps",
               "altitude_err_max_m", "roll_piston_rms", "roll_piston_saturated_pct", "pitch_piston_saturated_pct", "roll_piston_travel_per_s",
-              "roll_servo_current_mean_A", "pitch_servo_current_mean_A", "guard_trips"]
+              "roll_servo_current_mean_A", "pitch_servo_current_mean_A", "guard_trips", "saturation_guard_trips"]
     md = header("S5 gust rejection: liquid vs elevon", cfg) + [
         f"## A. Straight flight through Dryden turbulence ({N_SEED} gust series x {T_A - T_CMD:.0f} s each)", "",
         report.md_table(rows_a, cols_a, 3), "",
         f"At the R-02 intensity the bank r.m.s. is {a(1.0, 'LIQUID_FULL', 'bank_rms_deg'):.2f} deg with liquid steering against "
         f"{a(1.0, 'ELEVON', 'bank_rms_deg'):.2f} deg with elevons; at twice the intensity {a(2.0, 'LIQUID_FULL', 'bank_rms_deg'):.2f} against "
         f"{a(2.0, 'ELEVON', 'bank_rms_deg'):.2f} deg, with the roll piston at its end stop "
-        f"{a(2.0, 'LIQUID_FULL', 'roll_piston_saturated_pct'):.1f} % of the time.  Guard trips in liquid modes: {trips}.", "",
+        f"{a(2.0, 'LIQUID_FULL', 'roll_piston_saturated_pct'):.1f} % of the time.  Guard trips in liquid modes: {trips} of "
+        f"{sum(r['runs'] for r in rows_a if r['controller'] != 'ELEVON')} runs, of which {sat_trips} by the saturation guards (nuisance trips; dwell "
+        f"{cfg['control']['guard']['roll_saturation_time_s']:g} s roll, {cfg['control']['guard']['pitch_saturation_time_s']:g} s pitch — "
+        "see S18 for the rate over more gust series and stronger turbulence).", "",
         "## B. Discrete gusts in still air", "",
         report.md_table(rows_b, digits=3), "",
         "Side-gust amplitude the liquid modes survive without a guard trip (0.5 s rise): "
@@ -197,4 +202,4 @@ def run(cfg: dict) -> dict:
         f"{a(1.0, 'ELEVON', 'bank_rms_deg'):.2f} / {a(2.0, 'ELEVON', 'bank_rms_deg'):.2f} deg; 3 m/s side gust: bank peak liquid "
         f"{rows_b[2]['bank_peak_deg']:.1f} deg vs elevon {rows_b[0]['bank_peak_deg']:.1f} deg; liquid survives side gusts up to "
         f"{limit['LIQUID_FULL'][0]:g} m/s; guard trips in turbulence {trips}."))
-    return {"passed": trips == 0, "requirements": {}, "turbulence": rows_a, "discrete": rows_b, "side_gust_limit": limit, "dir": str(out)}
+    return {"passed": trips == 0, "requirements": {}, "turbulence": rows_a, "discrete": rows_b, "side_gust_limit": limit, "saturation_trips": sat_trips, "dir": str(out)}

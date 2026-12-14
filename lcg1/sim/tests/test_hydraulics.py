@@ -126,10 +126,13 @@ def test_loop_dynamics_conserves_volume_without_a_leak(flying_cfg, key):
     assert 0.0 < worst < 0.01 * geo.v_c
     # at rest the books close: cell + syringe + line stretch = the liquid of the half loop
     assert np.allclose(_balance(loop, half0), 0.0, atol=1e-12)
-    assert np.allclose(loop.x, x_cmd, atol=2e-3)
+    # the carriage stops at the adjustable mechanical end stop (D-04; 1.0 = full stroke, the roll loop has none)
+    x_end = np.clip(x_cmd, -loop.x_stop, loop.x_stop)
+    assert loop.x_stop == pytest.approx(float(flying_cfg[key].get("end_stop", {}).get("fraction", 1.0)))
+    assert np.allclose(loop.x, x_end, atol=2e-3)
     # the liquid that left one cell arrived in the other (less the stretch of lines and cells, well under 1 %)
     moved = (loop.v_cell[:, 0] - loop.v_cell[:, 1]) / geo.v_c
-    assert np.allclose(moved, x_cmd, rtol=2e-3)
+    assert np.allclose(moved, x_end, rtol=2e-3)
     assert np.all(np.abs(moved) < np.abs(x_cmd))
     assert np.all(loop.leaked == 0.0) and not loop.cavitation.any()
     # both cells keep liquid at the end stops (the residual volume)

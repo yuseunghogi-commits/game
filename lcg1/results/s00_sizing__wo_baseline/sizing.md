@@ -17,7 +17,7 @@ Work-order values are first-pass estimates; recomputed values are model outputs,
 | Mass with empty spray tank | g | 1722 | 1829 |  |
 | Identified mass risks (not included above) | g | — | 55 | motor_prop +25 g; roll_loop.unit +30 g |
 | Wing loading, reference fill | g/dm2 | 74 | 78.53 |  |
-| C_Lmax | - | 1 | 0.8856 | elevon-trimmed (elevon -10.2 deg at stall); clean wing 0.97 |
+| C_Lmax | - | 1 | 0.8858 | elevon-trimmed (elevon -10.2 deg at stall); clean wing 0.97 |
 | Stall speed, reference fill | m/s | 10.9 | 11.89 | trimmed C_Lmax basis |
 | Stall speed, full tank | m/s | — | 12.04 | trimmed C_Lmax basis |
 | Guard speed 1.25 V_stall, full tank | m/s | — | 15.04 | liquid-mode band 16.0-18.0 m/s (v_ref 17.0); R-03 tolerance +-1.5 m/s |
@@ -48,7 +48,7 @@ Work-order values are first-pass estimates; recomputed values are model outputs,
 | Static margin, pistons centred | % MAC | 9 | 9.001 | neutral point +2.9 mm from ARP (wing -0.5 mm, pod estimate +3.4 mm) |
 | Static margin window (pitch travel only) | % MAC | 6.3 .. 11.7 | 6.5 .. 11.5 |  |
 | Pitch full-travel time, servo class mini_9kg | s | — | 0.803 | with the 0.8 s software slew limit; 0.73 s at full effort |
-| Pitch loop suction-side minimum absolute pressure | kPa | — | 52.09 | line limit 40 kPa; without the slew limit 40 kPa (tube collapse / degassing risk) |
+| Pitch loop suction-side minimum absolute pressure | kPa | — | 52.08 | line limit 40 kPa; without the slew limit 40 kPa (tube collapse / degassing risk) |
 | Spray duration, full tank (200 mL) | s | 40 | 40 | work-order column: 200 mL |
 | Spray track, full tank @17.0 m/s | m | 640 | 680 | work-order column: 200 mL at 16 m/s |
 | Deposition @17.0 m/s | mL/m | 0.31 | 0.2941 | work-order column: at 16 m/s |
@@ -57,10 +57,10 @@ Work-order values are first-pass estimates; recomputed values are model outputs,
 | Cruise current @17.0 m/s | A | — | 4.156 | L/D 10.8; about 23 min on 80 % of the pack |
 | Effective C_m0 at zero elevon (about the neutral point) | - | 0.02 | 0.002413 | airfoil section moment + washout; section data are NeuralFoil estimates (TODO-VERIFY) |
 | Trim speed range with C_m0 = 0.02 (work-order check) | m/s | 19 .. 26 | 19.4 .. 26.4 | reproduces the work-order observation |
-| Elevon trim for 17.0 m/s, pitch piston centred | deg | — | -4.89 | trailing edge up negative; frozen at this value in LIQUID_FULL (D-08) |
+| Elevon trim for 17.0 m/s, pitch piston centred | deg | — | -4.881 | trailing edge up negative; frozen at this value in LIQUID_FULL (D-08) |
 | LIQUID_FULL trim speed, pitch piston full aft / centre / full forward | m/s | — | 14.4 / 17.0 / 19.3 | elevons frozen; the pitch loop moves trim speed by changing static margin |
-| Pitch piston position where trim speed = guard speed | - | — | -0.7564 | aft travel beyond this is unusable in LIQUID_FULL (guard trips first) |
-| Max trim C_L in LIQUID_FULL (piston full aft) | - | — | 0.6102 | below C_Lmax 0.89: the wing cannot be stalled statically with frozen elevons |
+| Pitch piston position where trim speed = guard speed | - | — | -0.7555 | aft travel beyond this is unusable in LIQUID_FULL (guard trips first) |
+| Max trim C_L in LIQUID_FULL (piston full aft) | - | — | 0.6105 | below C_Lmax 0.89: the wing cannot be stalled statically with frozen elevons |
 
 ## Mass budget (150 mL spray), g
 
@@ -68,19 +68,20 @@ Work-order values are first-pass estimates; recomputed values are model outputs,
 |---|---|---|---|
 | airframe | 602 | 602 |  |
 | tip_fins | 0 | 0 | not in the work-order budget |
-| landing_gear | 0 | 0 | not in the work-order budget |
+| launch_landing | 0 | 0 | not in the work-order budget |
 | motor_prop | 75 | 75 |  |
 | esc | 35 | 35 |  |
 | battery | 220 | 220 |  |
 | fc | 30 | 30 |  |
 | avionics | 55 | 55 |  |
+| position_sensors | 0 | 0 | not in the work-order budget |
 | elevon_servos | 28 | 28 |  |
 | roll_unit_dry | 176 | 176 |  |
 | pitch_unit_dry | 61 | 61 |  |
-| cells_tubing | 45 | 66.078 |  |
+| cells_tubing | 45 | 66.069 |  |
 | roll_liquid | 200 | 210 |  |
 | pitch_liquid | 60 | 65 |  |
-| line_fill_liquid | 0 | 70.967 | not in the work-order budget |
+| line_fill_liquid | 0 | 70.957 | not in the work-order budget |
 | spray_hardware | 90 | 90 |  |
 | spray_water | 150 | 150 |  |
 | wiring_misc | 45 | 45 |  |
@@ -93,10 +94,10 @@ Work-order values are first-pass estimates; recomputed values are model outputs,
 - Thrust/weight at the cap: 0.68 vs >= 0.6 -> PASS
 - R-05 (see S1): nominal corners PASS
 
-## Configuration rules from the Gate-1 decisions
+## Configuration rules from the Gate-1 and Gate-2 decisions
 
-- No landing gear in this configuration (bungee launch + belly skid): the 50 g margin rule does not apply.
-- LIQUID_FULL entry check (decision 6): tolerance 0.05 deg = min(static-margin reserve 0.05 deg, share of pitch-loop authority 0.75 deg); 1 mm of CG error = 0.28 deg of elevon trim; YAML value 0.56 deg.
+- Work-order record configuration: tank sizes as written in the work order, no margin rule.
+- LIQUID_FULL entry check (decision 6): tolerance 0.39 deg = min(static-margin reserve 1.03 deg, share of pitch-loop authority 0.26 deg); 1 mm of CG error = 0.28 deg of elevon trim; YAML value 0.35 deg.
 - Directional stability about the CG at C_L 0.44: C_n_beta -0.0154 /rad (wing +0.0011, fins +0.0000, pod -0.0176) vs target 0.050 (decision 4; sizing sweep: S15).
 
 ## Balance

@@ -1,0 +1,49 @@
+loop,case,dwell_s,guard,detect_time_s,bank_at_guard_deg,bank_max_deg,airspeed_min_mps,airspeed_max_mps,altitude_loss_m,recover_time_s,mode_end,R-06
+roll,"roll right cell, straight",0,pitch_saturation,40.56,15.2858,15.3049,17.1836,18.5684,3.45248,0.69,ELEVON,True
+roll,"roll left cell, straight",0,pitch_saturation,17.02,6.152,6.27021,16.757,18.5903,4.29272,0.23,ELEVON,True
+roll,"roll right cell, right turn",0,pitch_saturation,5.68,23.5722,25.3585,16.6919,18.7228,1.14194,1.57,ELEVON,True
+roll,"roll left cell, right turn",0,pitch_saturation,5.22,26.5484,26.7637,16.3965,18.9175,2.20587,2.08,ELEVON,True
+roll,"roll right cell, straight",0.5,roll_saturation,25.36,5.35498,5.35498,17.365,18.438,3.45248,0.14,ELEVON,True
+roll,"roll left cell, straight",0.5,roll_saturation,16.34,5.50387,5.70903,16.7534,18.5789,4.07484,0.16,ELEVON,True
+roll,"roll right cell, right turn",0.5,pitch_saturation,5.68,23.5722,25.3585,16.6919,18.7228,1.14194,1.57,ELEVON,True
+roll,"roll left cell, right turn",0.5,pitch_saturation,5.22,26.5484,26.7637,16.3965,18.9175,2.20587,2.08,ELEVON,True
+roll,"roll right cell, straight",1,roll_saturation,25.86,5.71984,5.71984,17.3871,18.438,3.45248,0.14,ELEVON,True
+roll,"roll left cell, straight",1,roll_saturation,16.84,5.92767,6.13349,16.7555,18.5872,4.24029,0.21,ELEVON,True
+roll,"roll right cell, right turn",1,pitch_saturation,5.68,23.5722,25.3585,16.6919,18.7228,1.14194,1.57,ELEVON,True
+roll,"roll left cell, right turn",1,pitch_saturation,5.22,26.5484,26.7637,16.3965,18.9175,2.20587,2.08,ELEVON,True
+roll,"roll right cell, straight",1.5,roll_saturation,26.36,6.09697,6.09697,17.4069,18.438,3.45248,0.19,ELEVON,True
+roll,"roll left cell, straight",1.5,pitch_saturation,17.02,6.152,6.27021,16.757,18.5903,4.29272,0.23,ELEVON,True
+roll,"roll right cell, right turn",1.5,pitch_saturation,5.68,23.5722,25.3585,16.6919,18.7228,1.14194,1.57,ELEVON,True
+roll,"roll left cell, right turn",1.5,pitch_saturation,5.22,26.5484,26.7637,16.3965,18.9175,2.20587,2.08,ELEVON,True
+roll,"roll right cell, straight",2.5,roll_saturation,27.36,6.87881,6.87881,17.4386,18.438,3.45248,0.24,ELEVON,True
+roll,"roll left cell, straight",2.5,pitch_saturation,17.02,6.152,6.27021,16.757,18.5903,4.29272,0.23,ELEVON,True
+roll,"roll right cell, right turn",2.5,pitch_saturation,5.68,23.5722,25.3585,16.6919,18.7228,1.14194,1.57,ELEVON,True
+roll,"roll left cell, right turn",2.5,pitch_saturation,5.22,26.5484,26.7637,16.3965,18.9175,2.20587,2.08,ELEVON,True
+roll,"roll right cell, straight",4,roll_saturation,28.86,8.08523,8.08523,17.4644,18.438,3.45248,0.34,ELEVON,True
+roll,"roll left cell, straight",4,pitch_saturation,17.02,6.152,6.27021,16.757,18.5903,4.29272,0.23,ELEVON,True
+roll,"roll right cell, right turn",4,pitch_saturation,5.68,23.5722,25.3585,16.6919,18.7228,1.14194,1.57,ELEVON,True
+roll,"roll left cell, right turn",4,pitch_saturation,5.22,26.5484,26.7637,16.3965,18.9175,2.20587,2.08,ELEVON,True
+pitch,"pitch nose cell, straight",0,none,n/a,n/a,0.16804,16.5795,17.4969,0.517639,0,LIQUID_FULL,True
+pitch,"pitch tail cell, straight",0,none,n/a,n/a,0.137651,17.4969,18.3601,2.87596,0,LIQUID_FULL,True
+pitch,"pitch nose cell, right turn",0,none,n/a,n/a,25.3641,17.0789,18.4001,0.361977,0,LIQUID_FULL,True
+pitch,"pitch tail cell, right turn",0,none,n/a,n/a,25.364,18.3813,20.153,7.88937,5.25,LIQUID_FULL,True
+pitch,"pitch nose cell, straight",1,none,n/a,n/a,0.16804,16.5795,17.4969,0.517639,0,LIQUID_FULL,True
+pitch,"pitch tail cell, straight",1,none,n/a,n/a,0.137651,17.4969,18.3601,2.87596,0,LIQUID_FULL,True
+pitch,"pitch nose cell, right turn",1,none,n/a,n/a,25.3641,17.0789,18.4001,0.361977,0,LIQUID_FULL,True
+pitch,"pitch tail cell, right turn",1,pitch_saturation,3.14,25.0256,25.6283,16.2594,18.9993,2.46449,2.26,ELEVON,True
+pitch,"pitch nose cell, straight",2,none,n/a,n/a,0.16804,16.5795,17.4969,0.517639,0,LIQUID_FULL,True
+pitch,"pitch tail cell, straight",2,none,n/a,n/a,0.137651,17.4969,18.3601,2.87596,0,LIQUID_FULL,True
+pitch,"pitch nose cell, right turn",2,none,n/a,n/a,25.3641,17.0789,18.4001,0.361977,0,LIQUID_FULL,True
+pitch,"pitch tail cell, right turn",2,pitch_saturation,4.14,25.0351,25.7068,15.9379,19.4794,3.92889,2.96,ELEVON,True
+pitch,"pitch nose cell, straight",4,none,n/a,n/a,0.16804,16.5795,17.4969,0.517639,0,LIQUID_FULL,True
+pitch,"pitch tail cell, straight",4,none,n/a,n/a,0.137651,17.4969,18.3601,2.87596,0,LIQUID_FULL,True
+pitch,"pitch nose cell, right turn",4,none,n/a,n/a,25.3641,17.0789,18.4001,0.361977,0,LIQUID_FULL,True
+pitch,"pitch tail cell, right turn",4,pitch_saturation,6.14,25.2295,25.7831,15.4742,20.1023,6.66379,4.36,ELEVON,True
+pitch,"pitch nose cell, straight",6,none,n/a,n/a,0.16804,16.5795,17.4969,0.517639,0,LIQUID_FULL,True
+pitch,"pitch tail cell, straight",6,none,n/a,n/a,0.137651,17.4969,18.3601,2.87596,0,LIQUID_FULL,True
+pitch,"pitch nose cell, right turn",6,none,n/a,n/a,25.3641,17.0789,18.4001,0.361977,0,LIQUID_FULL,True
+pitch,"pitch tail cell, right turn",6,pitch_saturation,8.16,25.4248,25.7851,15.6106,20.153,7.8657,4.54,ELEVON,True
+pitch,"pitch nose cell, straight",8,none,n/a,n/a,0.16804,16.5795,17.4969,0.517639,0,LIQUID_FULL,True
+pitch,"pitch tail cell, straight",8,none,n/a,n/a,0.137651,17.4969,18.3601,2.87596,0,LIQUID_FULL,True
+pitch,"pitch nose cell, right turn",8,none,n/a,n/a,25.3641,17.0789,18.4001,0.361977,0,LIQUID_FULL,True
+pitch,"pitch tail cell, right turn",8,pitch_saturation,10.16,25.3082,25.7251,15.9789,20.153,7.88937,4.24,ELEVON,True

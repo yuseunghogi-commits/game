@@ -319,6 +319,9 @@ class LoopDynamics:
         cls = cfg["servo_classes"][cfg[key]["servo"]["class"]]
         self.travel = h.travel
         self.sin_t = np.sin(h.travel)
+        # adjustable mechanical end stops of the carriage (share of the stroke each way)
+        self.x_stop = float(cfg[key].get("end_stop", {}).get("fraction", 1.0))
+        self.theta_stop = float(np.arcsin(min(self.x_stop, 1.0) * self.sin_t))
         self.R, self.A = h.arm, geo.area
         self.t_stall = h.servo.stall_torque
         self.w_nl = h.servo.noload_speed * np.broadcast_to(np.asarray(speed_scale, dtype=float), (n,)).copy()
@@ -383,7 +386,7 @@ class LoopDynamics:
         return np.maximum(self.v_cell - self.air_in_cell * self.air_now, 0.0)
 
     def set_x(self, x) -> None:
-        self.theta = np.arcsin(np.clip(x, -1.0, 1.0) * self.sin_t) * np.ones(self.n)
+        self.theta = np.arcsin(np.clip(x, -self.x_stop, self.x_stop) * self.sin_t) * np.ones(self.n)
         self.v_cell = self._v_static()
 
     def _chamber(self, x):
@@ -394,7 +397,7 @@ class LoopDynamics:
         return np.clip(self.half_liq + self.air - self._chamber(self.x), 0.0, self.v_cell_max)
 
     def step(self, x_cmd, dt: float) -> None:
-        th_cmd = np.arcsin(np.clip(x_cmd, -1.0, 1.0) * self.sin_t)
+        th_cmd = np.arcsin(np.clip(x_cmd, -self.x_stop, self.x_stop) * self.sin_t)
         err = th_cmd - self.theta
         d = np.sign(err)
         aerr = np.abs(err)
@@ -421,7 +424,7 @@ class LoopDynamics:
         w = np.minimum(np.minimum(w_full, aerr / self.tau_ss), aerr / dt) * moving
         w = np.where(self.jam, 0.0, w)
         self.omega = d * w
-        self.theta = np.clip(self.theta + self.omega * dt, -self.travel, self.travel)
+        self.theta = np.clip(self.theta + self.omega * dt, -self.theta_stop, self.theta_stop)
         v = arm * self.omega
         self.v_carriage = v
         av, sgn = np.abs(v), np.sign(v)

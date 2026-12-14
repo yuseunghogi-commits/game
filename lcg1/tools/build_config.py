@@ -6,8 +6,9 @@
 
 CALC values (sim/sizing.py:solve_calc_values): roll-loop line bore, servo class
 and slew limit (selection rule), piston-face offset, spray tank capacity (cap
-margin rule), balance station, spray-bag station, thrust-line height, main gear
-station and height, elevon-trimmed C_Lmax, trim-check tolerance.
+margin rule), balance station, spray-bag station, hook station, thrust-line
+height, tip-fin split and tail-bumper depth (belly-landing rules),
+elevon-trimmed C_Lmax, trim-check tolerance.
 
 The R80 comparison variant (Gate-1 decision 2) is derived from the baseline and
 the ``comparison_variants.r80`` block of the YAML with the same rules.
@@ -32,7 +33,7 @@ import yaml
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 
 from sim import yamledit  # noqa: E402
-from sim.config import DEFAULT_CONFIG, VARIANT_DIR, load_config, results_dir  # noqa: E402
+from sim.config import DEFAULT_CONFIG, VARIANT_DIR, deep_merge, load_config, results_dir  # noqa: E402
 from sim.sizing import solve_calc_values  # noqa: E402
 
 # dotted YAML path -> function(cfg) returning the value to store
@@ -46,10 +47,19 @@ CALC_PATHS = {
     "spray.bag.pos_m": lambda c: c["spray"]["bag"]["pos_m"],
     "mass.cg_target.balance_x_m": lambda c: c["mass"]["cg_target"]["balance_x_m"],
     "propulsion.thrust_pos_m": lambda c: c["propulsion"]["thrust_pos_m"],
-    "landing_gear.main.x_m": lambda c: c["landing_gear"]["main"]["x_m"],
-    "landing_gear.main.z_m": lambda c: c["landing_gear"]["main"]["z_m"],
+    "launch_landing.hook.x_m": lambda c: c["launch_landing"]["hook"]["x_m"],
+    "launch_landing.tail_bumper.drop_below_skid_m": lambda c: c["launch_landing"]["tail_bumper"]["drop_below_skid_m"],
+    "tip_fins.fraction_above": lambda c: c["tip_fins"]["fraction_above"],
     "aero.cl_max_trimmed": lambda c: c["aero"]["cl_max_trimmed"],
     "control.trim_check.tolerance_deg": lambda c: c["control"]["trim_check"]["tolerance_deg"],
+    "pitch_loop.end_stop.fraction": lambda c: c["pitch_loop"]["end_stop"]["fraction"],
+    "pitch_loop.end_stop.fraction_after_np": lambda c: c["pitch_loop"]["end_stop"]["fraction_after_np"],
+    "spray.logic.agl_min_m": lambda c: c["spray"]["logic"]["agl_min_m"],
+    "spray.logic.agl_max_m": lambda c: c["spray"]["logic"]["agl_max_m"],
+    "spray.logic.modes.low.agl_min_m": lambda c: c["spray"]["logic"]["modes"]["low"]["agl_min_m"],
+    "spray.logic.modes.dump.agl_min_m": lambda c: c["spray"]["logic"]["modes"]["dump"]["agl_min_m"],
+    "spray.logic.modes.dump.agl_max_m": lambda c: c["spray"]["logic"]["modes"]["dump"]["agl_max_m"],
+    "spray.logic.drift.settling_speed_mps": lambda c: c["spray"]["logic"]["drift"]["settling_speed_mps"],
 }
 
 
@@ -60,6 +70,8 @@ def selected_v_ref(variant: str | None = None) -> float | None:
     if not path.exists():
         return None
     sel = json.loads(path.read_text(encoding="utf-8"))
+    if sel.get("confirmed_by_user") or bool(load_config()["flight"].get("v_ref_confirmed", False)):
+        return None                              # Gate-2 decision C: the reference speed is no longer chosen by S12
     return float(sel["v_ref_selected"]) if sel.get("a_candidate_qualifies") else None
 
 
@@ -90,8 +102,9 @@ def scale_roll_unit(cfg: dict, volume_m3: float) -> None:
 def build_variant(base: dict, name: str) -> tuple[dict, dict]:
     """Overlay (dict) for a comparison variant and its CALC report."""
     spec = base["comparison_variants"][name]
-    cfg = copy.deepcopy(base)
-    scale_roll_unit(cfg, float(spec["roll_displaced_volume_m3"]))
+    cfg = deep_merge(copy.deepcopy(base), spec.get("overrides") or {})
+    if "roll_displaced_volume_m3" in spec:
+        scale_roll_unit(cfg, float(spec["roll_displaced_volume_m3"]))
     if "roll_line_id_candidates_m" in spec:
         cfg["roll_loop"]["lines"]["id_candidates_m"] = list(spec["roll_line_id_candidates_m"])
     if "servo_torque_margin" in spec:
@@ -104,7 +117,7 @@ def build_variant(base: dict, name: str) -> tuple[dict, dict]:
                                       "generated_by": "tools/build_config.py --apply (do not edit by hand)"}}
     paths = list(CALC_PATHS) + ["roll_loop.displaced_volume_m3", "roll_loop.unit.structure_mass_kg",
                                 "roll_loop.unit.carriage_mass_kg", "roll_loop.lines.id_candidates_m", "servo_model.torque_margin",
-                                "flight.v_ref"]
+                                "flight.v_ref", "pitch_loop.end_stop.state"]
     for dotted in paths:
         new = _get(cfg, dotted)
         if new != _get(base, dotted):
@@ -134,7 +147,8 @@ def main() -> int:
         cfg["flight"]["v_ref"] = v_sel           # the CALC values below belong to the selected speed
     stored, new, calc = calc_report(cfg)
     if v_sel is None:
-        print(f"flight.v_ref {v_yaml:g} m/s (no S12 selection found: run `python -m sim.run s12`)")
+        print(f"flight.v_ref {v_yaml:g} m/s" + (" (confirmed at Gate 2; S12 checks it)" if cfg["flight"].get("v_ref_confirmed")
+                                                else " (no S12 selection found: run `python -m sim.run s12`)"))
     else:
         print(f"flight.v_ref {v_yaml:g} m/s, S12 selection {v_sel:g} m/s" + ("" if v_sel == v_yaml else "   <-- differs: repeat all scenarios after --apply"))
         if v_sel != v_yaml:
@@ -157,6 +171,8 @@ def main() -> int:
     for name in base.get("comparison_variants", {}):
         overlay, vcalc = build_variant(base, name)
         cap = vcalc["spray_capacity"]
+        if vcalc.get("end_stops"):
+            print(f"variant {name}: pitch end stops {overlay.get('pitch_loop', {}).get('end_stop', {}).get('fraction', base['pitch_loop']['end_stop']['fraction'])}")
         print(f"variant {name}: lines {vcalc['roll_line_id_m'] * 1e3:.0f} mm, servo {vcalc['roll_servo_class']}, "
               f"tank {vcalc['tank_max_m3'] * 1e6:.0f} mL, margin to cap at that tank {cap['margin_at_capacity_kg'] * 1e3:+.1f} g "
               f"({'within' if cap['margin_at_capacity_kg'] >= 0 else 'OVER'} the cap) -> "

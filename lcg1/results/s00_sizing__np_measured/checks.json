@@ -1,0 +1,240 @@
+{
+ "checks": {
+  "R-08_mass": {
+   "mass_full_kg": 1.8700701659217738,
+   "cap_kg": 1.95,
+   "margin_kg": 0.07992983407822618,
+   "pass": true,
+   "mass_nominal_kg": 1.8700701659217738,
+   "pass_nominal_fill": true,
+   "risk_kg": 0.025,
+   "pass_with_risk": true,
+   "required_margin_kg": 0.07500000000000001,
+   "pass_margin_rule": true,
+   "margin_after_risk_kg": 0.05492983407822618,
+   "legal_class_pass": true
+  },
+  "D-09": {
+   "v_stall": 11.554228936674388,
+   "v_eval": 13.865074724009265,
+   "de_trim_deg": -6.7973561232017365,
+   "roll_throw_available_deg": 15.0,
+   "elevon_moment_Nm": 2.5058159969009792,
+   "liquid_moment_1g_Nm": 0.25889555999999997,
+   "ratio_1g": 9.678868177194616,
+   "n_max": 1.44,
+   "ratio_at_n_max": 6.721436234162929,
+   "required": 3.0,
+   "pass": true
+  },
+  "R-05": {
+   "sm_min_allowed": 0.05,
+   "sm_max_allowed": 0.12,
+   "cases": [
+    {
+     "bag_error_mm": 0.0,
+     "sm_min": 0.061216786801344326,
+     "sm_max": 0.10876109702237573,
+     "sm_pass": true,
+     "lateral_asymmetry_mm": 1.4826103619615569e-15,
+     "lateral_authority_mm": 14.117117357993466,
+     "lateral_fraction": 1.050221744541966e-16,
+     "lateral_pass": true
+    },
+    {
+     "bag_error_mm": 5.0,
+     "sm_min": 0.061216786801344326,
+     "sm_max": 0.10876109702237573,
+     "sm_pass": true,
+     "lateral_asymmetry_mm": 0.30747509397144723,
+     "lateral_authority_mm": 14.117117357993466,
+     "lateral_fraction": 0.021780303030302935,
+     "lateral_pass": true
+    },
+    {
+     "bag_error_mm": 10.0,
+     "sm_min": 0.059828815837001524,
+     "sm_max": 0.11015095156266815,
+     "sm_pass": true,
+     "lateral_asymmetry_mm": 0.6149501879428959,
+     "lateral_authority_mm": 14.117117357993466,
+     "lateral_fraction": 0.043560606060605966,
+     "lateral_pass": true
+    },
+    {
+     "bag_error_mm": 20.0,
+     "sm_min": 0.05697803395938198,
+     "sm_max": 0.11300173344028769,
+     "sm_pass": true,
+     "lateral_asymmetry_mm": 1.2299003758857934,
+     "lateral_authority_mm": 14.117117357993466,
+     "lateral_fraction": 0.08712121212121204,
+     "lateral_pass": true
+    }
+   ],
+   "pass_nominal": true
+  },
+  "thrust_to_weight": {
+   "value": 0.6810354317442416,
+   "required": 0.6,
+   "pass": true
+  },
+  "belly": {
+   "z_skid_m": 0.0762,
+   "roll_to_tip_strike_deg": 5.118474994738295,
+   "roll_to_bare_wing_tip_deg": 7.42135872467149,
+   "pitch_to_prop_strike_deg": 16.737605087603644,
+   "pitch_to_bumper_contact_deg": 1.4782726566888695,
+   "prop_low_point": "folded blades",
+   "prop_disc_below_skid_m": 0.06380000000000001,
+   "nozzle_above_ground_level_m": 0.0412,
+   "nozzle_above_ground_at_tip_strike_m": 0.024709278681825788,
+   "lowest_liquid_item": "pitch_loop.syringe_minus_liquid",
+   "lowest_liquid_above_skid_m": 0.008200000000000013,
+   "lowest_liquid_above_floor_m": 0.005500000000000005,
+   "hook_above_skid_m": 0.0012000000000000066,
+   "tail_bumper_below_skid_m": 0.007999999999999993,
+   "alpha_stall_deg": 14.342329697767855,
+   "checks": {
+    "tip_strike_roll": true,
+    "prop_protected_in_pitch": true,
+    "folding_propeller": true,
+    "nozzle_clear": true,
+    "liquid_above_skid": true,
+    "hook_not_proud": true,
+    "prop_rule_covers_stall_attitude": true
+   },
+   "pass": true,
+   "drag_cd0": 0.0001984126984126984,
+   "mass_kg": 0.0328872,
+   "hook_ahead_of_cg_m": 0.18000310045715012,
+   "elevon_at_stall_deg": -9.852350496447945
+  },
+  "spray_capacity": {
+   "dry_mass_kg": 1.7550701659217738,
+   "room_kg": 0.11992983407822622,
+   "capacity_m3": 0.000115,
+   "feasible": true,
+   "required_margin_kg": 0.07500000000000001,
+   "margin_at_capacity_kg": 0.07992983407822617,
+   "margin_at_min_kg": 0.09492983407822617,
+   "target_m3": 0.00015,
+   "target_reached": false,
+   "margin_at_target_kg": 0.04492983407822618
+  },
+  "trim_check": {
+   "authority_deg": 1.186479557804739,
+   "sm_reserve": 0.009842023632485652,
+   "tol_sm_deg": 0.5368294131511033,
+   "tol_authority_deg": 0.5932397789023695,
+   "tolerance_deg": 0.54,
+   "design_tolerance_deg": 0.5368294131511033,
+   "set_by": "static-margin reserve",
+   "meaningful": true,
+   "error_terms_deg": {
+    "servo dead band": 0.1,
+    "linkage free play": 0.1,
+    "airspeed repeatability": 0.15491129383902344,
+    "spray volume estimate": 0.028507496064023773,
+    "turbulence residual": 0.1
+   },
+   "error_rss_deg": 0.23411575404214172,
+   "floor_deg": 0.3511736310632126,
+   "free_play_allowed_deg": 1.1542783016472213,
+   "resolution_deg": 0.05,
+   "cg_error_at_tolerance_mm": 2.1230506374585625,
+   "cg_resolution_mm": 0.9258799698412902,
+   "de_per_mm_cg_deg": 0.2528575643366307,
+   "trim_speed_per_deg_mps": 1.887508510889841
+  },
+  "directional": {
+   "Cnb_wing": 0.0009676336153298814,
+   "Cnb_fins": 0.06176540030512059,
+   "Cnb_pod": -0.017647100090029354,
+   "Cnb_total_arp": 0.045085933830421115,
+   "Cnb_total_cg": 0.052824444968717466,
+   "Clb_total": -0.05402201398792357,
+   "target": 0.05,
+   "CL": 0.38796794653310873
+  }
+ },
+ "balance": {
+  "x_cg_target": 0.02119908175845069,
+  "x_cg_now": 0.021196899542849874,
+  "static_margin_now": 0.08498988369983483,
+  "static_margin_target": 0.085,
+  "balance_component": "battery",
+  "x_now": 0.3028,
+  "x_required": 0.30281854952859405,
+  "bag_x_now": 0.0212
+ },
+ "cl_max": {
+  "CL_max_trimmed": 0.8889785357011708,
+  "de_at_stall": -0.17195595522351453,
+  "alpha_stall": 0.2503208756326123,
+  "CL_max_clean": 0.9653076488972444,
+  "eta_critical": 0.28928571428571437
+ },
+ "servo_travel_times": {
+  "mini_9kg": 1.3629999999998825,
+  "std_20kg": 0.8875999999999349,
+  "std_35kg": 0.6603999999999599,
+  "std_45kg_hv": 0.5531999999999717
+ },
+ "trim_ref": {
+  "de_ref_deg": -4.121249875957854,
+  "alpha_deg": 6.200904486821914,
+  "CL": 0.38796794653310873,
+  "thrust_N": 1.891045062916061
+ },
+ "stall": {
+  "v_stall_nominal": 11.554228936674388,
+  "v_stall_full": 11.554228936674388,
+  "cl_max_design": 0.89,
+  "v_stall_empty": 11.193328755304526,
+  "v_guard": 14.442786170842986
+ },
+ "speed_band": [
+  16.5,
+  18.5
+ ],
+ "aero": {
+  "CL0": -0.0044813495653203,
+  "CLa": 4.214984907079079,
+  "Cm0": 0.002830359569383532,
+  "Cma": 0.055952062900297916,
+  "Cma_wing": -0.01073410944110141,
+  "CLde": 0.8859036925114353,
+  "Cmde": -0.4075365635646507,
+  "x_np_m": 0.00286349235909848,
+  "x_np_wing_m": -0.0005493459717667904,
+  "CYb": -0.43809300257254097,
+  "Clb": -0.05402201398792357,
+  "Cnb": 0.045085933830421115,
+  "Clp": -0.44136658318806765,
+  "Cnp": -0.06658076278456526,
+  "CYp": 0.08763333084025476,
+  "CLq": 4.130268996021496,
+  "Cmq": -1.2544152622005582,
+  "Clr": 0.047078969818298344,
+  "Cnr": -0.020919478659203055,
+  "CYr": 0.12297260414926124,
+  "Clda": 0.26555466689995594,
+  "Cnda": 0.013538407540876827
+ },
+ "aero_backend": "asb",
+ "inertia_nominal": {
+  "Ixx": 0.06180756565020195,
+  "Iyy": 0.07119211590238425,
+  "Izz": 0.13061098745430674,
+  "Ixz": -0.0004220318031842147
+ },
+ "roll_moment": {
+  "cell_Nm": 0.24712757999999999,
+  "parasitic_Nm": 0.01176798000000001,
+  "total_Nm": 0.25889555999999997,
+  "analytic_rho_Vc_g_arm_Nm": 0.24712757999999999,
+  "parasitic_fraction": 0.04761904761904766,
+  "pitch_coupling_kgm": 5.3279996361736e-06
+ }
+}

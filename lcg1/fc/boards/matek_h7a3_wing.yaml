@@ -1,0 +1,171 @@
+# Board profile: Matek H7A3-WING on the ArduPilot "MatekH7A3-Wing" target.
+#
+# Every board fact below was read at tag Plane-4.7.3 (commit d9c5097c3d8333435712ffed86bca8ce00c4bb46) from
+#   W:   libraries/AP_HAL_ChibiOS/hwdef/MatekH7A3-Wing/hwdef.dat   (11 lines; includes the file below)
+#   INC: libraries/AP_HAL_ChibiOS/hwdef/MatekH7A3/hwdef.inc        (shared with the H7A3-SLIM target)
+# "W Lnn" / "INC Lnn" give the line.  Default protocols and parameter numbers are firmware facts; their
+# source lines are in ../API_NOTES.md.
+# The README.md of the Wing directory is largely the H7A3-SLIM text (it says "H7A3-SLIM", "36 x 36mm PCB",
+# "W25N01GV dataflash"), so README-only statements are quoted as such and repeated under todo_verify.
+# Nothing was tested on hardware.
+
+board:
+  name: "Matek H7A3-WING"
+  hwdef: MatekH7A3-Wing
+  firmware_target: MatekH7A3-Wing       # waf board name = hwdef directory name (exact spelling and case)
+  min_firmware: "Plane-4.7.0"           # hwdef.dat is HTTP 404 at Plane-4.5.7 / 4.6.0 / 4.6.3, present from Plane-4.7.0
+  status_note: >-
+    New target in 4.7 ("MatekH7A3-Wing support" in the 4.7.0-beta release notes).  MCU STM32H7A3xx (INC L5),
+    2048 kB flash (INC L10).  Scripting is compiled in (flash limit above 1024 kB, no hwdef line disables
+    it).  The slim sibling target MatekH7A3 uses dataflash + littlefs and has its own defaults.parm; neither
+    applies to this target.
+
+source:
+  hwdef_url: https://github.com/ArduPilot/ardupilot/blob/Plane-4.7.3/libraries/AP_HAL_ChibiOS/hwdef/MatekH7A3-Wing/hwdef.dat
+  hwdef_include_url: https://github.com/ArduPilot/ardupilot/blob/Plane-4.7.3/libraries/AP_HAL_ChibiOS/hwdef/MatekH7A3/hwdef.inc
+  readme_url: https://github.com/ArduPilot/ardupilot/blob/Plane-4.7.3/libraries/AP_HAL_ChibiOS/hwdef/MatekH7A3-Wing/README.md
+  tag: Plane-4.7.3
+
+# SERIAL_ORDER OTG1  USART1 USART2 USART3 UART4 UART5 USART6   (INC L87)
+# "pads" are the silk names assumed from the UART number (todo_verify); MCU pins are from the hwdef.
+# Default protocols are the firmware defaults: the Wing directory has no defaults.parm, and the build
+# script only looks in the board's own directory, so the SLIM defaults.parm is not applied.
+serial:
+  - {index: 0, uart: OTG1,   pads: "USB",     notes: "USB (PA11/PA12, INC L32-L33); default protocol 2 (MAVLink2)"}
+  - {index: 1, uart: USART1, pads: "TX1/RX1", notes: "TX PB14, RX PB15 (INC L90-L91), DMA allowed; default protocol 2 (MAVLink2)"}
+  - {index: 2, uart: USART2, pads: "TX2/RX2", notes: "TX PA2, RX PA3 (INC L94-L95), DMA allowed; firmware default protocol 2 (MAVLink2); README claims 23 (RCIN) by default: todo_verify"}
+  - {index: 3, uart: USART3, pads: "TX3/RX3", notes: "TX PC10, RX PC11 (INC L98-L99), DMA allowed; default protocol 5 (GPS)"}
+  - {index: 4, uart: UART4,  pads: "TX4/RX4", notes: "TX PA0, RX PA1, NODMA (INC L102-L103); default protocol 5 (GPS)"}
+  - {index: 5, uart: UART5,  pads: "TX5/RX5", notes: "TX PC12, RX PD2, NODMA (INC L106-L107); default protocol -1 (None)"}
+  - {index: 6, uart: USART6, pads: "TX6/RX6", notes: "TX PC6, RX PC7, NODMA (INC L110-L111); a normal UART RX (no pulse-input pin on this board); default protocol -1 (None)"}
+
+roles:
+  rc_crsf:
+    serial: 6
+    uart: USART6
+    work_order_uart: UART6
+    params: {SERIAL6_PROTOCOL: 23}
+    note: >-
+      Same UART as the work order; RX6 is a real UART RX here, no BRD_ALT_CONFIG needed.  USART6 has no DMA
+      (NODMA); CRSF at 420 kbaud without DMA is not bench-tested (todo_verify).  The README recommends USART2
+      (SERIAL2, DMA capable) for serial RC.  Fallback if USART6 drops frames: receiver on USART2 (SERIAL2=23)
+      and GPS on USART3 (SERIAL3=5, the firmware default).  Only one port may be RCIN.
+  gps:
+    serial: 2
+    uart: USART2
+    work_order_uart: UART2
+    params: {SERIAL2_PROTOCOL: 5}
+    note: "Same UART as the work order.  SERIAL2 must be set to 5 explicitly (firmware default is MAVLink2)."
+  telemetry:
+    serial: 3
+    uart: USART3
+    work_order_uart: UART7
+    params: {SERIAL3_PROTOCOL: 2}
+    note: >-
+      UART7 does not exist on this board (six UARTs: 1..6).  USART3 is the nearest free UART that allows
+      DMA; SERIAL3 must be changed from its firmware default 5 (GPS) to 2 (MAVLink2).  UART4 (SERIAL4) and
+      UART5 (SERIAL5) are the NODMA alternatives.
+  vtx_displayport:
+    serial: 1
+    uart: USART1
+    work_order_uart: UART1
+    params: {SERIAL1_PROTOCOL: 42, OSD_TYPE: 5}
+    note: >-
+      Same UART as the work order.  Protocol 42 = MSP DisplayPort (baud default becomes 115); SERIAL1 must be
+      changed from its firmware default 2.  To keep the on-board analog OSD as well, leave OSD_TYPE=1 and set
+      OSD_TYPE2=5 instead.
+
+pwm_outputs:
+  count: 11
+  groups: [[1, 2], [3, 4], [5, 6, 7, 8], [9, 10], [11]]
+  notes: >-
+    Timers: TIM1 (1,2), TIM2 (3,4), TIM3 (5-8), TIM4 (9,10), TIM16 (11) (INC L119-L129); the README lists the
+    same five groups.  Outputs 1, 2, 3, 5 and 8 carry the BIDIR flag (bidirectional DShot capable).  Outputs
+    of one group share one timer, so they share one output mode / rate type.  SERVO_RATE is a single rate for
+    all normal PWM outputs.  GPIO numbers for SERVOn_FUNCTION=-1 are 50..60 for outputs 1..11.  Which output
+    the pad labels S1..S11 map to is assumed to be the same number (todo_verify).
+
+i2c:
+  buses:
+    - hal_index: 0
+      name: I2C3
+      external_pads: true               # the only bus; hwdef: "no built-in compass, but probe the i2c bus for all possible external compass types" (INC L158-L159)
+      onboard_devices:
+        - {name: SPL06, address: 0x76}  # BARO SPL06 I2C:0:0x76 (INC L166)
+      notes: >-
+        "ONE I2C bus" (INC L55): I2C_ORDER I2C3, SCL PA8, SDA PC9 (INC L56-L58).  Everything external
+        (compass, airspeed, ADC) shares this bus with the baro at 0x76.  Set ARSPD_BUS=0 (its default is 1,
+        a bus this board does not have).  Lua: i2c:get_device(0, addr).  Do not use an MS5525 at 0x76
+        (ARSPD_TYPE 3 or 4); see ../API_NOTES.md section 13.
+  notes: >-
+    HAL_I2C_INTERNAL_MASK 0 (INC L162): the bus is treated as external and probed for every compass type.
+
+adc:
+  vbat_pin: 10                          # PC0 (INC L62, L68)
+  curr_pin: 11                          # PC1 (INC L63, L69)
+  vbat2_pin: 18                         # PA4 (INC L64, L70)
+  curr2_pin: 8                          # PC5 (INC L65, L71)
+  rssi_pin: null                        # no RSSI ADC pin in the hwdef
+  airspeed_pin: null                    # no analog airspeed pin in the hwdef
+  spare_analog_pins: []
+  notes: >-
+    The hwdef defines exactly these four ADC pins, all with SCALE(1).  From Lua, analog:channel():set_pin(n)
+    accepts only 10, 11, 18 and 8.  Pins 8 (CU2) and 18 (VB2) could read the two potentiometers only if the
+    second battery monitor is not used, and 18 sits behind the board's VB2 voltage divider.  The I2C ADC
+    route is the clean one on this board.
+
+battery_defaults:
+  volt_mult: 21.0                       # HAL_BATT_VOLT_SCALE (INC L72) -> BATT_VOLT_MULT default
+  amp_per_volt: 40.0                    # HAL_BATT_CURR_SCALE (INC L73) -> BATT_AMP_PERVLT default
+  monitor: 4                            # HAL_BATT_MONITOR_DEFAULT (INC L67): analog voltage and current
+  batt2_volt_mult: 21.0                 # HAL_BATT2_VOLT_SCALE (INC L74)
+  batt2_amp_per_volt: null              # no HAL_BATT2_CURR_SCALE in the hwdef
+
+logging:
+  medium: sdcard
+  scripts_location: "/APM/scripts on the SD card (modules in /APM/scripts/modules)"
+  note: >-
+    SD card on SPI2 (SPIDEV sdcard, W L9; SD_CS = PC14, INC L53) with FATFS (HAL_OS_FATFS_IO 1, W L11).  This
+    target has no DATAFLASH line and no dataflash SPIDEV (only the SLIM target MatekH7A3 has
+    "DATAFLASH littlefs:w25nxx"), so the LOG_BACKEND_TYPE default is 1 (File) and scripts are read from the
+    card.  Without a card there are no logs and no Lua scripts.  SPI SD access is slower than SDMMC;
+    log-rate headroom is not measured.
+
+onboard:
+  imu: ["ICM42688 (SPI1)"]              # INC L143-L145
+  baro: "SPL06, I2C3 (HAL bus 0), 0x76; all other baro drivers are compiled out (INC L166-L168)"
+  osd: "AT7456E per the hwdef comment, MAX7456 driver on SPI1 (INC L149-L150); OSD_TYPE default 1 (INC L153)"
+  compass: null                         # none on board (INC L158)
+  can: "CAN2 (PB12/PB13, INC L115-L116)"
+  gpio: "PINIO1 = GPIO 81 (PC13), default low, RELAY1_PIN default 81 (INC L135-L136)"
+  buzzer: "PB9, TIM17 (INC L132)"
+
+bec:
+  servo_rail: null
+  source: todo_verify
+  readme_statements:                    # README text shared with the SLIM board; not hwdef facts
+    - "9V, 2A BEC for powering Video Transmitter and camera controlled by GPIO"
+    - "5V, 2A BEC for internal and peripherals"
+    - "GPIO 81 controls the 9V BEC output to pins marked \"9V\". Setting this GPIO high removes voltage supply to pins."
+    - "2S - 6S Lipo input voltage with voltage monitoring"
+
+gate2_claims:                           # board facts stated in the Gate-2 decision (item 13: the user's reading of the
+                                        # manufacturer's product page), compared with hwdef / README
+  - {claim: "6 UARTs", result: agrees, evidence: "SERIAL_ORDER has USART1..USART6 (INC L87); README '6x UARTs'"}
+  - {claim: "11 PWM outputs", result: agrees, evidence: "PWM(1)..PWM(11) (INC L119-L129)"}
+  - {claim: "one I2C bus", result: agrees, evidence: "I2C_ORDER I2C3 (INC L56)"}
+  - {claim: "ADC pads Vbat / Current / VB2 / Cur2 only", result: agrees, evidence: "four ADC pins (INC L62-L65)"}
+  - {claim: "digital I2C airspeed only", result: consistent, evidence: "no analog airspeed pin in the hwdef; not stated in the README"}
+  - {claim: "Vx servo BEC 8 A", result: not_confirmed, evidence: "not in hwdef or README"}
+
+todo_verify:
+  - "Servo rail (Vx) BEC voltage and current ('8 A' in the Gate-2 decision, from the manufacturer's product page): not in the hwdef and not in the README."
+  - "README BEC lines (9 V 2 A, 5 V 2 A), input range (2S-6S, Vbat pad 5.5-30 V, VB2 max 69 V) and the GPIO 81 / 9 V switch: README text copied from the H7A3-SLIM board; confirm for the Wing board."
+  - "Default SERIALn_PROTOCOL values: source reading says firmware defaults apply (SERIAL1 2, SERIAL2 2, SERIAL3 5, SERIAL4 5, SERIAL5 -1, SERIAL6 -1); the README says SERIAL2 = 23 by default.  Set every SERIALn_PROTOCOL explicitly."
+  - "Silk-screen pad names (TXn/RXn, S1..S11, SDA/SCL, Vbat/Curr/VB2/CU2): the hwdef only gives MCU pins; the names used here are assumed or taken from the README."
+  - "CRSF at 420 kbaud on USART6 without DMA (NODMA): not bench-tested."
+  - "Current sensor scale: 40 A/V is the hwdef default; the README says to set it for the external sensor."
+  - "Allowed input voltage on the CU2 pad (pin 8) and the VB2 divider ratio (pin 18) if they are used for potentiometers."
+  - "SD card over SPI: logging and script loading are enabled by the hwdef, but write-rate headroom is not measured."
+  - "Whether the Wing board carries the W25N01GV dataflash the README lists: this firmware target does not use it."
+  - "Achievable Lua loop rate and jitter on this board."

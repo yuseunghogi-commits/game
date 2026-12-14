@@ -1,0 +1,11 @@
+sigma_w_mps,flight,runs,longest_s,dwell_1s_pct,dwell_2s_pct,dwell_4s_pct,dwell_6s_pct,dwell_8s_pct
+0.5,straight,40,0,0,0,0,0,0
+0.5,25 deg turn,80,0,0,0,0,0,0
+0.75,straight,40,0,0,0,0,0,0
+0.75,25 deg turn,80,0.84,0,0,0,0,0
+1,straight,40,0,0,0,0,0,0
+1,25 deg turn,80,1.02,2.5,0,0,0,0
+1.5,straight,39,0.68,0,0,0,0,0
+1.5,25 deg turn,78,2.26,21.7949,1.28205,0,0,0
+2,straight,36,1.92,5.55556,0,0,0,0
+2,25 deg turn,72,2.9,23.6111,4.16667,0,0,0

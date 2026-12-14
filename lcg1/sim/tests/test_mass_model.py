@@ -7,7 +7,7 @@ import copy
 import numpy as np
 import pytest
 
-from sim import gear as gearlib
+from sim import launch as launchlib
 from sim import sizing
 from sim.config import nested, load_config
 from sim.mass_model import FastMass, MassModel
@@ -180,19 +180,27 @@ def test_budget_lines_sum_to_the_total(any_cfg):
     assert all(r["recomputed_g"] >= 0.0 for r in lines)
 
 
-def test_budget_has_the_line_fill_liquid_and_the_landing_gear(flying_cfg):
-    """Gate-1 decisions 1 and 3: both are permanent lines of the budget."""
+def test_budget_has_the_line_fill_liquid_and_the_launch_hardware(flying_cfg):
+    """Gate-1 decision 1 (line-fill liquid) and the Gate-2 decisions A, D (belly skid, bungee hook, local
+    reinforcement, carriage position sensors with their wiring) are permanent lines of the budget."""
     mm = MassModel(flying_cfg)
     rows = {r["item"]: r for r in sizing.budget_table(flying_cfg, mm.properties(0, 0, sizing.nominal_fill(flying_cfg)))}
     rho = flying_cfg["constants"]["rho_liquid"]
     line_volume = sum(loop.volumes(0.0)[k] for loop in (mm.roll, mm.pitch) for k in ("line_plus", "line_minus"))
     assert rows["line_fill_liquid"]["recomputed_g"] == pytest.approx(rho * line_volume * 1e3, rel=1e-9)
     assert rows["line_fill_liquid"]["recomputed_g"] > 20.0
-    gear = sum(m for _, m, _ in gearlib.gear_items(flying_cfg))
-    assert rows["landing_gear"]["recomputed_g"] == pytest.approx(gear * 1e3, rel=1e-9)
-    assert rows["landing_gear"]["recomputed_g"] > 40.0
+    assert "landing_gear" not in rows                                     # Gate-2 decision A
+    names = {i.name: i.mass for i in mm.items(0, 0, 1.0) if i.group == "launch_landing"}
+    skid = sum(m for _, m, _ in launchlib.skid_items(flying_cfg))
+    assert {"skid.plate", "skid.fasteners", "skid.tail_bumper", "bungee_hook", "hook_reinforcement"} <= set(names)
+    assert rows["launch_landing"]["recomputed_g"] == pytest.approx(1e3 * sum(names.values()), rel=1e-9)
+    assert sum(names.values()) == pytest.approx(skid + names["bungee_hook"] + names["hook_reinforcement"], rel=1e-9)
+    assert 20.0 < rows["launch_landing"]["recomputed_g"] < 50.0
+    sensors = {i.name: i.mass for i in mm.items(0, 0, 1.0) if i.group == "position_sensors"}
+    assert {"roll_position_sensor", "pitch_position_sensor", "position_adc", "position_sensor_wiring"} <= set(sensors)
+    assert rows["position_sensors"]["recomputed_g"] == pytest.approx(1e3 * sum(sensors.values()), rel=1e-9)
     assert rows["tip_fins"]["recomputed_g"] > 0.0
-    for name in ("line_fill_liquid", "landing_gear", "tip_fins"):
+    for name in ("line_fill_liquid", "launch_landing", "position_sensors", "tip_fins"):
         assert rows[name]["work_order_g"] == 0.0 and rows[name]["note"] == "not in the work-order budget"
 
 
@@ -204,14 +212,20 @@ def test_line_fill_does_not_move_with_the_pistons(any_cfg):
 
 
 def test_full_tank_mass_against_the_cap(cfg, cfg_r80):
-    """D-02 [FIXED] with the landing gear on board.  R60 keeps the 50 g margin of Gate-1 decision 3;
-    R80 is inside the cap (decision 2) but without that margin."""
+    """D-02 [FIXED].  R60 keeps the margin of the Gate-2 decision (Phase-2b rule 1: >= 75 g nominal, >= 50 g after the
+    identified risks); R80 is inside the cap but without that margin even at the smallest allowed spray tank."""
     cap, margin = cfg["limits"]["mass_cap_kg"], sizing.spray_capacity(cfg)["required_margin_kg"]
     m60, m80 = MassModel(cfg).properties(0, 0, 1.0).mass, MassModel(cfg_r80).properties(0, 0, 1.0).mass
     assert m60 <= cap - margin + 1e-9
     assert cap - margin < m80 <= cap
+    assert margin == pytest.approx(max(cfg["limits"]["mass_margin_min_kg"],
+                                       cfg["limits"]["mass_margin_after_risk_min_kg"] + MassModel(cfg).risk_total()))
+    assert margin >= 0.075 - 1e-12 and cap - m60 - MassModel(cfg).risk_total() >= 0.050 - 1e-9
     for c in (cfg, cfg_r80):
         assert c["spray"]["tank_max_m3"] >= c["spray"]["tank_min_m3"] - 1e-12   # never below 100 mL
+    # pre-authorisation of the Gate-2 decision (Phase-2b rule 3): R80 would need rule (1) with >= 120 mL of spray
+    cap80 = sizing.spray_capacity(cfg_r80)
+    assert not cap80["feasible"] and cfg_r80["spray"]["tank_max_m3"] < 120e-6
 
 
 # ---------------------------------------------------------------------------

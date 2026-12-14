@@ -22,9 +22,17 @@ spray:
   tank_nominal_m3: 0.0001
 mass:
   cg_target:
-    balance_x_m: 0.2763
-control:
-  trim_check:
-    tolerance_deg: 0.59
+    balance_x_m: 0.3102
+propulsion:
+  thrust_pos_m:
+  - -0.44
+  - 0.0
+  - 0.014
+launch_landing:
+  tail_bumper:
+    drop_below_skid_m: 0.009
+pitch_loop:
+  end_stop:
+    fraction: 0.4
 servo_model:
   torque_margin: 1.4

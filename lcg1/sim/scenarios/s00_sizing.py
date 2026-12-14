@@ -74,7 +74,7 @@ def run(cfg: dict) -> dict:
     report.update_summary(NAME, cfg, (
         f"take-off mass {m['mass_full_kg'] * 1e3:.0f} g with the full {max_ml:.0f} mL tank vs cap {m['cap_kg'] * 1e3:.0f} g "
         f"(margin {m['margin_kg'] * 1e3:+.0f} g) -> R-08 mass {'PASS' if m['pass'] else 'FAIL'}; "
-        + (f"50 g margin rule {'met' if m['pass_margin_rule'] else 'NOT met'}; " if m["required_margin_kg"] > 0 else "")
+        + (f"{m['required_margin_kg'] * 1e3:.0f} g margin rule {'met' if m['pass_margin_rule'] else 'NOT met'}; " if m["required_margin_kg"] > 0 else "")
         + f"D-09 ratio {chk['D-09']['ratio_1g']:.1f} -> {'PASS' if chk['D-09']['pass'] else 'FAIL'}; "
         f"stall {res['stall']['v_stall_full']:.1f} m/s (full tank, trimmed C_Lmax {res['stall']['cl_max_design']:.2f}); "
         f"T/W {chk['thrust_to_weight']['value']:.2f}."))
@@ -86,28 +86,36 @@ def _gate1_rules(cfg: dict, res: dict) -> list[str]:
     """Markdown for the rules that come from the Gate-1 decisions (not R-xx requirements)."""
     chk = res["checks"]
     m = chk["R-08_mass"]
-    md = ["## Configuration rules from the Gate-1 decisions", ""]
+    md = ["## Configuration rules from the Gate-1 and Gate-2 decisions", ""]
     if m["required_margin_kg"] > 0:
-        md.append(f"- Margin to the cap with the landing gear and a full tank: {m['margin_kg'] * 1e3:+.1f} g vs the required "
-                  f"{m['required_margin_kg'] * 1e3:.0f} g -> the 50 g margin rule is {'met' if m['pass_margin_rule'] else 'NOT met'} "
-                  "(decision 3; a configuration can be within the cap and still not meet this rule).")
+        md.append(f"- Margin to the cap with a full tank: {m['margin_kg'] * 1e3:+.1f} g vs the required "
+                  f"{m['required_margin_kg'] * 1e3:.0f} g ({m['margin_after_risk_kg'] * 1e3:+.1f} g after the identified "
+                  f"{m['risk_kg'] * 1e3:.0f} g of mass risks) -> the margin rule is {'met' if m['pass_margin_rule'] else 'NOT met'} "
+                  "(Gate-2 decision, Phase-2b rule 1; a configuration can be within the cap and still not meet this rule).")
     else:
-        md.append("- No landing gear in this configuration (bungee launch + belly skid): the 50 g margin rule does not apply.")
+        md.append("- Work-order record configuration: tank sizes as written in the work order, no margin rule.")
     if "spray_capacity" in chk:
         sc = chk["spray_capacity"]
         md.append(f"- Spray capacity by the margin rule: {sc['capacity_m3'] * 1e6:.0f} mL "
                   f"({'feasible' if sc['feasible'] else 'NOT feasible at the minimum tank'}; margin with the minimum "
-                  f"{float(cfg['spray']['tank_min_m3']) * 1e6:.0f} mL tank {sc['margin_at_min_kg'] * 1e3:+.1f} g); "
-                  f"configured tank {float(cfg['spray']['tank_max_m3']) * 1e6:.0f} mL.")
-    if "gear" in chk:
-        g = chk["gear"]
+                  f"{float(cfg['spray']['tank_min_m3']) * 1e6:.0f} mL tank {sc['margin_at_min_kg'] * 1e3:+.1f} g; with the "
+                  f"{sc['target_m3'] * 1e6:.0f} mL target {sc['margin_at_target_kg'] * 1e3:+.1f} g -> target "
+                  f"{'reached' if sc['target_reached'] else 'NOT reached'}); configured tank {float(cfg['spray']['tank_max_m3']) * 1e6:.0f} mL.")
+    if "belly" in chk:
+        g = chk["belly"]
         failed = [k for k, ok in g["checks"].items() if not ok]
-        md.append(f"- Landing gear layout: mass {g['gear_mass_kg'] * 1e3:.1f} g, drag C_D0 {g['drag_cd0']:.4f}, propeller clearance "
-                  f"{g['prop_clearance_static_m'] * 1e3:.0f} mm static / {g['prop_clearance_at_bumper_m'] * 1e3:.1f} mm at the bumper "
-                  f"attitude ({g['bumper_attitude_deg']:.1f} deg), tip-back margin {g['tipback_margin_deg']:.1f} deg, nose load "
-                  f"{100 * g['nose_load_fraction_aft_cg']:.1f}-{100 * g['nose_load_fraction_fwd_cg']:.1f} %, overturn angle "
-                  f"{g['overturn_angle_deg']:.1f} deg -> static layout rules "
-                  + ("PASS" if not failed else "FAIL (" + ", ".join(failed) + ")") + " (ground roll: S14).")
+        md.append(f"- Bungee launch and belly landing hardware (Gate-2 decision A): skid, tail bumper, hook and reinforcement "
+                  f"{g['mass_kg'] * 1e3:.1f} g, drag C_D0 {g['drag_cd0']:.5f}, hook {g['hook_ahead_of_cg_m'] * 1e3:.0f} mm ahead of the CG.")
+        md.append(f"- Belly-landing protection (Gate-2 item 6): lying on the skid the aircraft rolls {g['roll_to_tip_strike_deg']:.1f} deg "
+                  f"before a tip fin touches (bare wing tip: {g['roll_to_bare_wing_tip_deg']:.1f} deg); {g['prop_low_point']} clear of the "
+                  f"ground up to {g['pitch_to_prop_strike_deg']:.1f} deg nose-up on the tail bumper (stall angle of attack "
+                  f"{g.get('alpha_stall_deg', float('nan')):.1f} deg; the spinning disc would reach "
+                  f"{g['prop_disc_below_skid_m'] * 1e3:.0f} mm below the skid surface); spray nozzles "
+                  f"{g['nozzle_above_ground_level_m'] * 1e3:.0f} mm above the ground wings level and "
+                  f"{g['nozzle_above_ground_at_tip_strike_m'] * 1e3:.0f} mm when a fin touches; lowest liquid-carrying part "
+                  f"`{g['lowest_liquid_item']}` {g['lowest_liquid_above_skid_m'] * 1e3:.1f} mm above the skid surface "
+                  f"({g['lowest_liquid_above_floor_m'] * 1e3:.1f} mm above the pod floor) -> protection rules "
+                  + ("PASS" if not failed else "FAIL (" + ", ".join(failed) + ")") + " (launch and landing: S14).")
     t = chk["trim_check"]
     md.append(f"- LIQUID_FULL entry check (decision 6): tolerance {t['tolerance_deg']:.2f} deg = min(static-margin reserve "
               f"{t['tol_sm_deg']:.2f} deg, share of pitch-loop authority {t['tol_authority_deg']:.2f} deg); "

@@ -9,8 +9,9 @@ the piston sits on its end stop: the loop then has no authority left.
 The scenario is flown twice:
 
   A  with the guard list of work order section 6.3 only;
-  B  with the extra roll-saturation guard proposed by the lead engineer
-     (``control.guard.roll_saturation_*``).
+  B  with the two saturation guards approved at Gate 2 (decision E):
+     ``control.guard.roll_saturation_*`` and ``pitch_saturation_*``, each with
+     its dwell time (chosen in S18).
 """
 from __future__ import annotations
 
@@ -34,10 +35,12 @@ def cases(cfg: dict):
             ("pitch nose cell, 5 mL/s, 25 deg right turn", "pitch", 0, rate, 25.0),
             ("pitch tail cell, 5 mL/s, 25 deg right turn", "pitch", 1, rate, 25.0)]
     out = []
-    for tag, t_sat in (("A", 0.0), ("B", float(cfg["control"]["guard"]["roll_saturation_time_s"]))):
+    gd = cfg["control"]["guard"]
+    for tag, t_roll, t_pitch in (("A", 0.0, 0.0), ("B", float(gd["roll_saturation_time_s"]), float(gd["pitch_saturation_time_s"]))):
         for name, loop, side, q, phi in base:
             out.append({"name": f"{name} [{tag}]", "inject": F.leak(loop, side, q), "phi_deg": phi,
-                        "overrides": {"control": {"guard": {"roll_saturation_time_s": t_sat}}}, "set": tag, "loop": loop})
+                        "overrides": {"control": {"guard": {"roll_saturation_time_s": t_roll, "pitch_saturation_time_s": t_pitch}}},
+                        "set": tag, "loop": loop})
     return out
 
 
@@ -63,12 +66,14 @@ def run(cfg: dict) -> dict:
     sa, sb = F.summarise(a), F.summarise(b)
     F.plot_cases(out / "roll_leak.png", res, ["roll left cell, 5 mL/s, straight [A]", "roll left cell, 5 mL/s, straight [B]",
                                               "roll left cell, 5 mL/s, 25 deg right turn [A]", "roll left cell, 5 mL/s, 25 deg right turn [B]"],
-                 f"S9 roll cell leak, A = work-order guards, B = with roll-saturation guard ({cfg['meta']['variant']})", span=110.0)
+                 f"S9 roll cell leak, A = work-order guards, B = with the saturation guards ({cfg['meta']['variant']})", span=110.0)
     F.plot_cases(out / "pitch_leak.png", res, ["pitch nose cell, 5 mL/s, straight [B]", "pitch tail cell, 5 mL/s, straight [B]",
                                                "pitch tail cell, 5 mL/s, 25 deg right turn [B]"],
                  f"S9 pitch cell leak ({cfg['meta']['variant']})", span=60.0)
     ra = [r for r in a if r["loop"] == "roll" and r["guard_tripped"]]
     rb = [r for r in b if r["loop"] == "roll" and r["guard_tripped"]]
+    pa, pb = [r for r in a if r["loop"] == "pitch"], [r for r in b if r["loop"] == "pitch"]
+    pb_trip = [r for r in pb if r["guard_tripped"]]
     r6 = cfg["requirements"]["R-06"]
     stop5 = [r["roll_piston_at_stop_after_s"] for r in a if r["loop"] == "roll" and "5 mL/s" in r["case"] and np.isfinite(r["roll_piston_at_stop_after_s"])]
     passed = bool(sb["R-06"])
@@ -76,7 +81,7 @@ def run(cfg: dict) -> dict:
     md = header("S9 cell leak (R-06)", cfg) + [
         f"LIQUID_FULL at v_ref, still air, leak starts at t = {F.T_FAIL:.0f} s; run length {DURATION:.0f} s.  Pass criteria (EST): controlled "
         f"flight within {r6['recover_time_s']:.0f} s of the guard, altitude loss <= {r6['altitude_loss_max_m']:.0f} m, no stall.", "",
-        f"**R-06 for the leak cases: {pf(passed)}** with the roll-saturation guard (set B: {sb['n_cases'] - sb['n_fail_R06']} of {sb['n_cases']}); "
+        f"**R-06 for the leak cases: {pf(passed)}** with the saturation guards (set B: {sb['n_cases'] - sb['n_fail_R06']} of {sb['n_cases']}); "
         f"with the work-order guard list only (set A): {sa['n_cases'] - sa['n_fail_R06']} of {sa['n_cases']} "
         f"({pf(sa['R-06'])}).", "",
         "What happens (model): the controller balances the leak by pumping towards the leaking side, so the whole leaking half loop "
@@ -88,13 +93,19 @@ def run(cfg: dict) -> dict:
          f"{max(r['detect_time_s'] for r in ra):.0f} s after the leak started; by then the aircraft is in a descending spiral with both pistons "
          f"on their stops: altitude loss up to {worst_a['altitude_loss_m']:.1f} m ({worst_a['case']})." if ra else
          "- Set A: no guard trips within the run."),
-        (f"- Set B (roll piston on its stop and bank error > {gd['roll_saturation_bank_err_deg']:.0f} deg for {gd['roll_saturation_time_s']:.1f} s): "
-         f"trips {min(r['detect_time_s'] for r in rb):.0f}-{max(r['detect_time_s'] for r in rb):.0f} s after the leak started at a bank of "
-         f"{min(r['bank_at_guard_deg'] for r in rb):.0f}-{max(r['bank_at_guard_deg'] for r in rb):.0f} deg; altitude loss at most "
-         f"{max(r['altitude_loss_m'] for r in rb):.1f} m." if rb else "- Set B: the saturation guard did not trip."),
-        f"- Pitch loop, 5 mL/s: no guard trips; the end stops bound the trim change (D-04).  Airspeed stays within "
-        f"{min(r['airspeed_min_mps'] for r in b if r['loop'] == 'pitch'):.1f}-{max(r['airspeed_max_mps'] for r in b if r['loop'] == 'pitch'):.1f} m/s, "
-        f"altitude loss at most {max(r['altitude_loss_m'] for r in b if r['loop'] == 'pitch'):.1f} m.",
+        (f"- Set B, roll loop (roll piston on its stop and bank error > {gd['roll_saturation_bank_err_deg']:.0f} deg for "
+         f"{gd['roll_saturation_time_s']:.1f} s): a guard trips {min(r['detect_time_s'] for r in rb):.0f}-{max(r['detect_time_s'] for r in rb):.0f} s "
+         f"after the leak started at a bank of {min(r['bank_at_guard_deg'] for r in rb):.0f}-{max(r['bank_at_guard_deg'] for r in rb):.0f} deg "
+         f"(guards seen: {', '.join(sorted({r['guard'] for r in rb}))}); altitude loss at most {max(r['altitude_loss_m'] for r in rb):.1f} m."
+         if rb else "- Set B: no guard tripped in the roll-loop cases."),
+        f"- Pitch loop, 5 mL/s, set A: the end stops bound the trim change (D-04); airspeed stays within "
+        f"{min(r['airspeed_min_mps'] for r in pa):.1f}-{max(r['airspeed_max_mps'] for r in pa):.1f} m/s, altitude loss at most "
+        f"{max(r['altitude_loss_m'] for r in pa):.1f} m; guards seen: {', '.join(sorted({r['guard'] for r in pa}))}.",
+        (f"- Pitch loop, set B (pitch piston on its end stop and airspeed error > {gd['pitch_saturation_speed_err_mps']:g} m/s for "
+         f"{gd['pitch_saturation_time_s']:.1f} s): trips in {len(pb_trip)} of {len(pb)} cases, {min(r['detect_time_s'] for r in pb_trip):.0f}-"
+         f"{max(r['detect_time_s'] for r in pb_trip):.0f} s after the leak started; altitude loss at most {max(r['altitude_loss_m'] for r in pb):.1f} m.  "
+         "In the other cases the airspeed stays within the guard's error band and the flight continues in LIQUID_FULL."
+         if pb_trip else f"- Pitch loop, set B: the pitch-saturation guard does not trip; altitude loss at most {max(r['altitude_loss_m'] for r in pb):.1f} m."),
         f"- After the guard the pistons re-centre; the remaining liquid then sits on one side and the elevons carry it with at most "
         f"{max(r['elevon_roll_share_end_pct'] for r in res):.0f} % of their roll throw (D-09).", "",
         report.md_table(tab, digits=3), "",
@@ -102,6 +113,7 @@ def run(cfg: dict) -> dict:
     write_md(out, "s09.md", md)
     report.update_summary(NAME, cfg, (
         f"leak 5 mL/s: roll authority gone after {min(stop5):.0f}-{max(stop5):.0f} s; "
-        f"work-order guards only: altitude loss up to {worst_a['altitude_loss_m']:.1f} m (R-06 {pf(sa['R-06'])}); with the proposed "
-        f"roll-saturation guard: up to {worst_b['altitude_loss_m']:.1f} m -> R-06 (leak) {pf(passed)}."))
+        f"work-order guards only: altitude loss up to {worst_a['altitude_loss_m']:.1f} m (R-06 {pf(sa['R-06'])}); with the "
+        f"saturation guards (dwell {gd['roll_saturation_time_s']:g} / {gd['pitch_saturation_time_s']:g} s): up to {worst_b['altitude_loss_m']:.1f} m "
+        f"-> R-06 (leak) {pf(passed)}."))
     return {"passed": passed, "requirements": {"R-06": passed}, "rows": tab, "summary": {"A": sa, "B": sb}, "dir": str(out)}

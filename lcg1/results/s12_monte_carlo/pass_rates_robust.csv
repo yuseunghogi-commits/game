@@ -1,5 +1,5 @@
 requirement,batch,runs,passes,rate_pct,lower_95_pct,not_entered,pass_pct_of_all_runs,note
-R-02,bag up to 20 mm off,458,458,100,99.348,42,91.6,
-R-03,bag up to 20 mm off,458,457,99.7817,98.9684,42,91.4,
-R-04,bag up to 20 mm off,463,463,100,99.3551,37,92.6,
-R-05,bag up to 20 mm off,500,354,70.8,67.2692,0,70.8,
+R-02,bag up to 20 mm off,358,287,80.1676,76.3799,142,57.4,
+R-03,bag up to 20 mm off,358,286,79.8883,76.0843,142,57.2,
+R-04,bag up to 20 mm off,364,328,90.1099,87.1492,136,65.6,
+R-05,bag up to 20 mm off,500,499,99.8,99.0548,0,99.8,

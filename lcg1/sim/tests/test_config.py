@@ -53,7 +53,7 @@ def test_variant_overlays_are_merged_without_touching_the_baseline(cfg, cfg_r80,
         assert variant["requirements"] == cfg["requirements"]
     assert cfg_r80["roll_loop"]["displaced_volume_m3"] == pytest.approx(80e-6)
     assert cfg_wo["roll_loop"]["displaced_volume_m3"] == pytest.approx(100e-6)
-    assert sorted(p.stem for p in VARIANT_DIR.glob("*.yaml")) == ["r80", "wo_baseline"]
+    assert sorted(p.stem for p in VARIANT_DIR.glob("*.yaml")) == ["np_measured", "r80", "wo_baseline"]
 
 
 def test_fixed_safety_limits_are_not_changed_by_any_variant():
@@ -64,12 +64,13 @@ def test_fixed_safety_limits_are_not_changed_by_any_variant():
 
 
 def test_work_order_record_keeps_the_gate1_starting_point(cfg_wo):
-    """``wo_baseline`` is the frozen Gate-1 record: no gear, no fins, the sizes as written in the work order."""
+    """``wo_baseline`` is the frozen Gate-1 record: no added launch hardware, no fins, the sizes as written in the work order."""
     assert cfg_wo["spray"]["tank_max_m3"] == pytest.approx(200e-6) and cfg_wo["spray"]["tank_nominal_m3"] == pytest.approx(150e-6)
     assert cfg_wo["spray"]["capacity_rule"] is False and cfg_wo["propulsion"]["thrust_through_cg"] is False
     assert cfg_wo["roll_loop"]["lines"]["id_candidates_m"] == []
-    assert not cfg_wo["landing_gear"]["enabled"]
-    assert MassModel(cfg_wo).properties(0, 0, 1.0).group_masses().get("landing_gear", 0.0) == 0.0
+    assert not cfg_wo["launch_landing"]["enabled"]
+    groups = MassModel(cfg_wo).properties(0, 0, 1.0).group_masses()
+    assert groups.get("launch_landing", 0.0) == 0.0 and groups.get("tip_fins", 0.0) == 0.0
 
 
 def test_deep_merge_and_helpers():
@@ -126,11 +127,11 @@ def test_r80_overlay_is_what_build_config_generates(build_config):
     overlay, calc = build_config.build_variant(base, "r80")
     on_disk = yaml.safe_load((VARIANT_DIR / "r80.yaml").read_text(encoding="utf-8"))
     assert overlay == on_disk
-    # Gate-1 decision 2: within the cap with the landing gear, spray tank not below 100 mL
+    # Gate-1 decision 2: within the cap, spray tank not below 100 mL
     cap = calc["spray_capacity"]
     assert calc["tank_max_m3"] >= float(base["spray"]["tank_min_m3"]) - 1e-12
     assert cap["margin_at_capacity_kg"] >= 0.0
-    # ... but it does not meet the 50 g margin rule of decision 3 (reported as such, not as "eligible")
+    # ... but it does not meet the 75 g margin rule of the Gate-2 decision (Phase-2b rule 1), so R60 stays the baseline
     assert not cap["feasible"] and cap["margin_at_capacity_kg"] < cap["required_margin_kg"]
 
 
@@ -139,8 +140,8 @@ def test_build_config_tool_runs_from_the_command_line(build_config, capsys, monk
     assert build_config.main() == 0
     out = capsys.readouterr().out
     assert "<-- differs" not in out
-    assert "meets the 50 g margin rule" in out
-    assert "variant r80" in out and "(within the cap) -> does not meet the 50 g margin rule" in out
+    assert "meets the 75 g margin rule" in out
+    assert "variant r80" in out and "(within the cap) -> does not meet the 75 g margin rule" in out
     assert "eligible" not in out
 
 
@@ -157,7 +158,8 @@ def test_every_mass_group_is_a_budget_line(any_cfg):
     mm = MassModel(any_cfg)
     for state in ((0, 0, 1.0), (1, -1, 0.0)):
         assert set(mm.properties(*state).group_masses()) <= set(lines)
-    assert "line_fill_liquid" in lines and "landing_gear" in lines and "tip_fins" in lines
+    assert {"line_fill_liquid", "launch_landing", "position_sensors", "tip_fins"} <= set(lines)
+    assert "landing_gear" not in lines                      # Gate-2 decision A: the wheeled gear is removed completely
 
 
 def test_no_design_numbers_duplicated_in_scenarios():
@@ -205,31 +207,39 @@ def test_the_test_session_does_not_write_into_the_project_results(_results_root)
 
 
 def test_reference_speed_hook_reads_the_monte_carlo_selection(build_config, tmp_path, monkeypatch):
-    """Gate-1 decision 5: tools/build_config.py adopts the reference speed that S12 selected — in the baseline YAML
-    and, only where it differs from the baseline, in a variant overlay.  Without an S12 result nothing changes."""
+    """Gate-1 decision 5: tools/build_config.py adopts the reference speed that S12 selected.  Gate-2 decision C: the
+    user confirmed 17.5 m/s, so while ``flight.v_ref_confirmed`` is set the selection is no longer adopted."""
+    import copy
     import json
 
     monkeypatch.setenv(RESULTS_ENV, str(tmp_path))
     assert build_config.selected_v_ref() is None and build_config.selected_v_ref("r80") is None
     base = load_config()
     v_base = float(base["flight"]["v_ref"])
+    assert base["flight"]["v_ref_confirmed"] is True and v_base == pytest.approx(17.5)
 
     def write(folder, **content):
         (tmp_path / folder).mkdir(exist_ok=True)
         (tmp_path / folder / "selection.json").write_text(json.dumps(content), encoding="utf-8")
 
-    write("s12_monte_carlo", v_ref_selected=v_base, a_candidate_qualifies=True)
-    assert build_config.selected_v_ref() == pytest.approx(v_base)
-    assert build_config.selected_v_ref("baseline") == pytest.approx(v_base)
-    # the same speed for the variant: the overlay carries no flight block
-    write("s12_monte_carlo__r80", v_ref_selected=v_base, a_candidate_qualifies=True)
+    # confirmed speed: an S12 selection changes nothing, for the baseline and for a variant
+    write("s12_monte_carlo", v_ref_selected=v_base - 0.5, a_candidate_qualifies=True)
+    write("s12_monte_carlo__r80", v_ref_selected=v_base + 0.5, a_candidate_qualifies=True)
+    assert build_config.selected_v_ref() is None and build_config.selected_v_ref("r80") is None
     overlay, _ = build_config.build_variant(base, "r80")
     assert "flight" not in overlay
-    # another speed for the variant: it goes into the overlay, the baseline is left alone
-    write("s12_monte_carlo__r80", v_ref_selected=v_base + 0.5, a_candidate_qualifies=True)
+
+    # not confirmed (the state before Gate 2): the selection is adopted
+    open_cfg = copy.deepcopy(base)
+    open_cfg["flight"]["v_ref_confirmed"] = False
+    monkeypatch.setattr(build_config, "load_config", lambda *a, **k: open_cfg)
+    assert build_config.selected_v_ref() == pytest.approx(v_base - 0.5)
+    assert build_config.selected_v_ref("r80") == pytest.approx(v_base + 0.5)
     overlay, _ = build_config.build_variant(base, "r80")
     assert overlay["flight"] == {"v_ref": pytest.approx(v_base + 0.5)}
     assert float(base["flight"]["v_ref"]) == pytest.approx(v_base)
-    # no candidate qualified: nothing is adopted
+    # no candidate qualified, or the result says the user confirmed the speed: nothing is adopted
     write("s12_monte_carlo__r80", v_ref_selected=v_base + 0.5, a_candidate_qualifies=False)
     assert build_config.selected_v_ref("r80") is None
+    write("s12_monte_carlo", v_ref_selected=v_base - 0.5, a_candidate_qualifies=True, confirmed_by_user=True)
+    assert build_config.selected_v_ref() is None

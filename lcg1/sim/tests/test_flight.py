@@ -43,9 +43,11 @@ def test_steady_roll_rate_matches_moment_over_damping(cfg, ctl_params):
         assert np.sign(p[k, done[k]].mean()) == sign[k]      # positive piston travel rolls right
 
 
-def test_mass_changes_only_by_the_sprayed_volume(cfg):
-    """Pistons moving in a turn do not change the mass; spraying removes exactly rho x volume (section 5.7)."""
-    sim = start(cfg, 1)
+def test_mass_changes_only_by_the_sprayed_volume(cfg_np):
+    """Pistons moving in a turn do not change the mass; spraying removes exactly rho x volume (section 5.7).
+    Flown in the operating state (pitch stops widened) at the SPRAY_DEMO height: liquid states spray only there."""
+    cfg = cfg_np
+    sim = start(cfg, 1, h=float(cfg["spray"]["logic"]["modes"]["demo"]["agl_nominal_m"]))
     bank = np.radians(float(cfg["flight"]["bank_cmd_deg"]))
     log = sim.run(22.0, engage(2) + [(T_CMD, lambda s: s.set_cmd(phi=bank)), (12.0, lambda s: s.set_cmd(spray=True))])
     t, mass, vol = log["t"], log["mass"][0], log["v_spray"][0]
@@ -54,7 +56,8 @@ def test_mass_changes_only_by_the_sprayed_volume(cfg):
     assert np.abs(log["xr"][0, before]).max() > 0.3            # the roll piston did move while the mass stayed constant
     rho = float(cfg["constants"]["rho_liquid"])
     sprayed = vol[0] - vol
-    assert sprayed[-1] > 30e-6
+    assert (log["mode"][0, t > 4.0] == 2).all() and (log["reason"][0] == 0).all()   # LIQUID_FULL throughout, no guard
+    assert sprayed[-1] == pytest.approx(10.0 * float(cfg["spray"]["flow_nominal_m3_s"]), rel=0.1)   # 10 s at the nominal flow
     assert np.allclose(mass[0] - mass, rho * sprayed, atol=1e-7)
     assert (np.diff(mass) <= 1e-12).all()                       # never increases
 

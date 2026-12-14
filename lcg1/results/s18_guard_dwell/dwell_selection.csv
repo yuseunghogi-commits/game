@@ -1,0 +1,13 @@
+loop,dwell_s,nuisance_pct_at_R02_level,nuisance_pct_at_twice_R02_level,leak_altitude_loss_max_m,leak_cases_meet_R06
+roll,guard off,0,0,4.29272,True
+roll,0.5,18.75,45,4.07484,True
+roll,1,1.25,7.5,4.24029,True
+roll,1.5,0,1.25,4.29272,True
+roll,2.5,0,1.25,4.29272,True
+roll,4,0,0,4.29272,True
+pitch,guard off,0,0,7.88937,True
+pitch,1,30,70,2.87596,True
+pitch,2,17.5,42.5,3.92889,True
+pitch,4,7.5,17.5,6.66379,True
+pitch,6,2.5,10,7.8657,True
+pitch,8,0,3.75,7.88937,True

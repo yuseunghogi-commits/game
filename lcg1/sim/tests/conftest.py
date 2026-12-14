@@ -27,8 +27,10 @@ from sim.aero import aero_model  # noqa: E402
 from sim.config import RESULTS_ENV, ROOT, load_config  # noqa: E402
 from sim.mass_model import MassModel  # noqa: E402
 
-VARIANTS = ("baseline", "wo_baseline", "r80")   # R60 design of record, work-order record, R80 comparison variant
-FLYING = ("baseline", "r80")                    # configurations that are flown in the 6-DOF scenarios
+# R60 design of record (pitch end stops at their initial setting), the same airframe with the stops widened after the
+# neutral-point measurement, the work-order record and the R80 comparison variant
+VARIANTS = ("baseline", "np_measured", "wo_baseline", "r80")
+FLYING = ("baseline", "r80")                    # configurations that carry the launch hardware, fins and capacity rule
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -75,6 +77,12 @@ def cfg_r80():
     return load_config(variant="r80")
 
 
+@pytest.fixture(scope="session")
+def cfg_np():
+    """Design of record with the pitch end stops widened after the neutral-point measurement (Gate-2 item 10)."""
+    return load_config(variant="np_measured")
+
+
 @pytest.fixture()
 def fresh_cfg(cfg):
     return copy.deepcopy(cfg)
@@ -92,13 +100,13 @@ def mm(cfg):
 
 @pytest.fixture(params=VARIANTS, scope="session")
 def any_cfg(request):
-    """Every configuration in the repository: the design of record and both variants."""
+    """Every configuration in the repository: the design of record and its variants."""
     return load_config(variant=request.param)
 
 
 @pytest.fixture(params=FLYING, scope="session")
 def flying_cfg(request):
-    """The configurations that carry the Gate-1 decisions (landing gear, tip fins, capacity rule)."""
+    """The configurations that carry the Gate-1/Gate-2 decisions (bungee hook and belly skid, tip fins, capacity rule)."""
     return load_config(variant=request.param)
 
 

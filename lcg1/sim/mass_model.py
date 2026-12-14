@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from . import gear as gearlib
+from . import launch as launchlib
 from .geometry import WingGeom, fin_geometry, wing_geometry
 
 
@@ -206,8 +206,8 @@ class MassModel:
             if comp.get("distributed") == "pod":
                 out.extend(self._pod_structure(name, group, float(cfg["pod"]["structure_mass_kg"])))
                 continue
-            if comp.get("distributed") == "gear":
-                out.extend(Item(n, group, m, np.asarray(pos, dtype=float)) for n, m, pos in gearlib.gear_items(cfg))
+            if comp.get("distributed") == "skid":
+                out.extend(Item(n, group, m, np.asarray(pos, dtype=float)) for n, m, pos in launchlib.skid_items(cfg))
                 continue
             if comp.get("distributed") == "fins":
                 out.extend(self._tip_fins(name, group))
@@ -229,6 +229,11 @@ class MassModel:
             elif comp.get("at") == "thrust_line":  # motor and propeller sit on the thrust line
                 pos = np.array(cfg["propulsion"]["thrust_pos_m"], dtype=float) + np.array(comp.get("offset_m", [0, 0, 0]), dtype=float)
                 out.append(Item(name, group, mass, pos))
+            elif comp.get("at") in ("bungee_hook", "roll_unit", "pitch_unit"):
+                base = {"bungee_hook": lambda: launchlib.belly_geometry(cfg).hook,
+                        "roll_unit": lambda: np.array(cfg["roll_loop"]["unit"]["pos_m"], dtype=float),
+                        "pitch_unit": lambda: np.array(cfg["pitch_loop"]["unit"]["pos_m"], dtype=float)}[comp["at"]]()
+                out.append(Item(name, group, mass, base + np.array(comp.get("offset_m", [0, 0, 0]), dtype=float)))
             else:
                 inertia = _box_inertia(mass, comp["size_m"]) if "size_m" in comp else None
                 out.append(Item(name, group, mass, np.array(comp["pos_m"], dtype=float), inertia))

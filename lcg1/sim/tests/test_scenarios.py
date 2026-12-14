@@ -27,8 +27,9 @@ def test_registry_modules_have_the_scenario_interface():
         assert mod.NAME == modname, key
         assert isinstance(mod.ASSERTS, list)
         assert callable(mod.run)
-    # work order section 5.6: S1 ... S13, plus S14 (Gate-1 decision 3)
-    assert {f"s{i}" for i in range(1, 15)} <= set(REGISTRY)
+    # work order section 5.6: S1 ... S13; S14 launch and landing, S15 fins, S16 adverse yaw (Gate 1);
+    # S17 end stops and neutral-point measurement, S18 saturation-guard dwell (Gate 2)
+    assert {f"s{i}" for i in range(0, 19)} <= set(REGISTRY)
 
 
 def test_every_requirement_is_mapped_to_a_scenario(cfg):
@@ -59,8 +60,8 @@ def test_no_scenario_asserts_a_requirement_it_is_not_listed_for(cfg):
             assert modname in verified[rid], f"{modname} asserts {rid} but requirements.verified_by does not list it"
 
 
-def test_s0_baseline_meets_the_cap_with_gear_and_margin(cfg, results_tmp):
-    """R-08 / D-02 / D-09 for the design of record, and the Gate-1 decision-3 margin rule with the landing gear."""
+def test_s0_baseline_meets_the_cap_with_launch_hardware_and_margin(cfg, results_tmp):
+    """R-08 / D-02 / D-09 for the design of record, the Gate-2 margin rule and the belly-landing protection checks."""
     res = _module("s00_sizing").run(copy.deepcopy(cfg))
     checks = res["result"]["checks"]
     assert res["passed"] and res["requirements"]["R-08"]
@@ -68,7 +69,12 @@ def test_s0_baseline_meets_the_cap_with_gear_and_margin(cfg, results_tmp):
     assert m["pass"] and m["mass_full_kg"] <= cfg["limits"]["mass_cap_kg"]
     assert m["pass_margin_rule"] and m["margin_kg"] >= m["required_margin_kg"]
     assert checks["D-09"]["pass"] and checks["D-09"]["ratio_at_n_max"] > cfg["limits"]["elevon_to_liquid_ratio_min"]
-    assert checks["thrust_to_weight"]["pass"] and checks["gear"]["pass"]
+    assert checks["thrust_to_weight"]["pass"]
+    belly = checks["belly"]                       # Gate-2 item 6
+    assert belly["pass"] and all(belly["checks"].values())
+    assert belly["checks"]["folding_propeller"] and belly["nozzle_above_ground_level_m"] > 0.0
+    assert belly["lowest_liquid_above_skid_m"] > 0.0 and belly["tail_bumper_below_skid_m"] > 0.0
+    assert "gear" not in checks
     assert checks["spray_capacity"]["capacity_m3"] >= cfg["spray"]["tank_min_m3"]
     for name in ("sizing_table.csv", "mass_budget.csv", "checks.json", "sizing.md", "mass_budget.png"):
         assert (results_tmp / "s00_sizing" / name).exists(), name
@@ -76,7 +82,7 @@ def test_s0_baseline_meets_the_cap_with_gear_and_margin(cfg, results_tmp):
 
 
 def test_s0_r80_is_inside_the_cap_but_misses_the_margin_rule(cfg_r80, results_tmp):
-    """Gate-1 decision 2: R80 is eligible only inside the cap including the gear; it is, but without the 50 g margin."""
+    """Gate-2 decision (Phase-2b rules 1-3): R80 is inside the cap but misses the 75 g margin rule, so R60 is kept."""
     res = _module("s00_sizing").run(copy.deepcopy(cfg_r80))
     m = res["result"]["checks"]["R-08_mass"]
     assert m["pass"] and m["mass_full_kg"] <= cfg_r80["limits"]["mass_cap_kg"]
@@ -113,7 +119,9 @@ def test_r05_enumerates_all_corners(cfg, aero, mm):
     fills = {r["f_s"] for r in rows}
     assert fills >= {0.0, 1.0}   # the reference fill of the design of record is the full tank, so two distinct states
     assert len({(r["x_r"], r["x_p"], r["f_s"]) for r in rows}) == 9 * len(fills)
-    assert {r["x_r"] for r in rows} == {-1.0, 0.0, 1.0} and {r["x_p"] for r in rows} == {-1.0, 0.0, 1.0}
+    stop = sizing.pitch_stop(cfg)                 # D-04: the pitch corners are the mechanical end stops, not the full stroke
+    assert 0.0 < stop <= 1.0 and stop == pytest.approx(float(cfg["pitch_loop"]["end_stop"]["fraction"]))
+    assert {r["x_r"] for r in rows} == {-1.0, 0.0, 1.0} and {r["x_p"] for r in rows} == {-stop, 0.0, stop}
 
 
 def test_s2_bank_step_regression(cfg, results_tmp):

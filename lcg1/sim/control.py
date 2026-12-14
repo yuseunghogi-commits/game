@@ -10,7 +10,8 @@ per 50 Hz cycle with the same order of operations —
     4. state transitions (entry conditions, trim check of Gate-1 decision 6)
     5. liquid roll law, liquid pitch law, throttle law
     6. output stage: slew limits, software end stops, elevon override (D-08)
-    7. spray logic (section 6.5)
+    7. spray logic (section 6.5): SPRAY_LOW in ELEVON, SPRAY_DEMO in the liquid
+       states, dump before landing; the zone check includes the predicted drift
 
 All gains and limits come from the ``control`` block of the YAML; the derived
 parameters (guard speed, roll rate at full travel, trim feed-forward) come from
@@ -30,7 +31,7 @@ import numpy as np
 ELEVON, LIQUID_ROLL, LIQUID_FULL = 0, 1, 2
 MODE_NAMES = {ELEVON: "ELEVON", LIQUID_ROLL: "LIQUID_ROLL", LIQUID_FULL: "LIQUID_FULL"}
 GUARD_NAMES = {0: "none", 1: "bank", 2: "pitch", 3: "airspeed_low", 4: "airspeed_high", 5: "agl", 6: "failsafe",
-               7: "piston_mismatch", 8: "flight_mode", 9: "script_error", 10: "roll_saturation"}
+               7: "piston_mismatch", 8: "flight_mode", 9: "script_error", 10: "roll_saturation", 11: "pitch_saturation"}
 
 
 def controller_params(cfg: dict) -> dict:
@@ -84,7 +85,8 @@ def controller_params(cfg: dict) -> dict:
             "cl_ref": float(tr["CL"]), "trim_k_cl": float((tr2["de"] - tr["de"]) / (cl2 - tr["CL"])),
             "mass_dry": float(mm.properties(0, 0, 0.0).mass), "wing_area": aero.wing.area,
             "rho_air": float(k["rho_air"]), "rho_liquid": float(k["rho_liquid"]), "g": float(k["g"]),
-            "trim_tol": float(np.radians(cfg["control"]["trim_check"]["tolerance_deg"]))}
+            "trim_tol": float(np.radians(cfg["control"]["trim_check"]["tolerance_deg"])),
+            "xp_stop": float(sizing.pitch_stop(cfg))}
 
 
 class Controller:
@@ -105,8 +107,8 @@ class Controller:
         self.slew = {"roll": float(cfg["roll_loop"]["servo"].get("slew_time_s", 0.0)),
                      "pitch": float(cfg["pitch_loop"]["servo"].get("slew_time_s", 0.0))}
         self.feedback_fitted = bool(c["guard"].get("piston_feedback_fitted", True))
-        self.sat_time = float(c["guard"].get("roll_saturation_time_s", 0.0))
         self.sat_err = np.radians(float(c["guard"].get("roll_saturation_bank_err_deg", 10.0)))
+        self.sat_err_v = float(c["guard"].get("pitch_saturation_speed_err_mps", 1.0))
         self.trim_check_on = bool(c["trim_check"].get("enabled", True))
         self.trim_check_tau = float(c["trim_check"]["filter_tau_s"])
         self.pump_pwm = 0.0  # set by the simulation from the spray model
@@ -131,13 +133,18 @@ class Controller:
         self.xr_cmd, self.xp_cmd = z.copy(), z.copy()
         self.thr_out = self.thr_ff.copy()
         self.dwell = z.copy()
-        self.mismatch_t, self.sat_t = z.copy(), z.copy()
+        self.mismatch_t, self.sat_t, self.sat_tp = z.copy(), z.copy(), z.copy()
+        # longest uninterrupted time each saturation condition has held in a liquid state (dwell study S18)
+        self.sat_roll_longest, self.sat_pitch_longest = z.copy(), z.copy()
         self.xr_slow, self.xp_slow = z.copy(), z.copy()   # slowest credible piston response (piston-follow check)
         self.since_refresh = np.full(n, 1e9)
         self.ov_full = np.zeros(n, dtype=bool)
         self.spray_remaining = float(cfg["spray"]["tank_nominal_m3"]) * one
         self.spray_stop = np.zeros(n, dtype=bool)
         self.pump = z.copy()
+        self.spray_mode = np.zeros(n, dtype=int)          # 0 off, 1 SPRAY_LOW, 2 SPRAY_DEMO, 3 dump
+        self.dump_extra = float(cfg["spray"]["logic"]["modes"]["dump"]["extra_run_fraction"]) * float(cfg["spray"]["tank_nominal_m3"]) * one
+        self.zone_centre = None                           # (N, 2) north/east of the spray zone; None = zone flag of the command only
         self.t = 0.0
 
     # ------------------------------------------------------------------
@@ -226,12 +233,19 @@ class Controller:
                 mis |= (fb < np.minimum(slow, cmd_x) - tol_m) | (fb > np.maximum(slow, cmd_x) + tol_m)
             self.mismatch_t = np.where(mis & active, self.mismatch_t + dt, 0.0)
             conds.append((7, self.mismatch_t > float(gd["piston_mismatch_time_s"])))
-        if self.sat_time > 0:
-            # optional guard (not in work order section 6.3, see S9): the roll piston is commanded to its end stop
-            # while the bank error stays large — the roll loop has run out of authority (e.g. a leaking cell)
-            sat = (np.abs(self.xr_cmd) >= float(c["roll"]["x_limit"]) - 1e-6) & (np.abs(cmd.phi - s.phi) > self.sat_err)
-            self.sat_t = np.where(sat & active, self.sat_t + dt, 0.0)
-            conds.append((10, self.sat_t > self.sat_time))
+        # saturation guards (Gate-2 decision E; not in work order section 6.3): a piston is commanded to its end stop
+        # while the error it is working on stays large — the loop has run out of authority (e.g. a leaking cell).
+        # Dwell: the condition must hold without interruption for the dwell time; dwell 0 switches the guard off.
+        dwell_r, dwell_p = G("guard", "roll_saturation_time_s"), G("guard", "pitch_saturation_time_s")
+        sat = (np.abs(self.xr_cmd) >= G("roll", "x_limit") - 1e-6) & (np.abs(cmd.phi - s.phi) > self.sat_err)
+        self.sat_t = np.where(sat & active, self.sat_t + dt, 0.0)
+        self.sat_roll_longest = np.maximum(self.sat_roll_longest, self.sat_t)
+        conds.append((10, (dwell_r > 0) & (self.sat_t > dwell_r)))
+        xp_stop = np.minimum(G("pitch", "x_limit"), p["xp_stop"])
+        sat_p = (np.abs(self.xp_cmd) >= xp_stop - 1e-6) & (np.abs(cmd.v - self.v_f) > self.sat_err_v)
+        self.sat_tp = np.where(sat_p & active & (self.mode == LIQUID_FULL), self.sat_tp + dt, 0.0)
+        self.sat_pitch_longest = np.maximum(self.sat_pitch_longest, self.sat_tp)
+        conds.append((11, (dwell_p > 0) & (self.sat_tp > dwell_p)))
         trip = np.zeros(n, dtype=bool)
         why = np.zeros(n, dtype=int)
         for code, cond in conds:
@@ -301,7 +315,7 @@ class Controller:
 
         pc = c["pitch"]
         e_v = cmd.v - self.v_f
-        xp_lim = G("pitch", "x_limit")
+        xp_lim = np.minimum(G("pitch", "x_limit"), p["xp_stop"])   # software end stop = mechanical end-stop setting (D-04)
         # turn feed-forward: a level turn at bank phi needs 1/cos(phi) times the lift (CG further aft), the pitch
         # rate of the turn meets pitch damping, and the yaw rate of the turn tilts the propeller's angular momentum
         phi_l = np.clip(s.phi, -1.2, 1.2)
@@ -326,7 +340,7 @@ class Controller:
                    + G("throttle", "bank_ff") * p["thr_per_load"] * n_turn + G("throttle", "k_v") * e_v
                    + G("throttle", "k_spill") * spill)
         windup = ((thr_raw >= G("throttle", "max")) & (e_h > 0)) | ((thr_raw <= G("throttle", "min")) & (e_h < 0))
-        self.thr_i = np.where(liquid_full & ~windup, np.clip(self.thr_i + G("throttle", "k_i") * e_h * dt, -0.4, 0.4), self.thr_i)
+        self.thr_i = np.where(liquid_full & ~windup, np.clip(self.thr_i + G("throttle", "k_i") * e_h * dt, -G("throttle", "integrator_limit"), G("throttle", "integrator_limit")), self.thr_i)
         thr_liq = np.clip(thr_raw, G("throttle", "min"), G("throttle", "max"))
         thr_tgt = np.where(liquid_full, thr_liq, thr_base)
         step = G("throttle", "slew_per_s") * dt
@@ -359,17 +373,40 @@ class Controller:
 
         # ---- 7. spray logic (section 6.5) -----------------------------------------------------
         lg = self.cfg["spray"]["logic"]
-        allow = (cmd.spray & cmd.flying & alive & ~self.spray_stop & ~cmd.failsafe & cmd.in_zone
-                 & (s.agl >= float(lg["agl_min_m"])) & (s.agl <= float(lg["agl_max_m"]))
-                 & (s.gs >= float(lg["groundspeed_min_mps"])) & (self.spray_remaining > 0.0))
-        self.spray_stop &= ~(~cmd.spray & (cmd.sw == ELEVON))  # re-arm with the switches back to safe
+        md, dr = lg["modes"], lg["drift"]
+
+        def window(m):
+            return (s.agl >= float(m["agl_min_m"])) & (s.agl <= float(m["agl_max_m"]))
+
+        # spray zone: the aircraft and the point where the design droplet is predicted to land must both be inside
+        in_zone = cmd.in_zone
+        if self.zone_centre is not None:
+            radius = float(lg["zone_radius_m"]) - float(dr["zone_margin_m"])
+            t_fall = np.maximum(s.agl, 0.0) / float(dr["settling_speed_mps"])
+            impact = s.pos_ne + s.wind_ne * t_fall[:, None]
+            ahead = s.pos_ne + s.v_e[:, :2] * float(dr["pump_lead_s"])     # the flow needs about this long to stop
+            in_zone = in_zone & (np.linalg.norm(s.pos_ne - self.zone_centre, axis=1) <= radius) \
+                & (np.linalg.norm(ahead - self.zone_centre, axis=1) <= radius) \
+                & (np.linalg.norm(impact - self.zone_centre, axis=1) <= radius)
+        common = cmd.flying & alive & ~self.spray_stop & ~cmd.failsafe & in_zone & (s.gs >= float(lg["groundspeed_min_mps"]))
+        wind_speed = np.linalg.norm(s.wind_ne, axis=1)
+        low = cmd.spray & (self.mode == ELEVON) & window(md["low"])
+        demo = cmd.spray & (self.mode > ELEVON) & window(md["demo"]) & (wind_speed <= float(md["demo"]["wind_max_mps"]))
+        # dump before landing: ELEVON only, full rate, runs past the estimated empty point by the extra-run allowance
+        dump = cmd.dump & ~cmd.spray & (self.mode == ELEVON) & window(md["dump"]) & common \
+            & ((self.spray_remaining > 0.0) | (self.dump_extra > 0.0))
+        allow = common & (low | demo) & (self.spray_remaining > 0.0)
+        self.spray_stop &= ~(~cmd.spray & ~cmd.dump & (cmd.sw == ELEVON))  # re-arm with the switches back to safe
         pwm = self.pump_pwm
         if bool(lg.get("speed_proportional", False)):   # optional ground-speed-proportional flow
             flow = np.interp(self.pump_pwm, self.pump_curve[0], self.pump_curve[1]) * s.gs / p["v_ref"]
             pwm = np.interp(flow, self.pump_curve[1], self.pump_curve[0])
-        self.pump = np.where(alive, np.where(allow, pwm, 0.0), self.pump)
+        self.pump = np.where(alive, np.where(dump, 1.0, np.where(allow, pwm, 0.0)), self.pump)
+        self.spray_mode = np.where(alive, np.where(dump, 3, np.where(allow & demo, 2, np.where(allow, 1, 0))), self.spray_mode)
         # remaining volume: integral of the commanded flow (dry-run protection: stop at empty)
-        self.spray_remaining = np.maximum(self.spray_remaining - np.interp(self.pump, self.pump_curve[0], self.pump_curve[1]) * dt, 0.0)
+        used = np.interp(self.pump, self.pump_curve[0], self.pump_curve[1]) * dt
+        self.dump_extra = np.where(dump & (self.spray_remaining <= 0.0), np.maximum(self.dump_extra - used, 0.0), self.dump_extra)
+        self.spray_remaining = np.maximum(self.spray_remaining - used, 0.0)
 
         self.thr_out = np.where(alive, self.thr_out, thr_base)  # dead script: the throttle override expires too
         return SimpleNamespace(de_left=left, de_right=right, throttle=self.thr_out,

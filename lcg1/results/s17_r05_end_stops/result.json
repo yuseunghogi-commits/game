@@ -1,0 +1,722 @@
+{
+ "passed": true,
+ "requirements": {
+  "R-05": true
+ },
+ "checks": {
+  "initial_stops_100pct_as_built": true,
+  "yaml_setting_matches_state": true,
+  "widened_stops_100pct_after_measurement": true,
+  "battery_tray_fits": true,
+  "battery_tray_covers_np_tolerance": true,
+  "np_measurement_can_reach_widened_stops": true,
+  "np_method_error_small": true
+ },
+ "stops": {
+  "as_built": {
+   "fraction": 0.35,
+   "fraction_unrounded": 0.393,
+   "error_m": 0.005,
+   "sm_min": 0.05098523308153005,
+   "sm_max": 0.11899453431813958
+  },
+  "np_measured": {
+   "fraction": 1.0,
+   "fraction_unrounded": 1.0,
+   "error_m": 0.002,
+   "sm_min": 0.05016701083594925,
+   "sm_max": 0.11981275656372045
+  },
+  "step": 0.05,
+  "sm_per_full_travel": 0.025147860067349186,
+  "window": [
+   0.05,
+   0.12
+  ]
+ },
+ "compliance": [
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.2,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.692486502005786,
+   "sm_highest_pct": 11.258957650008396,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.25,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.581609567854027,
+   "sm_highest_pct": 11.378768332918773,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.3,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.470732633702269,
+   "sm_highest_pct": 11.49857901582915,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.35,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.35985569955051,
+   "sm_highest_pct": 11.618389698739529,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.4,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.248978765398752,
+   "sm_highest_pct": 11.738200381649907,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.45,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.138101831246992,
+   "sm_highest_pct": 11.858011064560285,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.5,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.027224897095236,
+   "sm_highest_pct": 11.977821747470662,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.55,
+   "R05_pass_pct": 99.65,
+   "sm_lowest_pct": 4.9080968711987225,
+   "sm_highest_pct": 12.09763243038104,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.6,
+   "R05_pass_pct": 98.6,
+   "sm_lowest_pct": 4.788888456373715,
+   "sm_highest_pct": 12.21744311329142,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.65,
+   "R05_pass_pct": 97.2,
+   "sm_lowest_pct": 4.669680041548709,
+   "sm_highest_pct": 12.337253796201798,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.7,
+   "R05_pass_pct": 95.3,
+   "sm_lowest_pct": 4.550471626723704,
+   "sm_highest_pct": 12.457064479112175,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.75,
+   "R05_pass_pct": 92.7,
+   "sm_lowest_pct": 4.431263211898697,
+   "sm_highest_pct": 12.576875162022555,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.8,
+   "R05_pass_pct": 89.64999999999999,
+   "sm_lowest_pct": 4.312054797073691,
+   "sm_highest_pct": 12.696685844932931,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.85,
+   "R05_pass_pct": 85.65,
+   "sm_lowest_pct": 4.192846382248685,
+   "sm_highest_pct": 12.81649652784331,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.9,
+   "R05_pass_pct": 81.45,
+   "sm_lowest_pct": 4.07363796742368,
+   "sm_highest_pct": 12.93630721075369,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.95,
+   "R05_pass_pct": 76.64999999999999,
+   "sm_lowest_pct": 3.954429552598674,
+   "sm_highest_pct": 13.056117893664066,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 1.0,
+   "R05_pass_pct": 71.95,
+   "sm_lowest_pct": 3.8352211377736687,
+   "sm_highest_pct": 13.175928576574444,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "np_measured",
+   "end_stop_fraction": 0.2,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 6.878519342314073,
+   "sm_highest_pct": 10.059565599864799,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "np_measured",
+   "end_stop_fraction": 0.25,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 6.767269079588941,
+   "sm_highest_pct": 10.17039893993221,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "np_measured",
+   "end_stop_fraction": 0.3,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 6.656018816863815,
+   "sm_highest_pct": 10.281232279999628,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "np_measured",
+   "end_stop_fraction": 0.35,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 6.544768554138688,
+   "sm_highest_pct": 10.39206562006704,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "np_measured",
+   "end_stop_fraction": 0.4,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 6.433518291413558,
+   "sm_highest_pct": 10.502898960134456,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "np_measured",
+   "end_stop_fraction": 0.45,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 6.322268028688431,
+   "sm_highest_pct": 10.61373230020187,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "np_measured",
+   "end_stop_fraction": 0.5,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 6.2110177659633035,
+   "sm_highest_pct": 10.724565640269281,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "np_measured",
+   "end_stop_fraction": 0.55,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 6.099767503238173,
+   "sm_highest_pct": 10.835398980336699,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "np_measured",
+   "end_stop_fraction": 0.6,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.988517240513048,
+   "sm_highest_pct": 10.946232320404112,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "np_measured",
+   "end_stop_fraction": 0.65,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.87726697778792,
+   "sm_highest_pct": 11.057065660471526,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "np_measured",
+   "end_stop_fraction": 0.7,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.766016715062791,
+   "sm_highest_pct": 11.16789900053894,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "np_measured",
+   "end_stop_fraction": 0.75,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.654766452337662,
+   "sm_highest_pct": 11.279088959684358,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "np_measured",
+   "end_stop_fraction": 0.8,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.543516189612534,
+   "sm_highest_pct": 11.390412266785145,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "np_measured",
+   "end_stop_fraction": 0.85,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.432265926887406,
+   "sm_highest_pct": 11.501735573885933,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "np_measured",
+   "end_stop_fraction": 0.9,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.321015664162277,
+   "sm_highest_pct": 11.613058880986719,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "np_measured",
+   "end_stop_fraction": 0.95,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.209765401437149,
+   "sm_highest_pct": 11.724382188087505,
+   "airframes": 2000
+  },
+  {
+   "tolerances": "np_measured",
+   "end_stop_fraction": 1.0,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.098515138712021,
+   "sm_highest_pct": 11.835705495188291,
+   "airframes": 2000
+  }
+ ],
+ "battery_tray": {
+  "travel_m": 0.03,
+  "step_m": 0.0025,
+  "battery_mass_kg": 0.22,
+  "cg_shift_full_m": 0.0035292793394983675,
+  "cg_shift_empty_m": 0.0037605334123685242,
+  "cg_step_m": 0.00029410661162486396,
+  "battery_front_max_m": 0.3853,
+  "nose_room_m": 0.014700000000000046,
+  "fits": true,
+  "covers_np_tolerance": true,
+  "left_for_build_trim_m": 0.0005292793394983675
+ },
+ "np_measurement": [
+  {
+   "elevon_repeatability_deg": 0.05,
+   "repeats": 2,
+   "stage": 1,
+   "end_stops_during_stage": 0.35,
+   "cg_shift_available_mm": 3.3668358746411067,
+   "flight_time_min": 3.3333333333333335,
+   "np_error_rms_mm": 1.6283335699432016,
+   "np_error_95_mm": 3.2256594439530497,
+   "np_error_997_mm": 5.8171652506913025,
+   "end_stops_allowed_after": 0.35
+  },
+  {
+   "elevon_repeatability_deg": 0.05,
+   "repeats": 4,
+   "stage": 1,
+   "end_stops_during_stage": 0.35,
+   "cg_shift_available_mm": 3.3668358746411067,
+   "flight_time_min": 6.666666666666667,
+   "np_error_rms_mm": 1.207123878248323,
+   "np_error_95_mm": 2.3783872952347314,
+   "np_error_997_mm": 3.746556758447677,
+   "end_stops_allowed_after": 0.6
+  },
+  {
+   "elevon_repeatability_deg": 0.05,
+   "repeats": 4,
+   "stage": 2,
+   "end_stops_during_stage": 0.6,
+   "cg_shift_available_mm": 5.771718642241898,
+   "flight_time_min": 6.666666666666667,
+   "np_error_rms_mm": 0.8297922829673572,
+   "np_error_95_mm": 1.6596635756358866,
+   "np_error_997_mm": 2.5789099593566576,
+   "end_stops_allowed_after": 0.85
+  },
+  {
+   "elevon_repeatability_deg": 0.05,
+   "repeats": 4,
+   "stage": 3,
+   "end_stops_during_stage": 0.85,
+   "cg_shift_available_mm": 8.176601409842688,
+   "flight_time_min": 6.666666666666667,
+   "np_error_rms_mm": 0.727889577204135,
+   "np_error_95_mm": 1.3863704434296544,
+   "np_error_997_mm": 2.260854115033986,
+   "end_stops_allowed_after": 0.9
+  },
+  {
+   "elevon_repeatability_deg": 0.05,
+   "repeats": 4,
+   "stage": 4,
+   "end_stops_during_stage": 0.9,
+   "cg_shift_available_mm": 8.657577963362847,
+   "flight_time_min": 6.666666666666667,
+   "np_error_rms_mm": 0.7237910527342467,
+   "np_error_95_mm": 1.4407995363084445,
+   "np_error_997_mm": 2.131334455257361,
+   "end_stops_allowed_after": 0.95
+  },
+  {
+   "elevon_repeatability_deg": 0.05,
+   "repeats": 8,
+   "stage": 1,
+   "end_stops_during_stage": 0.35,
+   "cg_shift_available_mm": 3.3668358746411067,
+   "flight_time_min": 13.333333333333334,
+   "np_error_rms_mm": 0.888437683505638,
+   "np_error_95_mm": 1.7368568379084226,
+   "np_error_997_mm": 3.0268943850850434,
+   "end_stops_allowed_after": 0.75
+  },
+  {
+   "elevon_repeatability_deg": 0.05,
+   "repeats": 8,
+   "stage": 2,
+   "end_stops_during_stage": 0.75,
+   "cg_shift_available_mm": 7.214648302802372,
+   "flight_time_min": 13.333333333333334,
+   "np_error_rms_mm": 0.6367819496398464,
+   "np_error_95_mm": 1.2546381476978685,
+   "np_error_997_mm": 1.9274383474665082,
+   "end_stops_allowed_after": 0.95
+  },
+  {
+   "elevon_repeatability_deg": 0.05,
+   "repeats": 8,
+   "stage": 3,
+   "end_stops_during_stage": 0.95,
+   "cg_shift_available_mm": 9.138554516883005,
+   "flight_time_min": 13.333333333333334,
+   "np_error_rms_mm": 0.5865922511171328,
+   "np_error_95_mm": 1.1465756025376999,
+   "np_error_997_mm": 1.6859704967485027,
+   "end_stops_allowed_after": 1.0
+  },
+  {
+   "elevon_repeatability_deg": 0.05,
+   "repeats": 8,
+   "stage": 4,
+   "end_stops_during_stage": 1.0,
+   "cg_shift_available_mm": 9.619531070403163,
+   "flight_time_min": 13.333333333333334,
+   "np_error_rms_mm": 0.5995230149313492,
+   "np_error_95_mm": 1.1608088702134538,
+   "np_error_997_mm": 1.6880032822313655,
+   "end_stops_allowed_after": 1.0
+  },
+  {
+   "elevon_repeatability_deg": 0.1,
+   "repeats": 2,
+   "stage": 1,
+   "end_stops_during_stage": 0.35,
+   "cg_shift_available_mm": 3.3668358746411067,
+   "flight_time_min": 3.3333333333333335,
+   "np_error_rms_mm": 2.0785352448935686,
+   "np_error_95_mm": 4.052045773232746,
+   "np_error_997_mm": 7.368858765939832,
+   "end_stops_allowed_after": 0.35
+  },
+  {
+   "elevon_repeatability_deg": 0.1,
+   "repeats": 4,
+   "stage": 1,
+   "end_stops_during_stage": 0.35,
+   "cg_shift_available_mm": 3.3668358746411067,
+   "flight_time_min": 6.666666666666667,
+   "np_error_rms_mm": 1.4730308161263823,
+   "np_error_95_mm": 2.9924326781108306,
+   "np_error_997_mm": 4.7985642983857275,
+   "end_stops_allowed_after": 0.4
+  },
+  {
+   "elevon_repeatability_deg": 0.1,
+   "repeats": 4,
+   "stage": 2,
+   "end_stops_during_stage": 0.4,
+   "cg_shift_available_mm": 3.8478124281612653,
+   "flight_time_min": 6.666666666666667,
+   "np_error_rms_mm": 1.3283959131471896,
+   "np_error_95_mm": 2.596363563612963,
+   "np_error_997_mm": 4.41470641928145,
+   "end_stops_allowed_after": 0.45
+  },
+  {
+   "elevon_repeatability_deg": 0.1,
+   "repeats": 4,
+   "stage": 3,
+   "end_stops_during_stage": 0.45,
+   "cg_shift_available_mm": 4.328788981681424,
+   "flight_time_min": 6.666666666666667,
+   "np_error_rms_mm": 1.2158995425732924,
+   "np_error_95_mm": 2.3593358459284373,
+   "np_error_997_mm": 3.8274395190186534,
+   "end_stops_allowed_after": 0.6
+  },
+  {
+   "elevon_repeatability_deg": 0.1,
+   "repeats": 4,
+   "stage": 4,
+   "end_stops_during_stage": 0.6,
+   "cg_shift_available_mm": 5.771718642241898,
+   "flight_time_min": 6.666666666666667,
+   "np_error_rms_mm": 0.9924648869659527,
+   "np_error_95_mm": 1.9238597829621409,
+   "np_error_997_mm": 2.901311749861866,
+   "end_stops_allowed_after": 0.75
+  },
+  {
+   "elevon_repeatability_deg": 0.1,
+   "repeats": 8,
+   "stage": 1,
+   "end_stops_during_stage": 0.35,
+   "cg_shift_available_mm": 3.3668358746411067,
+   "flight_time_min": 13.333333333333334,
+   "np_error_rms_mm": 1.0876428349337837,
+   "np_error_95_mm": 2.194510935611698,
+   "np_error_997_mm": 3.4738077818491044,
+   "end_stops_allowed_after": 0.65
+  },
+  {
+   "elevon_repeatability_deg": 0.1,
+   "repeats": 8,
+   "stage": 2,
+   "end_stops_during_stage": 0.65,
+   "cg_shift_available_mm": 6.252695195762056,
+   "flight_time_min": 13.333333333333334,
+   "np_error_rms_mm": 0.7569421458094894,
+   "np_error_95_mm": 1.5158552445860316,
+   "np_error_997_mm": 2.295395559191054,
+   "end_stops_allowed_after": 0.9
+  },
+  {
+   "elevon_repeatability_deg": 0.1,
+   "repeats": 8,
+   "stage": 3,
+   "end_stops_during_stage": 0.9,
+   "cg_shift_available_mm": 8.657577963362847,
+   "flight_time_min": 13.333333333333334,
+   "np_error_rms_mm": 0.6791358404894321,
+   "np_error_95_mm": 1.3215578383925912,
+   "np_error_997_mm": 1.9250569801992539,
+   "end_stops_allowed_after": 0.95
+  },
+  {
+   "elevon_repeatability_deg": 0.1,
+   "repeats": 8,
+   "stage": 4,
+   "end_stops_during_stage": 0.95,
+   "cg_shift_available_mm": 9.138554516883005,
+   "flight_time_min": 13.333333333333334,
+   "np_error_rms_mm": 0.6707395053816271,
+   "np_error_95_mm": 1.3200863289354212,
+   "np_error_997_mm": 1.9937649859292617,
+   "end_stops_allowed_after": 0.95
+  },
+  {
+   "elevon_repeatability_deg": 0.2,
+   "repeats": 2,
+   "stage": 1,
+   "end_stops_during_stage": 0.35,
+   "cg_shift_available_mm": 3.3668358746411067,
+   "flight_time_min": 3.3333333333333335,
+   "np_error_rms_mm": 3.664251036246259,
+   "np_error_95_mm": 6.780947526943669,
+   "np_error_997_mm": 16.987044523922943,
+   "end_stops_allowed_after": 0.35
+  },
+  {
+   "elevon_repeatability_deg": 0.2,
+   "repeats": 4,
+   "stage": 1,
+   "end_stops_during_stage": 0.35,
+   "cg_shift_available_mm": 3.3668358746411067,
+   "flight_time_min": 6.666666666666667,
+   "np_error_rms_mm": 2.3880478020824754,
+   "np_error_95_mm": 4.671014250388801,
+   "np_error_997_mm": 9.6741800059553,
+   "end_stops_allowed_after": 0.35
+  },
+  {
+   "elevon_repeatability_deg": 0.2,
+   "repeats": 8,
+   "stage": 1,
+   "end_stops_during_stage": 0.35,
+   "cg_shift_available_mm": 3.3668358746411067,
+   "flight_time_min": 13.333333333333334,
+   "np_error_rms_mm": 1.675583127252867,
+   "np_error_95_mm": 3.3294573095939137,
+   "np_error_997_mm": 5.74145017701108,
+   "end_stops_allowed_after": 0.35
+  }
+ ],
+ "np_summary": [
+  {
+   "elevon_repeatability_deg": 0.05,
+   "repeats": 2,
+   "stages": 1,
+   "total_flight_time_min": 3.3333333333333335,
+   "np_error_997_mm": 5.8171652506913025,
+   "end_stops_reached": 0.35,
+   "full_travel": false,
+   "within_assumed_accuracy": false
+  },
+  {
+   "elevon_repeatability_deg": 0.05,
+   "repeats": 4,
+   "stages": 4,
+   "total_flight_time_min": 26.666666666666668,
+   "np_error_997_mm": 2.131334455257361,
+   "end_stops_reached": 0.95,
+   "full_travel": false,
+   "within_assumed_accuracy": false
+  },
+  {
+   "elevon_repeatability_deg": 0.05,
+   "repeats": 8,
+   "stages": 4,
+   "total_flight_time_min": 53.333333333333336,
+   "np_error_997_mm": 1.6880032822313655,
+   "end_stops_reached": 1.0,
+   "full_travel": true,
+   "within_assumed_accuracy": true
+  },
+  {
+   "elevon_repeatability_deg": 0.1,
+   "repeats": 2,
+   "stages": 1,
+   "total_flight_time_min": 3.3333333333333335,
+   "np_error_997_mm": 7.368858765939832,
+   "end_stops_reached": 0.35,
+   "full_travel": false,
+   "within_assumed_accuracy": false
+  },
+  {
+   "elevon_repeatability_deg": 0.1,
+   "repeats": 4,
+   "stages": 4,
+   "total_flight_time_min": 26.666666666666668,
+   "np_error_997_mm": 2.901311749861866,
+   "end_stops_reached": 0.75,
+   "full_travel": false,
+   "within_assumed_accuracy": false
+  },
+  {
+   "elevon_repeatability_deg": 0.1,
+   "repeats": 8,
+   "stages": 4,
+   "total_flight_time_min": 53.333333333333336,
+   "np_error_997_mm": 1.9937649859292617,
+   "end_stops_reached": 0.95,
+   "full_travel": false,
+   "within_assumed_accuracy": false
+  },
+  {
+   "elevon_repeatability_deg": 0.2,
+   "repeats": 2,
+   "stages": 1,
+   "total_flight_time_min": 3.3333333333333335,
+   "np_error_997_mm": 16.987044523922943,
+   "end_stops_reached": 0.35,
+   "full_travel": false,
+   "within_assumed_accuracy": false
+  },
+  {
+   "elevon_repeatability_deg": 0.2,
+   "repeats": 4,
+   "stages": 1,
+   "total_flight_time_min": 6.666666666666667,
+   "np_error_997_mm": 9.6741800059553,
+   "end_stops_reached": 0.35,
+   "full_travel": false,
+   "within_assumed_accuracy": false
+  },
+  {
+   "elevon_repeatability_deg": 0.2,
+   "repeats": 8,
+   "stages": 1,
+   "total_flight_time_min": 13.333333333333334,
+   "np_error_997_mm": 5.74145017701108,
+   "end_stops_reached": 0.35,
+   "full_travel": false,
+   "within_assumed_accuracy": false
+  }
+ ],
+ "np_bias_mm": 0.8522708966813529,
+ "vertical_offset_correction_mm": 1.7644875990838886,
+ "trim_check": {
+  "authority_deg": 0.4152678452316594,
+  "sm_reserve": 0.02433512445580989,
+  "tol_sm_deg": 1.327350052020974,
+  "tol_authority_deg": 0.2076339226158297,
+  "tolerance_deg": 0.35,
+  "design_tolerance_deg": 0.2076339226158297,
+  "set_by": "measurement error",
+  "meaningful": false,
+  "error_terms_deg": {
+   "servo dead band": 0.1,
+   "linkage free play": 0.1,
+   "airspeed repeatability": 0.15491129383902344,
+   "spray volume estimate": 0.028507496064023773,
+   "turbulence residual": 0.1
+  },
+  "error_rss_deg": 0.23411575404214172,
+  "floor_deg": 0.3511736310632126,
+  "free_play_allowed_deg": 0.0,
+  "resolution_deg": 0.05,
+  "cg_error_at_tolerance_mm": 1.3888199547619353,
+  "cg_resolution_mm": 0.9258799698412902,
+  "de_per_mm_cg_deg": 0.2528575643366307,
+  "trim_speed_per_deg_mps": 1.887508510889841
+ },
+ "trim_check_after_np": {
+  "authority_deg": 1.186479557804739,
+  "sm_reserve": 0.009842023632485652,
+  "tol_sm_deg": 0.5368294131511033,
+  "tol_authority_deg": 0.5932397789023695,
+  "tolerance_deg": 0.54,
+  "design_tolerance_deg": 0.5368294131511033,
+  "set_by": "static-margin reserve",
+  "meaningful": true,
+  "error_terms_deg": {
+   "servo dead band": 0.1,
+   "linkage free play": 0.1,
+   "airspeed repeatability": 0.15491129383902344,
+   "spray volume estimate": 0.028507496064023773,
+   "turbulence residual": 0.1
+  },
+  "error_rss_deg": 0.23411575404214172,
+  "floor_deg": 0.3511736310632126,
+  "free_play_allowed_deg": 1.1542783016472213,
+  "resolution_deg": 0.05,
+  "cg_error_at_tolerance_mm": 2.1230506374585625,
+  "cg_resolution_mm": 0.9258799698412902,
+  "de_per_mm_cg_deg": 0.2528575643366307,
+  "trim_speed_per_deg_mps": 1.887508510889841
+ }
+}

@@ -45,21 +45,21 @@
     "parameter": "Take-off mass, reference fill (150 mL spray)",
     "unit": "g",
     "work_order": 1872.0,
-    "recomputed": 1979.0453844218916,
+    "recomputed": 1979.026092761234,
     "note": "work-order column: 150 mL; its budget omits the liquid filling the lines"
    },
    {
     "parameter": "Take-off mass, full tank (200 mL spray)",
     "unit": "g",
     "work_order": 1922.0,
-    "recomputed": 2029.0453844218916,
+    "recomputed": 2029.0260927612342,
     "note": "work-order column: 200 mL"
    },
    {
     "parameter": "Mass with empty spray tank",
     "unit": "g",
     "work_order": 1722.0,
-    "recomputed": 1829.0453844218916,
+    "recomputed": 1829.0260927612342,
     "note": ""
    },
    {
@@ -73,35 +73,35 @@
     "parameter": "Wing loading, reference fill",
     "unit": "g/dm2",
     "work_order": 74.0,
-    "recomputed": 78.53354700086872,
+    "recomputed": 78.53278145877913,
     "note": ""
    },
    {
     "parameter": "C_Lmax",
     "unit": "-",
     "work_order": 1.0,
-    "recomputed": 0.8856200083507327,
+    "recomputed": 0.8857676248203807,
     "note": "elevon-trimmed (elevon -10.2 deg at stall); clean wing 0.97"
    },
    {
     "parameter": "Stall speed, reference fill",
     "unit": "m/s",
     "work_order": 10.9,
-    "recomputed": 11.886114086806522,
+    "recomputed": 11.886056153966749,
     "note": "trimmed C_Lmax basis"
    },
    {
     "parameter": "Stall speed, full tank",
     "unit": "m/s",
     "work_order": null,
-    "recomputed": 12.035327099315502,
+    "recomputed": 12.035269884725832,
     "note": "trimmed C_Lmax basis"
    },
    {
     "parameter": "Guard speed 1.25 V_stall, full tank",
     "unit": "m/s",
     "work_order": null,
-    "recomputed": 15.044158874144378,
+    "recomputed": 15.04408735590729,
     "note": "liquid-mode band 16.0-18.0 m/s (v_ref 17.0); R-03 tolerance +-1.5 m/s"
    },
    {
@@ -129,63 +129,63 @@
     "parameter": "Elevon roll derivative C_l_delta_a",
     "unit": "1/rad",
     "work_order": 0.2,
-    "recomputed": 0.2670155447249673,
+    "recomputed": 0.26701547694852323,
     "note": "VLM (asb) x effectiveness 0.8"
    },
    {
     "parameter": "Roll damping C_lp",
     "unit": "-",
     "work_order": -0.45,
-    "recomputed": -0.43973080172700535,
+    "recomputed": -0.4397307873729994,
     "note": "VLM"
    },
    {
     "parameter": "Elevon roll moment @16 m/s",
     "unit": "N.m",
     "work_order": 2.48,
-    "recomputed": 3.31461443266406,
+    "recomputed": 3.3146135913168644,
     "note": ""
    },
    {
     "parameter": "Elevon roll moment @18 m/s",
     "unit": "N.m",
     "work_order": 3.14,
-    "recomputed": 4.172132783092926,
+    "recomputed": 4.172131941745729,
     "note": ""
    },
    {
     "parameter": "Steady liquid roll rate @16 m/s",
     "unit": "deg/s",
     "work_order": 29.5,
-    "recomputed": 31.619134936151614,
+    "recomputed": 31.61913596828597,
     "note": ""
    },
    {
     "parameter": "pb/2V @16 m/s",
     "unit": "-",
     "work_order": 0.019,
-    "recomputed": 0.020694675422557974,
+    "recomputed": 0.02069467609808833,
     "note": ""
    },
    {
     "parameter": "Time for 30 deg bank at steady rate",
     "unit": "s",
     "work_order": 1.0,
-    "recomputed": 0.9487925605991079,
+    "recomputed": 0.9487925296279454,
     "note": ""
    },
    {
     "parameter": "Liquid / elevon roll moment @16 m/s",
     "unit": "%",
     "work_order": 16.532258064516128,
-    "recomputed": 13.017882132770293,
+    "recomputed": 13.01788543709471,
     "note": ""
    },
    {
     "parameter": "D-09 ratio elevon/liquid at 1.2 V_stall (1 g)",
     "unit": "-",
     "work_order": null,
-    "recomputed": 6.301002976009031,
+    "recomputed": 6.300943067634311,
     "note": "at 14.4 m/s; 4.4 at n = 1.44; requirement >= 3"
    },
    {
@@ -262,21 +262,21 @@
     "parameter": "Pitch-loop CG travel",
     "unit": "+-mm",
     "work_order": 5.6,
-    "recomputed": 5.453901625456684,
+    "recomputed": 5.453954790404735,
     "note": ""
    },
    {
     "parameter": "Pitch-loop CG travel",
     "unit": "+-% MAC",
     "work_order": 2.7,
-    "recomputed": 2.5283159873780563,
+    "recomputed": 2.528340633548332,
     "note": ""
    },
    {
     "parameter": "Static margin, pistons centred",
     "unit": "% MAC",
     "work_order": 9.0,
-    "recomputed": 9.001330225648983,
+    "recomputed": 9.00066330795822,
     "note": "neutral point +2.9 mm from ARP (wing -0.5 mm, pod estimate +3.4 mm)"
    },
    {
@@ -297,7 +297,7 @@
     "parameter": "Pitch loop suction-side minimum absolute pressure",
     "unit": "kPa",
     "work_order": null,
-    "recomputed": 52.09110424426879,
+    "recomputed": 52.08176724213288,
     "note": "line limit 40 kPa; without the slew limit 40 kPa (tube collapse / degassing risk)"
    },
    {
@@ -339,7 +339,7 @@
     "parameter": "Cruise current @17.0 m/s",
     "unit": "A",
     "work_order": null,
-    "recomputed": 4.156288753137637,
+    "recomputed": 4.156272062616567,
     "note": "L/D 10.8; about 23 min on 80 % of the pack"
    },
    {
@@ -360,7 +360,7 @@
     "parameter": "Elevon trim for 17.0 m/s, pitch piston centred",
     "unit": "deg",
     "work_order": null,
-    "recomputed": -4.8897279666644184,
+    "recomputed": -4.8809696942342375,
     "note": "trailing edge up negative; frozen at this value in LIQUID_FULL (D-08)"
    },
    {
@@ -374,41 +374,42 @@
     "parameter": "Pitch piston position where trim speed = guard speed",
     "unit": "-",
     "work_order": null,
-    "recomputed": -0.756376531222047,
+    "recomputed": -0.755502608912995,
     "note": "aft travel beyond this is unusable in LIQUID_FULL (guard trips first)"
    },
    {
     "parameter": "Max trim C_L in LIQUID_FULL (piston full aft)",
     "unit": "-",
     "work_order": null,
-    "recomputed": 0.6101979439508105,
+    "recomputed": 0.6105013625921776,
     "note": "below C_Lmax 0.89: the wing cannot be stalled statically with frozen elevons"
    }
   ],
   "checks": {
    "R-08_mass": {
-    "mass_full_kg": 2.0290453844218916,
+    "mass_full_kg": 2.0290260927612342,
     "cap_kg": 1.95,
-    "margin_kg": -0.07904538442189168,
+    "margin_kg": -0.07902609276123429,
     "pass": false,
-    "mass_nominal_kg": 1.9790453844218916,
+    "mass_nominal_kg": 1.979026092761234,
     "pass_nominal_fill": false,
     "risk_kg": 0.055,
     "pass_with_risk": false,
     "required_margin_kg": 0.0,
     "pass_margin_rule": false,
+    "margin_after_risk_kg": -0.13402609276123428,
     "legal_class_pass": false
    },
    "D-09": {
-    "v_stall": 12.035327099315502,
-    "v_eval": 14.442392519178602,
-    "de_trim_deg": -7.086914363075554,
+    "v_stall": 12.035269884725832,
+    "v_eval": 14.442323861670998,
+    "de_trim_deg": -7.075725903875682,
     "roll_throw_available_deg": 15.0,
-    "elevon_moment_Nm": 2.718836156725875,
+    "elevon_moment_Nm": 2.718810306705505,
     "liquid_moment_1g_Nm": 0.43149260000000006,
-    "ratio_1g": 6.301002976009031,
+    "ratio_1g": 6.300943067634311,
     "n_max": 1.44,
-    "ratio_at_n_max": 4.375696511117383,
+    "ratio_at_n_max": 4.375654908079382,
     "required": 3.0,
     "pass": true
    },
@@ -418,42 +419,42 @@
     "cases": [
      {
       "bag_error_mm": 0.0,
-      "sm_min": 0.06264329526951354,
-      "sm_max": 0.11736849380976747,
+      "sm_min": 0.08041778858829944,
+      "sm_max": 0.09957956809105377,
       "sm_pass": true,
-      "lateral_asymmetry_mm": 1.4226466090603073e-15,
-      "lateral_authority_mm": 21.685074339791726,
-      "lateral_fraction": 6.560487581311981e-17,
+      "lateral_asymmetry_mm": 1.4226616144315956e-15,
+      "lateral_authority_mm": 21.685280518064634,
+      "lateral_fraction": 6.560494401935296e-17,
       "lateral_pass": true
      },
      {
       "bag_error_mm": 5.0,
-      "sm_min": 0.06264329526951354,
-      "sm_max": 0.11736849380976747,
+      "sm_min": 0.07908777857028018,
+      "sm_max": 0.10093026801922637,
       "sm_pass": true,
-      "lateral_asymmetry_mm": 0.4928425986316288,
-      "lateral_authority_mm": 21.685074339791726,
+      "lateral_asymmetry_mm": 0.49284728450146764,
+      "lateral_authority_mm": 21.685280518064634,
       "lateral_fraction": 0.02272727272727267,
       "lateral_pass": true
      },
      {
       "bag_error_mm": 10.0,
-      "sm_min": 0.06078058704243071,
-      "sm_max": 0.11925046916999214,
+      "sm_min": 0.07680304049776943,
+      "sm_max": 0.10321500609173714,
       "sm_pass": true,
-      "lateral_asymmetry_mm": 0.985685197263259,
-      "lateral_authority_mm": 21.685074339791726,
+      "lateral_asymmetry_mm": 0.9856945690029366,
+      "lateral_authority_mm": 21.685280518064634,
       "lateral_fraction": 0.04545454545454539,
       "lateral_pass": true
      },
      {
       "bag_error_mm": 20.0,
-      "sm_min": 0.0562111543428559,
-      "sm_max": 0.12381990186956694,
-      "sm_pass": false,
-      "lateral_asymmetry_mm": 1.971370394526519,
-      "lateral_authority_mm": 21.685074339791726,
-      "lateral_fraction": 0.09090909090909084,
+      "sm_min": 0.07223356435274787,
+      "sm_max": 0.10778448223675868,
+      "sm_pass": true,
+      "lateral_asymmetry_mm": 1.9713891380058746,
+      "lateral_authority_mm": 21.685280518064634,
+      "lateral_fraction": 0.09090909090909086,
       "lateral_pass": true
      }
     ],
@@ -465,23 +466,39 @@
     "pass": true
    },
    "trim_check": {
-    "authority_deg": 1.5082020644327652,
-    "sm_reserve": 0.0007549102311238259,
-    "tol_sm_deg": 0.04617674512628037,
-    "tol_authority_deg": 0.7541010322163826,
-    "tolerance_deg": 0.05,
-    "de_per_mm_cg_deg": 0.283564628717534,
-    "trim_speed_per_deg_mps": 1.5437757866009287
+    "authority_deg": 0.5278707291934254,
+    "sm_reserve": 0.016790373360525315,
+    "tol_sm_deg": 1.0270323562215962,
+    "tol_authority_deg": 0.2639353645967127,
+    "tolerance_deg": 0.39,
+    "design_tolerance_deg": 0.2639353645967127,
+    "set_by": "measurement error",
+    "meaningful": false,
+    "error_terms_deg": {
+     "servo dead band": 0.1,
+     "linkage free play": 0.1,
+     "airspeed repeatability": 0.1861327776825617,
+     "spray volume estimate": 0.041729004824172244,
+     "turbulence residual": 0.1
+    },
+    "error_rss_deg": 0.25765620654554733,
+    "floor_deg": 0.386484309818321,
+    "free_play_allowed_deg": 0.0,
+    "resolution_deg": 0.05,
+    "cg_error_at_tolerance_mm": 1.3629629303120403,
+    "cg_resolution_mm": 0.9086419535413601,
+    "de_per_mm_cg_deg": 0.28356186454010035,
+    "trim_speed_per_deg_mps": 1.5439052249212968
    },
    "directional": {
-    "Cnb_wing": 0.0010793391798916004,
+    "Cnb_wing": 0.0010793291244204247,
     "Cnb_fins": 0.0,
     "Cnb_pod": -0.017647100090029354,
-    "Cnb_total_arp": -0.016567760910137754,
-    "Cnb_total_cg": -0.015377013674301854,
-    "Clb_total": -0.03994132432004689,
+    "Cnb_total_arp": -0.01656777096560893,
+    "Cnb_total_cg": -0.015377100559789898,
+    "Clb_total": -0.03994087516510908,
     "target": 0.05,
-    "CL": 0.4350828380459397
+    "CL": 0.4350785968746479
    }
   },
   "budget": [
@@ -498,7 +515,7 @@
     "note": "not in the work-order budget"
    },
    {
-    "item": "landing_gear",
+    "item": "launch_landing",
     "work_order_g": 0.0,
     "recomputed_g": 0.0,
     "note": "not in the work-order budget"
@@ -534,6 +551,12 @@
     "note": ""
    },
    {
+    "item": "position_sensors",
+    "work_order_g": 0.0,
+    "recomputed_g": 0.0,
+    "note": "not in the work-order budget"
+   },
+   {
     "item": "elevon_servos",
     "work_order_g": 28.0,
     "recomputed_g": 28.0,
@@ -554,7 +577,7 @@
    {
     "item": "cells_tubing",
     "work_order_g": 45.0,
-    "recomputed_g": 66.07790403433947,
+    "recomputed_g": 66.06916579854922,
     "note": ""
    },
    {
@@ -572,7 +595,7 @@
    {
     "item": "line_fill_liquid",
     "work_order_g": 0.0,
-    "recomputed_g": 70.96748038755231,
+    "recomputed_g": 70.95692696268489,
     "note": "not in the work-order budget"
    },
    {
@@ -596,24 +619,24 @@
    {
     "item": "TOTAL",
     "work_order_g": 1872.0,
-    "recomputed_g": 1979.045384421892,
+    "recomputed_g": 1979.0260927612344,
     "note": ""
    }
   ],
   "balance": {
    "x_cg_target": 0.022277645840765522,
-   "x_cg_now": 0.022280515307978258,
-   "static_margin_now": 0.09001330225648983,
+   "x_cg_now": 0.022279076681044025,
+   "static_margin_now": 0.0900066330795822,
    "static_margin_target": 0.09,
    "balance_component": "battery",
    "x_now": 0.2738,
-   "x_required": 0.27377418724616764,
+   "x_required": 0.2737871287716103,
    "bag_x_now": 0.0223
   },
   "cl_max": {
-   "CL_max_trimmed": 0.8856200083507327,
-   "de_at_stall": -0.17808302779615476,
-   "alpha_stall": 0.25076625037577527,
+   "CL_max_trimmed": 0.8857676248203807,
+   "de_at_stall": -0.1778150829637692,
+   "alpha_stall": 0.25074668302910247,
    "CL_max_clean": 0.9653076488972444,
    "eta_critical": 0.28928571428571437
   },
@@ -624,17 +647,17 @@
    "std_45kg_hv": 0.6467999999999614
   },
   "trim_ref": {
-   "de_ref_deg": -4.8897279666644184,
-   "alpha_deg": 7.002872249125368,
-   "CL": 0.4350828380459397,
-   "thrust_N": 1.8023727757415515
+   "de_ref_deg": -4.8809696942342375,
+   "alpha_deg": 7.000973787499161,
+   "CL": 0.4350785968746479,
+   "thrust_N": 1.8023619872836412
   },
   "stall": {
-   "v_stall_nominal": 11.886114086806522,
-   "v_stall_full": 12.035327099315502,
+   "v_stall_nominal": 11.886056153966749,
+   "v_stall_full": 12.035269884725832,
    "cl_max_design": 0.89,
-   "v_stall_empty": 11.426790326936409,
-   "v_guard": 15.044158874144378
+   "v_stall_empty": 11.426730065352814,
+   "v_guard": 15.04408735590729
   },
   "speed_band": [
    16.0,
@@ -650,26 +673,26 @@
    "Cmde": -0.4075365635646507,
    "x_np_m": 0.00286349235909848,
    "x_np_wing_m": -0.0005493459717667904,
-   "CYb": -0.06413212007225962,
-   "Clb": -0.03994132432004689,
-   "Cnb": -0.016567760910137754,
-   "Clp": -0.4395626600560023,
-   "Cnp": -0.0816882358427253,
-   "CYp": 0.1393267371132007,
-   "CLq": 4.130676552820489,
-   "Cmq": -1.2554584699907285,
-   "Clr": 0.04771674512078661,
-   "Cnr": -0.0005469377691591345,
-   "CYr": -0.0007066779558571839,
-   "Clda": 0.266221616911865,
-   "Cnda": 0.01458239147883281
+   "CYb": -0.06413212304253717,
+   "Clb": -0.03994087516510908,
+   "Cnb": -0.01656777096560893,
+   "Clp": -0.4395626473410351,
+   "Cnp": -0.08168744302117183,
+   "CYp": 0.1393255171255725,
+   "CLq": 4.130676516133189,
+   "Cmq": -1.2554583760836264,
+   "Clr": 0.04771612059225849,
+   "Cnr": -0.0005469348639163677,
+   "CYr": -0.0007066645899035922,
+   "Clda": 0.2662215568745997,
+   "Cnda": 0.014582297501863649
   },
   "aero_backend": "asb",
   "inertia_nominal": {
-   "Ixx": 0.06509902073840113,
-   "Iyy": 0.06068530265791589,
-   "Izz": 0.12358655925412991,
-   "Ixz": -0.00018146422145353273
+   "Ixx": 0.065058184561464,
+   "Iyy": 0.060643449821804106,
+   "Izz": 0.12358554259495518,
+   "Ixz": -9.575666223491417e-05
   },
   "roll_moment": {
    "cell_Nm": 0.41187930000000006,

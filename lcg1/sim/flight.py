@@ -20,11 +20,10 @@ from types import SimpleNamespace
 import numpy as np
 
 from . import control as ctl
-from . import gear as gearlib
+from . import launch as launchlib
 from . import turbulence
 from .aero import AeroBatch, aero_model
-from .dynamics import (Dynamics, Frozen, Ground, TERMS_ALL, cg_inertia_inverse, cross, euler_from_quat, quat_from_euler,
-                       rotmat)
+from .dynamics import Dynamics, Frozen, TERMS_ALL, cg_inertia_inverse, cross, euler_from_quat, quat_from_euler, rotmat
 from .hydraulics import LoopDynamics
 from .mass_model import FastMass, MassModel
 from .propulsion import PropBatch
@@ -38,7 +37,7 @@ LOG_FIELDS = ("phi", "theta", "psi", "v", "v_f", "h", "north", "east", "p", "q",
 
 class FlightSim:
     def __init__(self, cfg: dict, n: int = 1, seed: int = 0, perturb: dict | None = None, turbulence_on: bool = False,
-                 sigma_scale=1.0, wind=(0.0, 0.0, 0.0), ground: bool = False, surface: str = "paved", dt: float = 0.01,
+                 sigma_scale=1.0, wind=(0.0, 0.0, 0.0), ground: bool = False, surface: str = "grass_dry", dt: float = 0.01,
                  terms=TERMS_ALL, model=None, gains: dict | None = None, gust_index=None):
         self.cfg, self.n, self.dt, self.seed = cfg, n, dt, seed
         pt = perturb or {}
@@ -63,13 +62,10 @@ class FlightSim:
         self.ctl.pump_pwm = self.spray.pwm_nominal
         self.ctl.pump_curve = (self.spray.pwm_pts, self.spray.flow_pts)
         self.ground = None
+        self.tow = None                    # launch line (sim/launch.py:Bungee), set by the launch scenario
         if ground:
-            geo = gearlib.gear_geometry(cfg, self.mm.properties(0, 0, 1.0).mass)
-            g = cfg["landing_gear"]
-            self.gear = geo
-            self.ground = Ground(points=geo.contacts, k=np.array([geo.k_main, geo.k_main, geo.k_nose, geo.k_main]),
-                                 c=np.array([geo.c_main, geo.c_main, geo.c_nose, geo.c_main]),
-                                 mu_roll=float(g["rolling_friction"][surface]), mu_side=float(g["side_friction"]))
+            self.belly = launchlib.belly_geometry(cfg)
+            self.ground = launchlib.ground_model(cfg, self.mm.properties(0, 0, 1.0).mass, surface)
         self.dyn = Dynamics(self.aero, self.prop.pos, self.prop.sign, self.g, self.ground, terms)
         es = cfg["elevon_servo"]
         self.el_rate, self.el_tau = np.radians(float(es["rate_deg_s"])), float(es["tau_s"])
@@ -87,14 +83,13 @@ class FlightSim:
         # actuators
         self.de_left, self.de_right = z.copy(), z.copy()
         self.throttle = z.copy()
-        self.steer = z.copy()
         # commands
         false, true = np.zeros(n, dtype=bool), np.ones(n, dtype=bool)
         self.cmd = SimpleNamespace(sw=np.zeros(n, dtype=int), phi=z.copy(), h=z.copy(), v=float(cfg["flight"]["v_ref"]) * one,
                                    spray=false.copy(), failsafe=false.copy(), mode_ok=true.copy(), alive=true.copy(),
                                    script_error=false.copy(), flying=true.copy(), in_zone=true.copy(), on_ground=false.copy(),
-                                   pitch_override=false.copy(), theta=z.copy(), throttle_override=false.copy(), throttle=z.copy(),
-                                   steer=z.copy())
+                                   dump=false.copy(),
+                                   pitch_override=false.copy(), theta=z.copy(), throttle_override=false.copy(), throttle=z.copy())
         self.out = None
         self.t = 0.0
         self._prev = None
@@ -102,6 +97,8 @@ class FlightSim:
         self.gust_extra = None
         # actuator failures: a finite value replaces the controller's piston command (runaway to that position)
         self.xr_force, self.xp_force = np.full(n, np.nan), np.full(n, np.nan)
+        # elevon failures: a finite value holds that surface at the given angle [rad] (jammed servo)
+        self.el_force = {"de_left": np.full(n, np.nan), "de_right": np.full(n, np.nan)}
         self.last_rates = None
         self.t_cond = np.full(n, np.nan)   # first time a guard condition is true on the sensor signals
         self.t_override_off = np.full(n, np.nan)   # last time the elevon override ended (hand-back to the baseline controller)
@@ -134,7 +131,8 @@ class FlightSim:
                       J_dot=r.get("J_dot", np.zeros((n, 3, 3))), h_rel=r.get("h_rel", zero3), h_rel_dot=r.get("h_rel_dot", zero3),
                       de_left=self.de_left, de_right=self.de_right, thrust=thrust, prop_torque=torque,
                       f_extra=self.spray.reaction_force(), r_extra=self.spray.nozzle_pos,
-                      gust=np.zeros((n, 4)) if gust is None else gust, wind=self.wind, steer=self.steer)
+                      gust=np.zeros((n, 4)) if gust is None else gust, wind=self.wind,
+                      f_tow=None if self.tow is None else self.tow.force(self.pos, rotmat(self.quat), self.t), r_tow=None if self.tow is None else self.tow.hook)
 
     def _airspeed_x(self):
         r = rotmat(self.quat)
@@ -218,7 +216,8 @@ class FlightSim:
         speed = np.linalg.norm(v_air, axis=1)
         return SimpleNamespace(phi=phi, theta=theta, psi=psi, p=self.om[:, 0], q=self.om[:, 1], r=self.om[:, 2], v=speed,
                                h=-self.pos[:, 2], h_dot=-v_e[:, 2], agl=-self.pos[:, 2], gs=np.hypot(v_e[:, 0], v_e[:, 1]),
-                               xr_fb=self.roll.x, xp_fb=self.pitch.x, v_e=v_e, v_air=v_air)
+                               xr_fb=self.roll.x, xp_fb=self.pitch.x, v_e=v_e, v_air=v_air,
+                               pos_ne=self.pos[:, :2], wind_ne=self.wind[:, :2])
 
     def run(self, duration: float, events=None, log_dt: float = 0.05, hooks=None) -> dict:
         """Advance all runs by ``duration`` seconds.
@@ -282,10 +281,10 @@ class FlightSim:
             # actuators
             for name in ("de_left", "de_right"):
                 cur = getattr(self, name)
-                rate = np.clip((getattr(out, name) - cur) / self.el_tau, -self.el_rate, self.el_rate)
+                tgt = np.where(np.isnan(self.el_force[name]), getattr(out, name), self.el_force[name])
+                rate = np.clip((tgt - cur) / self.el_tau, -self.el_rate, self.el_rate)
                 setattr(self, name, cur + rate * dt)
             self.throttle = out.throttle
-            self.steer = self.cmd.steer
             self.prop.step(self.throttle, self._airspeed_x(), dt)
             self.roll.step(np.where(np.isnan(self.xr_force), out.xr, self.xr_force), dt)
             self.pitch.step(np.where(np.isnan(self.xp_force), out.xp, self.xp_force), dt)
@@ -360,7 +359,7 @@ def trim_prediction(cfg: dict, n: int, perturb: dict | None = None, model=None) 
     thrust, but no mass / CG / bag-position error.  It is a straight line in the
     lift coefficient, ``de = de0 + k (CL - CL_ref)``.  Loading errors of a later
     flight then show up as a difference between captured and predicted trim."""
-    keep = ("aero_scales", "cm0_shift", "xnp_shift", "cd0_scale", "clmax_scale", "thrust_scale", "gear_off")
+    keep = ("aero_scales", "cm0_shift", "xnp_shift", "cd0_scale", "clmax_scale", "thrust_scale")
     twin = FlightSim(cfg, n, perturb={k: v for k, v in (perturb or {}).items() if k in keep}, model=model)
     par = twin.ctl.par
     v0 = par["v_ref"]

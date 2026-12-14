@@ -1,0 +1,11 @@
+case,guard,detect_time_s,handback_delay_s,airspeed_filter_lag_s,centre_cmd_immediate,piston_recentre_time_s,bank_max_deg,pitch_min_deg,pitch_max_deg,airspeed_min_mps,altitude_at_guard_m,altitude_loss_after_guard_m,altitude_min_m,recover_time_s,R-06,R-07
+"bank: rolling gust 1.2 rad/s into a right turn, full tank",bank,0.6,0.08,n/a,True,0.4,50.5449,1.60192,9.25023,16.7702,54.818,0.455608,54.3624,1.05,True,True
+"bank: rolling gust 1.2 rad/s into a right turn, empty tank",bank,0.6,0.08,n/a,True,0.4,50.4497,1.4504,8.58401,16.812,54.8996,0.430916,54.4687,1.05,True,True
+"bank: rolling gust 1.2 rad/s into a left turn, full tank",bank,0.6,0.08,n/a,True,0.4,49.9227,2.6899,8.79458,17.2314,54.757,0.258064,54.499,1,True,True
+"bank: rolling gust 1.6 rad/s into a right turn, full tank",bank,0.5,0.08,n/a,True,0.35,53.6903,0.359965,9.95211,16.8245,54.827,0.493935,54.3331,1.1,True,True
+"pitch: 7 m/s down-gust, straight",pitch,2.44,0.08,n/a,True,0.16,2.24014,-14.242,27.4027,15.9494,62.4977,7.50642,54.9913,3.41,True,True
+height: pilot descends through the floor,agl,4.14,0.08,n/a,True,0.06,0.843929,-3.05139,6.14975,16.2589,49.9358,9.93729,39.9986,2.76,True,True
+"airspeed: 5 m/s tail gust, straight",airspeed_low,0.86,0.06,0.56,True,0.19,2.36485,-3.82354,9.50403,12.7963,54.3322,1.53739,52.7948,2.34,True,True
+"RC failsafe, straight",failsafe,0.02,0.08,n/a,True,0.03,0.0205805,6.13249,6.14099,17.4969,55.0073,0.00730515,55,0,True,True
+"flight-mode change, 25 deg turn",flight_mode,0.02,0.08,n/a,True,0.13,25.4192,5.84139,6.35086,17.4566,54.8469,0.0692101,54.7777,0,True,True
+"script error, 25 deg turn",script_error,0.02,0.08,n/a,True,0.13,25.4192,5.84139,6.35086,17.4566,54.8469,0.0692101,54.7777,0,True,True

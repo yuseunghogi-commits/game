@@ -11,10 +11,12 @@ aero:
   cl_max_trimmed: 0.89
 tip_fins:
   height_m: 0.0
-landing_gear:
-  enabled: false
+tip_fins_note: "no fins in the work-order configuration"
+launch_landing:
+  enabled: false                      # the work-order airframe figure already contains its skid; no added parts
 propulsion:
   thrust_through_cg: false
+  prop: {folding: false}
   thrust_pos_m: [-0.440, 0.0, 0.020]
 mass:
   components:

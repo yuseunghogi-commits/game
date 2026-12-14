@@ -1,0 +1,21 @@
+case,guard_tripped,guard,detect_time_s,handback_delay_s,bank_max_deg,pitch_min_deg,pitch_max_deg,airspeed_min_mps,airspeed_max_mps,altitude_loss_m,recover_time_s,elevon_roll_share_end_pct,piston_recentre_time_s,mode_end,R-06,R-07
+"roll hard-over right, straight [pot]",True,piston_mismatch,0.4,0.06,2.99124,6.07434,6.17202,17.4969,17.5066,0.0145798,0,5.00846,n/a,ELEVON,True,True
+"roll hard-over left, straight [pot]",True,piston_mismatch,0.4,0.06,3.03918,6.12228,6.16635,17.4949,17.5,0.00695038,0,8.52717,n/a,ELEVON,True,True
+roll hard-over into a 25 deg turn [pot],True,piston_mismatch,0.4,0.06,28.6821,5.3784,6.42784,17.4468,17.5665,0.0888062,0,6.78199,n/a,ELEVON,True,True
+roll hard-over out of a 25 deg turn [pot],True,piston_mismatch,0.42,0.06,25.2996,5.86225,6.44812,17.4593,17.5662,0.0551224,0,8.19048,n/a,ELEVON,True,True
+roll stuck during roll-in (piston near the stop) [pot],True,piston_mismatch,1.3,0.06,26.303,5.38396,6.39375,17.4612,17.6313,0.247787,0,5.60402,n/a,ELEVON,True,True
+"pitch hard-over forward, straight [pot]",True,piston_mismatch,0.4,0.06,0.0921769,3.99342,6.56293,17.4714,17.6973,0.367722,0,1.76018,n/a,ELEVON,True,True
+"pitch hard-over aft, straight [pot]",True,piston_mismatch,0.4,0.06,0.093744,5.6962,8.75417,17.2764,17.53,0,0,1.75951,n/a,ELEVON,True,True
+pitch hard-over forward in a 25 deg turn [pot],True,piston_mismatch,0.4,0.06,25.3002,3.40801,6.83276,17.4172,17.7665,0.491096,0,0.704113,n/a,ELEVON,True,True
+pitch hard-over aft in a 25 deg turn [pot],True,piston_mismatch,0.4,0.06,25.5037,5.91409,7.41973,17.3676,17.5801,0,0,0.731917,n/a,ELEVON,True,True
+"pitch stuck in the turn, then roll out [pot]",False,none,n/a,n/a,25.3003,5.97648,6.15405,17.4966,17.5662,0,0,1.78146,n/a,LIQUID_FULL,True,
+"roll hard-over right, straight [no pot]",True,roll_saturation,2.12,0.06,32.2798,4.95744,6.81166,17.4969,17.6746,0.266953,1.03,5.00846,n/a,ELEVON,True,True
+"roll hard-over left, straight [no pot]",True,roll_saturation,2.12,0.06,31.9531,5.31035,6.57458,17.4955,17.6411,0.197098,1.03,8.52716,n/a,ELEVON,True,True
+roll hard-over into a 25 deg turn [no pot],True,bank,1.3,0.08,46.8353,3.02165,7.96618,16.7798,17.5828,0.647148,1,6.78197,n/a,ELEVON,True,True
+roll hard-over out of a 25 deg turn [no pot],True,roll_saturation,2.14,0.06,25.5738,5.03561,6.6107,17.3814,17.5662,0.0396194,1.01,8.19046,n/a,ELEVON,True,True
+roll stuck during roll-in (piston near the stop) [no pot],True,bank,2.46,0.08,46.9001,2.72065,8.2041,16.7144,17.6902,0.965042,0.99,5.60402,n/a,ELEVON,True,True
+"pitch hard-over forward, straight [no pot]",True,pitch_saturation,3.82,0.06,1.17516,-1.17366,11.9838,15.9454,20.2091,5.98349,1.48,1.76,n/a,ELEVON,True,True
+"pitch hard-over aft, straight [no pot]",True,pitch_saturation,3.64,0.06,1.43551,-0.874874,17.3006,14.3927,19.7352,0,1.81,1.75979,n/a,ELEVON,True,True
+pitch hard-over forward in a 25 deg turn [no pot],True,pitch_saturation,3.68,0.06,25.8782,-7.36244,17.62,14.7887,21.5203,11.9825,2.72,0.703949,n/a,ELEVON,True,True
+pitch hard-over aft in a 25 deg turn [no pot],False,none,n/a,n/a,25.607,5.79205,10.1445,15.9981,17.5801,0.26944,0,1.78146,n/a,LIQUID_FULL,True,
+"pitch stuck in the turn, then roll out [no pot]",False,none,n/a,n/a,25.3003,5.97648,6.15405,17.4966,17.5662,0,0,1.78146,n/a,LIQUID_FULL,True,

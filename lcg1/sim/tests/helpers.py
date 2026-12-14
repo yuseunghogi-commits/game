@@ -15,9 +15,10 @@ DT = 0.02  # controller period used by the harness [s] (control.rate_hz = 50)
 def level_sensors(par: dict, n: int = 1, h: float = 80.0) -> SimpleNamespace:
     """Sensor record of steady level flight at the reference speed."""
     one = np.ones(n)
+    v_e = np.column_stack([par["v_ref"] * one, 0.0 * one, 0.0 * one])     # flying north, no wind
     return SimpleNamespace(phi=0.0 * one, theta=par["theta_ff"] * one, psi=0.0 * one, p=0.0 * one, q=0.0 * one, r=0.0 * one,
                            v=par["v_ref"] * one, h=h * one, h_dot=0.0 * one, agl=h * one, gs=par["v_ref"] * one,
-                           xr_fb=0.0 * one, xp_fb=0.0 * one)
+                           xr_fb=0.0 * one, xp_fb=0.0 * one, v_e=v_e, pos_ne=np.zeros((n, 2)), wind_ne=np.zeros((n, 2)))
 
 
 def pilot_command(par: dict, n: int = 1, h: float = 80.0) -> SimpleNamespace:
@@ -25,7 +26,8 @@ def pilot_command(par: dict, n: int = 1, h: float = 80.0) -> SimpleNamespace:
     z, false, true = np.zeros(n), np.zeros(n, dtype=bool), np.ones(n, dtype=bool)
     return SimpleNamespace(sw=np.zeros(n, dtype=int), phi=z.copy(), h=h + z, v=par["v_ref"] + z, spray=false.copy(),
                            failsafe=false.copy(), mode_ok=true.copy(), alive=true.copy(), script_error=false.copy(),
-                           flying=true.copy(), in_zone=true.copy(), on_ground=false.copy(), pitch_override=false.copy(),
+                           flying=true.copy(), in_zone=true.copy(), on_ground=false.copy(), dump=false.copy(),
+                           pitch_override=false.copy(),
                            theta=z.copy(), throttle_override=false.copy(), throttle=z.copy(), steer=z.copy())
 
 

@@ -31,13 +31,13 @@
     "aerosandbox_lattice": -0.0015155823451357357
    },
    {
-    "CL": 0.3935447707320247,
-    "strip_elliptic": -0.021922108456488936,
-    "lifting_line_elliptic": -0.0657663253694668,
-    "strip_with_washout": -0.015049088965143918,
-    "lifting_line_with_washout": -0.05346759931127477,
-    "builtin_lattice": -0.03670831938570332,
-    "aerosandbox_lattice": -0.037522666888665186
+    "CL": 0.38796794653310873,
+    "strip_elliptic": -0.021611455758184746,
+    "lifting_line_elliptic": -0.06483436727455423,
+    "strip_with_washout": -0.014690658114684672,
+    "lifting_line_with_washout": -0.05245660661059353,
+    "builtin_lattice": -0.035883175786713045,
+    "aerosandbox_lattice": -0.03537696919541316
    },
    {
     "CL": 0.6,
@@ -78,10 +78,10 @@
     "aerosandbox_lattice": -0.01275391482839267
    },
    {
-    "CL": 0.3935447707320247,
-    "lifting_line": -0.05346759931127477,
-    "builtin_lattice": -0.04644118680675249,
-    "aerosandbox_lattice": -0.04504770620791101
+    "CL": 0.38796794653310873,
+    "lifting_line": -0.05245660661059353,
+    "builtin_lattice": -0.045581518586595246,
+    "aerosandbox_lattice": -0.0431196285276173
    },
    {
     "CL": 0.6,
@@ -119,11 +119,11 @@
     "Cn_da_stability": -0.009396962136842178
    },
    {
-    "CL": 0.3935447707320247,
-    "alpha_body_deg": 5.410509724649984,
-    "Cl_da_body": 0.332042014287429,
-    "Cn_da_body": 0.017077475315264188,
-    "Cn_da_stability": -0.014307159525078987
+    "CL": 0.38796794653310873,
+    "alpha_body_deg": 5.334701982338104,
+    "Cl_da_body": 0.33194333362494494,
+    "Cn_da_body": 0.016923009426096033,
+    "Cn_da_stability": -0.014012273038287205
    },
    {
     "CL": 0.6,
@@ -141,26 +141,26 @@
    }
   ],
   "aspect_ratio": 5.714285714285714,
-  "de_trim_deg": -5.339510893472732,
-  "Cn_da_profile": 0.0074128089880359915,
-  "Cn_da_model_body": 0.021074789240247343,
-  "Cl_da_model": 0.26563361142994324,
+  "de_trim_deg": -4.121249875957854,
+  "Cn_da_profile": 0.005721504971511227,
+  "Cn_da_model_body": 0.019259912512388053,
+  "Cl_da_model": 0.26555466689995594,
   "eta_ctl": 0.8,
   "cruise": {
-   "CL": 0.3935447707320247,
-   "strip_elliptic": -0.021922108456488936,
-   "lifting_line_elliptic": -0.0657663253694668,
-   "strip_with_washout": -0.015049088965143918,
-   "lifting_line_with_washout": -0.05346759931127477,
-   "builtin_lattice": -0.03670831938570332,
-   "aerosandbox_lattice": -0.037522666888665186
+   "CL": 0.38796794653310873,
+   "strip_elliptic": -0.021611455758184746,
+   "lifting_line_elliptic": -0.06483436727455423,
+   "strip_with_washout": -0.014690658114684672,
+   "lifting_line_with_washout": -0.05245660661059353,
+   "builtin_lattice": -0.035883175786713045,
+   "aerosandbox_lattice": -0.03537696919541316
   },
   "cruise_body": {
-   "CL": 0.3935447707320247,
-   "alpha_body_deg": 5.410509724649984,
-   "Cl_da_body": 0.332042014287429,
-   "Cn_da_body": 0.017077475315264188,
-   "Cn_da_stability": -0.014307159525078987
+   "CL": 0.38796794653310873,
+   "alpha_body_deg": 5.334701982338104,
+   "Cl_da_body": 0.33194333362494494,
+   "Cn_da_body": 0.016923009426096033,
+   "Cn_da_stability": -0.014012273038287205
   },
   "asb_available": true,
   "dev_builtin_unswept": 0.017914588816787744,
@@ -172,66 +172,66 @@
   {
    "controller": "ELEVON",
    "Cn_da_multiplier": -1.0,
-   "sideslip_peak_deg": 4.195993900299072,
-   "sideslip_min_deg": -1.5611939430236816,
-   "overshoot_pct": 3.0289306640625,
-   "settle_s": 1.1500000000000004
+   "sideslip_peak_deg": 4.063763618469238,
+   "sideslip_min_deg": -1.4329159259796143,
+   "overshoot_pct": 3.2573852539062504,
+   "settle_s": 1.200000000000001
   },
   {
    "controller": "ELEVON",
    "Cn_da_multiplier": 0.0,
-   "sideslip_peak_deg": 3.269296646118164,
-   "sideslip_min_deg": -1.2552893161773682,
-   "overshoot_pct": 2.7974166870117188,
+   "sideslip_peak_deg": 3.134441614151001,
+   "sideslip_min_deg": -1.1288830041885376,
+   "overshoot_pct": 2.9689865112304688,
    "settle_s": 1.1500000000000004
   },
   {
    "controller": "ELEVON",
    "Cn_da_multiplier": 1.0,
-   "sideslip_peak_deg": 2.4079575538635254,
-   "sideslip_min_deg": -0.9822575449943542,
-   "overshoot_pct": 2.5807571411132812,
+   "sideslip_peak_deg": 2.2843520641326904,
+   "sideslip_min_deg": -0.8698546886444092,
+   "overshoot_pct": 2.69976806640625,
    "settle_s": 1.1500000000000004
   },
   {
    "controller": "ELEVON",
    "Cn_da_multiplier": 2.0,
-   "sideslip_peak_deg": 1.6045506000518799,
-   "sideslip_min_deg": -0.7273410558700562,
-   "overshoot_pct": 2.3819580078125,
-   "settle_s": 1.1500000000000004
+   "sideslip_peak_deg": 1.503705620765686,
+   "sideslip_min_deg": -0.6197147965431213,
+   "overshoot_pct": 2.4487228393554688,
+   "settle_s": 1.200000000000001
   },
   {
    "controller": "LIQUID_FULL",
    "Cn_da_multiplier": -1.0,
-   "sideslip_peak_deg": 0.7469518184661865,
-   "sideslip_min_deg": -0.03139594942331314,
-   "overshoot_pct": 2.0609283447265625,
-   "settle_s": 2.0999999999999996
+   "sideslip_peak_deg": 0.6956216096878052,
+   "sideslip_min_deg": -0.025899803265929222,
+   "overshoot_pct": 1.837974548339844,
+   "settle_s": 2.1500000000000004
   },
   {
    "controller": "LIQUID_FULL",
    "Cn_da_multiplier": 0.0,
-   "sideslip_peak_deg": 0.665168821811676,
-   "sideslip_min_deg": -0.11480318754911423,
-   "overshoot_pct": 2.0392074584960938,
-   "settle_s": 2.0999999999999996
+   "sideslip_peak_deg": 0.628969669342041,
+   "sideslip_min_deg": -0.09723468124866486,
+   "overshoot_pct": 1.6545257568359375,
+   "settle_s": 2.1500000000000004
   },
   {
    "controller": "LIQUID_FULL",
    "Cn_da_multiplier": 1.0,
-   "sideslip_peak_deg": 0.5936482548713684,
-   "sideslip_min_deg": -0.1852409839630127,
-   "overshoot_pct": 2.1300811767578125,
-   "settle_s": 2.0999999999999996
+   "sideslip_peak_deg": 0.5587760806083679,
+   "sideslip_min_deg": -0.1622379720211029,
+   "overshoot_pct": 1.8518676757812502,
+   "settle_s": 2.1500000000000004
   },
   {
    "controller": "LIQUID_FULL",
    "Cn_da_multiplier": 2.0,
-   "sideslip_peak_deg": 0.522544264793396,
-   "sideslip_min_deg": -0.252860963344574,
-   "overshoot_pct": 2.1738204956054688,
-   "settle_s": 2.0999999999999996
+   "sideslip_peak_deg": 0.495587021112442,
+   "sideslip_min_deg": -0.22172436118125916,
+   "overshoot_pct": 1.8570327758789065,
+   "settle_s": 2.1500000000000004
   }
  ]
 }

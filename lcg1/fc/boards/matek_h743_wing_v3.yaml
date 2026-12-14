@@ -1,0 +1,154 @@
+# Board profile: Matek H743-WING V3 on the ArduPilot "MatekH743" target.
+#
+# Every board fact below was read from libraries/AP_HAL_ChibiOS/hwdef/MatekH743/hwdef.dat at tag
+# Plane-4.7.3 (commit d9c5097c3d8333435712ffed86bca8ce00c4bb46); "Lnn" gives the hwdef line.
+# Default protocols and parameter numbers are firmware facts; their source lines are in ../API_NOTES.md.
+# The hwdef directory has no README at this tag and the vendor site was not reachable, so
+# everything the hwdef does not state (silk-screen pad names, BEC ratings, input voltage limits)
+# is null here and listed under todo_verify.  Nothing was tested on hardware.
+
+board:
+  name: "Matek H743-WING V3"
+  hwdef: MatekH743
+  firmware_target: MatekH743            # waf board name = hwdef directory name
+  min_firmware: "Plane-4.4.0 or older"  # hwdef.dat with the V3 IMU lines is present at Plane-4.4.0; also checked 4.4.4, 4.5.7, 4.6.x, 4.7.x
+  status_note: >-
+    hwdef header says "for Matek H743-WING" (L2).  One target covers the board revisions: the IMU list
+    (L203-L209) probes V1 (ICM20602 + MPU6000), V1.5/V2 (ICM42605 + MPU6000) and V3 (ICM42688P + ICM42605).
+    MCU STM32H743xx (L5), 2048 kB flash (L13).  Scripting is compiled in (flash limit above 1024 kB, no
+    hwdef line disables it).  A separate target MatekH743-bdshot exists (different timers, USART6 as a plain
+    UART, its own defaults.parm); it is not described by this file.
+
+source:
+  hwdef_url: https://github.com/ArduPilot/ardupilot/blob/Plane-4.7.3/libraries/AP_HAL_ChibiOS/hwdef/MatekH743/hwdef.dat
+  readme_url: null                      # no README.md in the hwdef directory at this tag
+  tag: Plane-4.7.3
+
+# SERIAL_ORDER OTG1 UART7 USART1 USART2 USART3 UART8 UART4 USART6 OTG2   (hwdef L102)
+# "pads" are the silk names assumed from the UART number (todo_verify); MCU pins are from the hwdef.
+# Default protocols are the firmware defaults (no defaults.parm for this target).
+serial:
+  - {index: 0, uart: OTG1,   pads: "USB",     notes: "USB (PA11/PA12, L24-L25); default protocol 2 (MAVLink2)"}
+  - {index: 1, uart: UART7,  pads: "TX7/RX7", notes: "hwdef comment 'telem1'; TX PE8, RX PE7, CTS PE10, RTS PE9 (L130-L133), the only UART with flow control; default protocol 2 (MAVLink2)"}
+  - {index: 2, uart: USART1, pads: "TX1/RX1", notes: "hwdef comment 'telem2'; TX PA9, RX PA10 (L105-L106); default protocol 2 (MAVLink2)"}
+  - {index: 3, uart: USART2, pads: "TX2/RX2", notes: "hwdef comment 'GPS1'; TX PD5, RX PD6 (L109-L110); default protocol 5 (GPS)"}
+  - {index: 4, uart: USART3, pads: "TX3/RX3", notes: "hwdef comment 'GPS2'; TX PD8, RX PD9 (L113-L114); default protocol 5 (GPS)"}
+  - {index: 5, uart: UART8,  pads: "TX8/RX8", notes: "hwdef comment 'spare'; TX PE1, RX PE0 (L136-L137); default protocol -1 (None)"}
+  - {index: 6, uart: UART4,  pads: "TX4/RX4", notes: "hwdef comment 'spare'; TX PB9, RX PB8 (L117-L118); default protocol -1 (None)"}
+  - {index: 7, uart: USART6, pads: "TX6/RX6", notes: "hwdef comment 'RC input'; TX PC6 NODMA (L122).  RX6 = PC7 is a timer pulse input (TIM3_CH2 RCININT, L121) by default and becomes USART6_RX (NODMA) only with BRD_ALT_CONFIG=1 (L127); default protocol -1 (None)"}
+  - {index: 8, uart: OTG2,   pads: "USB",     notes: "second USB CDC endpoint; default protocol 2 (MAVLink2) because the board has CAN"}
+
+roles:
+  rc_crsf:
+    serial: 7
+    uart: USART6
+    work_order_uart: UART6
+    params: {BRD_ALT_CONFIG: 1, SERIAL7_PROTOCOL: 23}
+    note: >-
+      Same UART as the work order, but CRSF is a byte protocol and needs a real UART RX: without
+      BRD_ALT_CONFIG=1 the RX6 pad is only a pulse input (PPM/SBUS style decoding).  TX6 and RX6 are both
+      wired to the receiver.  USART6 has no DMA on this target (NODMA).  Alternative without the ALT
+      config: UART8 (SERIAL5) or UART4 (SERIAL6) with SERIALn_PROTOCOL=23.  Only one port may be RCIN.
+  gps:
+    serial: 3
+    uart: USART2
+    work_order_uart: UART2
+    params: {SERIAL3_PROTOCOL: 5}
+    note: "Same UART as the work order; GPS is already the firmware default on SERIAL3."
+  telemetry:
+    serial: 1
+    uart: UART7
+    work_order_uart: UART7
+    params: {SERIAL1_PROTOCOL: 2}
+    note: "Same UART as the work order; MAVLink2 is already the firmware default on SERIAL1.  RTS/CTS available."
+  vtx_displayport:
+    serial: 2
+    uart: USART1
+    work_order_uart: UART1
+    params: {SERIAL2_PROTOCOL: 42, OSD_TYPE: 5}
+    note: >-
+      Same UART as the work order.  Protocol 42 = MSP DisplayPort (baud default becomes 115).  To keep the
+      on-board analog OSD as well, leave OSD_TYPE=1 and set OSD_TYPE2=5 instead.
+
+pwm_outputs:
+  count: 13
+  groups: [[1, 2], [3, 4, 5, 6], [7, 8, 9, 10], [11, 12], [13]]
+  notes: >-
+    Timers: TIM8 (1,2), TIM5 (3-6), TIM4 (7-10), TIM15 (11,12), TIM1 (13) (hwdef L145-L157).  Output 13 is
+    commented "for WS2812 LED".  Outputs of one group share one timer, so they share one output mode / rate
+    type (PWM vs OneShot vs DShot).  SERVO_RATE is a single rate for all normal PWM outputs.  GPIO numbers
+    for SERVOn_FUNCTION=-1 are 50..62 for outputs 1..13.  Which output the pad labels S1..S12 map to is
+    assumed to be the same number (todo_verify).
+
+i2c:
+  buses:
+    - hal_index: 0
+      name: I2C2
+      external_pads: null               # todo_verify: pad labels are not in the hwdef
+      onboard_devices:
+        - {name: DPS310, address: 0x76}  # "DPS310 integrated on I2C2 bus" (L212), BARO DPS310 I2C:0:0x76 (L214)
+      notes: >-
+        SCL PB10, SDA PB11 (L68-L69).  The baro probe list on this bus is MS5611 0x77, DPS310 0x76,
+        BMP280 0x76 (L213-L215).  Lua: i2c:get_device(0, addr).  Do not put an MS5525 (0x76/0x77) here.
+    - hal_index: 1
+      name: I2C1
+      external_pads: null               # todo_verify
+      onboard_devices: []
+      notes: >-
+        SCL PB6, SDA PB7 (L64-L65).  No on-board device is declared on this bus.  ARSPD_BUS default is 1,
+        i.e. this bus.  Lua: i2c:get_device(1, addr).
+  notes: >-
+    I2C_ORDER I2C2 I2C1 (L61): the HAL index is not the bus number.  HAL_I2C_INTERNAL_MASK 0 (L199): both
+    buses are treated as external and probed for every compass type (no built-in compass, L195-L198).
+
+adc:
+  vbat_pin: 10                          # PC0, SCALE(1) (L72, L78)
+  curr_pin: 11                          # PC1 (L73, L79)
+  vbat2_pin: 18                         # PA4 (L74, L80)
+  curr2_pin: 7                          # PA7 (L75, L81)
+  rssi_pin: 8                           # PC5 RSSI_ADC, BOARD_RSSI_ANA_PIN 8 (L89-L90)
+  airspeed_pin: 4                       # PC4 PRESSURE_SENS, SCALE(2), HAL_DEFAULT_AIRSPEED_PIN 4 (L86-L87)
+  spare_analog_pins: [4, 8]
+  notes: >-
+    Pins 4 and 8 are free when the airspeed sensor is I2C and RSSI comes from the receiver protocol; 7 and 18
+    are free only if the second battery monitor is unused.  From Lua: analog:channel():set_pin(n) accepts
+    only these six pin numbers.  voltage_average() returns the pin voltage times the hwdef SCALE (2 for pin
+    4, 1 for the others); ADC full scale is 3.3 V at the MCU pin.
+
+battery_defaults:
+  volt_mult: 11.0                       # HAL_BATT_VOLT_SCALE (L82) -> BATT_VOLT_MULT default
+  amp_per_volt: 40.0                    # HAL_BATT_CURR_SCALE (L83) -> BATT_AMP_PERVLT default
+  monitor: 4                            # HAL_BATT_MONITOR_DEFAULT (L77): analog voltage and current
+  batt2_volt_mult: 11.0                 # HAL_BATT2_VOLT_SCALE (L84)
+  batt2_amp_per_volt: null              # no HAL_BATT2_CURR_SCALE in the hwdef
+
+logging:
+  medium: sdcard
+  scripts_location: "/APM/scripts on the microSD card (modules in /APM/scripts/modules)"
+  note: >-
+    microSD on SDMMC1 (L163-L168) with FATFS (HAL_OS_FATFS_IO 1, L217).  No DATAFLASH line, so the
+    LOG_BACKEND_TYPE default is 1 (File).  Without a card there are no logs and no Lua scripts.
+
+onboard:
+  imu: ["ICM42688P (SPI1)", "ICM42605 (SPI4)"]   # V3 per the hwdef comment L205; probes L206-L207
+  baro: "DPS310, I2C2 (HAL bus 0), 0x76"
+  osd: "MAX7456 on SPI2 (L36-L40, L187); OSD_TYPE default 1 (L221)"
+  compass: null                         # none on board (L195)
+  can: "CAN1 (PD0/PD1, L140-L141)"
+  gpio: "PINIO1 = GPIO 81 (PD10), PINIO2 = GPIO 82 (PD11), both default low (L171-L172)"
+  buzzer: "PA15, TIM2 (L160)"
+
+bec:
+  servo_rail: null
+  source: todo_verify
+
+todo_verify:
+  - "Silk-screen pad names (TXn/RXn, S1..S13, SDA/SCL, analog pads): the hwdef only gives MCU pins; the names used here are assumed from the UART / output number."
+  - "Which physical pads carry I2C1 (HAL bus 1) and I2C2 (HAL bus 0); whether both are broken out."
+  - "Servo rail (Vx) BEC voltage and current, 5 V / 9 V BEC ratings, battery input range: not in the hwdef, no README at this tag."
+  - "What PINIO1 (GPIO 81) and PINIO2 (GPIO 82) switch on the board: not stated in the hwdef."
+  - "Analog pads: allowed input voltage and on-board dividers for pin 4 (SCALE(2)), pin 8 (RSSI), pin 7 (CURR2), pin 18 (VBAT2)."
+  - "Current sensor scale: 40 A/V is the hwdef default; check against the board's sensor."
+  - "CRSF at 420 kbaud on USART6 without DMA (NODMA) with BRD_ALT_CONFIG=1: not bench-tested."
+  - "V3 hardware identification: the hwdef distinguishes revisions only in a comment; confirm that the board at hand reports ICM42688 + ICM42605."
+  - "Achievable Lua loop rate and jitter on this board."

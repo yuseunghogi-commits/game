@@ -20,7 +20,7 @@ to the airframe (line flow rho Q (a x b), carriage and syringe columns,
 propeller I*Omega).  F and M_O are the external forces and their moments about
 O: aerodynamic force at O with the lattice moments about O, thrust at the
 propeller, weight at the instantaneous CG (moment S x g), ground reactions at
-the wheels, nozzle reaction.
+the belly contact points, launch-line force at the hook, nozzle reaction.
 
 Eliminating v' gives the familiar form *about the instantaneous CG*:
 
@@ -114,33 +114,27 @@ class Frozen:
     r_extra: np.ndarray       # (3,) its point of action
     gust: np.ndarray          # (N,4) body-axis gust u, v, w [m/s] and roll gust p [rad/s]
     wind: np.ndarray          # (N,3) steady wind, earth axes
-    steer: np.ndarray         # (N,) nose-wheel steering angle [rad]
-    brake: np.ndarray = field(default=None)  # unused (no brakes fitted)
+    f_tow: np.ndarray = field(default=None)   # (N,3) launch-line force at the hook, body axes (None = no line)
+    r_tow: np.ndarray = field(default=None)   # (3,) hook position
 
 
 @dataclass
 class Ground:
-    """Landing-gear contact model: spring-damper legs, rolling and side friction."""
+    """Belly-landing contact model: spring-damper contact points that slide
+    with Coulomb friction (no wheels, Gate-2 decision A)."""
 
-    points: np.ndarray        # (K,3) body-axis contact points: right main, left main, nose, bumper
+    points: np.ndarray        # (K,3) body-axis contact points (see sim/launch.py:BellyGeom.contacts)
     k: np.ndarray             # (K,) stiffness N/m
     c: np.ndarray             # (K,) damping N s/m
-    mu_roll: float
-    mu_side: float
-    mu_skid: float = 0.5      # tail bumper (sliding)
-    steer_index: int = 2
-    skid_index: int = 3
+    mu: np.ndarray            # (K,) sliding friction coefficient
 
-    def forces(self, pos, r, vb, om, steer):
+    def forces(self, pos, r, vb, om):
         """Body-axis force (N,3), moment about O (N,3), normal loads (N,K), penetration (N,K)."""
         n, k = pos.shape[0], self.points.shape[0]
         f_tot = np.zeros((n, 3))
         m_tot = np.zeros((n, 3))
         loads = np.zeros((n, k))
         depth_all = np.zeros((n, k))
-        fwd = r[:, :, 0].copy()  # body x axis in earth axes
-        fwd[:, 2] = 0.0
-        fwd /= np.maximum(np.linalg.norm(fwd, axis=1, keepdims=True), 1e-9)
         for i in range(k):
             c = np.broadcast_to(self.points[i], (n, 3))
             p_e = pos + _mv(r, c)
@@ -152,22 +146,10 @@ class Ground:
             v_e = _mv(r, vb + cross(om, c))
             normal = np.where(touching, np.maximum(self.k[i] * depth + self.c[i] * v_e[:, 2], 0.0), 0.0)
             loads[:, i] = normal
-            if i == self.skid_index:
-                vh = v_e[:, :2]
-                sp = np.linalg.norm(vh, axis=1)
-                fr = -(self.mu_skid * normal * np.tanh(sp / 0.3) / np.maximum(sp, 1e-6))[:, None] * vh
-                f_e = np.stack([fr[:, 0], fr[:, 1], -normal], axis=1)
-            else:
-                f_dir = fwd
-                if i == self.steer_index:
-                    cs, sn = np.cos(steer), np.sin(steer)
-                    f_dir = np.stack([fwd[:, 0] * cs - fwd[:, 1] * sn, fwd[:, 0] * sn + fwd[:, 1] * cs, np.zeros(n)], axis=1)
-                l_dir = np.stack([-f_dir[:, 1], f_dir[:, 0], np.zeros(n)], axis=1)
-                v_f = np.einsum("ni,ni->n", v_e, f_dir)
-                v_l = np.einsum("ni,ni->n", v_e, l_dir)
-                f_e = (-(self.mu_roll * normal * np.tanh(v_f / 0.2))[:, None] * f_dir
-                       - (self.mu_side * normal * np.tanh(v_l / 0.4))[:, None] * l_dir)
-                f_e[:, 2] = -normal
+            vh = v_e[:, :2]
+            sp = np.linalg.norm(vh, axis=1)
+            fr = -(self.mu[i] * normal * np.tanh(sp / 0.3) / np.maximum(sp, 1e-6))[:, None] * vh
+            f_e = np.stack([fr[:, 0], fr[:, 1], -normal], axis=1)
             f_b = _mtv(r, f_e)
             f_tot += f_b
             m_tot += cross(c, f_b)
@@ -222,9 +204,12 @@ class Dynamics:
         moment += cross(np.broadcast_to(fz.r_extra, fz.f_extra.shape), fz.f_extra)
         loads = depth = None
         if self.ground is not None:
-            f_g, m_g, loads, depth = self.ground.forces(pos, r, vb, om, fz.steer)
+            f_g, m_g, loads, depth = self.ground.forces(pos, r, vb, om)
             force += f_g
             moment += m_g
+        if fz.f_tow is not None:
+            force += fz.f_tow
+            moment += cross(np.broadcast_to(fz.r_tow, fz.f_tow.shape), fz.f_tow)
         if detail:
             return force, moment, {"alpha": alpha, "beta": beta, "speed": speed, "CL": cl, "excess": excess,
                                    "loads": loads, "depth": depth, "R": r, "nz": -(force[:, 2] - fz.mass * g_b[:, 2]) / (fz.mass * self.g)}

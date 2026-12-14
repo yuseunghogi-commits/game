@@ -1,0 +1,22 @@
+{
+ "variant": "np_measured",
+ "selected_dwell_s": {
+  "roll": 1.5,
+  "pitch": 2.0
+ },
+ "yaml_dwell_s": {
+  "roll": 1.5,
+  "pitch": 2.0
+ },
+ "turbulence_limit_sigma_w_mps": 1.0,
+ "nuisance_rate_max_pct": 2.0,
+ "checks": {
+  "roll_dwell_found": true,
+  "pitch_dwell_found": true,
+  "yaml_roll_dwell_matches": true,
+  "yaml_pitch_dwell_matches": true,
+  "turbulence_limit_found": true,
+  "yaml_turbulence_limit_matches": true,
+  "no_trips_at_R02_level": true
+ }
+}

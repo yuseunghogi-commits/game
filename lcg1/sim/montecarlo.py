@@ -35,10 +35,14 @@ def sample(cfg: dict, n: int, seed: int | None = None, bag_error_m: float | None
     cm_lo, cm_hi = (float(v) for v in mc["cm_c4_range"])
     cm_nom = float(cfg["wing"]["airfoil"]["cm_c4"])
     bag = float(mc["bag_error_m"]) if bag_error_m is None else float(bag_error_m)
+    # fore-aft CG and neutral-point tolerances: as built, or what is left after the neutral-point measurement
+    measured = cfg["pitch_loop"].get("end_stop", {}).get("state", "as_built") == "np_measured"
+    cg_x = float(mc["after_np_measurement"]["cg_x_m"]) if measured else float(mc["cg_x_m"])
+    x_np = float(mc["after_np_measurement"]["x_np_m"]) if measured else float(mc["x_np_m"])
     draws = {
         "extra_mass": uni(mc["mass_kg"]),
-        "cg_dx": uni(mc["cg_x_m"]), "cg_dy": uni(mc["cg_y_m"]),
-        "xnp_shift": uni(mc["x_np_m"]),
+        "cg_dx": uni(cg_x), "cg_dy": uni(mc["cg_y_m"]),
+        "xnp_shift": uni(x_np),
         "cm0_shift": rng.uniform(cm_lo, cm_hi, n) - cm_nom,
         "cd0_scale": 1.0 + uni(mc["cd0_fraction"]),
         "clmax_scale": 1.0 + uni(mc["cl_max_fraction"]),

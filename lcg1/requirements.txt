@@ -4,6 +4,8 @@ scipy>=1.11
 matplotlib>=3.8
 pyyaml>=6.0
 pytest>=8.0
+# Lua 5.3 interpreter for the flight-controller script tests (fc/tests); without it those tests are skipped.
+lupa>=2.0
 # Optional but recommended: vortex-lattice derivatives. Without it the
 # built-in VLM in sim/vlm_builtin.py is used (see sim/aero.py).
 aerosandbox>=4.2

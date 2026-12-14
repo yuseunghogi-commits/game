@@ -1,0 +1,23 @@
+case,direction,overshoot_pct,settle_s,rise_s,airspeed_err_max_mps,altitude_err_max_m,roll_piston_steady,pitch_piston_steady,roll_piston_before_step,mode_end,entry_refused,guard,R-01
+no air,right,2.12471,2.15,2.05,0.13385,0.196503,-0.142721,-0.608037,-0.00349044,LIQUID_FULL,False,False,True
+no air,left,1.40678,2.15,2.05,0.141365,0.208679,0.101171,-0.326544,-0.00349044,LIQUID_FULL,False,False,True
+"roll loop, 5 mL in the right half, in the syringe/line",right,2.13906,2.15,2.05,0.121559,0.182747,-0.144625,-0.60604,0.0125244,LIQUID_FULL,False,False,True
+"roll loop, 5 mL in the right half, in the syringe/line",left,1.31199,2.15,2.1,0.146128,0.208946,0.0990678,-0.322631,0.0125244,LIQUID_FULL,False,False,True
+"roll loop, 5 mL in the right half, in the cell",right,1.98916,2.15,2.05,0.134615,0.205147,-0.132573,-0.61213,0.0188428,LIQUID_FULL,False,False,True
+"roll loop, 5 mL in the right half, in the cell",left,1.44156,2.15,2.05,0.151072,0.22187,0.110846,-0.332976,0.0188428,LIQUID_FULL,False,False,True
+"roll loop, 5 mL in the left half, in the cell",right,2.31136,2.15,2.05,0.143173,0.210159,-0.152007,-0.614909,-0.0254764,LIQUID_FULL,False,False,True
+"roll loop, 5 mL in the left half, in the cell",left,1.1162,2.15,2.05,0.14889,0.225227,0.0923882,-0.327969,-0.0254764,LIQUID_FULL,False,False,True
+"roll loop, 5 mL in each half, in the syringe/line",right,2.15412,2.15,2.05,0.122974,0.182053,-0.143533,-0.607363,0.0133625,LIQUID_FULL,False,False,True
+"roll loop, 5 mL in each half, in the syringe/line",left,1.28129,2.15,2.1,0.146374,0.215935,0.101046,-0.321151,0.0133625,LIQUID_FULL,False,False,True
+"roll loop, 10 mL in the right half, in the cell",right,1.88589,2.15,2.05,0.139233,0.214912,-0.120073,-0.615617,-0.0158772,LIQUID_FULL,False,False,True
+"roll loop, 10 mL in the right half, in the cell",left,1.63651,2.15,2.05,0.181662,0.240204,0.123057,-0.338151,-0.0158772,LIQUID_FULL,False,False,True
+"roll loop, 20 mL in the right half, in the cell",right,1.81655,2.15,2.05,0.145315,0.236938,-0.0965673,-0.627761,-0.00728365,LIQUID_FULL,False,False,True
+"roll loop, 20 mL in the right half, in the cell",left,2.71645,2.35,2.3,0.349295,0.371811,0.144253,-0.350345,-0.00728365,LIQUID_FULL,False,False,True
+"pitch loop, 5 mL in the nose half, in the syringe/line",right,2.12721,2.15,2.05,0.135031,0.197731,-0.141547,-0.608388,-0.00347505,LIQUID_FULL,False,False,True
+"pitch loop, 5 mL in the nose half, in the syringe/line",left,1.39762,2.15,2.05,0.136402,0.200684,0.100439,-0.322784,-0.00347505,LIQUID_FULL,False,False,True
+"pitch loop, 5 mL in the nose half, in the cell",right,2.12442,2.15,2.05,0.119963,0.175125,-0.141948,-0.59389,-0.00346597,LIQUID_FULL,False,False,True
+"pitch loop, 5 mL in the nose half, in the cell",left,1.4053,2.15,2.05,0.123156,0.179855,0.100082,-0.312974,-0.00346597,LIQUID_FULL,False,False,True
+"pitch loop, 5 mL in the tail half, in the cell",right,2.28355,2.15,2.05,0.147871,0.218086,-0.142813,-0.623822,-0.0034249,LIQUID_FULL,False,False,True
+"pitch loop, 5 mL in the tail half, in the cell",left,1.39232,2.15,2.05,0.162165,0.240562,0.101583,-0.3395,-0.0034249,LIQUID_FULL,False,False,True
+"both loops, 5 mL in each half, in the syringe/line",right,2.14754,2.15,2.1,0.132271,0.190773,-0.142212,-0.611571,-0.0211072,LIQUID_FULL,False,False,True
+"both loops, 5 mL in each half, in the syringe/line",left,1.28124,2.15,2.05,0.143862,0.208466,0.0996682,-0.317004,-0.0211072,LIQUID_FULL,False,False,True

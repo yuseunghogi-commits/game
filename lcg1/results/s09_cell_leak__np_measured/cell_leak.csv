@@ -1,0 +1,19 @@
+case,guard_tripped,guard,detect_time_s,roll_piston_at_stop_after_s,bank_at_guard_deg,altitude_loss_before_guard_m,bank_max_deg,pitch_min_deg,pitch_max_deg,airspeed_min_mps,airspeed_max_mps,altitude_loss_m,recover_time_s,elevon_roll_share_end_pct,piston_recentre_time_s,mode_end,R-06,R-07,liquid_lost_mL
+"roll right cell, 5 mL/s, straight [A]",True,bank,71.34,11.5,44.9671,12.3036,44.9949,3.01339,18.4455,15.73,20.3298,12.4397,4.16,5.14424,0.41,ELEVON,True,True,62.8999
+"roll left cell, 5 mL/s, straight [A]",True,bank,48.74,11.2,45.223,22.7726,45.8188,-3.25647,21.8514,14.4347,21.5116,23.707,6.91,1.63989,0.41,ELEVON,True,True,62.8999
+"roll right cell, 5 mL/s, 25 deg right turn [A]",False,none,n/a,n/a,n/a,n/a,25.2996,5.35817,6.04026,17.5545,18.0556,1.14381,0,1.78146,n/a,LIQUID_FULL,True,,56.95
+"roll left cell, 5 mL/s, 25 deg right turn [A]",True,bank,20.84,9.9,45.2083,19.971,45.7917,-3.39981,21.5388,14.3962,21.4514,21.0493,6.51,3.01463,0.41,ELEVON,True,True,62.8999
+"roll right cell, 1 mL/s, straight [A]",True,bank,125.28,56.5,44.9209,12.1731,44.9933,2.89697,18.3403,15.748,20.3199,12.3019,4.12,5.06934,0.42,ELEVON,True,True,62.9201
+"pitch nose cell, 5 mL/s, straight [A]",False,none,n/a,n/a,n/a,n/a,0.11578,5.7105,7.70071,16.7421,17.4969,0.660515,0,1.78146,n/a,LIQUID_FULL,True,,23.3999
+"pitch tail cell, 5 mL/s, straight [A]",False,none,n/a,n/a,n/a,n/a,0.134947,4.59383,6.46585,17.4969,18.2409,1.62563,0,1.78146,n/a,LIQUID_FULL,True,,23.3999
+"pitch nose cell, 5 mL/s, 25 deg right turn [A]",False,none,n/a,n/a,n/a,n/a,25.355,5.75286,7.40972,17.0329,17.5662,0.380974,0,1.78146,n/a,LIQUID_FULL,True,,12.2
+"pitch tail cell, 5 mL/s, 25 deg right turn [A]",False,none,n/a,n/a,n/a,n/a,25.3002,1.58001,7.66552,17.5612,19.2373,6.76173,0,1.78146,n/a,LIQUID_FULL,True,,26.4
+"roll right cell, 5 mL/s, straight [B]",True,roll_saturation,25.16,11.5,5.78036,1.26617,5.78036,5.44386,6.3716,17.4969,18.0251,1.26617,0.19,5.14424,0.44,ELEVON,True,True,62.8999
+"roll left cell, 5 mL/s, straight [B]",True,roll_saturation,20.5,11.2,5.68025,1.26845,5.78007,5.43061,6.45567,17.4444,18.027,1.26845,0.15,1.63989,0.4,ELEVON,True,True,62.8999
+"roll right cell, 5 mL/s, 25 deg right turn [B]",False,none,n/a,n/a,n/a,n/a,25.2996,5.35817,6.04026,17.5545,18.0556,1.14381,0,1.78146,n/a,LIQUID_FULL,True,,56.95
+"roll left cell, 5 mL/s, 25 deg right turn [B]",True,roll_saturation,14.48,9.9,33.4887,4.72765,33.7687,0.0391289,12.0534,16.2614,18.9501,5.34545,1.37,3.01463,0.42,ELEVON,True,True,62.8999
+"roll right cell, 1 mL/s, straight [B]",True,roll_saturation,77.58,56.5,5.50187,0.291382,5.53438,5.79972,6.14099,17.4574,17.6762,0.291382,0.17,5.14435,0.42,ELEVON,True,True,62.9201
+"pitch nose cell, 5 mL/s, straight [B]",False,none,n/a,n/a,n/a,n/a,0.11578,5.7105,7.70071,16.7421,17.4969,0.660515,0,1.78146,n/a,LIQUID_FULL,True,,23.3999
+"pitch tail cell, 5 mL/s, straight [B]",False,none,n/a,n/a,n/a,n/a,0.134947,4.59383,6.46585,17.4969,18.2409,1.62563,0,1.78146,n/a,LIQUID_FULL,True,,23.3999
+"pitch nose cell, 5 mL/s, 25 deg right turn [B]",False,none,n/a,n/a,n/a,n/a,25.355,5.75286,7.40972,17.0329,17.5662,0.380974,0,1.78146,n/a,LIQUID_FULL,True,,12.2
+"pitch tail cell, 5 mL/s, 25 deg right turn [B]",True,pitch_saturation,7.96,n/a,25.2972,4.58188,25.6039,1.58001,11.0407,16.3899,19.1737,4.90132,0,0.725265,0.29,ELEVON,True,True,26.4

@@ -1,0 +1,10 @@
+elevon_repeatability_deg,repeats,stages,total_flight_time_min,np_error_997_mm,end_stops_reached,full_travel,within_assumed_accuracy
+0.05,2,1,3.33333,5.81717,0.35,False,False
+0.05,4,4,26.6667,2.13133,0.95,False,False
+0.05,8,4,53.3333,1.688,1,True,True
+0.1,2,1,3.33333,7.36886,0.35,False,False
+0.1,4,4,26.6667,2.90131,0.75,False,False
+0.1,8,4,53.3333,1.99376,0.95,False,False
+0.2,2,1,3.33333,16.987,0.35,False,False
+0.2,4,1,6.66667,9.67418,0.35,False,False
+0.2,8,1,13.3333,5.74145,0.35,False,False

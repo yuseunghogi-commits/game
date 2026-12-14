@@ -15,7 +15,9 @@ REGISTRY = {
     "s11": "s11_guard_recovery",
     "s12": "s12_monte_carlo",
     "s13": "s13_trade_study",
-    "s14": "s14_ground_roll",
+    "s14": "s14_launch_landing",
     "s15": "s15_fin_sizing",
     "s16": "s16_adverse_yaw",
+    "s17": "s17_r05_end_stops",
+    "s18": "s18_guard_dwell",
 }

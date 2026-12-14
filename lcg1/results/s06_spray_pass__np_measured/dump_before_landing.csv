@@ -1,0 +1,7 @@
+case,height_m,tank_at_start_mL,left_in_tank_mL,emptied_after_s,flow_stops_after_s,pump_command_at_end,estimate_left_mL,mass_change_g,tank_mass_at_start_g,largest_distance_from_centre_m,altitude_dev_max_m,mode_end
+full tank,30,115,0,21.2,21.15,0,0,115,115,92.9503,0.21578,0
+half tank,30,57.5,0,10.75,10.7,0,0,57.5,57.5,92.9532,0.211407,0
+"full tank, pump delivers 10 % less than its curve",30,115,0,23.55,23.5,0,0,115,115,92.9503,0.21578,0
+"full tank, pump delivers 10 % more than its curve",30,115,0,19.3,19.25,0,0,115,115,92.9503,0.21578,0
+"full tank, outside the zone",30,115,115,n/a,n/a,0,115,0,115,92.9509,0.21578,0
+"full tank, below the dump height window",6,115,115,n/a,n/a,0,115,0,115,92.9509,0.215781,0

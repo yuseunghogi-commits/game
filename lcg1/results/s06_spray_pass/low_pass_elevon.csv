@@ -1,4 +1,6 @@
-case,height_m,ground_speed_mps,spray_starts_at_north_m,spray_stops_at_north_m,zone_from_m,zone_to_m,sprayed_mL,deposition_mL_per_m,altitude_dev_max_m,mode
-no wind,10,17.5026,251.102,565.142,250,550,85.6,0.279738,0.16386,ELEVON
-4 m/s head wind,10,13.5066,251.063,561.338,250,550,110.8,0.364001,0.212105,ELEVON
-"4 m/s head wind, speed-proportional flow",10,13.5059,251.063,559.974,250,550,85.5108,0.282035,0.163659,ELEVON
+case,height_m,ground_speed_mps,spray_starts_at_north_m,spray_stops_at_north_m,zone_from_m,zone_to_m,predicted_drift_m,design_droplet_lands_from_centre_max_m,limit_from_centre_m,sprayed_mL,deposition_mL_per_m,altitude_dev_max_m,mode
+no wind,14,17.5025,260.738,537.277,250,550,0,139.262,140,75,0.279228,0.143722,ELEVON
+4 m/s head wind,14,13.5027,283.488,538.013,250,550,23.1405,139.653,140,90.1,0.36318,0.172654,ELEVON
+"4 m/s head wind, speed-proportional flow",14,13.502,283.488,537.325,250,550,23.1405,139.653,140,69.5158,0.280897,0.133192,ELEVON
+3 m/s cross wind,14,17.2433,261.78,537.673,250,550,17.3554,139.319,140,75.8,0.283141,0.145254,ELEVON
+5 m/s cross wind,14,16.7729,263.224,537.461,250,550,28.9256,140.491,140,77.6,0.291595,0.148703,ELEVON

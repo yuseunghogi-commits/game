@@ -1,4 +1,4 @@
-configuration,span_m,roll_vc_ml,arm_frac,line_id_mm,roll_servo_class,pitch_vc_ml,sm_nominal_pct,tank_ml,landing_gear,tip_fin_height_mm,mass_full_g,margin_g,risk_g,v_stall_full,v_ref,roll_moment_Nm,roll_rate_dps,d09_ratio,sm_min_pct,sm_max_pct,sm_bag_error_mm
-work order (`wo_baseline`),1.2,100,0.7,8,std_35kg,30,9,200,False,0,2029.05,-79.0454,55,12.0353,17,0.431493,29.7706,6.301,6.07806,11.925,10
-S13 recommendation,1.2,60,0.7,8,mini_9kg,25,8.5,200,False,0,1864.81,85.1907,55,11.538,17,0.258896,17.8667,9.65164,5.76381,11.2329,10
-approved at Gate 1 (`config/lcg1.yaml`),1.2,60,0.7,6,std_20kg,25,8.5,120,True,170,1896.95,53.0486,25,11.7029,17.5,0.258896,17.3554,9.92593,6.00735,10.9927,10
+configuration,span_m,roll_vc_ml,arm_frac,line_id_mm,roll_servo_class,pitch_vc_ml,sm_nominal_pct,tank_ml,launch,tip_fin_height_mm,mass_full_g,margin_g,risk_g,v_stall_full,v_ref,roll_moment_Nm,roll_rate_dps,d09_ratio,sm_min_pct,sm_max_pct,sm_bag_error_mm
+work order (`wo_baseline`),1.2,100,0.7,8,std_35kg,30,9,200,"bungee launch + belly landing (skid, hook)",0,2029.03,-79.0261,55,12.0353,17,0.431493,29.7706,6.30094,7.6803,10.3215,10
+S13 recommendation,1.2,60,0.7,8,mini_9kg,30,9,200,"bungee launch + belly landing (skid, hook)",0,1874.79,75.21,55,11.5688,17,0.258896,17.8665,9.7033,8.37206,9.63075,10
+approved at Gate 1 (`config/lcg1.yaml`),1.2,60,0.7,6,std_20kg,25,8.5,115,"bungee launch + belly landing (skid, hook)",170,1870.07,79.9298,25,11.5542,17.5,0.258896,17.2811,9.67887,7.43219,9.56579,10

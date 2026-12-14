@@ -3,6 +3,9 @@
  "v_ref_yaml": 17.5,
  "variant": "baseline",
  "a_candidate_qualifies": true,
- "guard_speed_mps": 14.628634821515941,
- "lowest_by_monte_carlo_alone": 17.0
+ "guard_speed_mps": 14.442786170842986,
+ "lowest_by_monte_carlo_alone": 17.0,
+ "confirmed_by_user": true,
+ "lowest_by_rule": 17.0,
+ "confirmed_speed_qualifies": true
 }

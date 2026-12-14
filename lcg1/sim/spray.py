@@ -101,6 +101,61 @@ def droplet_trajectory(diameter: float, v0: np.ndarray, height: float, wind: np.
             "landed": bool(pos[2] >= height)}
 
 
+def drift_batch(diameter, v0, height, wind_lateral, rho_air: float = 1.225, mu_air: float = 1.789e-5, rho_liquid: float = 1000.0,
+                g: float = 9.80665, dt: float = 4e-3, t_max: float = 600.0) -> dict:
+    """:func:`droplet_trajectory` for many droplets at once (arrays of equal length): lateral landing offset and
+    time of flight for droplets of ``diameter`` released at ``height`` with velocity ``v0`` (3,) into a cross wind."""
+    d = np.asarray(diameter, dtype=float)
+    h = np.asarray(height, dtype=float)
+    m = d.size
+    wind = np.zeros((m, 3))
+    wind[:, 1] = np.asarray(wind_lateral, dtype=float)
+    mass = rho_liquid * np.pi / 6.0 * d**3
+    area = np.pi / 4.0 * d**2
+    v = np.broadcast_to(np.asarray(v0, dtype=float), (m, 3)).copy()
+    pos = np.zeros((m, 3))
+    t_land = np.full(m, np.nan)
+    acc_g = np.array([0.0, 0.0, g * (1.0 - rho_air / rho_liquid)])
+    t = 0.0
+    live = np.ones(m, dtype=bool)
+    while live.any() and t < t_max:
+        rel = v - wind
+        speed = np.linalg.norm(rel, axis=1)
+        re = np.maximum(rho_air * speed * d / mu_air, 1e-9)
+        cd = np.where(re < 1000.0, 24.0 / re * (1.0 + 0.15 * re**0.687), 0.44)
+        k = (0.5 * rho_air * cd * area * speed / mass)[:, None]
+        v_new = (v + dt * (acc_g + k * wind)) / (1.0 + dt * k)
+        v = np.where(live[:, None], v_new, v)
+        pos = np.where(live[:, None], pos + v * dt, pos)
+        t += dt
+        done = live & (pos[:, 2] >= h)
+        t_land = np.where(done, t, t_land)
+        live &= ~done
+    return {"y": pos[:, 1], "x": pos[:, 0], "time_s": t_land}
+
+
+def terminal_velocity(diameter: float, rho_air: float = 1.225, mu_air: float = 1.789e-5, rho_liquid: float = 1000.0,
+                      g: float = 9.80665) -> float:
+    """Settling speed of a water droplet in still air (sphere drag, Schiller-Naumann; C_D = 0.44 above Re 1000).
+
+    Large drops flatten and fall slower than a sphere: above about 1 mm this is an upper bound."""
+    v = 1.0
+    for _ in range(200):
+        re = max(rho_air * v * diameter / mu_air, 1e-9)
+        cd = 24.0 / re * (1.0 + 0.15 * re**0.687) if re < 1000.0 else 0.44
+        v_new = float(np.sqrt(4.0 * g * diameter * (rho_liquid - rho_air) / (3.0 * cd * rho_air)))
+        if abs(v_new - v) < 1e-9:
+            break
+        v = 0.5 * (v + v_new)
+    return v
+
+
+def drift_distance(height: float, wind: float, settling_speed: float) -> float:
+    """Downwind drift of a droplet released at ``height`` that falls at its settling speed (the simple rule used by
+    the spray-zone check of the script)."""
+    return wind * height / settling_speed
+
+
 def footprint(cfg: dict, airspeed: float, agl: float, crosswind: float, n_fan: int = 9) -> dict:
     """Swath and deposition estimate for straight and level spraying.
 

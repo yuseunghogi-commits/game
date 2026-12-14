@@ -42,7 +42,8 @@ def run(cfg: dict) -> dict:
     throw = float(cfg["wing"]["elevon"]["roll_throw_deg"])
 
     fills = sorted({0.0, f_nom, 1.0})  # the reference fill equals the full tank when the capacity rule sets both
-    xps = np.linspace(-1, 1, 9)
+    stop = sizing.pitch_stop(cfg)   # mechanical end-stop setting of the pitch carriage (share of the stroke each way)
+    xps = np.linspace(-stop, stop, 9)
     rows = []
     for f_s in fills:
         for x_p in xps:
@@ -107,8 +108,8 @@ def run(cfg: dict) -> dict:
     ax.axhspan(100 * lim["static_margin_min"], 100 * lim["static_margin_max"], color="#1a7f37", alpha=0.08)
     for c in r05["cases"]:
         if c["bag_error_mm"] > 0:
-            ax.plot([-1, 1], [100 * c["sm_min"], 100 * c["sm_max"]], "x", color="#6e7781")
-            ax.text(1.02, 100 * c["sm_max"], f"bag +-{c['bag_error_mm']:.0f} mm", fontsize=7, va="center")
+            ax.plot([-stop, stop], [100 * c["sm_min"], 100 * c["sm_max"]], "x", color="#6e7781")
+            ax.text(1.02 * stop, 100 * c["sm_max"], f"bag +-{c['bag_error_mm']:.0f} mm", fontsize=7, va="center")
     ax.set_xlim(-1.1, 1.35)
     ax.set_xlabel("pitch piston x_p")
     ax.set_ylabel("static margin [% MAC]")
@@ -122,10 +123,10 @@ def run(cfg: dict) -> dict:
     fig, axs = plt.subplots(1, 2, figsize=(12, 4.6))
     ax = axs[0]
     speeds = np.linspace(v_stall_full * 1.05, float(cfg["flight"]["v_max"]), 40)
-    for x_p, ls in ((-1.0, "--"), (0.0, "-"), (1.0, ":")):
+    for x_p, ls in ((-stop, "--"), (0.0, "-"), (stop, ":")):
         mp = mm.properties(0, x_p, f_nom)
         ax.plot(speeds, [np.degrees(trimlib.trim_elevon(cfg, aero, mp, v)["de"]) for v in speeds], ls,
-                color="#1f6feb", label=f"x_p = {x_p:+.0f}")
+                color="#1f6feb", label=f"x_p = {x_p:+.2f}")
     ax.axhline(-float(cfg["wing"]["elevon"]["pitch_throw_deg"]), color="k", lw=1, ls="--")
     ax.axvline(v_ref, color="#6e7781", lw=1)
     ax.set_xlabel("airspeed [m/s]")
@@ -150,15 +151,19 @@ def run(cfg: dict) -> dict:
     plt.close(fig)
 
     # ---- report -----------------------------------------------------------------
-    aft_worst = min((r for r in rows if r["x_p"] == -1.0), key=lambda r: r["liquid_trim_v"])
+    aft_worst = min((r for r in rows if abs(r["x_p"] + stop) < 1e-9), key=lambda r: r["liquid_trim_v"])
     aft_margin = aft_worst["liquid_trim_v"] - v_guard
     nom = r05["cases"][0]
-    sel0 = {r["x_p"]: r for r in rows if r["f_s"] == f_nom and r["x_r"] == 0.0}
+    sel0 = {round(float(r["x_p"]) / stop): r for r in rows if r["f_s"] == f_nom and r["x_r"] == 0.0
+            and min(abs(abs(r["x_p"]) - stop), abs(r["x_p"])) < 1e-9}
+    es = cfg["pitch_loop"].get("end_stop", {})
     md = ["# S1 trim map", "",
           f"Configuration variant: `{cfg['meta']['variant']}`.  Elevon reference trim (v_ref = {v_ref:.1f} m/s, pistons centred, "
           f"nominal spray fill): **{np.degrees(de_ref):.2f} deg**.", "",
-          f"- LIQUID_FULL trim speed, pitch piston aft / centre / forward: {sel0[-1.0]['liquid_trim_v']:.1f} / "
-          f"{sel0[0.0]['liquid_trim_v']:.1f} / {sel0[1.0]['liquid_trim_v']:.1f} m/s (guard {v_guard:.1f} m/s, stall {v_stall_full:.1f} m/s "
+          f"- Pitch end stops set to {100 * stop:.0f} % of the stroke each way (`pitch_loop.end_stop`, state "
+          f"`{es.get('state', 'n/a')}`; all results below are between these stops).",
+          f"- LIQUID_FULL trim speed, pitch piston on the aft stop / centre / on the forward stop: {sel0[-1]['liquid_trim_v']:.1f} / "
+          f"{sel0[0]['liquid_trim_v']:.1f} / {sel0[1]['liquid_trim_v']:.1f} m/s (guard {v_guard:.1f} m/s, stall {v_stall_full:.1f} m/s "
           f"on the trimmed C_Lmax {stall['cl_max']:.2f} basis; liquid-mode band {band[0]:.1f}-{band[1]:.1f} m/s).",
           f"- Trim-speed margin to the airspeed guard with the pitch piston full aft: {aft_margin:+.2f} m/s at spray fill "
           f"{aft_worst['f_s'] * cfg['spray']['tank_max_m3'] * 1e6:.0f} mL (worst fill and roll piston position; negative = "
@@ -177,7 +182,8 @@ def run(cfg: dict) -> dict:
     (out / "trim_map.md").write_text("\n".join(md), encoding="utf-8")
     report.update_summary(NAME, cfg, (
         f"elevon trim {np.degrees(de_ref):.1f} deg for {v_ref:.1f} m/s; LIQUID_FULL trim speed "
-        f"{sel0[-1.0]['liquid_trim_v']:.1f}-{sel0[1.0]['liquid_trim_v']:.1f} m/s over pitch travel (guard {v_guard:.1f}); "
+        f"{sel0[-1]['liquid_trim_v']:.1f}-{sel0[1]['liquid_trim_v']:.1f} m/s between the pitch end stops ({100 * stop:.0f} % of the "
+        f"stroke; guard {v_guard:.1f}); "
         f"static margin {100 * nom['sm_min']:.1f}-{100 * nom['sm_max']:.1f} % over {n_corners} corners -> R-05 "
         f"{'PASS' if passed else 'FAIL'}; passes with bag error up to {max(tol_ok) if tol_ok else 'none'} mm."))
     return {"passed": passed, "requirements": {"R-05": passed}, "r05": r05, "de_ref_deg": float(np.degrees(de_ref)),

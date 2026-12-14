@@ -1,7 +1,7 @@
-sigma_w_mps,controller,bank_rms_deg,bank_max_deg,sideslip_rms_deg,airspeed_err_rms_mps,airspeed_err_max_mps,altitude_err_max_m,heading_drift_max_deg,roll_piston_rms,roll_piston_saturated_pct,pitch_piston_rms,pitch_piston_saturated_pct,roll_piston_travel_per_s,pitch_piston_travel_per_s,roll_servo_current_mean_A,pitch_servo_current_mean_A,elevon_travel_deg_per_s,guard_trips
-0.5,ELEVON,0.210068,0.789519,0.718834,0.202627,0.67201,2.16657,9.26921,0,0,0,0,0,0,0.05,0.05,4.82842,0
-0.5,LIQUID_ROLL,0.713409,2.99942,0.712332,0.202469,0.672127,2.16201,10.2237,0.21428,0.0714286,0,0,1.11547,0,1.05024,0.05,2.14746,0
-0.5,LIQUID_FULL,0.716297,2.68071,0.703616,0.265477,0.906767,4.45211,10.297,0.215113,0.0357143,0.131586,0,1.11744,0.230157,1.05075,0.460202,0,0
-1,ELEVON,0.421814,1.57736,1.42638,0.408489,1.33766,4.36682,16.522,0,0,0,0,0,0,0.05,0.05,9.67012,0
-1,LIQUID_ROLL,1.89572,7.71281,1.37197,0.407814,1.33869,4.32775,29.1177,0.405115,8.13095,0,0,1.66598,0,1.41798,0.05,4.19278,0
-1,LIQUID_FULL,1.91804,8.4114,1.35492,0.536611,1.78309,8.93903,31.9741,0.40732,8.20238,0.249083,0,1.66313,0.460947,1.4188,0.476967,0,0
+sigma_w_mps,controller,bank_rms_deg,bank_max_deg,sideslip_rms_deg,airspeed_err_rms_mps,airspeed_err_max_mps,altitude_err_max_m,heading_drift_max_deg,roll_piston_rms,roll_piston_saturated_pct,pitch_piston_rms,pitch_piston_saturated_pct,roll_piston_travel_per_s,pitch_piston_travel_per_s,roll_servo_current_mean_A,pitch_servo_current_mean_A,elevon_travel_deg_per_s,guard_trips,saturation_guard_trips,runs
+0.5,ELEVON,0.21867,0.839768,0.701824,0.207068,0.68424,2.17196,8.5301,0,0,0,0,0,0,0.05,0.05,4.86297,0,0,10
+0.5,LIQUID_ROLL,0.749062,3.5417,0.709809,0.206933,0.684195,2.16658,9.92495,0.223189,0.107143,0,0,1.1359,0,1.13603,0.05,2.00784,0,0,10
+0.5,LIQUID_FULL,0.752228,3.14587,0.70195,0.276217,0.93956,4.49728,9.84494,0.224057,0.0714286,0.132111,0,1.13762,0.221945,1.1403,0.457008,0,0,0,10
+1,ELEVON,0.438968,1.69222,1.39782,0.417553,1.3603,4.37944,16.3197,0,0,0,0,0,0,0.05,0.05,9.74095,0,0,10
+1,LIQUID_ROLL,2.03472,8.29633,1.36306,0.416792,1.36093,4.33245,33.6744,0.413566,10.1667,0,0,1.67698,0,1.43576,0.05,3.91797,0,0,10
+1,LIQUID_FULL,2.05453,8.68898,1.34642,0.556946,1.84911,9.40368,33.9944,0.415881,10.0952,0.216699,0,1.67055,0.369312,1.44,0.437994,0,0,0,10

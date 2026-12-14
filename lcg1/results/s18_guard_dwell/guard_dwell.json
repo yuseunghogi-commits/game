@@ -1,0 +1,17 @@
+{
+ "variant": "baseline",
+ "selected_dwell_s": {
+  "roll": 1.5,
+  "pitch": null
+ },
+ "yaml_dwell_s": {
+  "roll": 1.5,
+  "pitch": 2.0
+ },
+ "turbulence_limit_sigma_w_mps": null,
+ "nuisance_rate_max_pct": 2.0,
+ "checks": {
+  "leak_cases_meet_R06_with_yaml_dwell": true,
+  "no_trips_in_straight_flight_up_to_twice_R02_level": true
+ }
+}

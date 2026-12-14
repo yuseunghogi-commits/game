@@ -1,0 +1,7 @@
+case,guard,handback_delay_s,elevons_live_at_end,roll_piston_end,pitch_piston_end,bank_max_deg,airspeed_min_mps,airspeed_max_mps,altitude_loss_m,recover_time_s,elevon_roll_share_end_pct,sprayed_after_failure_mL,spray_runs_on_for_s,x_cg_shift_mm,mode_end,R-06,R-07
+RC loss in a 25 deg turn,failsafe,0.08,True,-2.23058e-05,-1.91766e-05,25.4192,17.4566,17.5662,0.0681839,0,0.716447,0,0,2.78286,ELEVON,True,True
+"script crash, straight",none,0.08,True,-0.00349044,0,0.0204797,17.4969,17.5006,0.00730896,0,1.78206,0,0,0,LIQUID_FULL,True,True
+script crash in a 25 deg turn,none,0.08,True,-0.140555,-0.616072,25.3206,17.4141,17.5662,0,0,1.78025,0,0,0,LIQUID_FULL,True,True
+script crash in a 25 deg turn while spraying,none,0.08,True,-0.140555,-0.616072,25.3206,17.4141,17.5662,0,0,1.78025,0,0,0,LIQUID_FULL,True,True
+"spray pump stuck on, straight",none,n/a,False,-0.00543565,0.237103,0.0725042,17.3361,17.5308,0.402138,0,1.78146,114.998,21.15,1.21377,LIQUID_FULL,True,
+spray pump stuck on in a 25 deg turn,none,n/a,False,-0.133333,-0.366407,25.3003,17.3381,17.5662,0.320465,0,1.78146,114.998,21.15,1.08414,LIQUID_FULL,True,

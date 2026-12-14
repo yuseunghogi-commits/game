@@ -6,9 +6,11 @@ little rolling moment to spare: its maximum rolling-moment coefficient equals
 the dihedral effect of only a few degrees of sideslip.  Sideslip therefore has
 to be removed quickly by weathercock stability, not fought with the roll loop.
 
-The sweep varies the total fin height (fins symmetric about the wing plane add
-C_n_beta without adding dihedral effect).  For every height the aircraft is
-re-balanced and flown in LIQUID_FULL:
+The sweep varies the total fin height.  How much of the fin hangs below the
+wing is set by the belly-landing tip-strike rule (Gate-2 decision A), so the
+taller fins are mostly above the wing and add dihedral effect; the flights of
+the sweep include it.  For every height the aircraft is re-balanced and flown
+in LIQUID_FULL:
 
   * a 4 m/s side gust (0.5 s rise, 2 s hold) in still air,
   * straight flight in turbulence at 1x and 2x the R-02 intensity,
@@ -24,9 +26,16 @@ Sizing rule (stated in the report):
    must still reach the functional minimum when the fins deliver only
    ``aero.fin_effectiveness_low`` of their estimated C_n_beta and the pod's
    destabilising moment is ``aero.pod_cn_beta_high`` times the estimate.
-3. The fin must clear the ground by 30 mm at the rotation attitude.
+3. Lying on the belly skid, the aircraft must be able to roll
+   ``launch_landing.rules.tip_strike_roll_min_deg`` before a fin touches.
 
 The nominal C_n_beta of the chosen height, rounded down, is the design target.
+
+The flights use the pitch end stops at their operating setting
+(``pitch_loop.end_stop.fraction_after_np``) in every variant.  With the
+commissioning setting the pitch loop runs out of travel in the 25 deg turn and
+the pitch-saturation guard ends the turn (S17); that is a property of the stop
+setting, not of the fins, and would hide what the sweep is looking for.
 """
 from __future__ import annotations
 
@@ -35,6 +44,7 @@ import copy
 from .. import metrics, sizing
 from .. import trim as trimlib
 from ..aero import aero_model
+from .. import launch as launchlib
 from ..geometry import fin_geometry
 from ..mass_model import MassModel
 from .common import *  # noqa: F401,F403
@@ -51,6 +61,8 @@ GUST = 4.0
 def one_height(cfg, height: float) -> dict:
     c = copy.deepcopy(cfg)
     c["tip_fins"]["height_m"] = float(height)
+    if "end_stop" in c["pitch_loop"]:         # operating setting of the pitch end stops (see the module docstring);
+        c["pitch_loop"]["end_stop"]["state"] = "np_measured"   # the sizing solver below sets the fraction that goes with it
     calc = sizing.solve_calc_values(c, size_hydraulics=False)
     aero, mm = aero_model(c), MassModel(c)
     mp = mm.properties(0, 0, sizing.nominal_fill(c))
@@ -69,12 +81,10 @@ def one_height(cfg, height: float) -> dict:
            "dutch_roll_freq_hz": float(np.sqrt(max(q * aero.wing.area * aero.wing.span * d["Cnb_total_cg"] / izz, 0.0)) / (2 * np.pi)),
            "beta_that_uses_all_roll_authority_deg": float(np.degrees(
                sizing.roll_moment(c, mm)["total_Nm"] / (q * aero.wing.area * aero.wing.span) / max(abs(d["Clb_total"]), 1e-9)))}
-    if c["landing_gear"].get("enabled", True) and fin.area > 0:
-        ext = sizing.cg_extremes(c, mm)
-        from .. import gear as gearlib
-        lay = gearlib.layout_checks(c, ext["aft"], ext["fwd"], mm.properties(0, 0, 1.0).mass, np.array([fin.x_trailing_edge, fin.y, fin.z_bottom]))
-        row["fin_clearance_at_rotation_mm"] = 1e3 * lay["fin_clearance_at_bumper_m"]
-        row["roll_to_fin_strike_at_rotation_deg"] = lay["roll_to_fin_strike_at_bumper_deg"]
+    row["fin_fraction_above"] = float(c["tip_fins"]["fraction_above"])
+    row["fin_below_wing_mm"] = 1e3 * fin.z_bottom if fin.area > 0 else 0.0
+    if launchlib.enabled(c):
+        row["roll_to_tip_strike_deg"] = launchlib.protection_checks(c, mm)["roll_to_tip_strike_deg"]
     # flights
     n = 1 + 2 * N_SEED + 2 + 2 * N_SEED
     i_gust, i_str, i_step, i_turn = 0, slice(1, 1 + 2 * N_SEED), slice(1 + 2 * N_SEED, 3 + 2 * N_SEED), slice(3 + 2 * N_SEED, n)
@@ -128,7 +138,8 @@ def choose(rows, cfg) -> dict:
     if not ok:
         return {"minimum": None, "chosen": None}
     minimum = min(ok, key=lambda r: r["fin_height_m"])
-    robust = [r for r in ok if r["Cn_beta_cg_pessimistic"] >= minimum["Cn_beta_cg"] and r.get("fin_clearance_at_rotation_mm", 1e9) >= 30.0]
+    rule = float(cfg["launch_landing"]["rules"]["tip_strike_roll_min_deg"]) if launchlib.enabled(cfg) else 0.0
+    robust = [r for r in ok if r["Cn_beta_cg_pessimistic"] >= minimum["Cn_beta_cg"] and r.get("roll_to_tip_strike_deg", 1e9) >= rule - 1e-6]
     return {"minimum": minimum, "chosen": min(robust, key=lambda r: r["fin_height_m"]) if robust else None}
 
 
@@ -164,14 +175,18 @@ def run(cfg: dict) -> dict:
             "beta_that_uses_all_roll_authority_deg",
             "dutch_roll_freq_hz", "side_gust_bank_peak_deg", "side_gust_sideslip_peak_deg", "side_gust_roll_piston_peak",
             "bank_rms_x1_deg", "roll_piston_saturated_x2_pct", "step_settle_s", "turn_bank_err_deg", "turn_airspeed_err_mps",
-            "roll_to_fin_strike_at_rotation_deg", "spray_capacity_mL", "guard_trips", "R-01..03_in_sweep"]
+            "fin_fraction_above", "fin_below_wing_mm", "roll_to_tip_strike_deg", "spray_capacity_mL", "guard_trips", "R-01..03_in_sweep"]
     md = header("S15 tip-fin sizing: the directional-stability target (Gate-1 decision 4)", cfg) + [
         "## Why liquid steering needs weathercock stability", "",
         f"The roll loop's full rolling moment equals the dihedral effect of only {cur['beta_that_uses_all_roll_authority_deg']:.1f} deg of sideslip "
         f"(C_l_beta = {cur['Cl_beta']:.3f} /rad).  Elevons have about ten times that authority (D-09) and can simply hold the wings level against "
         "a sideslip; the liquid loop cannot.  The aircraft therefore has to turn its nose into a side gust by itself and quickly.  Fins "
-        "placed symmetrically above and below the wing tip add C_n_beta and yaw damping without adding dihedral effect.", "",
-        "## Sweep", "", report.md_table(rows, cols, 3), "",
+        "placed symmetrically above and below the wing tip would add C_n_beta and yaw damping without adding dihedral effect; with "
+        "belly landings most of the fin has to be above the wing (rule 3 below), which adds some.", "",
+        "## Sweep", "",
+        f"Flown with the pitch end stops at their operating setting ({100 * cfg['pitch_loop']['end_stop']['fraction_after_np']:.0f} % of the "
+        "stroke) in every variant: with the commissioning setting the pitch loop runs out of travel in the 25 deg turn (S17), which is "
+        "not a property of the fins.", "", report.md_table(rows, cols, 3), "",
         "## Sizing rule and result", "",
         f"1. Functional minimum: smallest C_n_beta in the sweep that meets R-01..R-03, keeps the bank excursion in a {GUST:.0f} m/s side gust "
         f"within one third of the {cfg['control']['guard']['bank_max_deg']:.0f} deg guard, and leaves the roll piston at its end stop less than "
@@ -179,7 +194,10 @@ def run(cfg: dict) -> dict:
         f"2. Robustness: the fin and pod contributions are estimates, so the chosen height must still reach that minimum with the fins at "
         f"{100 * cfg['aero']['fin_effectiveness_low']:.0f} % of their estimated effect and the pod's destabilising moment at "
         f"{cfg['aero']['pod_cn_beta_high']:g} times the estimate (column `Cn_beta_cg_pessimistic`).",
-        "3. The fin clears the ground by at least 30 mm at the rotation attitude.", ""]
+        f"3. Belly landing (Gate-2 decision A): lying on the skid, the aircraft can roll at least "
+        f"{cfg['launch_landing']['rules']['tip_strike_roll_min_deg']:g} deg before a fin touches.  This fixes how much of the fin may "
+        "hang below the wing (`tip_fins.fraction_above`, CALC); the rest is above the wing and adds dihedral effect "
+        "(column `Cl_beta`), which the flights of this sweep include.", ""]
     if pick["chosen"]:
         mn, ch = pick["minimum"], pick["chosen"]
         md += [f"- Functional minimum: C_n_beta = {mn['Cn_beta_cg']:.3f} /rad (reached at {mn['fin_height_m'] * 1e3:.0f} mm with nominal estimates); "
@@ -190,8 +208,8 @@ def run(cfg: dict) -> dict:
                f"- YAML now: height {current * 1e3:.0f} mm, target {cfg['aero']['cn_beta_target']} /rad "
                f"-> {'consistent' if abs(ch['fin_height_m'] - current) < 1e-6 else 'UPDATE tip_fins.height_m / aero.cn_beta_target'}.",
                f"- Cost of the chosen fins: {ch['fin_mass_total_g']:.0f} g, C_D0 {ch['CD0_total'] - rows[0]['CD0_total']:+.4f}; "
-               f"ground: fin tip {ch.get('fin_clearance_at_rotation_mm', float('nan')):.0f} mm above the runway at the rotation attitude, "
-               f"wing can roll {ch.get('roll_to_fin_strike_at_rotation_deg', float('nan')):.1f} deg before a fin touches.", ""]
+               f"{100 * ch['fin_fraction_above']:.0f} % of the height above the wing ({ch['fin_below_wing_mm']:.0f} mm below it): on the "
+               f"skid the aircraft can roll {ch.get('roll_to_tip_strike_deg', float('nan')):.1f} deg before a fin touches.", ""]
     else:
         md += ["**No height in the sweep meets the rule.**", ""]
     md += ["The fin lift slope (Helmbold with an end-plate factor), the pod's destabilising yaw coefficient and the sidewash factor are "

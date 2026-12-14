@@ -1,0 +1,7 @@
+model,overshoot_pct,settle_s,max_bank_difference_deg,max_pitch_piston_difference,max_airspeed_difference_mps
+all terms (reference),2.12471,2.15,0,0,0
+"without S_dot, S_ddot (reaction forces)",2.97379,2.1,0.274288,0.0207579,0.0241508
+without J_dot,2.27988,2.15,0.0699053,0.0181384,0.0244865
+without h_rel_dot,2.28085,2.15,0.171475,0.0179895,0.0198898
+without propeller angular momentum,1.63851,2.15,0.135962,0.125703,0.186012
+without any internal term,1.77378,2.15,0.130212,0.12465,0.184046

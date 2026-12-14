@@ -1,0 +1,5 @@
+mode,release_height_max_m,wind_limit_mps,drift_design_droplet_m,drift_fine_droplet_m,aircraft_and_design_droplet_within_m,fine_droplet_lands_within_m,clear_radius_m
+SPRAY_LOW,20,5,41.3223,140.979,140,239.656,250
+SPRAY_DEMO,75,2,61.9835,211.468,140,289.484,300
+dump before landing,75,2,61.9835,211.468,140,289.484,300
+"dump before landing, at SPRAY_LOW height",20,5,41.3223,140.979,140,239.656,250

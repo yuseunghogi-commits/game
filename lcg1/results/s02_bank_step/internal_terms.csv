@@ -1,11 +1,11 @@
 term,peak,unit,share_of_steering_moment_pct
-steering moment M g y_cg (roll),0.231691,N.m,100
-J_dot * omega (roll),0.00029377,N.m,0.126794
-J_dot * omega (all axes),0.00110534,N.m,0.477074
-"omega x h_rel, liquid + carriage",0.000817617,N.m,0.352892
-"omega x h_rel, propeller",0.0152104,N.m,6.56495
-"h_rel_dot, liquid + carriage",0.169739,N.m,73.2609
-"h_rel_dot, propeller spin-up (roll)",0.00093327,N.m,0.402809
-Coriolis force 2 omega x S_dot [N],0.0271769,N,
-relative-acceleration force S_ddot [N],1.59235,N,
-moment of S_ddot about the CG (r_c x S_ddot),0.0448588,N.m,19.3615
+steering moment M g y_cg (roll),0.234741,N.m,100
+J_dot * omega (roll),0.000750383,N.m,0.319664
+J_dot * omega (all axes),0.00108014,N.m,0.460139
+"omega x h_rel, liquid + carriage",0.000909003,N.m,0.387237
+"omega x h_rel, propeller",0.0150951,N.m,6.43052
+"h_rel_dot, liquid + carriage",0.341399,N.m,145.436
+"h_rel_dot, propeller spin-up (roll)",0.00301736,N.m,1.2854
+Coriolis force 2 omega x S_dot [N],0.0306227,N,
+relative-acceleration force S_ddot [N],1.62892,N,
+moment of S_ddot about the CG (r_c x S_ddot),0.0406311,N.m,17.3089

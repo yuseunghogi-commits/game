@@ -1,10 +1,9 @@
 requirement,batch,runs,passes,rate_pct,lower_95_pct,not_entered,pass_pct_of_all_runs,note
-R-01,"bank step, still air",475,475,100,99.3713,25,95,
-R-02,"360 deg turn, turbulence",482,482,100,99.3804,18,96.4,
-R-03,"360 deg turn, turbulence",482,481,99.7925,99.0196,18,96.2,
-R-04,"whole tank sprayed, turbulence",487,487,100,99.3867,13,97.4,
-R-05,"static margin window and lateral balance, all corners; as built",500,370,74,70.5725,0,74,"mass model, no flight; CG and neutral point as uncertain as before any flight test"
-R-05,"same, after the neutral-point flight test",500,500,100,99.4026,0,100,"CG known to +-1 mm, neutral point to +-1 mm (EST)"
-R-06,one random failure per run,486,486,100,99.3855,14,97.2,
-R-07,failure runs in which a guard tripped or the script stopped,314,314,100,99.0505,186,62.8,
+R-01,"bank step, still air",365,365,100,99.1826,135,73,
+R-02,"360 deg turn, turbulence",386,308,79.7927,76.1353,114,61.6,
+R-03,"360 deg turn, turbulence",386,307,79.5337,75.8619,114,61.4,
+R-04,"whole tank sprayed, turbulence",392,356,90.8163,88.053,108,71.2,
+R-05,"static margin window and lateral balance, all corners; as built (before the neutral-point measurement)",500,500,100,99.4026,0,100,"mass model, no flight; pitch end stops at 35 % of the stroke, CG +-2 mm, neutral point +-3 mm"
+R-06,one random failure per run,378,378,100,99.2106,122,75.6,
+R-07,failure runs in which a guard tripped or the script stopped,275,275,100,98.9166,225,55,
 R-08,full-tank mass <= cap (mass uncertainty included),500,500,100,99.4026,0,100,D-09 ratio: see S0

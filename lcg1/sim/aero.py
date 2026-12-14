@@ -36,7 +36,7 @@ once (:func:`to_body_axes`) so that every derivative used by the models is in
 aircraft body axes.  The raw lattice values stay available as
 ``AeroModel.lat_raw``.
 
-Tip fins, pod and landing gear are added analytically (:func:`appendages`).
+Tip fins, pod and the launch hardware (hook pocket, tail bumper) are added analytically (:func:`appendages`).
 """
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ import numpy as np
 
 from . import vlm_builtin
 from .config import CACHE_DIR, config_hash
-from . import gear as gearlib
+from . import launch as launchlib
 from .geometry import WingGeom, fin_geometry, wing_geometry
 
 _FD_ALPHA = np.radians(4.0)
@@ -269,7 +269,7 @@ class AeroModel:
     cm_alpha_pod: float
     cl_max_trimmed: float
     oswald_e: float
-    extra: dict  # appendage increments (tip fins, pod, landing gear), see appendages()
+    extra: dict  # appendage increments (tip fins, pod, launch hardware), see appendages()
     lat_raw: dict = None  # lattice derivatives in the lattice's own axes
 
     # ---- longitudinal -----------------------------------------------------
@@ -296,7 +296,7 @@ class AeroModel:
 
     @property
     def cd0_total(self) -> float:
-        """Zero-lift drag including landing gear and tip fins."""
+        """Zero-lift drag including the launch hardware and the tip fins."""
         return self.cd0 + self.extra.get("CD0", 0.0)
 
     @property
@@ -391,7 +391,7 @@ def aero_model(cfg: dict, backend: str | None = None, use_cache: bool = True) ->
 
 
 def appendages(cfg: dict) -> dict:
-    """Analytic increments of the tip fins, the pod and the landing gear.
+    """Analytic increments of the tip fins, the pod and the launch hardware.
 
     All moments about the ARP, reference lengths as in the lattice.  For a fin
     of area S_f and lift slope a_f at body position (x_f, +-y_f, z_f):
@@ -403,8 +403,8 @@ def appendages(cfg: dict) -> dict:
 
     The pod is destabilising in yaw: Cn_beta = -K_N S_side L / (S b)
     (fuselage correlation, K_N per degree, EST) and adds a small side force.
-    Landing gear and fins add profile drag; drag acting below / above the ARP
-    shifts Cm0.
+    Hook pocket, tail bumper and fins add profile drag; drag acting below /
+    above the ARP shifts Cm0.
     """
     wg = wing_geometry(cfg)
     s_ref, b, c = wg.area, wg.span, wg.mac
@@ -433,10 +433,10 @@ def appendages(cfg: dict) -> dict:
     out["pod_CYb"] = -2.0 * 0.75 * float(pod["width"]) * float(pod["height"]) / s_ref  # slender body, hexagonal section
     out["Cnb"] += out["pod_Cnb"]
     out["CYb"] += out["pod_CYb"]
-    gd = gearlib.gear_drag(cfg)
-    out["gear_CD0"] = gd["cd_area"] / s_ref
-    out["CD0"] += out["gear_CD0"]
-    out["Cm0"] += -out["gear_CD0"] * float(gd["pos"][2]) / c
+    gd = launchlib.launch_drag(cfg)
+    out["launch_CD0"] = gd["cd_area"] / s_ref
+    out["CD0"] += out["launch_CD0"]
+    out["Cm0"] += -out["launch_CD0"] * float(gd["pos"][2]) / c
     return out
 
 

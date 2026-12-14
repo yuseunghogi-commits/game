@@ -5,8 +5,8 @@ Sweeps span, roll-loop displaced volume V_c, cell arm, actuator travel time and
 D-02, around the work-order section-3 configuration.
 
 The study is the analysis behind the Gate-1 recommendation, so it always
-evaluates the ``wo_baseline`` variant (bungee launch, no tip fins, no landing
-gear): ``python -m sim.run s13 --variant wo_baseline``.  Called with another
+evaluates the ``wo_baseline`` variant (work-order section 3: no tip fins, no
+skid or hook hardware): ``python -m sim.run s13 --variant wo_baseline``.  Called with another
 variant it loads ``wo_baseline`` itself and says so in the report.  The
 configuration approved at Gate 1 (``config/lcg1.yaml``) is printed next to the
 study's recommendation; it is analysed by S0-S12 and S14-S16, not here.
@@ -388,7 +388,7 @@ def _key_numbers(cfg: dict) -> dict:
             "pitch_vc_ml": float(cfg["pitch_loop"]["displaced_volume_m3"]) * 1e6,
             "sm_nominal_pct": 100 * float(cfg["mass"]["cg_target"]["static_margin_nominal"]),
             "tank_ml": float(cfg["spray"]["tank_max_m3"]) * 1e6,
-            "landing_gear": bool(cfg["landing_gear"].get("enabled", True)),
+            "launch": "bungee launch + belly landing (skid, hook)" if "launch_landing" in cfg else "bungee launch (work order)",
             "tip_fin_height_mm": float(cfg["tip_fins"]["height_m"]) * 1e3,
             "mass_full_g": st["mass_full"] * 1e3, "margin_g": (cap - st["mass_full"]) * 1e3,
             "risk_g": mm.risk_total() * 1e3, "v_stall_full": st["v_stall_full"], "v_ref": v_ref,
@@ -520,8 +520,8 @@ def run(cfg: dict) -> dict:
     gust_all = [r["gust_max_dev_deg"] for r in pos]
     n_geo = len({tuple(r[k] for k in TRAVEL_KEYS) for r in rows})
     md = ["# S13 trade study (Gate-1 record)", "",
-          f"Configuration variant: `{cfg['meta']['variant']}` — the work-order section-3 configuration (bungee launch, no "
-          "landing gear, no tip fins). Model outputs based on the estimates in `config/lcg1.yaml` — not measurements.", ""]
+          f"Configuration variant: `{cfg['meta']['variant']}` — the work-order section-3 configuration (no tip fins, no skid "
+          "or hook hardware). Model outputs based on the estimates in `config/lcg1.yaml` — not measurements.", ""]
     if asked != RECORD_VARIANT:
         md += [f"Called with variant `{asked}`: the study always evaluates `{RECORD_VARIANT}`, so that variant was loaded instead.", ""]
     md += [f"{len(rows)} rows: {n_geo} geometries (span x V_c x cell arm x line bore) x {len(ts['travel_time_s'])} actuator travel "
@@ -584,7 +584,7 @@ def run(cfg: dict) -> dict:
         labels = (("span_m", "span [m]"), ("roll_vc_ml", "roll-loop displaced volume [mL]"), ("arm_frac", "cell arm [fraction of semi-span]"),
                   ("line_id_mm", "roll line bore [mm]"), ("roll_servo_class", "roll servo class"),
                   ("pitch_vc_ml", "pitch-loop displaced volume [mL]"), ("sm_nominal_pct", "nominal static margin [% MAC]"),
-                  ("tank_ml", "spray tank [mL]"), ("landing_gear", "landing gear"), ("tip_fin_height_mm", "tip fin height [mm]"),
+                  ("tank_ml", "spray tank [mL]"), ("launch", "launch / landing"), ("tip_fin_height_mm", "tip fin height [mm]"),
                   ("mass_full_g", "take-off mass, full tank [g]"), ("margin_g", "margin to the cap [g]"),
                   ("risk_g", "identified mass risks, not included [g]"), ("v_stall_full", "stall speed, full tank [m/s]"),
                   ("v_ref", "reference speed [m/s]"), ("roll_moment_Nm", "liquid roll moment at 1 g [N.m]"),
@@ -594,10 +594,11 @@ def run(cfg: dict) -> dict:
         md += ["## Study recommendation and the configuration approved at Gate 1", "",
                report.md_table([{"item": lab, **{name: vals[key] for name, vals in compare.items()}} for key, lab in labels]), "",
                "The approved configuration took the roll and pitch volumes and the static margin from this study. It "
-               "differs from the study's recommendation where the Gate-1 decisions changed the aircraft afterwards: wheeled "
-               "landing gear and tip fins were added (decisions 3 and 4), the spray tank was sized by the 50 g margin rule, "
-               "and the line bore and servo class now come from the selection rule in `tools/build_config.py`. Those "
-               "effects are analysed by S0, S14 and S15, not by this study.", ""]
+               "differs from the study's recommendation where the Gate-1 and Gate-2 decisions changed the aircraft afterwards: "
+               "tip fins were added (Gate-1 decision 4); the wheeled gear of Gate-1 decision 3 was removed again at Gate 2 in "
+               "favour of bungee launch and belly landing (skid, hook, reinforcement); carriage position sensors and a folding "
+               "propeller were added; the spray tank is sized by the 75 g margin rule; the line bore and servo class come from "
+               "the selection rule in `tools/build_config.py`. Those effects are analysed by S0, S14 and S15, not by this study.", ""]
         report.write_csv(out / "gate1_comparison.csv", [{"configuration": name, **vals} for name, vals in compare.items()])
     # ---- one variable at a time ---------------------------------------------------------------
     points = [("work-order point", dict(b))] + ([("recommended point", {k: rec[k] for k, _ in ONE_FACTOR})] if rec else [])
