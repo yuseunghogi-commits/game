@@ -1,0 +1,4 @@
+v_ref_mps,speed_range_mps,R03_band_above_guard_mps,range_runs,range_airspeed_trips,range_trip_pct,range_upper_95_pct,edge_runs,edge_airspeed_trips,edge_trip_pct,edge_upper_95_pct,other_guard_trips,R-02_pass_pct,R-03_pass_pct,R-03_pass_pct_at_edge,lowest_filtered_airspeed_mps,monte_carlo_ok,qualifies,selected
+17,16.0-18.0,-0.316746,972,1,0.102881,0.487113,922,3,0.32538,0.838795,0,99.8971,99.8971,99.6746,14.6567,True,False,False
+17.5,16.5-18.5,0.183254,980,0,0,0.30522,946,0,0,0.316173,0,100,99.898,100,15.1022,True,True,True
+18,17.0-19.0,0.683254,989,0,0,0.302447,967,0,0,0.309317,0,100,99.8989,100,15.5933,True,True,False

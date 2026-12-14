@@ -1,0 +1,27 @@
+quantity,value
+ground_incidence_deg,4
+bumper_attitude_deg,11.0111
+prop_clearance_static_m,0.062806
+prop_clearance_at_bumper_m,0.0127341
+tipback_angle_deg,14.0808
+tipback_margin_deg,3.0697
+nose_load_fraction_aft_cg,0.101152
+nose_load_fraction_fwd_cg,0.12871
+wheelbase_m,0.38995
+overturn_angle_deg,61.2431
+cg_height_m,0.221869
+gear_mass_kg,0.0797491
+main_contact_below_belly_m,0.162
+fin_clearance_static_m,0.141155
+fin_clearance_at_bumper_m,0.105648
+roll_to_fin_strike_static_deg,17.4155
+roll_to_fin_strike_at_bumper_deg,13.2122
+pass,True
+drag_cd0,0.0100982
+check: prop_clearance_static,PASS
+check: prop_clear_at_bumper,PASS
+check: rotation_attitude,PASS
+check: tipback,PASS
+check: nose_load,PASS
+check: overturn,PASS
+check: fin_clearance,PASS

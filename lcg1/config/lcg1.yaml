@@ -23,8 +23,10 @@
 
 meta:
   name: LCG-1
-  config_version: "0.1.0"
-  phase: "Phase 1 (Gate 1) — work-order baseline with Phase-1 physics corrections"
+  config_version: "0.2.0"
+  phase: "Phase 2 (Gate 2) — R60 baseline approved at Gate 1; wheeled gear, tip fins"
+  # Variants (config/variants/): wo_baseline = the work-order section-3 configuration (Gate-1 record, used by S13);
+  #                              r80 = comparison variant with an 80 mL roll loop (Gate-1 decision 2).
 
 constants:
   g: 9.80665
@@ -47,10 +49,17 @@ limits:
   lateral_asymmetry_fraction_max: 0.30   # EST: share of roll-loop CG authority that build asymmetries may consume (R-05)
 
 flight:
-  v_ref: 17.0               # WO: mid-travel pitch-loop trim target
-  v_cruise_min: 16.0        # WO
-  v_cruise_max: 18.0        # WO
+  # Liquid-mode reference speed.  Gate-1 decision 5: >= 17 m/s, exact value chosen by S12 (Monte Carlo) as the lowest
+  # candidate whose airspeed-guard trip rate in the R-02/R-03 runs is below guard_trip_rate_max.  CALC by S12.
+  v_ref: 17.5
+  v_ref_candidates: [17.0, 17.5, 18.0]
+  guard_trip_rate_max: 0.01
+  v_ref_needs_r03_band_above_guard: true   # second selection condition (lead engineer): lower edge of the speed range minus
+                                           # the R-03 airspeed tolerance must not be below the guard speed
+  v_liquid_band: 1.0        # R-01..R-03 speed range = v_ref +- band (the work order's 16-18 m/s band re-centred on v_ref)
   v_max: 26.0               # EST guard upper limit (section 6.3 "V_max"); revisit after flutter/structure review
+  airspeed_filter_tau_s: 0.5   # EST low-pass on the airspeed used by the guard and the pitch loop
+  airspeed_sensor_required: true   # the airspeed guard and R-03 need a pitot sensor (not in the work-order budget)
   bank_cmd_deg: 25.0        # R-01 / R-02
   agl_liquid_min_m: 50.0    # D-12
   agl_max_m: 120.0          # D-12
@@ -85,16 +94,26 @@ wing:
     eta_out: 0.97           # EST outboard edge
     hinge_xc: 0.75          # EST hinge at 75 % chord (25 % chord surface)
     roll_throw_deg: 15.0    # WO ("elevon 15 deg")
-    pitch_throw_deg: 12.0   # EST collective throw
+    pitch_throw_deg: 12.0   # EST collective throw, trailing edge down
+    pitch_up_throw_deg: 18.0 # collective throw, trailing edge up.  Chosen from S14: with 10 deg (= surface limit minus roll
+                            # throw) the elevons cannot rotate the aircraft for take-off or flare it for landing
     surface_limit_deg: 25.0 # EST mechanical limit per surface
     effectiveness: 0.80     # EST viscous knock-down on the inviscid VLM control derivatives
 
 aero:
-  cd0: 0.028                # EST zero-lift drag (wing 0.010, pod 0.009, nozzles/skid/gaps 0.009)
+  cd0: 0.028                # EST zero-lift drag of the clean airframe (wing 0.010, pod 0.009, nozzles/gaps 0.009);
+                            # landing gear and tip fins are added from their own geometry (sim/aero.py)
   oswald_e: 0.85            # EST
-  # Directional stability the lateral models assume.  The bare wing has C_n_beta ~ 0 (VLM) and the
-  # pod is destabilising, so this REQUIRES a fin or winglets that the work order does not specify (see Gate 1).
-  cn_beta_target: 0.05      # EST design target [1/rad]
+  # Directional stability: the bare wing has C_n_beta ~ 0 (VLM) and the pod is destabilising, so the tip fins
+  # (Gate-1 decision 4) are sized to this total.  Rationale and sizing sweep: results/s15_fin_sizing.
+  cn_beta_target: 0.05      # design target [1/rad], whole aircraft, at the liquid-mode reference speed
+  pod_cn_beta_k: 0.0015     # EST fuselage yaw coefficient K_N [1/deg] in C_n_beta = -K_N S_side L / (S b) (TODO-VERIFY)
+  fin_effectiveness_low: 0.7   # EST pessimistic share of the estimated fin C_n_beta used by the fin sizing rule (S15)
+  pod_cn_beta_high: 2.0        # EST pessimistic multiple of the pod's destabilising C_n_beta used by the fin sizing rule
+  pod_side_area_factor: 0.80   # EST side area / (length x height)
+  elevon_profile_drag_k: 0.25  # EST plain-flap profile drag: dCd = k delta^2 on the flapped area (TODO-VERIFY)
+  post_stall_cl_drop: 0.15  # EST fraction of C_Lmax lost beyond the stall angle (smooth)
+  cl_max_clean_factor: 1.0  # Monte-Carlo handle on C_Lmax (Gate-1 decision 5: +-10 %)
   vlm:
     backend: auto           # auto | asb | builtin
     n_span: 16              # panels per semi-span
@@ -102,7 +121,98 @@ aero:
   # Trimmed maximum lift (elevon-trimmed, pitch piston centred, nominal CG).
   # CALC by sim/sizing.py (critical-section method + trim).  The work order
   # assumed 1.0 untrimmed; see results/sizing.
-  cl_max_trimmed: 0.89
+  cl_max_trimmed: 0.88
+
+# ----------------------------------------------------------------------------
+# Tip fins (Gate-1 decision 4).  Flat-plate fins on the wing tips, extending
+# above and below the wing so that they add directional stability without
+# adding dihedral effect (C_l_beta loads the weak liquid roll authority).
+# ----------------------------------------------------------------------------
+tip_fins:
+  height_m: 0.17            # CALC by S15 (total height)
+  root_chord_m: 0.150       # at the wing tip chord line (= wing tip chord)
+  tip_chord_m: 0.090        # at the upper and lower ends
+  fraction_above: 0.55      # share of the height above the wing plane (rest below; ground clearance checked in S14)
+  xc_on_tip: 0.55           # fin quarter-chord station on the wing tip chord
+  areal_density_kg_m2: 0.30 # EST 2 mm balsa sheet with film covering
+  mount_mass_each_kg: 0.002 # EST
+  cd_profile: 0.012         # EST flat-plate fin at low Reynolds number, referred to fin area
+  endplate_ar_factor: 1.2   # EST effective / geometric aspect ratio of a fin crossed by the wing tip (TODO-VERIFY)
+  sidewash_factor: 1.0      # EST (1 + d sigma / d beta) eta_v
+
+# ----------------------------------------------------------------------------
+# Landing gear (Gate-1 decision 3: rear pusher + wheeled take-off).  Tricycle,
+# steerable nose wheel, tail bumper under the propeller.  All masses EST.
+# Contact points are body-axis positions of the bottom of each wheel.
+# ----------------------------------------------------------------------------
+landing_gear:
+  enabled: true
+  layout: tricycle
+  ground_incidence_deg: 4.0     # wing chord plane incidence with all wheels on level ground (CALC by geometry check)
+  main:
+    x_m: -0.039                 # CALC: behind the aft-most CG by the tip-back rule
+    track_m: 0.300
+    z_m: 0.237                  # CALC from propeller clearance at the tail-bumper attitude
+    wheel_diameter_m: 0.050
+    wheel_width_m: 0.012
+    wheel_mass_each_kg: 0.006   # EST light foam wheel
+    wire_diameter_m: 0.003      # spring-steel wire
+    wire_extra_length_m: 0.075  # EST per side: axle stub + clamp length inside the pod
+  nose:
+    x_m: 0.350
+    wheel_diameter_m: 0.040
+    wheel_width_m: 0.010
+    wheel_mass_kg: 0.004
+    wire_diameter_m: 0.0025
+    wire_extra_length_m: 0.080  # EST: steering coil, axle stub
+    steer_max_deg: 20.0
+    steering_servo_mass_kg: 0.009   # EST micro servo on RC channel 4 (ground steering)
+    steering_linkage_mass_kg: 0.002
+  bumper:                        # tail bumper / propeller guard
+    x_m: -0.445                  # under the propeller disc (wire loop from the pod tail)
+    below_prop_tip_m: 0.012      # bumper tip this far below the propeller tip circle
+    mass_kg: 0.004
+  mount_mass_kg: 0.012           # EST plates, clamps, screws (main + nose)
+  wire_density: 7850.0
+  prop_clearance_static_min_m: 0.030   # design rule (EST)
+  rotation_attitude_deg: 11.0    # attitude the gear must allow before the bumper touches (lift-off alpha + margin)
+  tipback_margin_deg: 3.0        # CG stays ahead of the main contact by this angle at the bumper attitude
+  nose_load_fraction_range: [0.08, 0.20]   # design rule for steering authority (EST)
+  overturn_angle_max_deg: 63.0   # design rule (EST)
+  wire_cd: 1.1                   # EST circular wire at low Reynolds number
+  wheel_cd: 0.6                  # EST referred to diameter x width
+  stiffness_static_deflection_m: 0.006   # EST tyre + leg deflection at rest (sets the contact spring)
+  damping_ratio: 0.5             # EST
+  rolling_friction: {paved: 0.04, short_grass: 0.12}   # EST small wheels (TODO-VERIFY by a roll-out test)
+  side_friction: 0.6             # EST
+  v_rotate_ratio: 1.10           # full aft stick from this multiple of V_stall (S14 shows when the nose actually comes up)
+  v_approach_ratio: 1.25
+  v_climb_ratio: 1.30            # S14 pilot model: climb-out speed
+  climb_attitude_deg: 9.0        # S14 pilot model: attitude held after lift-off
+  touchdown_attitude_deg: 9.0    # S14 pilot model: flare attitude (limited to the bumper attitude - 1.5 deg)
+  flare_height_m: 2.0            # S14 pilot model: main-wheel height at which the flare starts (attitude raised in
+                                 # proportion to the height lost, throttle closed)
+  approach_start_height_m: 3.0
+  approach_glide_deg: 3.0
+  approach_throttle_factor: 0.6  # share of the level-flight throttle held on the approach
+  rollout_nose_down_deg: 2.0     # attitude command below the ground incidence after touchdown (keeps the nose wheel loaded)
+  crosswind_check_mps: 3.0       # EST cross wind for the ground-handling checks
+  up_throw_study_deg: [10.0, 14.0, 18.0, 22.0]
+  takeoff_sim_time_s: 16.0
+  landing_sim_time_s: 75.0
+  steering:                      # nose-wheel steering law of the pilot model (RC channel 4 in reality)
+    k_heading: 1.5               # [rad steer / rad heading error]
+    k_cross_track_per_m: 0.05    # [rad / m]
+    k_yaw_rate_s: 0.3            # [rad / (rad/s)]
+  rules:                         # design rules checked by S14 (EST, lead engineer)
+    prop_clearance_min_m: 0.010
+    fin_clearance_min_m: 0.020
+    cross_track_max_m: 2.0
+    gear_load_factor_max: 4.0
+  required_margin_kg: 0.050      # Gate-1 decision 3: gear is acceptable only with >= 50 g margin to the cap
+
+printer:
+  build_volume_mm: [180, 180, 180]   # Gate-1 decision 9: conservative default until the school printer is measured
 
 pod:                        # D-01 hexagonal pod; dimensions EST until CAD (Phase 4)
   nose_x: 0.430
@@ -114,22 +224,28 @@ pod:                        # D-01 hexagonal pod; dimensions EST until CAD (Phas
 
 # ----------------------------------------------------------------------------
 # Mass components that are not part of a liquid loop.
-# `group` maps each entry onto the work-order budget line it belongs to.
+# `group` maps each entry onto a line of the mass budget (mass.budget_lines).
 # position: pos_m [x, y, z], or wing_station {eta, xc, z} (mirrored pair when
 # mirror: true; mass_kg is then the total of both sides), or at: spray_bag /
-# at: balance_station (x taken from mass.cg_target.balance_x_m).
+# at: balance_station (x taken from mass.cg_target.balance_x_m), or
+# distributed: wing | pod | gear | fins (mass and positions computed from the
+# geometry blocks), or at: thrust_line (propulsion.thrust_pos_m + offset_m).
 # risk_kg: identified likely growth, carried separately (never added silently).
 # ----------------------------------------------------------------------------
 mass:
   components:
     - {name: wing_structure, group: airframe, distributed: wing}   # mass: wing.structure_mass_kg
     - {name: pod_structure, group: airframe, distributed: pod}     # mass: pod.structure_mass_kg
+    - {name: tip_fins, group: tip_fins, distributed: fins}         # mass: from the tip_fins geometry
+    - {name: landing_gear, group: landing_gear, distributed: gear} # mass: from the landing_gear geometry
     - name: motor_prop
       group: motor_prop
-      mass_kg: 0.075                     # WO
-      pos_m: [-0.415, 0.0, 0.020]
-      risk_kg: 0.025
-      risk_note: "a 4S motor able to hold >= 0.6 thrust/weight with a 10x6 prop (~300 W) is typically 70-80 g plus ~20 g prop"
+      mass_kg: 0.095                     # EST by required spec (work order: 75 g, which covers the motor alone):
+                                         # ~75 g outrunner for ~300 W on 4S + ~15 g 10x6 propeller + ~5 g mount/adapter
+      at: thrust_line                    # on the thrust line (propulsion.thrust_pos_m)
+      offset_m: [0.025, 0.0, 0.0]
+      risk_kg: 0.010
+      risk_note: "class estimate, no part selected yet"
     - {name: esc, group: esc, mass_kg: 0.035, pos_m: [0.020, 0.0, -0.025]}                 # WO mass; on the electronics tray (long motor leads)
     - {name: battery, group: battery, mass_kg: 0.220, at: balance_station, offset_m: [0.0, 0.0, 0.005], size_m: [0.105, 0.035, 0.030]}  # WO mass; x = cg_target.balance_x_m
     - {name: flight_controller, group: fc, mass_kg: 0.030, pos_m: [0.100, 0.0, -0.020]}   # WO
@@ -137,6 +253,7 @@ mass:
     - {name: receiver, group: avionics, mass_kg: 0.005, pos_m: [0.050, 0.0, -0.020]}
     - {name: camera, group: avionics, mass_kg: 0.010, pos_m: [0.415, 0.0, 0.020]}
     - {name: vtx, group: avionics, mass_kg: 0.025, pos_m: [0.190, 0.0, -0.020]}
+    - {name: airspeed_sensor, group: avionics, mass_kg: 0.006, pos_m: [0.400, 0.0, 0.000]}  # EST digital pitot + tube; NOT in the work-order budget
     - {name: elevon_servos, group: elevon_servos, mass_kg: 0.028, wing_station: {eta: 0.60, xc: 0.55, z: 0.0}, mirror: true}  # WO
     - {name: spray_pump, group: spray_hardware, mass_kg: 0.045, pos_m: [-0.020, 0.0, 0.045]}   # EST split of WO 90 g
     - {name: spray_bag_empty, group: spray_hardware, mass_kg: 0.012, at: spray_bag}
@@ -144,86 +261,106 @@ mass:
     - {name: spray_nozzles, group: spray_hardware, mass_kg: 0.012, wing_station: {eta: 0.33, xc: 0.60, z: 0.020}, mirror: true}
     - {name: spray_tubing, group: spray_hardware, mass_kg: 0.015, pos_m: [-0.040, 0.0, 0.030]}
     - {name: wiring_misc, group: wiring_misc, mass_kg: 0.045, pos_m: [0.0, 0.0, 0.0]}      # WO
+  # Permanent budget lines, in report order.  line_fill_liquid was missing from the work order (Gate-1 decision 1).
+  budget_lines: [airframe, tip_fins, landing_gear, motor_prop, esc, battery, fc, avionics, elevon_servos,
+                 roll_unit_dry, pitch_unit_dry, cells_tubing, roll_liquid, pitch_liquid, line_fill_liquid,
+                 spray_hardware, spray_water, wiring_misc]
   cg_target:
-    static_margin_nominal: 0.09          # WO nominal (pistons centred)
+    static_margin_nominal: 0.085         # Gate-1 decision 1 (pistons centred, reference spray fill)
     solve_with: battery                  # component moved along x to balance
-    balance_x_m: 0.2738                  # CALC station of that component
+    balance_x_m: 0.2689                  # CALC station of that component
 
 # ----------------------------------------------------------------------------
 # Generic servo classes.  EST / TODO-VERIFY: these are typical class values,
 # not the specification of any particular product.  Replace with the datasheet
 # of the servo actually bought (stall torque and no-load speed at the rail
-# voltage, mass).
+# voltage, stall current, mass).
 # ----------------------------------------------------------------------------
 servo_model:
   proportional_band_deg: 3.0         # EST position error at which a digital servo reaches full drive (TODO-VERIFY)
+  small_signal_tau_s: 0.03           # EST first-order lag of the position loop for small commands
+  torque_margin: 1.5                 # selection rule: stall torque >= margin x peak torque of the design stroke
+  friction_robustness_factor: 2.0    # selection rule: the stroke must still complete with seal friction x this factor
+  idle_current_a: 0.05               # EST
 
 servo_classes:
-  mini_9kg:    {stall_torque_Nm: 0.88, noload_s_per_60deg: 0.12, mass_kg: 0.028}
-  std_20kg:    {stall_torque_Nm: 1.96, noload_s_per_60deg: 0.16, mass_kg: 0.055}
-  std_35kg:    {stall_torque_Nm: 3.43, noload_s_per_60deg: 0.14, mass_kg: 0.065}
-  std_45kg_hv: {stall_torque_Nm: 4.41, noload_s_per_60deg: 0.11, mass_kg: 0.075}
+  mini_9kg:    {stall_torque_Nm: 0.88, noload_s_per_60deg: 0.12, mass_kg: 0.028, stall_current_a: 1.8}
+  std_20kg:    {stall_torque_Nm: 1.96, noload_s_per_60deg: 0.16, mass_kg: 0.055, stall_current_a: 2.5}
+  std_35kg:    {stall_torque_Nm: 3.43, noload_s_per_60deg: 0.14, mass_kg: 0.065, stall_current_a: 3.5}
+  std_45kg_hv: {stall_torque_Nm: 4.41, noload_s_per_60deg: 0.11, mass_kg: 0.075, stall_current_a: 4.5}
+
+elevon_servo:                        # EST micro digital servo on each elevon
+  rate_deg_s: 400.0                  # surface slew rate through the linkage
+  tau_s: 0.03
 
 # ----------------------------------------------------------------------------
 # Roll loop (D-03, D-05): twin-syringe double-acting unit <-> one cell per wing
 # State x_r in [-1, 1]; x_r = +1 means the RIGHT wing cell is full (roll right).
+# Gate-1 decision 1: displaced volume 60 mL ("R60").
 # ----------------------------------------------------------------------------
 roll_loop:
-  displaced_volume_m3: 100.0e-6      # WO V_c (volume moved end to end)
+  displaced_volume_m3: 60.0e-6       # Gate-1 decision (work order: 100 mL)
   syringe:
     bore_m: 0.032                    # WO
     dead_volume_m3: 2.0e-6           # EST per syringe
-    # stroke = V_c / piston area (CALC: 0.1243 m; WO 124 mm)
+    # stroke = V_c / piston area
   unit:
     pos_m: [0.040, 0.0, 0.045]       # EST unit centre (pod belly, near the CG)
     axis: [1.0, 0.0, 0.0]            # carriage travel direction for x_r -> +1.  Longitudinal: see docs (packaging)
-    dry_mass_kg: 0.176               # WO (barrels, carriage, guide, frame, servo)
-    carriage_mass_kg: 0.045          # EST moving part of the dry mass (plungers, rods, yoke)
+    # dry mass = structure_mass_kg + mass of the servo class below
+    structure_mass_kg: 0.0738        # EST barrels, carriage, guide, frame: (WO 176 g - 65 g servo) x (60/100)^0.8
+    carriage_mass_kg: 0.0299         # EST moving part of the structure (plungers, rods, yoke)
     # Axial distance between the two piston faces.  Chosen so the liquid shift
     # inside the syringes cancels the carriage mass shift (no roll->pitch
     # coupling): offset = carriage mass / (rho * piston area).
-    piston_face_offset_m: 0.056      # CALC
+    piston_face_offset_m: 0.037      # CALC
     # Lateral position of the syringe that is FULL at x_r = +1 (the other one is
     # mirrored).  Putting it on the right makes the syringe liquid aid the roll.
     full_syringe_offset_m: [0.0, 0.020, 0.0]   # EST
-    dry_mass_risk_kg: 0.030
-    dry_mass_risk_note: "a standard-size 30-35 kg.cm servo alone is ~60-70 g; two 100 mL barrels ~55-75 g"
+    dry_mass_risk_kg: 0.015
+    dry_mass_risk_note: "two barrels with plungers may weigh more than the scaled work-order figure"
   cells:
     arm_frac: 0.70                   # WO: 70 % of semi-span
     xc: 0.45                         # EST chordwise position (bay behind the spar)
     z: 0.0
     dry_mass_each_kg: 0.008          # EST
     residual_volume_m3: 3.0e-6       # EST liquid that never leaves a collapsed cell
+    compliance_m3_per_Pa: 5.0e-9     # EST elastic stiffness of the cell around mid fill (bench test)
   lines:
-    id_m: 0.008                      # WO
-    od_m: 0.0095                     # EST thin-wall PU tube
+    id_m: 0.006                      # CALC by tools/build_config.py from id_candidates_m (lightest feasible)
+    id_candidates_m: [0.006, 0.008]
+    wall_m: 0.00075                  # EST thin-wall PU tube; od = id + 2 wall
     tube_density: 1200.0             # EST polyurethane
-    length_allowance_m: 0.090        # EST routing allowance; length = arm / cos(sweep) + allowance (WO ~0.55 m)
+    tube_modulus_Pa: 3.0e7           # EST polyurethane hoop modulus (wall compliance of the line)
+    routing: direct                  # direct: straight from the unit to the cell + allowance; along_spar: arm/cos(sweep) + allowance
+    length_allowance_m: 0.040        # EST two bends at the minimum bend radius + barb engagement
     fittings_k: 3.0                  # EST sum of minor-loss coefficients per line (barbs, elbow, entry/exit)
     roughness_m: 1.5e-6              # smooth plastic tube
     min_abs_pressure_Pa: 40000.0     # EST suction-side design limit (margin to vapour pressure and to collapsing soft tube / cell); bench test
   seal:
     friction_per_m: 40.0             # EST running seal friction per metre of seal circumference [N/m] (bench test replaces this)
     stiction_factor: 1.5             # EST breakaway / running
+  air_volume_m3: 0.0                 # trapped air per half loop at atmospheric pressure (0 = bled); S10 sets 5 mL
   servo:
-    class: std_35kg                  # WO ">= 30 kg.cm class" (generic class, see servo_classes)
+    class: std_20kg                  # CALC by tools/build_config.py: lightest class meeting the selection rules
     travel_deg: 60.0                 # WO: +-60 deg lever travel
+    travel_time_max_s: 1.0           # design requirement (Gate-1 trade study choice)
     slew_time_s: 0.0                 # software slew limit (section 6.4), 0 = none needed for suction pressure
-    # lever arm = stroke / (2 sin(travel)) (CALC: 0.0718 m; WO 72 mm)
+    # lever arm = stroke / (2 sin(travel))
 
 # ----------------------------------------------------------------------------
 # Pitch loop (D-04): same family, smaller.  x_p = +1 means the NOSE cell is
 # full (CG forward).  Authority limited by volume and mechanical end stops.
 # ----------------------------------------------------------------------------
 pitch_loop:
-  displaced_volume_m3: 30.0e-6       # WO
+  displaced_volume_m3: 25.0e-6       # Gate-1 decision (work order: 30 mL)
   syringe:
-    bore_m: 0.022                    # EST (stroke CALC 0.0789 m)
+    bore_m: 0.022                    # EST
     dead_volume_m3: 1.0e-6
   unit:
     pos_m: [0.170, 0.0, 0.050]       # EST
     axis: [1.0, 0.0, 0.0]            # carriage moves forward when the nose cell fills -> parasitic shift aids
-    dry_mass_kg: 0.061               # WO
+    structure_mass_kg: 0.033         # EST (WO 61 g - 28 g mini servo)
     carriage_mass_kg: 0.012          # EST
     piston_face_offset_m: 0.012      # EST (barrels fully overlapped)
     full_syringe_offset_m: [0.0, 0.0, 0.013]   # barrels stacked vertically -> no lateral shift
@@ -233,20 +370,25 @@ pitch_loop:
     tail_pos_m: [-0.350, 0.0, 0.035]
     dry_mass_each_kg: 0.005          # EST
     residual_volume_m3: 1.5e-6
+    compliance_m3_per_Pa: 2.0e-9     # EST
   lines:
     id_m: 0.005                      # EST
-    od_m: 0.0065
+    wall_m: 0.00075
     tube_density: 1200.0
-    length_allowance_m: 0.040        # length = |cell x - unit x| + allowance
+    tube_modulus_Pa: 3.0e7
+    routing: direct
+    length_allowance_m: 0.040        # length = distance cell - unit + allowance
     fittings_k: 3.0
     roughness_m: 1.5e-6
     min_abs_pressure_Pa: 40000.0
   seal:
     friction_per_m: 40.0
     stiction_factor: 1.5
+  air_volume_m3: 0.0
   servo:
     class: mini_9kg                  # EST
     travel_deg: 60.0
+    travel_time_max_s: 1.0
     slew_time_s: 0.8                 # EST software slew limit (section 6.4): at full servo effort the 5 mm lines
                                      # would pull the suction side below min_abs_pressure_Pa
 
@@ -254,16 +396,41 @@ pitch_loop:
 # Spray system (D-06, D-07) — separate liquid, bag at the loaded CG
 # ----------------------------------------------------------------------------
 spray:
-  tank_max_m3: 200.0e-6              # WO max
-  tank_nominal_m3: 150.0e-6          # WO nominal
+  # Tank capacity = the largest volume (step tank_step_m3, between tank_min_m3 and tank_design_max_m3) that keeps the
+  # full-tank take-off mass at least landing_gear.required_margin_kg below the cap (Gate-1 decision 3).  CALC.
+  capacity_rule: true                # EST design rule on: tools/build_config.py sizes the tank as described above (false = keep the sizes as written)
+  tank_max_m3: 0.00012
+  tank_nominal_m3: 0.00012           # take-off fill used as the reference loading (= capacity)
+  tank_design_max_m3: 200.0e-6       # WO max
+  tank_min_m3: 100.0e-6              # Gate-1 decision 2: not below 100 mL
+  tank_step_m3: 5.0e-6
   flow_nominal_m3_s: 5.0e-6          # WO ~300 mL/min
+  pump:                              # EST calibration curve: PWM fraction -> flow [m^3/s] (replaced by the bench calibration)
+    curve: [[0.0, 0.0], [0.15, 0.0], [0.40, 1.8e-6], [0.70, 3.8e-6], [0.90, 5.0e-6], [1.00, 5.5e-6]]
+    tau_s: 0.3                       # EST flow build-up
   bag:
-    pos_m: [0.0223, 0.0, 0.000]      # CALC x = loaded CG (D-06)
+    pos_m: [0.0212, 0.0, 0.0]        # CALC x = loaded CG (D-06)
     size_m: [0.100, 0.070, 0.030]    # EST footprint when full
-  position_error_cases_m: [0.005, 0.010, 0.020]   # section 5.4 / R-05 tolerance study
+    position_tolerance_m: 0.010      # Gate-1 decision 7: CAD requirement (positive location features in the cradle)
+  position_error_cases_m: [0.005, 0.010, 0.020]   # section 5.4; 20 mm is the robustness case of S12
+  logic:                             # section 6.5 (Lua parameters SPR_*); works in every state including ELEVON
+    agl_min_m: 5.0                   # EST SPR_ALT_MIN
+    agl_max_m: 100.0                 # EST SPR_ALT_MAX (D-12 ceiling 120 m)
+    groundspeed_min_mps: 8.0         # EST SPR_SPD_MIN
+    zone_radius_m: 150.0             # EST SPR_RADIUS: circular spray zone inside the empty test area (D-12)
+    speed_proportional: false        # optional: flow = flow_nominal x ground speed / flight.v_ref
+    pump_calibration_error: 0.10     # EST +- error of the pump curve used by the remaining-volume estimate (S6)
   nozzle:
     count: 2
     eta: 0.33                        # outboard of the propeller disc (prop radius 0.127 m -> y >= 0.17 m)
+    orifice_diameter_m: 0.0008       # EST equivalent orifice of one flat-fan nozzle
+    direction: [-0.30, 0.0, 0.95]    # EST jet direction in body axes (down and aft)
+    fan_angle_deg: 80.0              # EST
+  droplets:                          # EST three size classes for the ballistic footprint
+    diameters_m: [100.0e-6, 200.0e-6, 400.0e-6]
+    volume_fractions: [0.2, 0.5, 0.3]
+    release_agl_m: [5.0, 10.0, 20.0]
+    crosswind_mps: [0.0, 2.0, 4.0]
 
 # ----------------------------------------------------------------------------
 # Propulsion (D-01 pusher, section 3 power row).  Motor and propeller numbers
@@ -271,36 +438,138 @@ spray:
 # static thrust test.
 # ----------------------------------------------------------------------------
 propulsion:
-  thrust_pos_m: [-0.440, 0.0, 0.020]
+  thrust_pos_m: [-0.44, 0.0, 0.019]    # z CALC = CG height: a thrust-line offset changes trim with throttle when the elevons are frozen
+  thrust_through_cg: true              # EST design rule: tools/build_config.py keeps thrust_pos_m z at the CG height (false = keep z as written)
   battery: {cells: 4, v_nominal: 14.8, capacity_ah: 2.0, r_internal_ohm: 0.040}   # WO pack, EST resistance
   esc: {max_current_a: 40.0, r_ohm: 0.008}                                        # WO 40 A
-  motor: {kv_rpm_per_v: 800.0, r_ohm: 0.100, i0_a: 0.8}                           # WO 700-900 KV; EST R, I0
+  motor: {kv_rpm_per_v: 800.0, r_ohm: 0.100, i0_a: 0.8, tau_s: 0.15}              # WO 700-900 KV; EST R, I0, spool-up lag
   prop:
     diameter_m: 0.254               # WO 10x6 class
     pitch_m: 0.152
     # C_T(J) = ct[0] + ct[1] J + ct[2] J^2, C_P likewise (EST generic 10x6 fit)
     ct_poly: [0.105, -0.030, -0.160]
     cp_poly: [0.048, 0.012, -0.075]
+    inertia_kgm2: 7.5e-5            # EST propeller + motor bell
+    rotation_sign: 1.0              # +1: angular momentum along +x (clockwise seen from behind); reaction torque rolls the aircraft left
+
+# ----------------------------------------------------------------------------
+# Controllers (section 5.5 / 6).  The Lua parameter generator (Phase 3) reads
+# this block.  Gains marked CALC are written by tools/tune_gains.py.
+# ----------------------------------------------------------------------------
+control:
+  rate_hz: 50.0
+  override_timeout_s: 0.10           # D-08: elevon override refreshed every cycle, expires after this time
+  capture_filter_tau_s: 1.0          # low-pass of the elevon trim captured on entering a liquid mode
+  entry:
+    bank_max_deg: 15.0               # section 6.3
+    airspeed_margin_mps: 1.0         # entry needs airspeed >= guard speed + margin
+    piston_centred_tol: 0.05
+  guard:
+    bank_max_deg: 45.0
+    pitch_min_deg: -20.0
+    pitch_max_deg: 25.0
+    piston_mismatch: 0.25            # feedback pot (if fitted): tolerance of the piston-follow check, normalised travel
+    piston_mismatch_time_s: 0.3      # the feedback must be outside the expected band for this long
+    piston_follow_fraction: 0.6      # slowest credible piston speed as a fraction of the nominal stroke speed
+    piston_feedback_fitted: true     # position pot on each carriage read by an ADC input (TODO-VERIFY pins in Phase 3)
+    roll_saturation_time_s: 2.5      # PROPOSED extra guard (not in work order section 6.3; see S9), 0 = off: roll piston
+                                     # commanded to its end stop while the bank error exceeds the value below for this long
+    roll_saturation_bank_err_deg: 5.0
+  # Gains tagged CALC below come from tools/tune_gains.py (random search on the 6-DOF model: bank step in still air
+  # plus 360 deg turns in both directions through 1.2 x the R-02 turbulence), rounded.
+  roll:                              # liquid roll channel
+    k_phi: 1.9                       # CALC [1/s] bank error -> roll rate demand
+    k_p: 0.8                         # CALC roll-rate damping
+    k_i: 0.3                         # CALC [1/s] integral action on the piston demand (holds trim offsets)
+    p_lim_fraction: 0.8              # roll-rate demand limit as a fraction of the steady rate at full travel
+    x_limit: 1.0                     # software end stop (normalised travel)
+    integrator_limit: 0.5
+  pitch:                             # liquid pitch channel (LIQUID_FULL)
+    k_v: 0.38                        # CALC [1/(m/s)] airspeed error -> pitch piston
+    k_i: 0.08                        # CALC [1/(m/s)/s]
+    k_theta: 6.5                     # CALC [1/rad] pitch-attitude damping (phugoid)
+    k_q: 0.4                         # CALC [s/rad] pitch-rate damping on the piston
+    bank_ff: 1.0                     # turn feed-forward for load factor and pitch damping (1 = model value)
+    gyro_ff: 1.0                     # turn feed-forward for the propeller gyroscopic moment (1 = model value;
+                                     # sign follows propulsion.prop.rotation_sign)
+    x_limit: 1.0
+    integrator_limit: 0.6
+  throttle:                          # altitude hold by throttle (LIQUID_FULL)
+    k_h: 0.013                       # CALC [1/m]
+    k_hdot: 0.067                    # CALC [1/(m/s)]
+    k_i: 0.002                       # CALC [1/(m s)]
+    bank_ff: 1.0                     # throttle feed-forward for the extra induced drag in a turn
+    k_v: 0.04                        # CALC [1/(m/s)] airspeed cross-feed
+    k_spill: 0.13                    # CALC [-] throttle per unit of pitch-piston command beyond the end stop
+    min: 0.15
+    max: 0.85                        # limits the propeller torque step the roll loop has to absorb
+    slew_per_s: 0.5
+  elevon:                            # baseline attitude controller (stands in for ArduPlane FBWA)
+    roll_tau_s: 0.45
+    roll_rate_gain: 0.25             # [rad surface / (rad/s)]
+    roll_i: 0.15
+    pitch_tau_s: 0.45
+    pitch_rate_gain: 0.30
+    pitch_i: 0.40
+    bank_limit_deg: 45.0
+    i_limit_deg: 8.0
+  pilot:                             # outer loops standing in for the pilot / FBWB in ELEVON and LIQUID_ROLL
+    k_h: 0.030                       # [rad pitch / m]
+    k_hdot: 0.040
+    pitch_limit_deg: 15.0
+    throttle_k_v: 0.12
+    throttle_k_i: 0.04
+  sas: {enabled: false, limit_deg: 3.0, roll_rate_gain: 0.10}   # LCG_SAS (section 6.4), default off
+  trim_check:                        # Gate-1 decision 6: refuse LIQUID_FULL if captured and predicted elevon trim differ
+    enabled: true                    # EST default on; false removes the entry check (comparison runs only)
+    tolerance_fraction: 0.5         # tolerance = this share of the pitch-loop authority expressed as elevon angle
+    tolerance_deg: 0.56              # CALC from tolerance_fraction
+    filter_tau_s: 4.0                # EST low-pass of the elevon trim compared with the prediction (averages light turbulence)
+
+monte_carlo:                         # S12 (section 5.6).  Uniform +- ranges unless noted.
+  n_runs: 500
+  n_selection_runs: 1000             # airframes per candidate reference speed and test in the v_ref selection of S12
+  after_np_measurement: {cg_x_m: 0.001, x_np_m: 0.001}   # EST accuracy after the neutral-point flight test (second R-05 row of S12)
+  seed: 20260
+  mass_kg: 0.030                     # unmodelled mass at the nominal CG (the CG error is sampled separately)
+  cg_x_m: 0.002                      # after balancing on a jig (test plan); larger errors are caught by the trim check
+  x_np_m: 0.003                      # neutral-point uncertainty (pod effect estimate), about 1.4 % MAC
+  cg_y_m: 0.003
+  derivative_fraction: 0.20          # each aerodynamic derivative independently
+  cn_delta_a_scale: [-1.0, 2.0]      # multiplier on the adverse-yaw derivative C_n,delta_a (covers a sign reversal)
+  cn_beta_scale: [0.4, 1.3]          # multiplier on C_n_beta: fin and pod contributions are estimates (see S15)
+  cm_c4_range: [-0.025, 0.015]       # MH45 section moment: NeuralFoil estimate ... designer's value (open item)
+  cl_max_fraction: 0.10              # Gate-1 decision 5
+  actuator_speed_fraction: 0.20
+  friction_fraction: 0.50
+  thrust_fraction: 0.10
+  cd0_fraction: 0.20
+  bag_error_m: 0.010                 # fore-aft and lateral, uniform within the CAD tolerance (Gate-1 decision 7)
+  bag_error_robust_m: 0.020
+  turbulence_sigma_scale: [0.8, 1.2]
+  pass_rate_target_pct: 95.0         # EST verdict threshold of S12 for the flight requirements (lead engineer)
 
 # ----------------------------------------------------------------------------
 # Requirements (section 4) — thresholds only; verification lives in
 # docs/verification_matrix.md and the scenarios.
 # ----------------------------------------------------------------------------
 requirements:
-  R-01: {bank_deg: 25.0, overshoot_max: 0.20, settle_time_s: 6.0, settle_band_deg: 2.0, speeds: [16.0, 18.0]}
+  R-01: {bank_deg: 25.0, overshoot_max: 0.20, settle_time_s: 6.0, settle_band_deg: 2.0}   # speeds: flight.v_ref +- v_liquid_band
   R-02: {bank_deg: 25.0, tolerance_deg: 5.0, heading_change_deg: 360.0}
   R-03: {airspeed_tol: 1.5, altitude_tol_m: 10.0}
   R-04: {altitude_tol_m: 10.0}
   R-05: {sm_min: 0.05, sm_max: 0.12}
-  R-06: {leak_rate_m3_s: 5.0e-6, air_volume_m3: 5.0e-6}
+  R-06: {leak_rate_m3_s: 5.0e-6, air_volume_m3: 5.0e-6,
+         altitude_loss_max_m: 30.0, recover_time_s: 12.0}   # last two: EST pass criteria set by the lead engineer
+                                                            # (the work order says "recoverable; quantify altitude lost")
   R-07: {revert_time_s: 0.3}
   R-08: {mass_cap_kg: 1.950, authority_ratio_min: 3.0}
   R-09: {attitude_deg: 60.0}
   verified_by:               # requirement -> scenario(s) that assert it
     R-01: [s02_bank_step]
-    R-02: [s03_turn_360]
-    R-03: [s03_turn_360]
-    R-04: [s06_spray_straight, s07_spray_turn]
+    R-02: [s03_turn]
+    R-03: [s03_turn]
+    R-04: [s06_spray_pass, s07_spray_turn]
     R-05: [s01_trim_map]
     R-06: [s08_piston_jam, s09_cell_leak, s10_air_bubble, s11_guard_recovery]
     R-07: [s11_guard_recovery]
@@ -308,7 +577,20 @@ requirements:
     R-09: [cad_drip_check]
 
 # ----------------------------------------------------------------------------
-# Trade study S13 (section 5.6).  Scaling laws are EST.
+# Comparison variants (Gate-1 decision 2).  tools/build_config.py derives the overlay files in config/variants/
+# from the baseline with the same CALC rules (line bore, servo class, spray capacity, balance, gear).
+# ----------------------------------------------------------------------------
+comparison_variants:
+  r80:
+    description: "R80 comparison variant: 80 mL roll loop (Gate-1 decision 2)"
+    roll_displaced_volume_m3: 80.0e-6
+    roll_line_id_candidates_m: [0.006]   # Gate-1 decision 2(a): 6 mm lines
+    servo_torque_margin: 1.4             # the lightest class that moves 80 mL through 6 mm lines within the travel time
+                                         # reaches 1.44 x the design torque (selection rule: 1.5) — accepted for this
+                                         # comparison variant only and listed as a deviation
+
+# ----------------------------------------------------------------------------
+# Trade study S13 (section 5.6), Gate-1 record: run with --variant wo_baseline.  Scaling laws are EST.
 # ----------------------------------------------------------------------------
 trade_study:
   span_m: [1.0, 1.1, 1.2, 1.3, 1.4]
@@ -323,7 +605,8 @@ trade_study:
   servo_noload_s_per_60deg: 0.14     # EST speed class assumed when sizing the servo torque for a travel time
   servo_torque_range_Nm: [0.15, 20.0]
   spray_tank_options_ml: [200.0, 150.0]   # cap checked with the full tank of each option (D-02)
-  variant_b:                         # D-05: 5 kg.cm 360-degree continuous servo through a rack
+  variant_b:                         # D-05: 5 kg.cm 360-degree continuous servo through a rack.  Gate-1 finding recorded;
+                                     # dropped from further work (Gate-1 decision 8)
     travel_time_s: 2.4               # WO
     servo_mass_kg: 0.040             # EST (ask the user, section 11 question 3)
     rate_mismatch: 0.15              # EST direction-dependent speed error of an open-loop actuator (no feedback)
@@ -342,6 +625,7 @@ trade_study:
 # NOT used by any model.
 # ----------------------------------------------------------------------------
 work_order_baseline:
+  cruise_mps: [16.0, 18.0]
   assumptions: {cl_max: 1.0, cl_delta_a_per_rad: 0.20, elevon_deg: 15.0, cl_p: -0.45, cell_arm_frac: 0.70}
   span_m: 1.20
   mean_chord_m: 0.21

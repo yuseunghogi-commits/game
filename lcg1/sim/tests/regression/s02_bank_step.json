@@ -1,0 +1,15 @@
+{
+ "scenario": "s02_bank_step",
+ "variant": "baseline",
+ "case": "nominal LIQUID_FULL",
+ "values": {
+  "overshoot_pct": 2.1300811767578125,
+  "settle_s": 2.0999999999999996,
+  "rise_s": 2.0
+ },
+ "tolerance": {
+  "overshoot_pct": 1.0,
+  "settle_s": 0.25,
+  "rise_s": 0.25
+ }
+}

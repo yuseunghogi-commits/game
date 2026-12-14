@@ -42,7 +42,10 @@ def test_pitch_loop_moves_trim_speed_monotonically(any_cfg):
     de = trimlib.trim_elevon(any_cfg, aero, mp, any_cfg["flight"]["v_ref"])["de"]
     v = [trimlib.trim_liquid(any_cfg, aero, mm.properties(0, xp, f), de)["v"] for xp in (-1, -0.5, 0, 0.5, 1)]
     assert np.all(np.diff(v) > 0)  # CG forward -> lower trim C_L -> faster
-    assert v[0] < any_cfg["flight"]["v_cruise_min"] and v[-1] > any_cfg["flight"]["v_cruise_max"]
+    # the pitch piston alone covers the liquid-mode speed range of R-01..R-03 (v_ref +- v_liquid_band)
+    v_lo, v_hi = sizing.speed_band(any_cfg)
+    assert v[0] < v_lo and v[-1] > v_hi
+    assert v[2] == pytest.approx(any_cfg["flight"]["v_ref"], rel=1e-6)
 
 
 def test_trim_cl_scales_with_cm0_over_static_margin(cfg):

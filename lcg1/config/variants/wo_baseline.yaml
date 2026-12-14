@@ -1,0 +1,65 @@
+# LCG-1 variant overlay: the work-order section-3 configuration as analysed at Gate 1 (record only).
+# Bungee launch + belly skid, no tip fins, 100 mL roll loop on 8 mm lines along the spar, 200 mL spray tank.
+# Use:  python -m sim.run s0 --variant wo_baseline      (S13 always runs on this variant)
+variant_meta:
+  name: wo_baseline
+  description: Work-order section-3 configuration (Gate-1 record)
+flight:
+  v_ref: 17.0
+  v_liquid_band: 1.0
+aero:
+  cl_max_trimmed: 0.89
+tip_fins:
+  height_m: 0.0
+landing_gear:
+  enabled: false
+propulsion:
+  thrust_through_cg: false
+  thrust_pos_m: [-0.440, 0.0, 0.020]
+mass:
+  components:
+    - {name: wing_structure, group: airframe, distributed: wing}
+    - {name: pod_structure, group: airframe, distributed: pod}
+    - {name: motor_prop, group: motor_prop, mass_kg: 0.075, pos_m: [-0.415, 0.0, 0.020], risk_kg: 0.025,
+       risk_note: "a 4S motor able to hold >= 0.6 thrust/weight with a 10x6 prop (~300 W) is typically 70-80 g plus ~20 g prop"}
+    - {name: esc, group: esc, mass_kg: 0.035, pos_m: [0.020, 0.0, -0.025]}
+    - {name: battery, group: battery, mass_kg: 0.220, at: balance_station, offset_m: [0.0, 0.0, 0.005], size_m: [0.105, 0.035, 0.030]}
+    - {name: flight_controller, group: fc, mass_kg: 0.030, pos_m: [0.100, 0.0, -0.020]}
+    - {name: gps_compass, group: avionics, mass_kg: 0.015, pos_m: [-0.020, 0.0, -0.040]}
+    - {name: receiver, group: avionics, mass_kg: 0.005, pos_m: [0.050, 0.0, -0.020]}
+    - {name: camera, group: avionics, mass_kg: 0.010, pos_m: [0.415, 0.0, 0.020]}
+    - {name: vtx, group: avionics, mass_kg: 0.025, pos_m: [0.190, 0.0, -0.020]}
+    - {name: elevon_servos, group: elevon_servos, mass_kg: 0.028, wing_station: {eta: 0.60, xc: 0.55, z: 0.0}, mirror: true}
+    - {name: spray_pump, group: spray_hardware, mass_kg: 0.045, pos_m: [-0.020, 0.0, 0.045]}
+    - {name: spray_bag_empty, group: spray_hardware, mass_kg: 0.012, at: spray_bag}
+    - {name: spray_check_valve, group: spray_hardware, mass_kg: 0.006, pos_m: [-0.080, 0.0, 0.045]}
+    - {name: spray_nozzles, group: spray_hardware, mass_kg: 0.012, wing_station: {eta: 0.33, xc: 0.60, z: 0.020}, mirror: true}
+    - {name: spray_tubing, group: spray_hardware, mass_kg: 0.015, pos_m: [-0.040, 0.0, 0.030]}
+    - {name: wiring_misc, group: wiring_misc, mass_kg: 0.045, pos_m: [0.0, 0.0, 0.0]}
+  cg_target:
+    static_margin_nominal: 0.09
+    balance_x_m: 0.2738
+roll_loop:
+  displaced_volume_m3: 100.0e-6
+  unit:
+    structure_mass_kg: 0.111          # work order 176 g - 65 g servo
+    carriage_mass_kg: 0.045
+    piston_face_offset_m: 0.056
+    dry_mass_risk_kg: 0.030
+    dry_mass_risk_note: "a standard-size 30-35 kg.cm servo alone is ~60-70 g; two 100 mL barrels ~55-75 g"
+  lines:
+    id_m: 0.008
+    id_candidates_m: []               # fixed by the work order
+    routing: along_spar
+    length_allowance_m: 0.090
+  servo:
+    class: std_35kg
+    slew_time_s: 0.0
+pitch_loop:
+  displaced_volume_m3: 30.0e-6
+spray:
+  capacity_rule: false                # work-order tank sizes, no margin rule
+  tank_max_m3: 200.0e-6
+  tank_nominal_m3: 150.0e-6
+  bag:
+    pos_m: [0.0223, 0.0, 0.0]

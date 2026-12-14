@@ -63,7 +63,7 @@ def servo_from_class(cfg: dict, name: str) -> ServoSpec:
 class LoopHydraulics:
     """Quasi-steady force model of one twin-syringe loop."""
 
-    def __init__(self, cfg: dict, key: str, line_id: float | None = None):
+    def __init__(self, cfg: dict, key: str, line_id: float | None = None, friction_scale: float = 1.0):
         self.cfg, self.key = cfg, key
         self.geo = LoopGeometry(cfg, key, wing_geometry(cfg))
         k = cfg["constants"]
@@ -75,7 +75,7 @@ class LoopHydraulics:
         self.rough = float(c["lines"]["roughness_m"])
         self.p_suction_limit = float(c["lines"]["min_abs_pressure_Pa"])
         seal = c["seal"]
-        self.seal_run = float(seal["friction_per_m"]) * np.pi * self.geo.bore  # per syringe
+        self.seal_run = float(seal["friction_per_m"]) * np.pi * self.geo.bore * friction_scale  # per syringe
         self.stiction = float(seal["stiction_factor"])
         self.travel = np.radians(float(c["servo"]["travel_deg"]))
         self.arm = self.geo.stroke / (2.0 * np.sin(self.travel))
@@ -217,3 +217,249 @@ class LoopHydraulics:
             theta = np.where(active, theta + omega * dt, theta)
             t_done = np.where(active & (theta >= self.travel), (i + 1) * dt, t_done)
         return {"travel_time_s": t_done, "p_suction_min_Pa": p_min, "max_power_W": ts * noload_speed / 4.0}
+
+
+# ---------------------------------------------------------------------------
+# Selection rule for the line bore and the servo class of a loop
+# ---------------------------------------------------------------------------
+def size_loop(cfg: dict, key: str, id_candidates=None, classes=None) -> dict:
+    """Lightest (line bore, servo class) combination that meets the selection
+    rules of ``servo_model``:
+
+    1. the end-to-end stroke completes within ``servo.travel_time_max_s``;
+    2. stall torque >= ``torque_margin`` x torque of a constant-speed stroke in
+       that time;
+    3. the stroke still completes (in at most twice that time) with the seal
+       friction multiplied by ``friction_robustness_factor``;
+    4. the suction side stays above ``lines.min_abs_pressure_Pa``; if it does
+       not at full servo effort, the shortest software slew time that fixes it
+       is chosen (and must still meet rule 1).
+
+    "Lightest" counts the servo, the tube walls and the liquid filling the
+    lines.  Returns the choice and the table of all combinations."""
+    import copy
+
+    c = cfg[key]
+    sm = cfg["servo_model"]
+    ids = [float(v) for v in (id_candidates or c["lines"].get("id_candidates_m") or [c["lines"]["id_m"]])]
+    names = list(classes or cfg["servo_classes"])
+    t_max = float(c["servo"]["travel_time_max_s"])
+    rows = []
+    for d in ids:
+        cc = copy.deepcopy(cfg)
+        cc[key]["lines"]["id_m"] = d
+        hyd = LoopHydraulics(cc, key)
+        hyd_rough = LoopHydraulics(cc, key, friction_scale=float(sm["friction_robustness_factor"]))
+        line_mass = sum((hyd.geo.tube_mass_per_m + hyd.rho * hyd.geo.line_area) * L for L in hyd.lengths)
+        design = hyd.constant_speed_case(t_max)
+        for name in names:
+            servo = servo_from_class(cfg, name)
+            slew = 0.0
+            st = hyd.simulate_stroke(servo, dt=5e-4, slew_time=0.0)
+            if not st["suction_ok"] and not st["stalled"]:
+                for slew in np.arange(0.1, t_max + 1e-9, 0.1):
+                    st = hyd.simulate_stroke(servo, dt=5e-4, slew_time=float(slew))
+                    if st["suction_ok"]:
+                        break
+            rough = hyd_rough.simulate_stroke(servo, dt=5e-4, slew_time=float(slew))
+            ok = {"travel_time": bool(st["travel_time_s"] <= t_max),
+                  "torque_margin": bool(servo.stall_torque >= float(sm["torque_margin"]) * design["torque_Nm"]),
+                  "friction_robust": bool(rough["travel_time_s"] <= 2.0 * t_max),
+                  "suction": bool(st["suction_ok"])}
+            rows.append({"line_id_mm": d * 1e3, "servo_class": name, "servo_mass_g": servo.mass * 1e3,
+                         "line_mass_g": line_mass * 1e3, "total_g": (servo.mass + line_mass) * 1e3,
+                         "travel_time_s": st["travel_time_s"], "slew_time_s": float(slew),
+                         "travel_time_friction_x_s": rough["travel_time_s"],
+                         "design_torque_Nm": design["torque_Nm"], "stall_torque_Nm": servo.stall_torque,
+                         "torque_ratio": servo.stall_torque / design["torque_Nm"],
+                         "p_suction_min_kPa": st["p_suction_min_Pa"] / 1e3, **{"ok_" + k: v for k, v in ok.items()},
+                         "feasible": bool(all(ok.values()))})
+    feas = [r for r in rows if r["feasible"]]
+    best = min(feas, key=lambda r: (r["total_g"], r["travel_time_s"])) if feas else None
+    return {"choice": best, "table": rows}
+
+
+# ---------------------------------------------------------------------------
+# Dynamic loop model for the 6-DOF simulation (vectorised over N runs)
+# ---------------------------------------------------------------------------
+class LoopDynamics:
+    """One twin-syringe loop for N simultaneous runs.
+
+    Servo and carriage (quasi-steady: the mechanical time constants are a few
+    milliseconds, far below the simulation step):
+
+    * full-effort speed from the torque balance  T_stall (1 - w / w_noload) =
+      R cos(theta) [line loss(v) + seal friction + cell spring force];
+    * small errors: w = error / small_signal_tau (position loop of the servo);
+    * at rest the servo does not move until its error torque exceeds seal
+      stiction (dead band);
+    * a jammed unit does not move at all.
+
+    Liquid (each half loop = one syringe + its line + its cell):
+
+    * cell = linear spring around mid fill, p_c = (V_cell - V_mid) / C_cell;
+    * syringe-side pressure p_s = p_c +- line loss;
+    * the cell volume follows  V_cell = H + V_air(p_s) - V_chamber(x) - C_line p_s
+      (H liquid in the half loop, V_air isothermal trapped air) through a first
+      order lag tau = R_line * (C_line + dV_air/dp) — this is the lag between
+      piston and cell mass asked for in work order section 5.2;
+    * a leak removes liquid from a cell at a given rate while the cell holds any;
+    * suction side: the minimum absolute pressure is recorded and compared with
+      the vapour pressure (cavitation flag) — pressures are clamped there.
+
+    Outputs: ``x`` piston position, ``v_cell`` (N,2) volume of the plus and minus
+    cell, ``cell_liquid`` (N,2) the liquid in them (differs only when trapped air sits in a cell), ``half_liq`` (N,2) liquid per half loop, ``current`` servo
+    current estimate, ``q_cell`` (N,2) flow into each cell, ``v_carriage``."""
+
+    def __init__(self, cfg: dict, key: str, n: int, speed_scale=1.0, friction_scale=1.0):
+        self.h = LoopHydraulics(cfg, key)
+        h, geo = self.h, self.h.geo
+        self.geo, self.n, self.key = geo, n, key
+        sm = cfg["servo_model"]
+        cls = cfg["servo_classes"][cfg[key]["servo"]["class"]]
+        self.travel = h.travel
+        self.sin_t = np.sin(h.travel)
+        self.R, self.A = h.arm, geo.area
+        self.t_stall = h.servo.stall_torque
+        self.w_nl = h.servo.noload_speed * np.broadcast_to(np.asarray(speed_scale, dtype=float), (n,)).copy()
+        self.band = np.radians(float(sm["proportional_band_deg"]))
+        self.tau_ss = float(sm["small_signal_tau_s"])
+        self.i_idle, self.i_stall = float(sm["idle_current_a"]), float(cls.get("stall_current_a", 2.5))
+        fs = np.broadcast_to(np.asarray(friction_scale, dtype=float), (n,))
+        self.f_seal = 2.0 * h.seal_run * fs
+        self.stiction = h.stiction
+        v_max = 1.5 * self.R * float(np.max(self.w_nl))
+        self.v_grid = np.linspace(0.0, v_max, 240)
+        dp = h.side_pressures(self.v_grid)
+        self.dp_tab = (np.asarray(dp[0]), np.asarray(dp[1]))
+        self.f_tab = (self.dp_tab[0] + self.dp_tab[1]) * self.A
+        line_area = np.pi / 4.0 * h.line_id**2
+        self.r_lam = np.array([128.0 * h.mu * L / (np.pi * h.line_id**4) for L in h.lengths])
+        self.c_line = np.array(geo.line_compliance)
+        self.c_cell = geo.cell_compliance
+        self.v_mid = 0.5 * geo.v_c + geo.residual
+        self.v_cell_max = geo.v_c + geo.residual + 2e-6
+        self.p_atm, self.p_vap = h.p_atm, h.p_vap
+        self.p_limit = h.p_suction_limit
+        self.line_area = line_area
+        # state
+        self.theta = np.zeros(n)
+        self.omega = np.zeros(n)
+        self.v_cell = np.full((n, 2), self.v_mid)
+        self.half_liq = np.full((n, 2), geo.half_volume)
+        self.air = np.zeros((n, 2))          # trapped air per half loop, volume at atmospheric pressure
+        self.air_in_cell = np.zeros((n, 2))  # 1 = that air sits in the cell, 0 = in the syringe / line
+        self.air_now = np.zeros((n, 2))      # its volume at the current pressure
+        self.leak = np.zeros((n, 2))
+        self.jam = np.zeros(n, dtype=bool)
+        # outputs
+        self.current = np.full(n, self.i_idle)
+        self.q_cell = np.zeros((n, 2))
+        self.v_carriage = np.zeros(n)
+        self.p_abs_min = np.full(n, self.p_atm)
+        self.cavitation = np.zeros(n, dtype=bool)
+        self.leaked = np.zeros((n, 2))
+
+    @property
+    def x(self):
+        return np.sin(self.theta) / self.sin_t
+
+    def set_air(self, volume, side=None, in_cell: bool = False, idx=None) -> None:
+        """Replace liquid by trapped air (volume at atmospheric pressure) in one or
+        both half loops of the runs ``idx`` (default all).  ``in_cell``: the bubble
+        sits in the cell (liquid is missing at the cell) instead of in the syringe
+        or line (liquid is missing at the unit)."""
+        rows = slice(None) if idx is None else idx
+        for k in ((0, 1) if side is None else (side,)):
+            self.half_liq[rows, k] -= volume - self.air[rows, k]
+            self.air[rows, k] = volume
+            self.air_in_cell[rows, k] = 1.0 if in_cell else 0.0
+        self.air_now = self.air.copy()
+        self.v_cell = self._v_static()
+
+    @property
+    def cell_liquid(self):
+        """Liquid in the plus and minus cell (N,2): cell volume minus the trapped air that sits in the cell."""
+        return np.maximum(self.v_cell - self.air_in_cell * self.air_now, 0.0)
+
+    def set_x(self, x) -> None:
+        self.theta = np.arcsin(np.clip(x, -1.0, 1.0) * self.sin_t) * np.ones(self.n)
+        self.v_cell = self._v_static()
+
+    def _chamber(self, x):
+        geo = self.geo
+        return np.stack([0.5 * geo.v_c * (1 - x) + geo.dead, 0.5 * geo.v_c * (1 + x) + geo.dead], axis=1)
+
+    def _v_static(self):
+        return np.clip(self.half_liq + self.air - self._chamber(self.x), 0.0, self.v_cell_max)
+
+    def step(self, x_cmd, dt: float) -> None:
+        th_cmd = np.arcsin(np.clip(x_cmd, -1.0, 1.0) * self.sin_t)
+        err = th_cmd - self.theta
+        d = np.sign(err)
+        aerr = np.abs(err)
+        cos_t = np.cos(self.theta)
+        arm = self.R * cos_t
+        p_c = (self.v_cell - self.v_mid) / self.c_cell
+        f_el = self.A * (p_c[:, 0] - p_c[:, 1])  # opposes motion towards +x when positive
+        f_static = self.f_seal + d * f_el
+
+        def net(w):
+            return self.t_stall * (1.0 - w / self.w_nl) - arm * (np.interp(arm * w, self.v_grid, self.f_tab) + f_static)
+
+        lo = np.zeros(self.n)
+        hi = 1.4 * self.w_nl
+        for _ in range(13):
+            mid = 0.5 * (lo + hi)
+            pos = net(mid) > 0.0
+            lo = np.where(pos, mid, lo)
+            hi = np.where(pos, hi, mid)
+        w_full = np.where(net(np.zeros(self.n)) > 0.0, lo, 0.0)
+        t_err = self.t_stall * np.minimum(aerr / self.band, 1.0)
+        breakaway = arm * (self.f_seal * self.stiction + d * f_el)
+        moving = (np.abs(self.omega) > 1e-3) | (t_err > breakaway)
+        w = np.minimum(np.minimum(w_full, aerr / self.tau_ss), aerr / dt) * moving
+        w = np.where(self.jam, 0.0, w)
+        self.omega = d * w
+        self.theta = np.clip(self.theta + self.omega * dt, -self.travel, self.travel)
+        v = arm * self.omega
+        self.v_carriage = v
+        av, sgn = np.abs(v), np.sign(v)
+        dp = np.stack([np.interp(av, self.v_grid, self.dp_tab[0]), np.interp(av, self.v_grid, self.dp_tab[1])], axis=1)
+        p_s = p_c + np.stack([sgn, -sgn], axis=1) * dp
+        p_abs = self.p_atm + p_s
+        self.p_abs_min = np.minimum(self.p_abs_min, p_abs.min(axis=1))
+        self.cavitation |= p_abs.min(axis=1) < self.p_vap
+        p_abs = np.maximum(p_abs, self.p_vap)
+        p_s = p_abs - self.p_atm
+        # leak: liquid leaves a cell while the cell holds any
+        out = np.where(self.v_cell > 1e-7, self.leak * dt, 0.0)
+        out = np.minimum(out, np.maximum(self.half_liq, 0.0))
+        self.half_liq = self.half_liq - out
+        self.leaked = self.leaked + out
+        # cell volume target and lag
+        self.air_now = self.air * self.p_atm / p_abs
+        v_t = self.half_liq - self._chamber(self.x) + self.air_now - self.c_line * p_s
+        v_t = np.clip(v_t, 0.0, np.minimum(self.v_cell_max, np.maximum(self.half_liq, 0.0) + self.air_in_cell * self.air_now))
+        q = self.A * av
+        r_eff = np.maximum(dp / np.maximum(q, 1e-9)[:, None], self.r_lam)
+        c_tot = self.c_line + self.air * self.p_atm / p_abs**2
+        tau = r_eff * c_tot
+        alpha = 1.0 - np.exp(-dt / np.maximum(tau, 1e-6))
+        new = self.v_cell + alpha * (v_t - self.v_cell)
+        self.q_cell = (new - self.v_cell) / dt
+        self.v_cell = new
+        # servo current estimate: proportional to the torque delivered
+        torque = arm * (np.interp(av, self.v_grid, self.f_tab) + self.f_seal + d * f_el)
+        torque = np.where(w > 0, torque, np.abs(arm * f_el))  # holding against the cell spring
+        self.current = self.i_idle + (self.i_stall - self.i_idle) * np.clip(np.abs(torque) / self.t_stall, 0.0, 1.0)
+
+    def relative_momentum(self, rho: float):
+        """Angular momentum about the body origin of the liquid and parts moving
+        relative to the airframe [kg m^2/s], (N,3): line flows rho Q (a x b) and
+        the carriage with the syringe liquid columns."""
+        geo = self.geo
+        a = geo.unit_pos
+        h = rho * (self.q_cell[:, 0:1] * np.cross(a, geo.cell_plus)[None, :] + self.q_cell[:, 1:2] * np.cross(a, geo.cell_minus)[None, :])
+        m_moving = geo.carriage_mass + rho * np.maximum(self.half_liq - self.cell_liquid, 0.0).sum(axis=1)
+        return h + (m_moving * self.v_carriage)[:, None] * np.cross(a, geo.axis)[None, :]

@@ -1,4 +1,6 @@
-"""Phase-1 sizing re-check: recompute every number of work order section 3.
+"""Sizing: recompute every number of work order section 3 and the CALC values
+of the configuration (balance, spray capacity, gear layout, servo and line
+selection, trim-check tolerance).
 
 Nothing here is hard-coded: the work-order values used for the comparison come
 from ``work_order_baseline`` in the YAML, the recomputed values from the models.
@@ -8,9 +10,11 @@ from __future__ import annotations
 import numpy as np
 from scipy.optimize import brentq
 
+from . import gear as gearlib
 from . import trim as trimlib
 from .aero import AeroModel, aero_model
-from .hydraulics import LoopHydraulics, servo_from_class
+from .geometry import fin_geometry
+from .hydraulics import LoopHydraulics, servo_from_class, size_loop
 from .mass_model import MassModel
 from .propulsion import Propulsion
 
@@ -24,6 +28,32 @@ def nominal_fill(cfg: dict) -> float:
 
 def dyn_pressure(cfg: dict, v: float) -> float:
     return 0.5 * float(cfg["constants"]["rho_air"]) * v**2
+
+
+def speed_band(cfg: dict) -> tuple[float, float]:
+    """Liquid-mode speed range of R-01..R-03: v_ref +- v_liquid_band."""
+    v, b = float(cfg["flight"]["v_ref"]), float(cfg["flight"]["v_liquid_band"])
+    return v - b, v + b
+
+
+def stall_speeds(cfg: dict, mm: MassModel | None = None) -> dict:
+    """Stall speeds on the elevon-trimmed C_Lmax basis (Gate-1 decision 5) and
+    the airspeed-guard threshold of section 6.3."""
+    mm = mm or MassModel(cfg)
+    area = mm.wing.area
+    cl_max = float(cfg["aero"]["cl_max_trimmed"]) * float(cfg["aero"].get("cl_max_clean_factor", 1.0))
+    full, empty = mm.properties(0, 0, 1.0).mass, mm.properties(0, 0, 0.0).mass
+    v_full = trimlib.stall_speed(cfg, full, cl_max, area)
+    return {"cl_max": cl_max, "v_stall_full": v_full, "v_stall_empty": trimlib.stall_speed(cfg, empty, cl_max, area),
+            "v_guard": float(cfg["limits"]["guard_speed_ratio"]) * v_full, "mass_full": full, "mass_empty": empty}
+
+
+def cg_extremes(cfg: dict, mm: MassModel) -> dict:
+    """Aft-most / forward-most CG over pitch piston, spray fill and the bag position tolerance."""
+    tol = float(cfg["spray"]["bag"].get("position_tolerance_m", 0.0))
+    pts = [mm.properties(0.0, xp, fs, spray_pos_error=(e, 0.0, 0.0)).cg
+           for xp in (-1.0, 1.0) for fs in (0.0, 1.0) for e in (-tol, tol)]
+    return {"aft": min(pts, key=lambda c: c[0]), "fwd": max(pts, key=lambda c: c[0])}
 
 
 def balance(cfg: dict, aero: AeroModel, mm: MassModel) -> dict:
@@ -42,26 +72,105 @@ def balance(cfg: dict, aero: AeroModel, mm: MassModel) -> dict:
             "bag_x_now": float(cfg["spray"]["bag"]["pos_m"][0])}
 
 
-def solve_calc_values(cfg: dict, iterations: int = 4) -> dict:
-    """Recompute the CALC entries of the YAML for a configuration: balance
-    station, spray-bag station (= loaded CG, D-06), elevon-trimmed C_Lmax and
-    the roll-unit piston-face offset that cancels the carriage mass shift.
+def spray_capacity(cfg: dict) -> dict:
+    """Largest spray tank (in steps) whose full-tank take-off mass keeps the
+    required margin to the cap (Gate-1 decision 3: recover excess mass from the
+    spray volume first, never exceed the cap)."""
+    sp, lim = cfg["spray"], cfg["limits"]
+    margin = float(cfg["landing_gear"]["required_margin_kg"]) if cfg["landing_gear"].get("enabled", True) else 0.0
+    rho = float(cfg["constants"]["rho_liquid"])
+    dry = MassModel(cfg).properties(0, 0, 0.0).mass
+    step, lo, hi = float(sp["tank_step_m3"]), float(sp["tank_min_m3"]), float(sp["tank_design_max_m3"])
+    room = float(lim["mass_cap_kg"]) - margin - dry
+    vol = min(hi, np.floor(room / rho / step + 1e-9) * step)
+    feasible = bool(vol >= lo - 1e-12)
+    return {"dry_mass_kg": dry, "room_kg": room, "capacity_m3": float(max(vol, lo)), "feasible": feasible,
+            "required_margin_kg": margin, "margin_at_capacity_kg": float(lim["mass_cap_kg"]) - dry - rho * max(vol, lo),
+            "margin_at_min_kg": float(lim["mass_cap_kg"]) - dry - rho * lo}
 
-    ``cfg`` is modified in place so the caller can keep working with it."""
-    out = {}
+
+def trim_check_tolerance(cfg: dict, aero: AeroModel, mm: MassModel) -> dict:
+    """Tolerance of the LIQUID_FULL entry check (Gate-1 decision 6).
+
+    The captured elevon trim is an in-flight measurement of where the CG is.
+    Two limits, the smaller one is used:
+
+    * static-margin reserve: the CG error that would take the static margin out
+      of the R-05 window at full pitch-piston travel, expressed as elevon angle;
+    * authority: ``tolerance_fraction`` of the elevon equivalent of the full
+      pitch-piston travel (the rest stays available for speed control)."""
+    f_nom = nominal_fill(cfg)
+    v = float(cfg["flight"]["v_ref"])
+    lim = cfg["limits"]
+    de = {x: trimlib.trim_elevon(cfg, aero, mm.properties(0, x, f_nom), v)["de"] for x in (-1.0, 0.0, 1.0)}
+    authority = min(abs(de[1.0] - de[0.0]), abs(de[-1.0] - de[0.0]))
+    ext = cg_extremes(cfg, mm)
+    sm_aft, sm_fwd = aero.static_margin(ext["aft"][0]), aero.static_margin(ext["fwd"][0])
+    reserve = min(sm_aft - float(lim["static_margin_min"]), float(lim["static_margin_max"]) - sm_fwd)
+    mp = mm.properties(0, 0, f_nom)
+    cl = trimlib.level_cl(cfg, mp, aero, v)
+    de_per_sm = cl / abs(aero.Cmde)  # elevon [rad] per unit static-margin change at constant speed
+    tol_sm = max(reserve, 0.0) * de_per_sm
+    tol_auth = float(cfg["control"]["trim_check"]["tolerance_fraction"]) * authority
+    return {"authority_deg": float(np.degrees(authority)), "sm_reserve": float(reserve),
+            "tol_sm_deg": float(np.degrees(tol_sm)), "tol_authority_deg": float(np.degrees(tol_auth)),
+            "tolerance_deg": round(float(np.degrees(min(tol_sm, tol_auth))), 2),
+            "de_per_mm_cg_deg": float(np.degrees(de_per_sm / aero.wing.mac * 1e-3)),
+            "trim_speed_per_deg_mps": float(0.5 * v * np.radians(1.0) / (de_per_sm * aero.static_margin(mp.cg[0])))}
+
+
+def solve_calc_values(cfg: dict, iterations: int = 5, size_hydraulics: bool = True) -> dict:
+    """Recompute the CALC entries of the YAML for a configuration.  ``cfg`` is
+    modified in place so the caller can keep working with it.
+
+    Order: roll-loop line bore and servo class (selection rule) -> piston-face
+    offset -> spray capacity (cap margin rule) -> [balance station, spray-bag
+    station (= loaded CG, D-06), thrust-line height (= CG height), gear layout]
+    iterated -> elevon-trimmed C_Lmax -> trim-check tolerance."""
+    out: dict = {}
+    rl = cfg["roll_loop"]
+    if size_hydraulics and rl["lines"].get("id_candidates_m"):
+        sized = size_loop(cfg, "roll_loop")
+        out["roll_sizing"] = sized
+        if sized["choice"] is not None:
+            ch = sized["choice"]
+            rl["lines"]["id_m"] = round(ch["line_id_mm"] * 1e-3, 4)
+            rl["servo"]["class"] = ch["servo_class"]
+            rl["servo"]["slew_time_s"] = round(ch["slew_time_s"], 2)
+    area = np.pi / 4 * float(rl["syringe"]["bore_m"]) ** 2
+    rl["unit"]["piston_face_offset_m"] = round(float(rl["unit"]["carriage_mass_kg"]) / (float(cfg["constants"]["rho_liquid"]) * area), 3)
+    gear_on = bool(cfg["landing_gear"].get("enabled", True))
+    cap = None
     for _ in range(iterations):
+        if "tank_step_m3" in cfg["spray"] and cfg["spray"].get("capacity_rule", True):
+            cap = spray_capacity(cfg)
+            cfg["spray"]["tank_max_m3"] = round(cap["capacity_m3"], 9)
+            cfg["spray"]["tank_nominal_m3"] = round(cap["capacity_m3"], 9)
         aero, mm = aero_model(cfg), MassModel(cfg)
         bal = balance(cfg, aero, mm)
         cfg["mass"]["cg_target"]["balance_x_m"] = round(bal["x_required"], 4)
         cfg["spray"]["bag"]["pos_m"][0] = round(bal["x_cg_target"], 4)
-        mp = MassModel(cfg).properties(0, 0, nominal_fill(cfg))
-        cl = trimlib.trimmed_cl_max(cfg, aero, mp)
-        cfg["aero"]["cl_max_trimmed"] = round(cl["CL_max_trimmed"], 2)
-        out = {"balance_x_m": cfg["mass"]["cg_target"]["balance_x_m"], "bag_x_m": cfg["spray"]["bag"]["pos_m"][0],
-               "cl_max_trimmed": cfg["aero"]["cl_max_trimmed"]}
-    area = np.pi / 4 * float(cfg["roll_loop"]["syringe"]["bore_m"]) ** 2
-    out["roll_piston_face_offset_m"] = round(
-        float(cfg["roll_loop"]["unit"]["carriage_mass_kg"]) / (float(cfg["constants"]["rho_liquid"]) * area), 3)
+        mm = MassModel(cfg)
+        mp = mm.properties(0, 0, nominal_fill(cfg))
+        if cfg["propulsion"].get("thrust_through_cg", True):
+            cfg["propulsion"]["thrust_pos_m"][2] = round(float(mp.cg[2]), 3)
+        if gear_on:
+            lay = gearlib.solve_layout(cfg, cg_extremes(cfg, MassModel(cfg))["aft"])
+            cfg["landing_gear"]["main"]["x_m"], cfg["landing_gear"]["main"]["z_m"] = lay["main_x_m"], lay["main_z_m"]
+    aero, mm = aero_model(cfg), MassModel(cfg)
+    mp = mm.properties(0, 0, nominal_fill(cfg))
+    cl = trimlib.trimmed_cl_max(cfg, aero, mp)
+    cfg["aero"]["cl_max_trimmed"] = round(cl["CL_max_trimmed"], 2)
+    tol = trim_check_tolerance(cfg, aero, mm)
+    cfg["control"]["trim_check"]["tolerance_deg"] = tol["tolerance_deg"]
+    out.update({"balance_x_m": cfg["mass"]["cg_target"]["balance_x_m"], "bag_x_m": cfg["spray"]["bag"]["pos_m"][0],
+                "cl_max_trimmed": cfg["aero"]["cl_max_trimmed"],
+                "roll_piston_face_offset_m": rl["unit"]["piston_face_offset_m"],
+                "roll_line_id_m": rl["lines"]["id_m"], "roll_servo_class": rl["servo"]["class"],
+                "roll_slew_time_s": rl["servo"]["slew_time_s"],
+                "tank_max_m3": cfg["spray"]["tank_max_m3"], "thrust_z_m": cfg["propulsion"]["thrust_pos_m"][2],
+                "gear_main_x_m": cfg["landing_gear"]["main"]["x_m"], "gear_main_z_m": cfg["landing_gear"]["main"]["z_m"],
+                "trim_tolerance_deg": tol["tolerance_deg"], "spray_capacity": cap, "trim_check": tol})
     return out
 
 
@@ -159,7 +268,9 @@ def recompute(cfg: dict) -> dict:
     f_nom = nominal_fill(cfg)
     mp_nom, mp_full, mp_empty = mm.properties(0, 0, f_nom), mm.properties(0, 0, 1.0), mm.properties(0, 0, 0.0)
     v_ref = float(cfg["flight"]["v_ref"])
-    v_lo, v_hi = float(cfg["flight"]["v_cruise_min"]), float(cfg["flight"]["v_cruise_max"])
+    v_lo, v_hi = (float(v) for v in wo["cruise_mps"])  # work-order comparison speeds
+    band = speed_band(cfg)
+    nom_ml, max_ml = float(cfg["spray"]["tank_nominal_m3"]) * 1e6, float(cfg["spray"]["tank_max_m3"]) * 1e6
 
     rows: list[dict] = []
 
@@ -174,13 +285,14 @@ def recompute(cfg: dict) -> dict:
     row("Aspect ratio", "-", None, wg.aspect_ratio)
 
     # --- mass ---------------------------------------------------------------
-    row("Take-off mass, 150 mL spray", "g", wo["takeoff_mass_150_kg"] * 1e3, mp_nom.mass * 1e3,
-        "work-order budget omits the liquid filling the lines; tube mass recomputed from geometry")
-    row("Take-off mass, 200 mL spray", "g", wo["takeoff_mass_200_kg"] * 1e3, mp_full.mass * 1e3)
+    row(f"Take-off mass, reference fill ({nom_ml:.0f} mL spray)", "g", wo["takeoff_mass_150_kg"] * 1e3, mp_nom.mass * 1e3,
+        "work-order column: 150 mL; its budget omits the liquid filling the lines")
+    row(f"Take-off mass, full tank ({max_ml:.0f} mL spray)", "g", wo["takeoff_mass_200_kg"] * 1e3, mp_full.mass * 1e3,
+        "work-order column: 200 mL")
     row("Mass with empty spray tank", "g", wo["empty_spray_mass_kg"] * 1e3, mp_empty.mass * 1e3)
     row("Identified mass risks (not included above)", "g", None, mm.risk_total() * 1e3,
         "; ".join(f"{n} +{r * 1e3:.0f} g" for n, r, _ in mm.risk_items()))
-    row("Wing loading, 150 mL", "g/dm2", wo["wing_loading_g_dm2"], mp_nom.mass * 1e3 / (wg.area * 100))
+    row("Wing loading, reference fill", "g/dm2", wo["wing_loading_g_dm2"], mp_nom.mass * 1e3 / (wg.area * 100))
 
     # --- stall ---------------------------------------------------------------
     cl = trimlib.trimmed_cl_max(cfg, aero, mp_nom)
@@ -189,11 +301,11 @@ def recompute(cfg: dict) -> dict:
     v_s_full = trimlib.stall_speed(cfg, mp_full.mass, cl_max, wg.area)
     row("C_Lmax", "-", wo["assumptions"]["cl_max"], cl["CL_max_trimmed"],
         f"elevon-trimmed (elevon {np.degrees(cl['de_at_stall']):.1f} deg at stall); clean wing {cl['CL_max_clean']:.2f}")
-    row("Stall speed, 150 mL", "m/s", wo["stall_mps"], v_s_nom)
-    row("Stall speed, 200 mL", "m/s", None, v_s_full)
-    row("Guard speed 1.25 V_stall, 200 mL", "m/s", None, float(lim["guard_speed_ratio"]) * v_s_full,
-        f"compare with the {v_lo:.0f}-{v_hi:.0f} m/s cruise band and the +-{cfg['requirements']['R-03']['airspeed_tol']} m/s "
-        "tolerance of R-03")
+    row("Stall speed, reference fill", "m/s", wo["stall_mps"], v_s_nom, "trimmed C_Lmax basis")
+    row("Stall speed, full tank", "m/s", None, v_s_full, "trimmed C_Lmax basis")
+    row("Guard speed 1.25 V_stall, full tank", "m/s", None, float(lim["guard_speed_ratio"]) * v_s_full,
+        f"liquid-mode band {band[0]:.1f}-{band[1]:.1f} m/s (v_ref {v_ref:.1f}); R-03 tolerance "
+        f"+-{cfg['requirements']['R-03']['airspeed_tol']} m/s")
 
     # --- roll authority -----------------------------------------------------
     rm = roll_moment(cfg, mm)
@@ -224,7 +336,8 @@ def recompute(cfg: dict) -> dict:
     c10, c07 = hr.constant_speed_case(1.0), hr.constant_speed_case(float(wo["travel_time_target_s"]))
     row("Roll syringe stroke", "mm", wo["syringe_stroke_m"] * 1e3, hr.geo.stroke * 1e3)
     row("Roll line length (each)", "m", wo["line_length_m"], hr.geo.line_len_plus)
-    row("Liquid filling the roll lines", "g", 0.0, sum(i.mass for i in mp_nom.items if i.group == "roll_liquid_lines") * 1e3,
+    row("Liquid filling the roll lines", "g", 0.0,
+        sum(i.mass for i in mp_nom.items if i.group == "line_fill_liquid" and i.loop == "roll_loop") * 1e3,
         "missing from the work-order budget")
     row("Carriage force, 1.0 s constant-speed stroke", "N", wo["carriage_force_1p0s_N"], c10["force_N"])
     row("Carriage force, 0.7 s constant-speed stroke", "N", wo["carriage_force_0p7s_N"], c07["force_N"])
@@ -264,9 +377,10 @@ def recompute(cfg: dict) -> dict:
 
     # --- spray ------------------------------------------------------------------
     flow, vmax = float(cfg["spray"]["flow_nominal_m3_s"]), float(cfg["spray"]["tank_max_m3"])
-    row("Spray duration, 200 mL", "s", wo["spray_duration_200_s"], vmax / flow)
-    row(f"Spray track, 200 mL @{v_lo:.0f} m/s", "m", wo["spray_track_200_m"], v_lo * vmax / flow)
-    row(f"Deposition @{v_lo:.0f} m/s", "mL/m", wo["spray_ml_per_m"], flow * 1e6 / v_lo)
+    row(f"Spray duration, full tank ({max_ml:.0f} mL)", "s", wo["spray_duration_200_s"], vmax / flow, "work-order column: 200 mL")
+    row(f"Spray track, full tank @{v_ref:.1f} m/s", "m", wo["spray_track_200_m"], v_ref * vmax / flow,
+        "work-order column: 200 mL at 16 m/s")
+    row(f"Deposition @{v_ref:.1f} m/s", "mL/m", wo["spray_ml_per_m"], flow * 1e6 / v_ref, "work-order column: at 16 m/s")
 
     # --- propulsion -----------------------------------------------------------
     prop = Propulsion(cfg)
@@ -278,7 +392,7 @@ def recompute(cfg: dict) -> dict:
         "requirement >= 0.6")
     tr_ref = trimlib.trim_elevon(cfg, aero, mp_nom, float(cfg["flight"]["v_ref"]))
     cr = prop.throttle_for_thrust(tr_ref["thrust_N"], tr_ref["v"])
-    row(f"Cruise current @{v_ref:.0f} m/s", "A", None, cr["battery_current_A"],
+    row(f"Cruise current @{v_ref:.1f} m/s", "A", None, cr["battery_current_A"],
         f"L/D {tr_ref['CL'] / tr_ref['CD']:.1f}; about {0.8 * prop.capacity_ah / cr['battery_current_A'] * 60:.0f} min on 80 % of the pack")
 
     # --- trim (open physics issue of section 3) -----------------------------------
@@ -300,7 +414,7 @@ def recompute(cfg: dict) -> dict:
     row("Trim speed range with C_m0 = 0.02 (work-order check)", "m/s",
         f"{wo_trim['trim_speed_range_mps'][0]:.0f} .. {wo_trim['trim_speed_range_mps'][1]:.0f}",
         f"{wo_v[0]:.1f} .. {wo_v[1]:.1f}", "reproduces the work-order observation")
-    row(f"Elevon trim for {v_ref:.0f} m/s, pitch piston centred", "deg", None, np.degrees(de_ref),
+    row(f"Elevon trim for {v_ref:.1f} m/s, pitch piston centred", "deg", None, np.degrees(de_ref),
         "trailing edge up negative; frozen at this value in LIQUID_FULL (D-08)")
     row("LIQUID_FULL trim speed, pitch piston full aft / centre / full forward", "m/s", None,
         f"{liq[-1.0]['v']:.1f} / {liq[0.0]['v']:.1f} / {liq[1.0]['v']:.1f}",
@@ -317,46 +431,66 @@ def recompute(cfg: dict) -> dict:
     # --- checks -----------------------------------------------------------------------
     cap = float(lim["mass_cap_kg"])
     risk = mm.risk_total()
+    gear_on = bool(cfg["landing_gear"].get("enabled", True))
+    need = float(cfg["landing_gear"]["required_margin_kg"]) if gear_on else 0.0
     checks = {
         "R-08_mass": {"mass_full_kg": mp_full.mass, "cap_kg": cap, "margin_kg": cap - mp_full.mass,
                       "pass": bool(mp_full.mass <= cap), "mass_nominal_kg": mp_nom.mass,
                       "pass_nominal_fill": bool(mp_nom.mass <= cap), "risk_kg": risk,
                       "pass_with_risk": bool(mp_full.mass + risk <= cap),
+                      "required_margin_kg": need, "pass_margin_rule": bool(cap - mp_full.mass >= need - 1e-9),
                       "legal_class_pass": bool(mp_full.mass <= float(lim["legal_class_kg"]))},
         "D-09": d09,
         "R-05": r05_check(cfg, aero, mm),
         "thrust_to_weight": {"value": st["thrust_N"] / w_cap, "required": float(lim["thrust_to_weight_min"]),
                              "pass": bool(st["thrust_N"] / w_cap >= float(lim["thrust_to_weight_min"]))},
     }
+    if gear_on:
+        ext = cg_extremes(cfg, mm)
+        fin = fin_geometry(cfg)
+        fin_bottom = np.array([fin.x_trailing_edge, fin.y, fin.z_bottom]) if fin.area > 0 else None
+        checks["gear"] = gearlib.layout_checks(cfg, ext["aft"], ext["fwd"], mp_full.mass, fin_bottom)
+        checks["gear"]["drag_cd0"] = aero.extra.get("gear_CD0", 0.0)
+        checks["spray_capacity"] = spray_capacity(cfg)
+    checks["trim_check"] = trim_check_tolerance(cfg, aero, mm)
+    checks["directional"] = directional_summary(cfg, aero, mp_nom, tr_ref["CL"])
     budget = budget_table(cfg, mp_nom)
     return {"rows": rows, "checks": checks, "budget": budget, "balance": bal, "cl_max": cl,
             "servo_travel_times": alt, "trim_ref": {"de_ref_deg": float(np.degrees(de_ref)), "alpha_deg": float(np.degrees(tr_ref["alpha"])),
                                                      "CL": tr_ref["CL"], "thrust_N": tr_ref["thrust_N"]},
-            "stall": {"v_stall_nominal": v_s_nom, "v_stall_full": v_s_full, "cl_max_design": cl_max},
+            "stall": {"v_stall_nominal": v_s_nom, "v_stall_full": v_s_full, "cl_max_design": cl_max,
+                      "v_stall_empty": trimlib.stall_speed(cfg, mp_empty.mass, cl_max, wg.area),
+                      "v_guard": float(lim["guard_speed_ratio"]) * v_s_full},
+            "speed_band": band,
             "aero": aero.as_table(tr_ref["CL"]), "aero_backend": aero.lat["backend"],
             "inertia_nominal": {"Ixx": mp_nom.inertia[0, 0], "Iyy": mp_nom.inertia[1, 1], "Izz": mp_nom.inertia[2, 2],
                                 "Ixz": mp_nom.inertia[0, 2]},
             "roll_moment": rm}
 
 
+def directional_summary(cfg: dict, aero: AeroModel, mp, cl: float) -> dict:
+    """Directional stability about the CG: wing (lattice), tip fins, pod."""
+    b = aero.wing.span
+    wing = aero.lat["Cnb_k0"] + aero.lat["Cnb_k1"] * cl
+    cyb = aero.lateral("CYb", cl)
+    total_arp = aero.lateral("Cnb", cl)
+    shift = -cyb * mp.cg[0] / b  # moment transfer ARP -> CG
+    return {"Cnb_wing": float(wing), "Cnb_fins": float(aero.extra.get("fin_Cnb", 0.0)), "Cnb_pod": float(aero.extra.get("pod_Cnb", 0.0)),
+            "Cnb_total_arp": float(total_arp), "Cnb_total_cg": float(total_arp + shift),
+            "Clb_total": float(aero.lateral("Clb", cl)), "target": float(cfg["aero"]["cn_beta_target"]), "CL": float(cl)}
+
+
 def budget_table(cfg: dict, mp) -> list[dict]:
-    """Recomputed mass per work-order budget line (150 mL nominal fill)."""
+    """Recomputed mass per budget line (reference spray fill) next to the work-order budget."""
     wo = cfg["work_order_baseline"]["mass_budget_g"]
-    groups = mp.group_masses()
-    merged = dict(groups)
+    groups = dict(mp.group_masses())
     out = []
-    for name, wo_g in wo.items():
-        calc = merged.pop(name, 0.0) * 1e3
-        note = ""
-        extra = merged.pop(name + "_lines", None)
-        if extra is not None:
-            note = f"plus {extra * 1e3:.1f} g filling the lines (next row)"
-        out.append({"item": name, "work_order_g": float(wo_g), "recomputed_g": calc, "note": note})
-        if extra is not None:
-            out.append({"item": name + "_lines", "work_order_g": 0.0, "recomputed_g": extra * 1e3,
-                        "note": "not in the work-order budget"})
-    for name, m in merged.items():
-        out.append({"item": name, "work_order_g": 0.0, "recomputed_g": m * 1e3, "note": "not in the work-order budget"})
+    for name in cfg["mass"]["budget_lines"]:
+        calc = groups.pop(name, 0.0) * 1e3
+        note = "" if name in wo else "not in the work-order budget"
+        out.append({"item": name, "work_order_g": float(wo.get(name, 0.0)), "recomputed_g": calc, "note": note})
+    for name, m in groups.items():  # anything not listed (must not happen: test_config checks it)
+        out.append({"item": name, "work_order_g": 0.0, "recomputed_g": m * 1e3, "note": "NOT IN mass.budget_lines"})
     out.append({"item": "TOTAL", "work_order_g": float(sum(wo.values())),
                 "recomputed_g": float(sum(r["recomputed_g"] for r in out)), "note": ""})
     return out

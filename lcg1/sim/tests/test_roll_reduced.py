@@ -92,8 +92,20 @@ def test_dryden_statistics():
 
 
 def test_stall_and_guard_speeds_are_consistent(any_cfg):
+    """Stall on the elevon-trimmed C_Lmax basis (Gate-1 decision 5); the whole
+    liquid-mode speed band lies above the airspeed guard of section 6.3."""
     mm = MassModel(any_cfg)
-    area = any_cfg["wing"]["span_m"] * any_cfg["wing"]["mean_chord_m"]
-    v_s = trimlib.stall_speed(any_cfg, mm.properties(0, 0, 1.0).mass, any_cfg["aero"]["cl_max_trimmed"], area)
+    st = sizing.stall_speeds(any_cfg, mm)
+    k, wing = any_cfg["constants"], mm.wing
+    assert wing.area == pytest.approx(any_cfg["wing"]["span_m"] * any_cfg["wing"]["mean_chord_m"])
+    assert st["cl_max"] == pytest.approx(any_cfg["aero"]["cl_max_trimmed"])
+    assert st["cl_max"] < any_cfg["wing"]["airfoil"]["cl_max"]          # not the section value of the work order
+    v_s = trimlib.stall_speed(any_cfg, mm.properties(0, 0, 1.0).mass, st["cl_max"], wing.area)
+    assert st["v_stall_full"] == pytest.approx(v_s, rel=1e-12)
+    assert 0.5 * k["rho_air"] * v_s**2 * wing.area * st["cl_max"] == pytest.approx(st["mass_full"] * k["g"], rel=1e-12)
+    assert st["v_stall_empty"] < st["v_stall_full"]
     assert 10.0 < v_s < 13.0
-    assert any_cfg["limits"]["guard_speed_ratio"] * v_s < any_cfg["flight"]["v_ref"]
+    assert st["v_guard"] == pytest.approx(any_cfg["limits"]["guard_speed_ratio"] * v_s, rel=1e-12)
+    v_lo, v_hi = sizing.speed_band(any_cfg)
+    assert v_lo < any_cfg["flight"]["v_ref"] < v_hi
+    assert st["v_guard"] < v_lo and v_hi < any_cfg["flight"]["v_max"]

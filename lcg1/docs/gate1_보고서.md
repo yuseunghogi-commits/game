@@ -1,5 +1,7 @@
 # LCG-1 Gate 1 보고서 — Phase 1 사이징 재검토
 
+> **[동결 기록]** 이 문서는 Gate 1 시점(Phase 1)의 기록으로 동결되어 있으며 더 이상 갱신하지 않습니다. 아래 수치는 Gate 1 결정이 반영되기 **이전**의 모델로 계산한 값입니다. 그 뒤 바퀴식 착륙장치와 윙팁 핀이 추가되었고 실속 속도 기준(트림 상태 최대양력계수)과 살포 탱크 용량도 바뀌었으므로, 현재 설계값과 다릅니다. 현재 값은 `docs/gate2_보고서.md`, `config/lcg1.yaml`, `results/summary.md`를 보십시오. 이 문서를 만들던 `tools/make_gate1_report.py`와 `config/variants/gate1_recommended.yaml`은 삭제되었습니다. Gate 1 분석 자체는 `python -m sim.run s13 --variant wo_baseline`으로 다시 계산할 수 있습니다.
+
 > 이 문서는 `tools/make_gate1_report.py`가 `config/lcg1.yaml`, `config/variants/gate1_recommended.yaml`, `results/`의 결과 파일을 읽어 자동으로 만듭니다. 손으로 고치지 마세요.
 > **모든 수치는 추정값에 근거한 모델 계산 결과이며, 실측값이 아닙니다.** 출처 표기: [S0] = `results/s00_sizing/`, [S1] = `results/s01_trim_map/`, [S13] = `results/s13_trade_study/`, [YAML] = `config/lcg1.yaml`. 권고안의 값은 같은 이름에 `__gate1_recommended`가 붙은 폴더에 있습니다.
 
@@ -113,7 +115,7 @@
 - 주사기 사(死)부피와 셀 잔류 부피 +15 g: 피스톤이 끝까지 가도 남는 액체.
 - 이와 별도로 **질량 증가 위험 55 g**을 식별했습니다 (모터+프로펠러 75 g과 롤 유닛 건조질량이 낙관적일 가능성). 예산에 몰래 더하지 않고 따로 관리합니다 [YAML `risk_kg`, `dry_mass_risk_kg`].
 
-![질량 예산 비교](../results/s00_sizing/mass_budget.png)
+![질량 예산 비교](../results/s00_sizing__wo_baseline/mass_budget.png)
 
 ## 5. 트림 속도 문제 (작업지시서 §3의 미해결 물리 문제)
 
@@ -138,7 +140,7 @@
 - 가능한 조합: 탱크 200 mL 기준 145개, 그중 파레토 최적 28개. 기준안 형상은 0.7 s 이동에 맞는 서보를 달면 2038 g으로 불가능합니다.
 - 선택 규칙(작업지시서 규칙 8 '가장 작은 변경'): 가능한 조합 중에서 스팬 → 셀 위치 → V_c → 배관 내경 → 이동 시간 순서로 기준안과 같은 값을 우선합니다.
 
-![롤 성능–질량–실속속도 파레토 그림](../results/s13_trade_study/pareto.png)
+![롤 성능–질량–실속속도 파레토 그림](../results/s13_trade_study__wo_baseline/pareto.png)
 
 ### 6.1 권고안에서 바뀌는 것
 

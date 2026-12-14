@@ -21,6 +21,19 @@ DEFAULT_CONFIG = ROOT / "config" / "lcg1.yaml"
 VARIANT_DIR = ROOT / "config" / "variants"
 RESULTS_DIR = ROOT / "results"
 CACHE_DIR = ROOT / ".cache"
+RESULTS_ENV = "LCG1_RESULTS_DIR"
+
+
+def results_dir() -> pathlib.Path:
+    """Folder scenario output is written to.
+
+    ``results/`` inside the project unless the environment variable
+    ``LCG1_RESULTS_DIR`` names another folder (tests and trial runs use it so
+    that the committed results are only written by a deliberate run).  Read
+    at call time, so setting the variable after import works.
+    """
+    env = os.environ.get(RESULTS_ENV)
+    return pathlib.Path(env).expanduser() if env else RESULTS_DIR
 
 
 def deep_merge(base: dict, overlay: dict) -> dict:

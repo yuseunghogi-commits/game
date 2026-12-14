@@ -20,6 +20,23 @@ inviscid; the viscous effectiveness factor from the YAML is applied by
 Pod (fuselage) effect: destabilising Cm_alpha increment from the
 Gilruth/Multhopp correlation (see :func:`pod_cm_alpha`) — an estimate that must
 be confirmed by a CG-sweep glide test.
+
+Yaw due to differential elevon (C_n_delta_a) is always taken from the built-in
+lattice: the AeroSandbox lattice deflects the surface geometrically and its
+induced yawing moment for a deflected surface is two to three times what
+lifting-line theory and the built-in lattice give (see sim/checks.py and
+results/s16_adverse_yaw).
+
+Axes of the lateral derivatives: the lattice works on the flat wing, which
+needs the angle of attack ``alpha - alpha_L0`` to carry the lift the cambered
+wing carries at ``alpha``.  Its body axes are therefore pitched nose-up by
+``-alpha_L0`` relative to the aircraft's body axes at the same lift.  The
+rolling / yawing moments and the roll / yaw rates are rotated by that angle
+once (:func:`to_body_axes`) so that every derivative used by the models is in
+aircraft body axes.  The raw lattice values stay available as
+``AeroModel.lat_raw``.
+
+Tip fins, pod and landing gear are added analytically (:func:`appendages`).
 """
 from __future__ import annotations
 
@@ -31,7 +48,8 @@ import numpy as np
 
 from . import vlm_builtin
 from .config import CACHE_DIR, config_hash
-from .geometry import WingGeom, wing_geometry
+from . import gear as gearlib
+from .geometry import WingGeom, fin_geometry, wing_geometry
 
 _FD_ALPHA = np.radians(4.0)
 _FD_DELTA = np.radians(5.0)
@@ -152,7 +170,7 @@ def _aero_cache_key(cfg: dict, backend: str) -> str:
     sub["elevon"] = {k: cfg["wing"]["elevon"][k] for k in ("eta_in", "eta_out", "hinge_xc")}
     sub["vlm"] = {k: cfg["aero"]["vlm"][k] for k in ("n_span", "n_chord")}
     sub["backend"] = backend
-    sub["schema"] = 4
+    sub["schema"] = 5
     return config_hash(sub)
 
 
@@ -221,6 +239,16 @@ def lattice_derivatives(cfg: dict, backend: str | None = None, use_cache: bool =
     ):
         k0, k1 = two_point(fn)
         out[label + "_k0"], out[label + "_k1"] = float(k0), float(k1)
+    if backend != "builtin":
+        # C_n_delta_a from the built-in lattice (see module docstring)
+        brun = _runner_builtin(cfg)
+        vals = []
+        for a in (a0, a1):
+            base = brun(alpha=a)
+            vals.append((base["CL"], (brun(alpha=a, de_left=_FD_DELTA, de_right=-_FD_DELTA)["Cn"] - base["Cn"]) / _FD_DELTA))
+        k1 = (vals[1][1] - vals[0][1]) / (vals[1][0] - vals[0][0])
+        out["Cnda_k0_backend"], out["Cnda_k1_backend"] = out["Cnda_k0"], out["Cnda_k1"]
+        out["Cnda_k0"], out["Cnda_k1"] = vals[0][1] - k1 * vals[0][0], k1
     out = {k: (float(v) if not isinstance(v, str) else v) for k, v in out.items()}
     if use_cache:
         cache_file.parent.mkdir(parents=True, exist_ok=True)
@@ -241,6 +269,8 @@ class AeroModel:
     cm_alpha_pod: float
     cl_max_trimmed: float
     oswald_e: float
+    extra: dict  # appendage increments (tip fins, pod, landing gear), see appendages()
+    lat_raw: dict = None  # lattice derivatives in the lattice's own axes
 
     # ---- longitudinal -----------------------------------------------------
     @property
@@ -262,7 +292,12 @@ class AeroModel:
 
     @property
     def Cm0(self) -> float:
-        return self.lat["Cm0_twist"] - self.lat["Cma"] * self.alpha_l0 + self.cm_section
+        return self.lat["Cm0_twist"] - self.lat["Cma"] * self.alpha_l0 + self.cm_section + self.extra.get("Cm0", 0.0)
+
+    @property
+    def cd0_total(self) -> float:
+        """Zero-lift drag including landing gear and tip fins."""
+        return self.cd0 + self.extra.get("CD0", 0.0)
 
     @property
     def CLde(self) -> float:
@@ -297,14 +332,14 @@ class AeroModel:
         in the derivative table for reference; a coarse lattice is optimistic
         (span efficiency > 1), so performance numbers use the YAML estimate.
         """
-        return self.cd0 + cl**2 / (np.pi * self.wing.aspect_ratio * self.oswald_e)
+        return self.cd0_total + cl**2 / (np.pi * self.wing.aspect_ratio * self.oswald_e)
 
     # ---- lateral / directional (functions of CL) -----------------------------
     def lateral(self, name: str, cl: float = 0.0) -> float:
         val = self.lat[name + "_k0"] + self.lat[name + "_k1"] * cl
         if name in ("Clda", "Cnda"):
             val *= self.eta_ctl
-        return val
+        return val + self.extra.get(name, 0.0)
 
     def as_table(self, cl: float) -> dict:
         names = ("CYb", "Clb", "Cnb", "Clp", "Cnp", "CYp", "CLq", "Cmq", "Clr", "Cnr", "CYr", "Clda", "Cnda")
@@ -314,19 +349,95 @@ class AeroModel:
         return out
 
 
+def to_body_axes(lat: dict, delta: float) -> dict:
+    """Rotate the lateral-directional derivatives from the lattice's body axes to
+    aircraft body axes pitched nose-DOWN by ``delta`` [rad] relative to them.
+
+    Moments:  Cl_B = Cl_L cos + Cn_L sin,  Cn_B = Cn_L cos - Cl_L sin
+    Rates:    p_L = p_B cos - r_B sin,     r_L = r_B cos + p_B sin
+    Applied to the k0 and k1 parts alike (the map is linear)."""
+    c, s = np.cos(delta), np.sin(delta)
+    u = np.array([[c, s], [-s, c]])        # moments lattice -> body
+    t = np.array([[c, -s], [s, c]])        # rates body -> lattice
+    out = dict(lat)
+    for k in ("_k0", "_k1"):
+        for inp in ("b", "da"):
+            v = u @ np.array([lat["Cl" + inp + k], lat["Cn" + inp + k]])
+            out["Cl" + inp + k], out["Cn" + inp + k] = float(v[0]), float(v[1])
+        d = u @ np.array([[lat["Clp" + k], lat["Clr" + k]], [lat["Cnp" + k], lat["Cnr" + k]]]) @ t
+        out["Clp" + k], out["Clr" + k], out["Cnp" + k], out["Cnr" + k] = (float(d[0, 0]), float(d[0, 1]), float(d[1, 0]), float(d[1, 1]))
+        y = np.array([lat["CYp" + k], lat["CYr" + k]]) @ t
+        out["CYp" + k], out["CYr" + k] = float(y[0]), float(y[1])
+    return out
+
+
 def aero_model(cfg: dict, backend: str | None = None, use_cache: bool = True) -> AeroModel:
     af = cfg["wing"]["airfoil"]
+    raw = lattice_derivatives(cfg, backend, use_cache)
+    alpha_l0 = np.radians(float(af["alpha_l0_deg"]))
     return AeroModel(
         wing=wing_geometry(cfg),
-        lat=lattice_derivatives(cfg, backend, use_cache),
-        alpha_l0=np.radians(float(af["alpha_l0_deg"])),
+        lat=to_body_axes(raw, -alpha_l0),
+        lat_raw=raw,
+        alpha_l0=alpha_l0,
         cm_section=float(af["cm_c4"]),
         eta_ctl=float(cfg["wing"]["elevon"]["effectiveness"]),
         cd0=float(cfg["aero"]["cd0"]),
         cm_alpha_pod=pod_cm_alpha(cfg),
         cl_max_trimmed=float(cfg["aero"]["cl_max_trimmed"]),
         oswald_e=float(cfg["aero"]["oswald_e"]),
+        extra=appendages(cfg),
     )
+
+
+def appendages(cfg: dict) -> dict:
+    """Analytic increments of the tip fins, the pod and the landing gear.
+
+    All moments about the ARP, reference lengths as in the lattice.  For a fin
+    of area S_f and lift slope a_f at body position (x_f, +-y_f, z_f):
+
+        CY_beta = -2 a_f S_f / S * k_sw
+        Cn_beta = -CY_beta_fin * (-x_f) / b           (fin behind the ARP: stabilising)
+        Cl_beta =  -CY_beta_fin * z_f / b ... i.e. Cl = -(z_f / b) CY   (fin above the ARP: z_f < 0 -> negative)
+        rate terms from the local sideslip r x_f / V and -p z_f / V.
+
+    The pod is destabilising in yaw: Cn_beta = -K_N S_side L / (S b)
+    (fuselage correlation, K_N per degree, EST) and adds a small side force.
+    Landing gear and fins add profile drag; drag acting below / above the ARP
+    shifts Cm0.
+    """
+    wg = wing_geometry(cfg)
+    s_ref, b, c = wg.area, wg.span, wg.mac
+    a = cfg["aero"]
+    out = {k: 0.0 for k in ("CYb", "Cnb", "Clb", "CYr", "Cnr", "Clr", "CYp", "Cnp", "Clp", "CD0", "Cm0")}
+    fin = fin_geometry(cfg)
+    if fin.area > 0:
+        f = cfg["tip_fins"]
+        cyb = -2.0 * fin.lift_slope * fin.area / s_ref * float(f["sidewash_factor"])
+        cnb = cyb * fin.x_c4 / b          # x_f < 0 -> positive
+        clb = -cyb * fin.z_centroid / b   # fin centroid above the wing plane (z < 0) -> negative
+        out["CYb"] += cyb
+        out["Cnb"] += cnb
+        out["Clb"] += clb
+        for name, base in (("CY", cyb), ("Cn", cnb), ("Cl", clb)):
+            out[name + "r"] += base * 2.0 * fin.x_c4 / b
+            out[name + "p"] += -base * 2.0 * fin.z_centroid / b
+        cd_fin = 2.0 * float(f["cd_profile"]) * fin.area / s_ref
+        out["CD0"] += cd_fin
+        out["Cm0"] += -cd_fin * fin.z_centroid / c
+        out["fin_Cnb"], out["fin_CYb"], out["fin_lift_slope"], out["fin_area_each"] = cnb, cyb, fin.lift_slope, fin.area
+    pod = cfg["pod"]
+    length = float(pod["nose_x"]) - float(pod["tail_x"])
+    side = length * float(pod["height"]) * float(a["pod_side_area_factor"])
+    out["pod_Cnb"] = -float(a["pod_cn_beta_k"]) * np.degrees(1.0) * side * length / (s_ref * b)
+    out["pod_CYb"] = -2.0 * 0.75 * float(pod["width"]) * float(pod["height"]) / s_ref  # slender body, hexagonal section
+    out["Cnb"] += out["pod_Cnb"]
+    out["CYb"] += out["pod_CYb"]
+    gd = gearlib.gear_drag(cfg)
+    out["gear_CD0"] = gd["cd_area"] / s_ref
+    out["CD0"] += out["gear_CD0"]
+    out["Cm0"] += -out["gear_CD0"] * float(gd["pos"][2]) / c
+    return out
 
 
 def clean_cl_max(cfg: dict, de: float = 0.0) -> dict:
@@ -359,3 +470,105 @@ def clean_cl_max(cfg: dict, de: float = 0.0) -> dict:
     cl_max = r0["CL"] + (r1["CL"] - r0["CL"]) / _FD_ALPHA * alpha_s
     return {"CL_max": float(cl_max), "alpha_stall": alpha_s,
             "eta_critical": float(abs(r0["strip_y"][j]) / (pf.span / 2))}
+
+
+# ---------------------------------------------------------------------------
+# Batch coefficient model for the 6-DOF simulation
+# ---------------------------------------------------------------------------
+LATERAL_NAMES = ("CYb", "Clb", "Cnb", "Clp", "Cnp", "CYp", "Clr", "Cnr", "CYr", "Clda", "Cnda")
+SCALABLE = ("CLa", "CLde", "Cmde", "Cmq", "CLq") + LATERAL_NAMES
+
+
+class AeroBatch:
+    """Aerodynamic coefficients for N simultaneous runs.
+
+    Linear derivatives from :class:`AeroModel` (lattice at two angles of attack
+    -> lift-dependent lateral derivatives ``k0 + k1 CL``), plus:
+
+    * stall limiting: beyond the stall angle of the critical-section method the
+      lift follows ``CL_stall (1 - drop * tanh((alpha - alpha_s) / 4 deg))`` and
+      separation drag is added; the stall angle and C_Lmax depend on the
+      symmetric elevon deflection (up-elevon lowers C_Lmax);
+    * profile drag of deflected elevons (``aero.elevon_profile_drag_k``) and the
+      yawing moment of its left/right difference;
+    * per-run multipliers on every derivative, shifts of C_m0, neutral point,
+      C_D0 and C_Lmax (Monte Carlo, S12).
+
+    Post-stall behaviour (roll damping loss, pitch break) is NOT modelled; the
+    model is meant for flight below the stall with a realistic lift limit.
+    Moments are about the ARP in body axes; CL / CD are in wind axes."""
+
+    def __init__(self, cfg: dict, n: int, scales: dict | None = None, cm0_shift=None, xnp_shift=None,
+                 cd0_scale=None, clmax_scale=None, model: AeroModel | None = None):
+        m = model or aero_model(cfg)
+        self.model, self.n = m, n
+        scales = scales or {}
+        one = np.ones(n)
+
+        def sc(name):
+            return np.asarray(scales.get(name, one), dtype=float) * one
+
+        self.S, self.b, self.c = m.wing.area, m.wing.span, m.wing.mac
+        self.CL0 = m.CL0 * one
+        self.CLa = m.CLa * sc("CLa")
+        self.CLde = m.CLde * sc("CLde")
+        self.CLq = (m.lat["CLq_k0"] + m.lat["CLq_k1"] * 0.4) * sc("CLq")
+        self.Cm0 = m.Cm0 * one + (0.0 if cm0_shift is None else np.asarray(cm0_shift, dtype=float))
+        dx = np.zeros(n) if xnp_shift is None else np.asarray(xnp_shift, dtype=float)
+        self.Cma = (m.Cma / m.CLa + dx / self.c) * self.CLa  # neutral point kept when CLa is scaled, then shifted
+        self.Cmde = m.Cmde * sc("Cmde")
+        self.Cmq = (m.lat["Cmq_k0"] + m.lat["Cmq_k1"] * 0.4) * sc("Cmq")
+        self.cd0 = m.cd0_total * (one if cd0_scale is None else np.asarray(cd0_scale, dtype=float))
+        self.k_ind = 1.0 / (np.pi * m.wing.aspect_ratio * m.oswald_e)
+        self.k0, self.k1 = {}, {}
+        for name in LATERAL_NAMES:
+            ctl = m.eta_ctl if name in ("Clda", "Cnda") else 1.0
+            s = sc(name)
+            self.k0[name] = (ctl * m.lat[name + "_k0"] + m.extra.get(name, 0.0)) * s
+            self.k1[name] = ctl * m.lat[name + "_k1"] * s
+        # stall data from the critical-section method at two symmetric elevon angles
+        de1 = np.radians(-10.0)
+        s0, s1 = clean_cl_max(cfg, 0.0), clean_cl_max(cfg, de1)
+        f = float(cfg["aero"].get("cl_max_clean_factor", 1.0)) * (one if clmax_scale is None else np.asarray(clmax_scale, dtype=float))
+        self.clmax0 = s0["CL_max"] * f
+        self.dclmax_dde = (s1["CL_max"] - s0["CL_max"]) / de1 * f
+        self.drop = float(cfg["aero"]["post_stall_cl_drop"])
+        self.width = np.radians(4.0)
+        # elevon profile drag
+        el = cfg["wing"]["elevon"]
+        eta = np.linspace(float(el["eta_in"]), float(el["eta_out"]), 21)
+        chord = m.wing.chord(eta)
+        self.flap_area_frac = float(np.trapezoid(chord, eta) * m.wing.span / 2 / m.wing.area)  # one side
+        self.flap_y = float(np.trapezoid(chord * eta, eta) / np.trapezoid(chord, eta) * m.wing.span / 2)
+        self.k_flap = float(cfg["aero"]["elevon_profile_drag_k"])
+        self.rho = float(cfg["constants"]["rho_air"])
+
+    def lateral(self, name, cl):
+        return self.k0[name] + self.k1[name] * cl
+
+    def lift(self, alpha, de, q_hat=0.0):
+        """Lift coefficient with stall limiting; also returns the stall excess [rad] (>0 when stalled)."""
+        cl_lin = self.CL0 + self.CLa * alpha + self.CLde * de
+        cl_max = np.maximum(self.clmax0 + self.dclmax_dde * de, 0.2)
+        excess = (cl_lin - cl_max) / self.CLa  # angle of attack beyond the stall
+        t = np.tanh(np.maximum(excess, 0.0) / self.width)
+        cl = np.where(excess > 0.0, cl_max * (1.0 - self.drop * t), cl_lin)
+        # negative stall (mirror image, same magnitude limit)
+        neg = (-cl_lin - 0.8 * cl_max) / self.CLa
+        cl = np.where(neg > 0.0, -0.8 * cl_max * (1.0 - self.drop * np.tanh(np.maximum(neg, 0.0) / self.width)), cl)
+        return cl + self.CLq * q_hat, np.maximum(excess, neg)
+
+    def coefficients(self, alpha, beta, p_hat, q_hat, r_hat, de_left, de_right):
+        de, da = 0.5 * (de_left + de_right), 0.5 * (de_left - de_right)
+        cl, excess = self.lift(alpha, de, q_hat)
+        ex = np.maximum(excess, 0.0)
+        dcd_l = self.k_flap * de_left**2 * self.flap_area_frac
+        dcd_r = self.k_flap * de_right**2 * self.flap_area_frac
+        cd = self.cd0 + self.k_ind * cl**2 + dcd_l + dcd_r + 2.0 * np.sin(ex) ** 2 + 0.04 * np.tanh(ex / self.width)
+        cm = self.Cm0 + self.Cma * alpha + self.Cmde * de + self.Cmq * q_hat
+        lat = self.lateral
+        cy = lat("CYb", cl) * beta + lat("CYp", cl) * p_hat + lat("CYr", cl) * r_hat
+        c_l = lat("Clb", cl) * beta + lat("Clp", cl) * p_hat + lat("Clr", cl) * r_hat + lat("Clda", cl) * da
+        c_n = (lat("Cnb", cl) * beta + lat("Cnp", cl) * p_hat + lat("Cnr", cl) * r_hat + lat("Cnda", cl) * da
+               + (dcd_r - dcd_l) * self.flap_y / self.b)
+        return cl, cd, cy, c_l, cm, c_n, excess

@@ -1,14 +1,17 @@
 """Command-line entry point: ``python -m sim.run <scenario> [--variant NAME]``.
 
 Scenarios write CSV + PNG to ``results/<scenario>/`` and one line to
-``results/summary.md`` (work order section 5.6).
+``results/summary.md`` (work order section 5.6); the runner adds
+``result.json`` (the scenario's return value) to the same folder.
 """
 from __future__ import annotations
 
 import argparse
 import importlib
+import pathlib
 import sys
 
+from . import report
 from .config import load_config
 from .scenarios import REGISTRY
 
@@ -33,6 +36,8 @@ def main(argv=None) -> int:
             return 2
         mod = importlib.import_module(f"sim.scenarios.{modname}")
         res = mod.run(cfg)
+        if res.get("dir"):   # machine-readable copy of what the scenario returned (read by tools/make_gate2_report.py)
+            report.write_json(pathlib.Path(res["dir"]) / "result.json", {k: v for k, v in res.items() if k != "dir"})
         print(f"[{modname}] variant={cfg['meta']['variant']} -> {'PASS' if res.get('passed') else 'see report'}; "
               f"output: {res.get('dir')}")
     return 0

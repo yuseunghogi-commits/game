@@ -1,0 +1,8 @@
+case,runs,R-02_pass,R-03_pass,bank_err_after_3s_max_deg,airspeed_err_max_mps,altitude_err_max_m,roll_piston_max,pitch_piston_max,guard_trips
+no air,12,12,12,2.28225,0.764557,4.46111,0.854967,0.987509,0
+"roll loop, 5 mL in the right half, in the syringe/line",12,12,12,2.34664,0.755625,4.46238,0.856917,0.986784,0
+"roll loop, 5 mL in the right half, in the cell",12,12,12,2.27062,0.762133,4.45406,0.847822,0.995675,0
+"roll loop, 5 mL in the left half, in the cell",12,12,12,2.26592,0.763798,4.45605,0.86341,0.997835,0
+"pitch loop, 5 mL in the nose half, in the syringe/line",12,12,12,2.28069,0.762114,4.46112,0.852678,0.987251,0
+"pitch loop, 5 mL in the nose half, in the cell",12,12,12,2.27918,0.781713,4.47672,0.849667,0.9809,0
+"pitch loop, 5 mL in the tail half, in the cell",12,12,12,2.27118,0.764458,4.44041,0.862862,0.999879,0

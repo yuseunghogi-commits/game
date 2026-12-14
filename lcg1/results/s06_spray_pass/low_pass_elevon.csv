@@ -1,0 +1,4 @@
+case,height_m,ground_speed_mps,spray_starts_at_north_m,spray_stops_at_north_m,zone_from_m,zone_to_m,sprayed_mL,deposition_mL_per_m,altitude_dev_max_m,mode
+no wind,10,17.5026,251.102,565.142,250,550,85.6,0.279738,0.16386,ELEVON
+4 m/s head wind,10,13.5066,251.063,561.338,250,550,110.8,0.364001,0.212105,ELEVON
+"4 m/s head wind, speed-proportional flow",10,13.5059,251.063,559.974,250,550,85.5108,0.282035,0.163659,ELEVON

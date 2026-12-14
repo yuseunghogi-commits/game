@@ -70,3 +70,65 @@ class Propulsion:
             return {**full, "throttle": 1.0, "saturated": True}
         thr = brentq(lambda th: self.operating_point(th, v)["thrust_N"] - thrust, 0.02, 1.0)
         return {**self.operating_point(thr, v), "throttle": thr, "saturated": False}
+
+
+class PropBatch:
+    """Vectorised propulsion for N simultaneous runs (6-DOF simulation).
+
+    The motor/propeller equilibrium speed is tabulated over (throttle,
+    airspeed) with :meth:`Propulsion.operating_point`; the shaft speed follows
+    it with a first-order lag (``propulsion.motor.tau_s``).  Thrust and shaft
+    torque come from the propeller polynomials at the current speed.
+
+    Torque reaction: the air resists the propeller with torque Q about the
+    shaft, so the aircraft feels ``-rotation_sign * Q`` about body x.  The
+    angular momentum ``rotation_sign * I * omega`` along body x gives the
+    gyroscopic and spin-up terms (handled by the dynamics as relative angular
+    momentum)."""
+
+    def __init__(self, cfg: dict, n: int, thrust_scale=None):
+        self.base = Propulsion(cfg)
+        b = self.base
+        p = cfg["propulsion"]
+        self.n_runs = n
+        self.thr_grid = np.linspace(0.0, 1.0, 21)
+        self.v_grid = np.linspace(0.0, 34.0, 18)
+        self.table = np.array([[b.operating_point(float(t), float(v))["rev_per_s"] if t > 0 else 0.0
+                                for v in self.v_grid] for t in self.thr_grid])
+        self.tau = float(p["motor"].get("tau_s", 0.15))
+        self.inertia = float(p["prop"].get("inertia_kgm2", 0.0))
+        self.sign = float(p["prop"].get("rotation_sign", 1.0))
+        self.pos = np.array(p["thrust_pos_m"], dtype=float)
+        self.scale = np.ones(n) if thrust_scale is None else np.asarray(thrust_scale, dtype=float)
+        self.rev = np.zeros(n)
+
+    def n_steady(self, throttle, v):
+        t = np.clip(throttle, 0.0, 1.0) * (len(self.thr_grid) - 1)
+        u = np.clip(v, 0.0, self.v_grid[-1]) / self.v_grid[-1] * (len(self.v_grid) - 1)
+        i = np.minimum(t.astype(int), len(self.thr_grid) - 2)
+        j = np.minimum(u.astype(int), len(self.v_grid) - 2)
+        ft, fu = t - i, u - j
+        tab = self.table
+        return ((1 - ft) * (1 - fu) * tab[i, j] + ft * (1 - fu) * tab[i + 1, j]
+                + (1 - ft) * fu * tab[i, j + 1] + ft * fu * tab[i + 1, j + 1])
+
+    def set_steady(self, throttle, v) -> None:
+        self.rev = self.n_steady(throttle, v)
+
+    def step(self, throttle, v, dt: float) -> None:
+        self.rev = self.rev + (self.n_steady(throttle, v) - self.rev) * (1.0 - np.exp(-dt / self.tau))
+
+    def thrust_torque(self, v, rev=None):
+        """Thrust [N] and shaft torque [N m] at the current shaft speed."""
+        b = self.base
+        n = np.maximum(self.rev if rev is None else rev, 1e-3)
+        j = np.clip(v, 0.0, None) / (n * b.d)
+        ct = np.maximum(b.ct[0] + b.ct[1] * j + b.ct[2] * j**2, -0.05)
+        cp = np.maximum(b.cp[0] + b.cp[1] * j + b.cp[2] * j**2, 1e-4)
+        thrust = self.scale * ct * b.rho * n**2 * b.d**4
+        torque = self.scale * cp * b.rho * n**2 * b.d**5 / (2 * np.pi)
+        return thrust, torque
+
+    def momentum(self):
+        """Angular momentum of the rotating parts about body x [kg m^2/s]."""
+        return self.sign * self.inertia * 2 * np.pi * self.rev

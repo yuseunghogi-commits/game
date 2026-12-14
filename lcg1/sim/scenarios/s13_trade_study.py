@@ -1,21 +1,34 @@
-"""S13 — trade study (work order section 5.6).
+"""S13 — trade study (work order section 5.6).  Gate-1 record.
 
-Sweeps span, roll-loop displaced volume V_c, cell arm, actuator travel time
-(including Variant B, the 360-degree continuous servo of D-05) and — added by
-the lead engineer — the roll line bore, under the [FIXED] mass cap D-02.
+Sweeps span, roll-loop displaced volume V_c, cell arm, actuator travel time and
+— added by the lead engineer — the roll line bore, under the [FIXED] mass cap
+D-02, around the work-order section-3 configuration.
+
+The study is the analysis behind the Gate-1 recommendation, so it always
+evaluates the ``wo_baseline`` variant (bungee launch, no tip fins, no landing
+gear): ``python -m sim.run s13 --variant wo_baseline``.  Called with another
+variant it loads ``wo_baseline`` itself and says so in the report.  The
+configuration approved at Gate 1 (``config/lcg1.yaml``) is printed next to the
+study's recommendation; it is analysed by S0-S12 and S14-S16, not here.
 
 For each configuration:
   * mass, inertia and roll moment from the same mass model as everything else
     (YAML overrides, no separate bookkeeping);
   * the servo sized for the requested travel time from the hydraulic model
-    (stroke simulation), its mass from the YAML servo mass model;
-  * stall speed, D-09 authority ratio;
+    (stroke simulation), its mass from the YAML servo classes;
+  * stall speed (elevon-trimmed C_Lmax basis), D-09 authority ratio;
   * reduced-order bank capture (R-01 indicator) and bank hold in Dryden
     turbulence (R-02 indicator) — see sim/roll_reduced.py for the limits of
     that model.
 
-Outputs: trade_study.csv, pareto.csv, recommended.json,
-recommended_overlay.yaml, pareto.png, travel_time.png, trade_study.md.
+Variant B (the 360-degree continuous servo of D-05) is evaluated for the
+work-order geometry only: the Gate-1 finding is recorded, the variant is not
+developed further (Gate-1 decision 8).
+
+Outputs: trade_study.md, trade_study.csv (all rows), one_factor.csv (one
+variable at a time around the work-order point and around the recommended
+point), pareto.csv, r05_stage.csv, recommended.json, pareto.png,
+travel_time.png.
 """
 from __future__ import annotations
 
@@ -27,17 +40,19 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-import yaml
 
 from .. import report, sizing, turbulence
 from .. import roll_reduced as rr
 from .. import trim as trimlib
 from ..aero import aero_model
+from ..config import load_config
 from ..hydraulics import LoopHydraulics, servo_from_class
 from ..mass_model import MassModel
 
 NAME = "s13_trade_study"
 ASSERTS: list[str] = []
+RECORD_VARIANT = "wo_baseline"       # the configuration the Gate-1 study was made for
+NO_SERVO = "trade_study_no_servo"    # zero-mass servo class: the servo is sized and added per travel time
 
 
 def _override(cfg: dict, span: float, vc_ml: float, arm: float, line_id_mm: float) -> dict:
@@ -53,14 +68,16 @@ def _override(cfg: dict, span: float, vc_ml: float, arm: float, line_id_mm: floa
     rl["displaced_volume_m3"] = vc_ml * 1e-6
     rl["cells"]["arm_frac"] = float(arm)
     rl["lines"]["id_m"] = line_id_mm * 1e-3
-    rl["lines"]["od_m"] = line_id_mm * 1e-3 + 2.0 * float(ts["line_wall_m"])
-    servo0 = float(cfg["servo_classes"][cfg["roll_loop"]["servo"]["class"]]["mass_kg"])
+    rl["lines"]["wall_m"] = float(ts["line_wall_m"])  # outer diameter = bore + 2 wall
+    rl["lines"]["id_candidates_m"] = []               # the bore is a study variable, not a selection-rule result
     scale = (vc_ml * 1e-6 / vc0) ** float(ts["roll_unit_structure_exponent"])
-    structure = (float(cfg["roll_loop"]["unit"]["dry_mass_kg"]) - servo0) * scale
-    rl["unit"]["dry_mass_kg"] = structure  # servo added per travel time
+    rl["unit"]["structure_mass_kg"] = float(cfg["roll_loop"]["unit"]["structure_mass_kg"]) * scale
     rl["unit"]["carriage_mass_kg"] = float(cfg["roll_loop"]["unit"]["carriage_mass_kg"]) * scale
     area = np.pi / 4 * float(rl["syringe"]["bore_m"]) ** 2
     rl["unit"]["piston_face_offset_m"] = rl["unit"]["carriage_mass_kg"] / (float(cfg["constants"]["rho_liquid"]) * area)
+    # the unit's dry mass is structure + servo class: use a zero-mass copy of the class, the servo is added per travel time
+    c["servo_classes"][NO_SERVO] = dict(cfg["servo_classes"][cfg["roll_loop"]["servo"]["class"]], mass_kg=0.0)
+    rl["servo"]["class"] = NO_SERVO
     return c
 
 
@@ -108,6 +125,9 @@ def evaluate(cfg: dict) -> list[dict]:
     vb = ts["variant_b"]
     tank_max = float(cfg["spray"]["tank_max_m3"])
     tanks = [float(t) * 1e-6 for t in ts["spray_tank_options_ml"]]
+    if max(tanks) > tank_max * (1 + 1e-9):
+        raise ValueError("trade_study.spray_tank_options_ml exceeds spray.tank_max_m3 of the configuration")
+    b = _baseline_point(cfg)
     rows: list[dict] = []
     for span, vc_ml, arm, line_id in itertools.product(ts["span_m"], ts["displaced_volume_ml"], ts["arm_frac"],
                                                         ts["line_id_mm"]):
@@ -132,8 +152,9 @@ def evaluate(cfg: dict) -> list[dict]:
                 "d09_ok": d09["pass"], "ixx": mp_nom.inertia[0, 0], "izz": mp_nom.inertia[2, 2], "lp": lp,
                 "l_beta": l_beta, "area_m2": wg.area, "risk_g": risk * 1e3}
         cases = [("positional", float(t), 0.0) for t in ts["travel_time_s"]]
-        cases.append(("variant_b", float(vb["travel_time_s"]), float(vb["rate_mismatch"])))
-        cases.append(("variant_b_ideal_feedback", float(vb["travel_time_s"]), 0.0))
+        if all(np.isclose(base[k], b[k]) for k in TRAVEL_KEYS):  # Variant B: work-order geometry only (Gate-1 record)
+            cases.append(("variant_b", float(vb["travel_time_s"]), float(vb["rate_mismatch"])))
+            cases.append(("variant_b_ideal_feedback", float(vb["travel_time_s"]), 0.0))
         for actuator, travel, mismatch in cases:
             r = dict(base, actuator=actuator, travel_time_s=travel, rate_mismatch=mismatch)
             if actuator != "positional":
@@ -326,74 +347,81 @@ def _r05_stage(cfg: dict, c: dict) -> tuple[dict, list[dict]]:
     return pick, rows
 
 
-def _overlay(cfg: dict, rec: dict, tank_ml: str) -> tuple[dict, dict, list[dict]]:
-    """Overlay file content for the recommended configuration (CALC values included)."""
+def _recommended_config(cfg: dict, rec: dict, tank_ml: str) -> tuple[dict, dict, list[dict]]:
+    """Full configuration for the recommended row: generic servo class, tank
+    option, R-05 stage (pitch loop / nominal static margin), CALC values."""
     c = _override(cfg, rec["span_m"], rec["vc_ml"], rec["arm_frac"], rec["line_id_mm"])
     ts = cfg["trade_study"]
     name, stroke = _pick_servo_class(cfg, c, rec["travel_time_s"])
-    extra_classes = {}
-    if name is None:  # no generic class fits: write the sized servo as its own class
+    if name is None:  # no generic class fits: carry the sized servo as its own class
         name = "roll_sized"
-        extra_classes[name] = {"stall_torque_Nm": round(rec["servo_torque_Nm"], 2),
-                               "noload_s_per_60deg": float(ts["servo_noload_s_per_60deg"]),
-                               "mass_kg": round(rec["servo_mass_g"] / 1e3, 4)}
-        c["servo_classes"].update(extra_classes)
+        c["servo_classes"][name] = {"stall_torque_Nm": round(rec["servo_torque_Nm"], 2),
+                                    "noload_s_per_60deg": float(ts["servo_noload_s_per_60deg"]),
+                                    "mass_kg": round(rec["servo_mass_g"] / 1e3, 4)}
     c["roll_loop"]["servo"]["class"] = name
-    c["roll_loop"]["unit"]["dry_mass_kg"] += float(c["servo_classes"][name]["mass_kg"])
     c["spray"]["tank_max_m3"] = float(tank_ml) * 1e-6
     c["spray"]["tank_nominal_m3"] = min(float(cfg["spray"]["tank_nominal_m3"]), float(tank_ml) * 1e-6)
-    pick, r05_rows = _r05_stage(cfg, c)
-    calc = sizing.solve_calc_values(c)
-    rl = c["roll_loop"]
-    overlay = {
-        "variant_meta": {"name": "gate1_recommended",
-                         "description": "Configuration recommended by S13 at Gate 1 — a proposal awaiting user approval",
-                         "source": "results/s13_trade_study/recommended.json"},
-        "wing": {"span_m": c["wing"]["span_m"], "structure_mass_kg": round(c["wing"]["structure_mass_kg"], 4)},
-        "aero": {"cl_max_trimmed": calc["cl_max_trimmed"]},
-        "mass": {"cg_target": {"static_margin_nominal": round(float(c["mass"]["cg_target"]["static_margin_nominal"]), 4),
-                               "balance_x_m": calc["balance_x_m"]}},
-        "pitch_loop": {"displaced_volume_m3": round(float(c["pitch_loop"]["displaced_volume_m3"]), 9)},
-        "roll_loop": {
-            "displaced_volume_m3": round(rl["displaced_volume_m3"], 9),
-            "cells": {"arm_frac": rl["cells"]["arm_frac"]},
-            "lines": {"id_m": rl["lines"]["id_m"], "od_m": round(rl["lines"]["od_m"], 5)},
-            "unit": {"dry_mass_kg": round(rl["unit"]["dry_mass_kg"], 4),
-                     "carriage_mass_kg": round(rl["unit"]["carriage_mass_kg"], 4),
-                     "piston_face_offset_m": calc["roll_piston_face_offset_m"]},
-            "servo": {"class": name},
-        },
-        "spray": {"tank_max_m3": round(c["spray"]["tank_max_m3"], 9), "tank_nominal_m3": c["spray"]["tank_nominal_m3"],
-                  "bag": {"pos_m": [calc["bag_x_m"]] + list(cfg["spray"]["bag"]["pos_m"][1:])}},
-    }
-    if extra_classes:
-        overlay["servo_classes"] = extra_classes
+    _, r05_rows = _r05_stage(cfg, c)
+    sizing.solve_calc_values(c)
     servo = {"class": name, "travel_time_s": stroke["travel_time_s"] if stroke else rec["travel_time_s"],
              "mass_g": float(c["servo_classes"][name]["mass_kg"]) * 1e3,
              "p_suction_min_kPa": stroke["p_suction_min_Pa"] / 1e3 if stroke else rec["p_suction_min_kPa"]}
-    return _plain(overlay), servo, r05_rows
+    return c, servo, r05_rows
 
 
-def _plain(obj):
-    """Convert numpy scalars to plain Python types (for YAML output)."""
-    if isinstance(obj, dict):
-        return {k: _plain(v) for k, v in obj.items()}
-    if isinstance(obj, (list, tuple)):
-        return [_plain(v) for v in obj]
-    if isinstance(obj, np.generic):
-        return obj.item()
-    return obj
+def _key_numbers(cfg: dict) -> dict:
+    """The handful of numbers used to compare whole configurations (same models as S0/S1)."""
+    aero, mm = aero_model(cfg), MassModel(cfg)
+    st = sizing.stall_speeds(cfg, mm)
+    v_ref = float(cfg["flight"]["v_ref"])
+    mp = mm.properties(0, 0, sizing.nominal_fill(cfg))
+    rm = sizing.roll_moment(cfg, mm)
+    r05 = sizing.r05_check(cfg, aero, mm)["cases"]
+    tol_mm = float(cfg["spray"]["bag"].get("position_tolerance_m", 0.0)) * 1e3
+    at_tol = next((c for c in r05 if np.isclose(c["bag_error_mm"], tol_mm)), r05[0])
+    cap = float(cfg["limits"]["mass_cap_kg"])
+    return {"span_m": float(cfg["wing"]["span_m"]),
+            "roll_vc_ml": float(cfg["roll_loop"]["displaced_volume_m3"]) * 1e6,
+            "arm_frac": float(cfg["roll_loop"]["cells"]["arm_frac"]),
+            "line_id_mm": float(cfg["roll_loop"]["lines"]["id_m"]) * 1e3,
+            "roll_servo_class": cfg["roll_loop"]["servo"]["class"],
+            "pitch_vc_ml": float(cfg["pitch_loop"]["displaced_volume_m3"]) * 1e6,
+            "sm_nominal_pct": 100 * float(cfg["mass"]["cg_target"]["static_margin_nominal"]),
+            "tank_ml": float(cfg["spray"]["tank_max_m3"]) * 1e6,
+            "landing_gear": bool(cfg["landing_gear"].get("enabled", True)),
+            "tip_fin_height_mm": float(cfg["tip_fins"]["height_m"]) * 1e3,
+            "mass_full_g": st["mass_full"] * 1e3, "margin_g": (cap - st["mass_full"]) * 1e3,
+            "risk_g": mm.risk_total() * 1e3, "v_stall_full": st["v_stall_full"], "v_ref": v_ref,
+            "roll_moment_Nm": rm["total_Nm"],
+            "roll_rate_dps": float(np.degrees(sizing.roll_rate_steady(cfg, aero, rm["total_Nm"], v_ref,
+                                                                      trimlib.level_cl(cfg, mp, aero, v_ref)))),
+            "d09_ratio": sizing.d09_check(cfg, aero, mm, st["cl_max"])["ratio_1g"],
+            "sm_min_pct": 100 * at_tol["sm_min"], "sm_max_pct": 100 * at_tol["sm_max"], "sm_bag_error_mm": at_tol["bag_error_mm"]}
 
 
 def _match(rows, ref: dict, actuator: str, travel: float | None = None):
     """Row with the same geometry as ``ref`` for the given actuator (and travel time)."""
-    cand = [r for r in rows if r["actuator"] == actuator and all(r[k] == ref[k] for k in TRAVEL_KEYS)]
+    cand = [r for r in rows if r["actuator"] == actuator and all(np.isclose(r[k], ref[k]) for k in TRAVEL_KEYS)]
     if travel is not None:
-        cand = [r for r in cand if r["travel_time_s"] == travel]
+        cand = [r for r in cand if np.isclose(r["travel_time_s"], travel)]
     return cand[0]
 
 
+ONE_FACTOR = (("span_m", "Span [m]"), ("vc_ml", "Roll-loop displaced volume V_c [mL]"), ("arm_frac", "Cell arm [fraction of semi-span]"),
+              ("travel_time_s", "Actuator end-to-end travel time [s]"), ("line_id_mm", "Roll line bore [mm]"))
+
+
+def _one_factor(rows: list[dict], point: dict, key: str) -> list[dict]:
+    """Positional-servo rows that differ from ``point`` in ``key`` only, sorted by ``key``."""
+    others = [k for k, _ in ONE_FACTOR if k != key]
+    sel = [r for r in rows if r["actuator"] == "positional" and all(np.isclose(r[k], point[k]) for k in others)]
+    return sorted(sel, key=lambda r: r[key])
+
+
 def run(cfg: dict) -> dict:
+    asked = cfg["meta"]["variant"]
+    if asked != RECORD_VARIANT:  # the study is defined around the work-order configuration only
+        cfg = load_config(variant=RECORD_VARIANT)
     out = report.scenario_dir(NAME, cfg)
     rows = evaluate(cfg)
     _simulate(cfg, rows)
@@ -410,13 +438,14 @@ def run(cfg: dict) -> dict:
     ptag = tank or f"{float(ts['spray_tank_options_ml'][0]):.0f}"
     mtag, gtag, vtag, ftag = f"mass_{ptag}_g", f"margin_{ptag}_g", f"v_stall_{ptag}", f"feasible_{ptag}"
     req1, req2 = cfg["requirements"]["R-01"], cfg["requirements"]["R-02"]
+    v_ref = float(cfg["flight"]["v_ref"])
     pos = [r for r in rows if r["actuator"] == "positional" and np.isfinite(r[mtag])]
     feas = [r for r in pos if r[ftag]]
     infeas = [r for r in pos if not r[ftag]]
 
     # ---- figure 1: roll performance vs mass vs stall speed -----------------------------------
     fig, axs = plt.subplots(1, 2, figsize=(13.5, 5.4))
-    panels = (("roll_rate_dps", f"steady liquid roll rate at {cfg['flight']['v_ref']:.0f} m/s [deg/s]  (higher = more authority)"),
+    panels = (("roll_rate_dps", f"steady liquid roll rate at {v_ref:.1f} m/s [deg/s]  (higher = more authority)"),
               ("settle_time_s", f"bank capture 0 -> {req1['bank_deg']:.0f} deg settling time [s]  (lower = better)"))
     for ax, (ykey, ylabel) in zip(axs, panels):
         ax.scatter([r[mtag] for r in infeas], [r[ykey] for r in infeas], s=8, color="#c9d1d9", label="not feasible", zorder=1)
@@ -447,23 +476,23 @@ def run(cfg: dict) -> dict:
     fig.savefig(out / "pareto.png", dpi=130)
     plt.close(fig)
 
-    # ---- figure 2: effect of travel time (incl. Variant B) -------------------------------------
+    # ---- figure 2: effect of travel time (Variant B at the work-order geometry) ------------------
     fig, axs = plt.subplots(1, 3, figsize=(14.5, 4.4))
-    for label, ref, color in (("baseline geometry", base_row, "#d1242f"), ("recommended geometry", rec, "#1a7f37")):
+    for label, ref, color in (("work-order geometry", base_row, "#d1242f"), ("recommended geometry", rec, "#1a7f37")):
         if ref is None:
             continue
-        same = sorted([r for r in rows if all(r[k] == ref[k] for k in TRAVEL_KEYS)], key=lambda r: r["travel_time_s"])
+        same = sorted([r for r in rows if all(np.isclose(r[k], ref[k]) for k in TRAVEL_KEYS)], key=lambda r: r["travel_time_s"])
         p_rows = [r for r in same if r["actuator"] == "positional"]
         for ax, key in zip(axs, ("settle_time_s", "gust_max_dev_deg", "servo_mass_g")):
             ax.plot([r["travel_time_s"] for r in p_rows], [r[key] for r in p_rows], "-o", color=color, label=label)
             top = {"settle_time_s": 6.6, "gust_max_dev_deg": 11.0}.get(key)  # off-scale values are pinned here
             for act, marker in (("variant_b_ideal_feedback", "D"), ("variant_b", "x")):
-                v = [r for r in same if r["actuator"] == act][0]
-                y = v[key]
-                if top is not None and not (np.isfinite(y) and y < top):
-                    y, marker = top, "^"
-                ax.plot([v["travel_time_s"]], [y], marker, color=color, mfc="none", ms=8)
-    titles = (("Bank capture 0 -> 25 deg (R-01 indicator)", "settling time [s]"),
+                for v in (r for r in same if r["actuator"] == act):
+                    y = v[key]
+                    if top is not None and not (np.isfinite(y) and y < top):
+                        y, marker = top, "^"
+                    ax.plot([v["travel_time_s"]], [y], marker, color=color, mfc="none", ms=8)
+    titles = ((f"Bank capture 0 -> {req1['bank_deg']:.0f} deg (R-01 indicator)", "settling time [s]"),
               ("Bank hold in light turbulence, 360 deg turn (R-02 indicator)", "max bank error [deg]"),
               ("Servo mass needed", "servo mass [g]"))
     for ax, (title, yl) in zip(axs, titles):
@@ -489,39 +518,45 @@ def run(cfg: dict) -> dict:
             "overshoot_pct", "gust_max_dev_deg", ftag]
     risk_on = ts.get("mass_risk_included", True)
     gust_all = [r["gust_max_dev_deg"] for r in pos]
-    md = ["# S13 trade study", "",
-          f"{len(rows)} configurations: span x V_c x cell arm x line bore x actuator travel time, plus Variant B "
-          "(with and without position feedback) for every geometry.", "",
-          "- Mass, inertia and roll moment come from the same mass model as every other scenario (YAML overrides).",
-          "- The servo for each travel time is sized with the hydraulic stroke simulation; its mass is interpolated over "
-          "the generic servo classes of the YAML.",
-          "- Bank capture and turbulence hold come from the reduced-order roll model (`sim/roll_reduced.py`): a screening "
-          "tool. R-01/R-02 are verified with the 6-DOF model in Phase 2.",
-          f"- Feasible = D-09 ratio ok, suction pressure above the line limit, R-01/R-02 indicators ok, and mass with a "
-          f"full tank <= {cap:.0f} g" + (f" with the identified mass risks ({base_row['risk_g']:.0f} g) held as margin."
-                                         if risk_on else "."),
-          f"- Turbulence bank error over all positional configurations: {min(gust_all):.1f} to {max(gust_all):.1f} deg "
-          f"(limit {req2['tolerance_deg']:.0f} deg). It depends on the coarse gain grid more than on the design, so it is "
-          "used as a check, not as a ranking objective.", "",
-          "## Work-order baseline and Variant B (baseline geometry)", "",
-          report.md_table([base_row, vbi_row, vb_row], ["actuator"] + cols), "",
-          "Variant B without feedback drifts: the piston position is only an integral of the commanded speed, and a "
-          f"direction-dependent speed error of {float(ts['variant_b']['rate_mismatch']) * 100:.0f} % (estimate) accumulates "
-          "until the controller no longer knows where the piston is.", ""]
-    result = {"tank_ml": tank, "n_rows": len(rows), "baseline": base_row, "variant_b": vb_row,
+    n_geo = len({tuple(r[k] for k in TRAVEL_KEYS) for r in rows})
+    md = ["# S13 trade study (Gate-1 record)", "",
+          f"Configuration variant: `{cfg['meta']['variant']}` — the work-order section-3 configuration (bungee launch, no "
+          "landing gear, no tip fins). Model outputs based on the estimates in `config/lcg1.yaml` — not measurements.", ""]
+    if asked != RECORD_VARIANT:
+        md += [f"Called with variant `{asked}`: the study always evaluates `{RECORD_VARIANT}`, so that variant was loaded instead.", ""]
+    md += [f"{len(rows)} rows: {n_geo} geometries (span x V_c x cell arm x line bore) x {len(ts['travel_time_s'])} actuator travel "
+           "times, plus Variant B (with and without position feedback) for the work-order geometry.", "",
+           "- Mass, inertia and roll moment come from the same mass model as every other scenario (YAML overrides).",
+           "- The servo for each travel time is sized with the hydraulic stroke simulation; its mass is interpolated over "
+           "the generic servo classes of the YAML.",
+           f"- Stall speeds use the elevon-trimmed C_Lmax {float(cfg['aero']['cl_max_trimmed']):.2f} of this variant; roll rates are "
+           f"at its reference speed {v_ref:.1f} m/s.",
+           "- Bank capture and turbulence hold come from the reduced-order roll model (`sim/roll_reduced.py`): a screening "
+           "tool. R-01/R-02 are verified with the 6-DOF model (S2, S3, S12).",
+           f"- Feasible = D-09 ratio ok, suction pressure above the line limit, R-01/R-02 indicators ok, and mass with a "
+           f"full tank <= {cap:.0f} g" + (f" with the identified mass risks ({base_row['risk_g']:.0f} g) held as margin."
+                                          if risk_on else "."),
+           f"- Turbulence bank error over all positional configurations: {min(gust_all):.1f} to {max(gust_all):.1f} deg "
+           f"(limit {req2['tolerance_deg']:.0f} deg). It depends on the coarse gain grid more than on the design, so it is "
+           "used as a check, not as a ranking objective.", "",
+           "## Work-order baseline and Variant B (work-order geometry)", "",
+           report.md_table([base_row, vbi_row, vb_row], ["actuator"] + cols), "",
+           "Gate-1 finding on Variant B (360-degree continuous servo, D-05): without position feedback the piston position "
+           f"is only an integral of the commanded speed, and a direction-dependent speed error of "
+           f"{float(ts['variant_b']['rate_mismatch']) * 100:.0f} % (estimate) accumulates until the controller no longer knows "
+           "where the piston is. With ideal feedback the slow travel alone still costs settling time. The variant is not "
+           "developed further (Gate-1 decision 8).", ""]
+    result = {"tank_ml": tank, "n_rows": len(rows), "n_geometries": n_geo, "baseline": base_row, "variant_b": vb_row,
               "variant_b_ideal_feedback": vbi_row, "n_feasible": info["n_feasible"], "per_span": info["per_span"]}
+    one_rows: list[dict] = []
     if rec is None:
         md += ["## No feasible configuration", "",
                "No swept configuration satisfies every constraint under the mass cap for any tank option.", ""]
     else:
         report.write_csv(out / "pareto.csv", [r for r in rows if r["pareto"]])
-        overlay, servo, r05_rows = _overlay(cfg, rec, tank)
+        c_rec, servo, r05_rows = _recommended_config(cfg, rec, tank)
         report.write_csv(out / "r05_stage.csv", r05_rows)
         r05_pick = next((r for r in r05_rows if r["selected"]), None)
-        (out / "recommended_overlay.yaml").write_text(
-            "# Generated by sim/scenarios/s13_trade_study.py — proposal awaiting approval (Gate 1).\n"
-            "# Copy to config/variants/gate1_recommended.yaml to evaluate it with the other scenarios.\n"
-            + yaml.safe_dump(overlay, sort_keys=False, allow_unicode=True), encoding="utf-8")
         result.update(recommended=rec, recommended_servo=servo, n_pareto=info["n_pareto"], r05_stage=r05_rows)
         md += [f"## Feasible set (full {tank} mL tank)", "",
                f"{info['n_feasible'][tank]} feasible positional-servo configurations, {info['n_pareto']} on the Pareto "
@@ -537,13 +572,46 @@ def run(cfg: dict) -> dict:
                "### R-05 stage for the recommended configuration (pitch loop, D-04)", "",
                "Static-margin range over all piston/spray corners, without and with spray-bag position errors; "
                "trim speeds are for LIQUID_FULL with the elevons frozen at the trim for "
-               f"{cfg['flight']['v_ref']:.0f} m/s.", "",
+               f"{v_ref:.1f} m/s.", "",
                report.md_table(r05_rows, [k for k in r05_rows[0] if k != "change"]), "",
                (f"Selected (smallest change that passes with every bag error case): pitch V_c "
                 f"{r05_pick['pitch_vc_ml']:.0f} mL, nominal static margin {r05_pick['sm_nominal_pct']:.1f} % MAC."
-                if r05_pick else "No pitch-loop setting in the grid passes R-05 with every bag error case."), "",
-               "The table rows above are grid values; the final numbers of the recommended configuration are in "
-               "`results/s00_sizing__gate1_recommended/` and `results/s01_trim_map__gate1_recommended/`.", ""]
+                if r05_pick else "No pitch-loop setting in the grid passes R-05 with every bag error case."), ""]
+        # ---- study recommendation next to what was approved ------------------------------------
+        compare = {"work order (`wo_baseline`)": _key_numbers(cfg), "S13 recommendation": _key_numbers(c_rec),
+                   "approved at Gate 1 (`config/lcg1.yaml`)": _key_numbers(load_config(variant="baseline"))}
+        result["comparison"] = compare
+        labels = (("span_m", "span [m]"), ("roll_vc_ml", "roll-loop displaced volume [mL]"), ("arm_frac", "cell arm [fraction of semi-span]"),
+                  ("line_id_mm", "roll line bore [mm]"), ("roll_servo_class", "roll servo class"),
+                  ("pitch_vc_ml", "pitch-loop displaced volume [mL]"), ("sm_nominal_pct", "nominal static margin [% MAC]"),
+                  ("tank_ml", "spray tank [mL]"), ("landing_gear", "landing gear"), ("tip_fin_height_mm", "tip fin height [mm]"),
+                  ("mass_full_g", "take-off mass, full tank [g]"), ("margin_g", "margin to the cap [g]"),
+                  ("risk_g", "identified mass risks, not included [g]"), ("v_stall_full", "stall speed, full tank [m/s]"),
+                  ("v_ref", "reference speed [m/s]"), ("roll_moment_Nm", "liquid roll moment at 1 g [N.m]"),
+                  ("roll_rate_dps", "steady liquid roll rate at the reference speed [deg/s]"),
+                  ("d09_ratio", "D-09 elevon / liquid roll moment"), ("sm_min_pct", "static margin min, bag at its tolerance [% MAC]"),
+                  ("sm_max_pct", "static margin max, bag at its tolerance [% MAC]"))
+        md += ["## Study recommendation and the configuration approved at Gate 1", "",
+               report.md_table([{"item": lab, **{name: vals[key] for name, vals in compare.items()}} for key, lab in labels]), "",
+               "The approved configuration took the roll and pitch volumes and the static margin from this study. It "
+               "differs from the study's recommendation where the Gate-1 decisions changed the aircraft afterwards: wheeled "
+               "landing gear and tip fins were added (decisions 3 and 4), the spray tank was sized by the 50 g margin rule, "
+               "and the line bore and servo class now come from the selection rule in `tools/build_config.py`. Those "
+               "effects are analysed by S0, S14 and S15, not by this study.", ""]
+        report.write_csv(out / "gate1_comparison.csv", [{"configuration": name, **vals} for name, vals in compare.items()])
+    # ---- one variable at a time ---------------------------------------------------------------
+    points = [("work-order point", dict(b))] + ([("recommended point", {k: rec[k] for k, _ in ONE_FACTOR})] if rec else [])
+    md += ["## One variable at a time", "",
+           "Each table changes one variable and keeps the other four at the named point (positional servo). "
+           "All combinations are in `trade_study.csv`.", ""]
+    for key, label in ONE_FACTOR:
+        for pname, point in points:
+            sel = _one_factor(rows, point, key)
+            one_rows += [dict(variable=key, around=pname, **{c: r[c] for c in cols}) for r in sel]
+            fixed = ", ".join(f"{k} = {point[k]:g}" for k, _ in ONE_FACTOR if k != key)
+            md += [f"### {label} — around the {pname} ({fixed})", "",
+                   report.md_table(sel, [key] + [c for c in cols if c != key and c not in dict(ONE_FACTOR)]), ""]
+    report.write_csv(out / "one_factor.csv", one_rows)
     for tag in info["per_span"]:
         if info["per_span"][tag]:
             c2 = [c.replace(f"_{ptag}", f"_{tag}") for c in cols]
@@ -551,17 +619,19 @@ def run(cfg: dict) -> dict:
                    report.md_table(info["per_span"][tag], c2), ""]
         else:
             md += [f"## Full {tag} mL tank", "", "No feasible configuration.", ""]
-    md += ["Files: `trade_study.csv` (all rows), `pareto.csv`, `recommended.json`, `recommended_overlay.yaml`, "
-           "`pareto.png`, `travel_time.png`.", ""]
+    md += ["Files: `trade_study.csv` (all rows), `one_factor.csv`, `pareto.csv`, `r05_stage.csv`, `gate1_comparison.csv`, "
+           "`recommended.json`, `pareto.png`, `travel_time.png`.", ""]
     (out / "trade_study.md").write_text("\n".join(md), encoding="utf-8")
     report.write_json(out / "recommended.json", result)
+    over = base_row[mtag] - cap
     if rec:
-        line = (f"{len(rows)} configurations, {info['n_feasible'][tank]} feasible under the cap with a full {tank} mL tank"
+        line = (f"Gate-1 record: {len(rows)} rows, {info['n_feasible'][tank]} feasible under the cap with a full {tank} mL tank"
                 + (f" and {base_row['risk_g']:.0f} g risk margin" if risk_on else "")
                 + f"; recommended span {rec['span_m']} m, V_c {rec['vc_ml']:.0f} mL, arm {rec['arm_frac'] * 100:.0f} %, line "
                 f"{rec['line_id_mm']:.0f} mm, travel {rec['travel_time_s']} s -> {rec[mtag]:.0f} g, stall {rec[vtag]:.1f} m/s, "
-                f"roll rate {rec['roll_rate_dps']:.0f} deg/s. Baseline: {base_row[mtag]:.0f} g (over the cap).")
+                f"roll rate {rec['roll_rate_dps']:.0f} deg/s. Work-order baseline: {base_row[mtag]:.0f} g "
+                f"({'over the cap by' if over > 0 else 'under the cap by'} {abs(over):.0f} g).")
     else:
-        line = f"{len(rows)} configurations, none feasible under the mass cap."
+        line = f"Gate-1 record: {len(rows)} rows, none feasible under the mass cap."
     report.update_summary(NAME, cfg, line)
     return {"passed": rec is not None, "requirements": {}, "dir": str(out), **result}

@@ -18,7 +18,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from .geometry import WingGeom, wing_geometry
+from . import gear as gearlib
+from .geometry import WingGeom, fin_geometry, wing_geometry
 
 
 @dataclass
@@ -71,7 +72,9 @@ class LoopGeometry:
         self.face_offset = float(c["unit"]["piston_face_offset_m"])
         self.full_offset = np.array(c["unit"]["full_syringe_offset_m"], dtype=float)
         self.carriage_mass = float(c["unit"]["carriage_mass_kg"])
-        self.dry_mass = float(c["unit"]["dry_mass_kg"])
+        # dry mass of the unit = structure (barrels, carriage, guide, frame) + the servo class of the loop
+        self.servo_mass = float(cfg["servo_classes"][c["servo"]["class"]]["mass_kg"])
+        self.dry_mass = float(c["unit"]["structure_mass_kg"]) + self.servo_mass
         if key == "roll_loop":
             eta = float(c["cells"]["arm_frac"])
             xc = float(c["cells"]["xc"])
@@ -80,20 +83,26 @@ class LoopGeometry:
             self.cell_plus = wing.station(eta, xc, +1, z)
             self.cell_minus = wing.station(eta, xc, -1, z)
             self.arm = eta * wing.span / 2.0
-            run = self.arm / np.cos(wing.sweep_c4)
-            self.line_len_plus = self.line_len_minus = run + float(c["lines"]["length_allowance_m"])
         else:
             self.cell_plus = np.array(c["cells"]["nose_pos_m"], dtype=float)
             self.cell_minus = np.array(c["cells"]["tail_pos_m"], dtype=float)
             self.arm = 0.5 * abs(self.cell_plus[0] - self.cell_minus[0])
-            allow = float(c["lines"]["length_allowance_m"])
-            self.line_len_plus = abs(self.cell_plus[0] - self.unit_pos[0]) + allow
-            self.line_len_minus = abs(self.cell_minus[0] - self.unit_pos[0]) + allow
         ln = c["lines"]
+        allow = float(ln["length_allowance_m"])
+        if ln.get("routing", "direct") == "along_spar" and key == "roll_loop":
+            self.line_len_plus = self.line_len_minus = self.arm / np.cos(wing.sweep_c4) + allow
+        else:  # straight run from the unit to the cell
+            self.line_len_plus = float(np.linalg.norm(self.cell_plus - self.unit_pos)) + allow
+            self.line_len_minus = float(np.linalg.norm(self.cell_minus - self.unit_pos)) + allow
         self.line_id = float(ln["id_m"])
-        self.line_od = float(ln["od_m"])
+        self.line_od = self.line_id + 2.0 * float(ln["wall_m"])
         self.line_area = np.pi / 4.0 * self.line_id**2
         self.tube_mass_per_m = np.pi / 4.0 * (self.line_od**2 - self.line_id**2) * float(ln["tube_density"])
+        # wall compliance of one line [m^3/Pa]: dV/dp = V D / (E t) (thin-walled tube)
+        self.line_compliance = tuple(self.line_area * L * self.line_id / (float(ln["tube_modulus_Pa"]) * float(ln["wall_m"]))
+                                     for L in (self.line_len_plus, self.line_len_minus))
+        self.cell_compliance = float(c["cells"]["compliance_m3_per_Pa"])
+        self.half_volume = self.v_c + self.residual + self.dead  # liquid in one cell + its syringe (constant when bled and tight)
 
     # -- liquid volumes -----------------------------------------------------
     def volumes(self, x: float) -> dict[str, float]:
@@ -154,7 +163,7 @@ class LoopGeometry:
                 frac = (k + 0.5) / n
                 p = self.unit_pos + frac * (pos - self.unit_pos)
                 out.append(Item(f"{key}.line_{tag}_tube", "cells_tubing", self.tube_mass_per_m * length / n, p))
-                out.append(Item(f"{key}.line_{tag}_liquid", liquid_group + "_lines", rho * vol[f"line_{tag}"] / n, p,
+                out.append(Item(f"{key}.line_{tag}_liquid", "line_fill_liquid", rho * vol[f"line_{tag}"] / n, p,
                                 liquid=True, loop=key))
         return out
 
@@ -197,6 +206,12 @@ class MassModel:
             if comp.get("distributed") == "pod":
                 out.extend(self._pod_structure(name, group, float(cfg["pod"]["structure_mass_kg"])))
                 continue
+            if comp.get("distributed") == "gear":
+                out.extend(Item(n, group, m, np.asarray(pos, dtype=float)) for n, m, pos in gearlib.gear_items(cfg))
+                continue
+            if comp.get("distributed") == "fins":
+                out.extend(self._tip_fins(name, group))
+                continue
             mass = float(comp["mass_kg"])
             if comp.get("at") == "balance_station":
                 pos = np.array(comp.get("offset_m", [0.0, 0.0, 0.0]), dtype=float)
@@ -211,6 +226,9 @@ class MassModel:
                     out.append(Item(name, group, mass / len(sides), pos))
             elif comp.get("at") == "spray_bag":
                 out.append(Item(name, group, mass, self.bag_pos.copy()))
+            elif comp.get("at") == "thrust_line":  # motor and propeller sit on the thrust line
+                pos = np.array(cfg["propulsion"]["thrust_pos_m"], dtype=float) + np.array(comp.get("offset_m", [0, 0, 0]), dtype=float)
+                out.append(Item(name, group, mass, pos))
             else:
                 inertia = _box_inertia(mass, comp["size_m"]) if "size_m" in comp else None
                 out.append(Item(name, group, mass, np.array(comp["pos_m"], dtype=float), inertia))
@@ -232,6 +250,15 @@ class MassModel:
                 inertia = _box_inertia(strip, (0.6 * c, wing.span / 2 / n, 0.05 * c))
                 items.append(Item(name, group, strip, wing.station(float(eta), xc, side), inertia))
         return items
+
+    def _tip_fins(self, name: str, group: str) -> list[Item]:
+        f = self.cfg["tip_fins"]
+        fin = fin_geometry(self.cfg)
+        if fin.area <= 0:
+            return []
+        mass = fin.area * float(f["areal_density_kg_m2"]) + float(f["mount_mass_each_kg"])
+        inertia = _box_inertia(mass, (fin.mean_chord, 0.003, fin.height))
+        return [Item(name, group, mass, np.array([fin.x_centroid, side * fin.y, fin.z_centroid]), inertia) for side in (+1, -1)]
 
     def _pod_structure(self, name: str, group: str, mass: float) -> list[Item]:
         pod = self.cfg["pod"]
@@ -294,3 +321,97 @@ class MassModel:
             if float(u.get("dry_mass_risk_kg", 0.0)) > 0:
                 out.append((f"{key}.unit", float(u["dry_mass_risk_kg"]), u.get("dry_mass_risk_note", "")))
         return out
+
+
+# ---------------------------------------------------------------------------
+# Batch evaluation for the 6-DOF simulation
+# ---------------------------------------------------------------------------
+class FastMass:
+    """Vectorised mass properties for N simultaneous simulation runs.
+
+    The state-independent items are condensed once into (mass, first moment,
+    second-moment matrix about the body origin).  The state-dependent items
+    (carriages, syringe liquid columns, cell liquid, spray water, optional
+    per-run error mass) are added per call.  Results are identical to
+    :meth:`MassModel.properties` when the cell volumes follow the pistons
+    (checked in sim/tests/test_mass_model.py).
+
+    Returns mass (N,), first moment S = sum(m r) (N,3) and the inertia tensor
+    about the body ORIGIN J_O (N,3,3).  The dynamics module shifts to the CG.
+    """
+
+    def __init__(self, mm: MassModel, n: int, extra_mass=None, extra_pos=None, bag_error=None, cg_shift=None):
+        self.mm, self.n = mm, n
+        # build error: the whole mass distribution displaced by cg_shift (N,3) relative to the aerodynamic reference
+        self.cg_shift = None if cg_shift is None else np.asarray(cg_shift, dtype=float)
+        static = list(mm._static)
+        for loop in (mm.roll, mm.pitch):
+            static += [i for i in loop.items(0.0) if not i.liquid and ".carriage" not in i.name]
+            static += [i for i in loop.items(0.0) if i.liquid and ".line_" in i.name]
+        m = np.array([i.mass for i in static])
+        r = np.array([i.pos for i in static])
+        self.m0 = float(m.sum())
+        self.s0 = (m[:, None] * r).sum(axis=0)
+        p0 = np.einsum("i,ij,ik->jk", m, r, r)
+        self.j0 = np.trace(p0) * np.eye(3) - p0 + sum(i.inertia for i in static if i.inertia is not None)
+        self.rho = mm.rho_liquid
+        self.extra_mass = np.zeros(n) if extra_mass is None else np.asarray(extra_mass, dtype=float)
+        self.extra_pos = np.zeros((n, 3)) if extra_pos is None else np.asarray(extra_pos, dtype=float)
+        self.bag_pos = mm.bag_pos[None, :] + (np.zeros((n, 3)) if bag_error is None else np.asarray(bag_error, dtype=float))
+        self.bag_size = mm.bag_size
+        self.spray_max = mm.spray_max
+
+    def _loop_items(self, loop: LoopGeometry, x, v_plus, v_minus, half_plus, half_minus):
+        """Masses (N,K) and positions (N,K,3) of the state-dependent items of one loop."""
+        s = x * loop.stroke / 2.0
+        l_dead = loop.dead / loop.area
+        u_a = -loop.face_offset / 2.0 + s
+        u_out_a = -loop.face_offset / 2.0 - loop.stroke / 2.0 - l_dead
+        u_b = loop.face_offset / 2.0 + s
+        u_out_b = loop.face_offset / 2.0 + loop.stroke / 2.0 + l_dead
+        ax = loop.axis[None, :]
+        pos = np.stack([
+            loop.unit_pos[None, :] + ax * s[:, None],
+            loop.unit_pos[None, :] + ax * (0.5 * (u_a + u_out_a))[:, None] + loop.full_offset[None, :],
+            loop.unit_pos[None, :] + ax * (0.5 * (u_b + u_out_b))[:, None] - loop.full_offset[None, :],
+            np.broadcast_to(loop.cell_plus, (len(x), 3)),
+            np.broadcast_to(loop.cell_minus, (len(x), 3)),
+        ], axis=1)
+        mass = np.stack([
+            np.full(len(x), loop.carriage_mass),
+            self.rho * np.maximum(half_minus - v_minus, 0.0),  # syringe paired with the minus cell
+            self.rho * np.maximum(half_plus - v_plus, 0.0),
+            self.rho * v_plus,
+            self.rho * v_minus,
+        ], axis=1)
+        return mass, pos
+
+    def props(self, x_r, vr_plus, vr_minus, x_p, vp_plus, vp_minus, v_spray, half_r=None, half_p=None):
+        """All arguments (N,).  ``half_*``: (plus, minus) total liquid volume of
+        each half loop (cell + syringe); default = bled and tight."""
+        mm = self.mm
+        hr = half_r if half_r is not None else (mm.roll.half_volume, mm.roll.half_volume)
+        hp = half_p if half_p is not None else (mm.pitch.half_volume, mm.pitch.half_volume)
+        m1, r1 = self._loop_items(mm.roll, x_r, vr_plus, vr_minus, hr[0], hr[1])
+        m2, r2 = self._loop_items(mm.pitch, x_p, vp_plus, vp_minus, hp[0], hp[1])
+        m_spray = self.rho * v_spray
+        mass = np.concatenate([m1, m2, m_spray[:, None], self.extra_mass[:, None]], axis=1)
+        pos = np.concatenate([r1, r2, self.bag_pos[:, None, :], self.extra_pos[:, None, :]], axis=1)
+        total = self.m0 + mass.sum(axis=1)
+        first = self.s0[None, :] + np.einsum("nk,nkj->nj", mass, pos)
+        p = np.einsum("nk,nki,nkj->nij", mass, pos, pos)
+        j = self.j0[None, :, :] + np.einsum("nii->n", p)[:, None, None] * np.eye(3) - p
+        # intrinsic inertia of the spray water (bag keeps its footprint, thickness ~ fill)
+        lx, ly = self.bag_size[0], self.bag_size[1]
+        lz = self.bag_size[2] * np.clip(v_spray / self.spray_max, 1e-3, 1.0)
+        j[:, 0, 0] += m_spray / 12.0 * (ly**2 + lz**2)
+        j[:, 1, 1] += m_spray / 12.0 * (lx**2 + lz**2)
+        j[:, 2, 2] += m_spray / 12.0 * (lx**2 + ly**2)
+        if self.cg_shift is not None:
+            d = self.cg_shift
+            rd = np.einsum("ni,nj->nij", first, d)                       # M r_c d^T
+            dd = total[:, None, None] * np.einsum("ni,nj->nij", d, d)
+            tr = 2.0 * np.einsum("ni,ni->n", first, d) + total * np.einsum("ni,ni->n", d, d)
+            j = j + tr[:, None, None] * np.eye(3) - (rd + np.swapaxes(rd, 1, 2) + dd)
+            first = first + total[:, None] * d
+        return total, first, j

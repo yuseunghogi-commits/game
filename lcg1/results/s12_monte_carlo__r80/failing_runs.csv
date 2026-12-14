@@ -1,0 +1,3 @@
+batch,run,what
+turn,274,"bank error 4.94 deg, airspeed error 1.66 m/s, altitude error 4.00 m, guard none, speed 16.76 m/s"
+failure,45,"roll cell leak: altitude loss 2.5 m, recovery 76.2 s, bank max 25.9 deg, guard none, stalled False"

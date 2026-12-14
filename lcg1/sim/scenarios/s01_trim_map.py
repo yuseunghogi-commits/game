@@ -33,15 +33,15 @@ def run(cfg: dict) -> dict:
     wg = aero.wing
     f_nom = sizing.nominal_fill(cfg)
     v_ref = float(cfg["flight"]["v_ref"])
-    cl_max = float(cfg["aero"]["cl_max_trimmed"])
+    band = sizing.speed_band(cfg)
 
     mp_ref = mm.properties(0, 0, f_nom)
     de_ref = trimlib.trim_elevon(cfg, aero, mp_ref, v_ref)["de"]
-    v_stall_full = trimlib.stall_speed(cfg, mm.properties(0, 0, 1.0).mass, cl_max, wg.area)
-    v_guard = float(lim["guard_speed_ratio"]) * v_stall_full
+    stall = sizing.stall_speeds(cfg, mm)  # elevon-trimmed C_Lmax basis (Gate-1 decision 5)
+    v_stall_full, v_guard = stall["v_stall_full"], stall["v_guard"]
     throw = float(cfg["wing"]["elevon"]["roll_throw_deg"])
 
-    fills = [0.0, f_nom, 1.0]
+    fills = sorted({0.0, f_nom, 1.0})  # the reference fill equals the full tank when the capacity rule sets both
     xps = np.linspace(-1, 1, 9)
     rows = []
     for f_s in fills:
@@ -74,6 +74,7 @@ def run(cfg: dict) -> dict:
     corners = sizing.enumerate_corners(cfg, aero, mm)
     for c in corners:
         c["static_margin_pct"] = 100 * c.pop("static_margin")
+    n_corners = len({(c["f_s"], c["x_p"], c["x_r"]) for c in corners})
     report.write_csv(out / "corners.csv", corners)
     report.write_json(out / "r05.json", r05)
     passed = bool(r05["pass_nominal"])
@@ -88,10 +89,11 @@ def run(cfg: dict) -> dict:
         ax.plot([r["x_p"] for r in sel], [r["liquid_trim_v"] for r in sel], "-o", color=colors[f_s],
                 label=f"spray {f_s * cfg['spray']['tank_max_m3'] * 1e6:.0f} mL")
     ax.axhline(v_guard, color="k", ls="--", lw=1)
-    ax.text(-0.98, v_guard + 0.1, f"guard 1.25 V_stall = {v_guard:.1f} m/s", fontsize=8)
+    ax.text(-0.98, v_guard + 0.1, f"guard {lim['guard_speed_ratio']} V_stall = {v_guard:.1f} m/s", fontsize=8)
     ax.axhline(v_stall_full, color="k", ls=":", lw=1)
     ax.text(-0.98, v_stall_full + 0.1, f"V_stall (full tank) = {v_stall_full:.1f} m/s", fontsize=8)
-    ax.axhspan(cfg["flight"]["v_cruise_min"], cfg["flight"]["v_cruise_max"], color="#1f6feb", alpha=0.08)
+    ax.axhspan(band[0], band[1], color="#1f6feb", alpha=0.08)
+    ax.text(0.98, band[1] + 0.1, f"liquid-mode band {band[0]:.1f}-{band[1]:.1f} m/s", fontsize=8, ha="right")
     ax.set_xlabel("pitch piston x_p  (-1 aft ... +1 forward)")
     ax.set_ylabel("LIQUID_FULL trim airspeed [m/s]")
     ax.set_title(f"Trim speed with elevons frozen at {np.degrees(de_ref):.1f} deg")
@@ -140,7 +142,7 @@ def run(cfg: dict) -> dict:
     ax2 = ax.twinx()
     cl_ref = trimlib.level_cl(cfg, mp_ref, aero, v_ref)
     ax2.plot(xr, [np.degrees(sizing.roll_rate_steady(cfg, aero, m, v_ref, cl_ref)) for m in mom], color="#d1242f", ls="--")
-    ax2.set_ylabel(f"steady roll rate at {v_ref:.0f} m/s [deg/s]", color="#d1242f")
+    ax2.set_ylabel(f"steady roll rate at {v_ref:.1f} m/s [deg/s]", color="#d1242f")
     ax.set_title("Lateral authority of the roll loop")
     ax.grid(alpha=0.3)
     fig.tight_layout()
@@ -148,13 +150,19 @@ def run(cfg: dict) -> dict:
     plt.close(fig)
 
     # ---- report -----------------------------------------------------------------
+    aft_worst = min((r for r in rows if r["x_p"] == -1.0), key=lambda r: r["liquid_trim_v"])
+    aft_margin = aft_worst["liquid_trim_v"] - v_guard
     nom = r05["cases"][0]
     sel0 = {r["x_p"]: r for r in rows if r["f_s"] == f_nom and r["x_r"] == 0.0}
     md = ["# S1 trim map", "",
-          f"Configuration variant: `{cfg['meta']['variant']}`.  Elevon reference trim (v_ref = {v_ref:.0f} m/s, pistons centred, "
+          f"Configuration variant: `{cfg['meta']['variant']}`.  Elevon reference trim (v_ref = {v_ref:.1f} m/s, pistons centred, "
           f"nominal spray fill): **{np.degrees(de_ref):.2f} deg**.", "",
           f"- LIQUID_FULL trim speed, pitch piston aft / centre / forward: {sel0[-1.0]['liquid_trim_v']:.1f} / "
-          f"{sel0[0.0]['liquid_trim_v']:.1f} / {sel0[1.0]['liquid_trim_v']:.1f} m/s (guard {v_guard:.1f} m/s, stall {v_stall_full:.1f} m/s).",
+          f"{sel0[0.0]['liquid_trim_v']:.1f} / {sel0[1.0]['liquid_trim_v']:.1f} m/s (guard {v_guard:.1f} m/s, stall {v_stall_full:.1f} m/s "
+          f"on the trimmed C_Lmax {stall['cl_max']:.2f} basis; liquid-mode band {band[0]:.1f}-{band[1]:.1f} m/s).",
+          f"- Trim-speed margin to the airspeed guard with the pitch piston full aft: {aft_margin:+.2f} m/s at spray fill "
+          f"{aft_worst['f_s'] * cfg['spray']['tank_max_m3'] * 1e6:.0f} mL (worst fill and roll piston position; negative = "
+          "the static trim speed at the aft stop is below the guard speed, so the airspeed loop must not sit on that stop).",
           f"- Static margin over all corners: {100 * nom['sm_min']:.2f} .. {100 * nom['sm_max']:.2f} % MAC "
           f"(allowed {100 * lim['static_margin_min']:.0f} .. {100 * lim['static_margin_max']:.0f} %) -> "
           f"{'PASS' if nom['sm_pass'] else 'FAIL'}.",
@@ -164,12 +172,13 @@ def run(cfg: dict) -> dict:
                             "SM ok": c["sm_pass"], "lateral offset [mm]": c["lateral_asymmetry_mm"],
                             "share of roll authority [%]": 100 * c["lateral_fraction"], "lateral ok": c["lateral_pass"]}
                            for c in r05["cases"]]), "",
-          "Files: `trim_map.csv` (full grid), `corners.csv` (27 corners), `r05.json`, `trim_map.png`, `trim_elevon_and_roll.png`.", ""]
+          f"Files: `trim_map.csv` (full grid), `corners.csv` ({n_corners} distinct corners), `r05.json`, `trim_map.png`, "
+          "`trim_elevon_and_roll.png`.", ""]
     (out / "trim_map.md").write_text("\n".join(md), encoding="utf-8")
     report.update_summary(NAME, cfg, (
-        f"elevon trim {np.degrees(de_ref):.1f} deg for {v_ref:.0f} m/s; LIQUID_FULL trim speed "
+        f"elevon trim {np.degrees(de_ref):.1f} deg for {v_ref:.1f} m/s; LIQUID_FULL trim speed "
         f"{sel0[-1.0]['liquid_trim_v']:.1f}-{sel0[1.0]['liquid_trim_v']:.1f} m/s over pitch travel (guard {v_guard:.1f}); "
-        f"static margin {100 * nom['sm_min']:.1f}-{100 * nom['sm_max']:.1f} % over 27 corners -> R-05 "
+        f"static margin {100 * nom['sm_min']:.1f}-{100 * nom['sm_max']:.1f} % over {n_corners} corners -> R-05 "
         f"{'PASS' if passed else 'FAIL'}; passes with bag error up to {max(tol_ok) if tol_ok else 'none'} mm."))
     return {"passed": passed, "requirements": {"R-05": passed}, "r05": r05, "de_ref_deg": float(np.degrees(de_ref)),
-            "v_guard": v_guard, "rows": rows, "dir": str(out)}
+            "v_guard": v_guard, "aft_stop_margin_mps": float(aft_margin), "n_corners": n_corners, "rows": rows, "dir": str(out)}

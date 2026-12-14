@@ -1,0 +1,683 @@
+{
+ "passed": false,
+ "requirements": {
+  "R-08": false
+ },
+ "margin_rule_met": false,
+ "result": {
+  "rows": [
+   {
+    "parameter": "Span",
+    "unit": "m",
+    "work_order": 1.2,
+    "recomputed": 1.2,
+    "note": ""
+   },
+   {
+    "parameter": "Mean chord",
+    "unit": "m",
+    "work_order": 0.21,
+    "recomputed": 0.21,
+    "note": ""
+   },
+   {
+    "parameter": "Wing area",
+    "unit": "m2",
+    "work_order": 0.252,
+    "recomputed": 0.252,
+    "note": ""
+   },
+   {
+    "parameter": "Mean aerodynamic chord",
+    "unit": "m",
+    "work_order": null,
+    "recomputed": 0.21571281646296717,
+    "note": "tapered, swept planform (work order used the mean chord)"
+   },
+   {
+    "parameter": "Aspect ratio",
+    "unit": "-",
+    "work_order": null,
+    "recomputed": 5.714285714285714,
+    "note": ""
+   },
+   {
+    "parameter": "Take-off mass, reference fill (150 mL spray)",
+    "unit": "g",
+    "work_order": 1872.0,
+    "recomputed": 1979.0453844218916,
+    "note": "work-order column: 150 mL; its budget omits the liquid filling the lines"
+   },
+   {
+    "parameter": "Take-off mass, full tank (200 mL spray)",
+    "unit": "g",
+    "work_order": 1922.0,
+    "recomputed": 2029.0453844218916,
+    "note": "work-order column: 200 mL"
+   },
+   {
+    "parameter": "Mass with empty spray tank",
+    "unit": "g",
+    "work_order": 1722.0,
+    "recomputed": 1829.0453844218916,
+    "note": ""
+   },
+   {
+    "parameter": "Identified mass risks (not included above)",
+    "unit": "g",
+    "work_order": null,
+    "recomputed": 55.0,
+    "note": "motor_prop +25 g; roll_loop.unit +30 g"
+   },
+   {
+    "parameter": "Wing loading, reference fill",
+    "unit": "g/dm2",
+    "work_order": 74.0,
+    "recomputed": 78.53354700086872,
+    "note": ""
+   },
+   {
+    "parameter": "C_Lmax",
+    "unit": "-",
+    "work_order": 1.0,
+    "recomputed": 0.8856200083507327,
+    "note": "elevon-trimmed (elevon -10.2 deg at stall); clean wing 0.97"
+   },
+   {
+    "parameter": "Stall speed, reference fill",
+    "unit": "m/s",
+    "work_order": 10.9,
+    "recomputed": 11.886114086806522,
+    "note": "trimmed C_Lmax basis"
+   },
+   {
+    "parameter": "Stall speed, full tank",
+    "unit": "m/s",
+    "work_order": null,
+    "recomputed": 12.035327099315502,
+    "note": "trimmed C_Lmax basis"
+   },
+   {
+    "parameter": "Guard speed 1.25 V_stall, full tank",
+    "unit": "m/s",
+    "work_order": null,
+    "recomputed": 15.044158874144378,
+    "note": "liquid-mode band 16.0-18.0 m/s (v_ref 17.0); R-03 tolerance +-1.5 m/s"
+   },
+   {
+    "parameter": "Roll cell arm",
+    "unit": "m",
+    "work_order": 0.42,
+    "recomputed": 0.42,
+    "note": ""
+   },
+   {
+    "parameter": "Max liquid roll moment (cells only, 1 g)",
+    "unit": "N.m",
+    "work_order": 0.41,
+    "recomputed": 0.41187930000000006,
+    "note": "= rho V_c g arm"
+   },
+   {
+    "parameter": "Max liquid roll moment incl. parasitic shift",
+    "unit": "N.m",
+    "work_order": null,
+    "recomputed": 0.43149260000000006,
+    "note": "syringe liquid and carriage add +4.8 %"
+   },
+   {
+    "parameter": "Elevon roll derivative C_l_delta_a",
+    "unit": "1/rad",
+    "work_order": 0.2,
+    "recomputed": 0.2670155447249673,
+    "note": "VLM (asb) x effectiveness 0.8"
+   },
+   {
+    "parameter": "Roll damping C_lp",
+    "unit": "-",
+    "work_order": -0.45,
+    "recomputed": -0.43973080172700535,
+    "note": "VLM"
+   },
+   {
+    "parameter": "Elevon roll moment @16 m/s",
+    "unit": "N.m",
+    "work_order": 2.48,
+    "recomputed": 3.31461443266406,
+    "note": ""
+   },
+   {
+    "parameter": "Elevon roll moment @18 m/s",
+    "unit": "N.m",
+    "work_order": 3.14,
+    "recomputed": 4.172132783092926,
+    "note": ""
+   },
+   {
+    "parameter": "Steady liquid roll rate @16 m/s",
+    "unit": "deg/s",
+    "work_order": 29.5,
+    "recomputed": 31.619134936151614,
+    "note": ""
+   },
+   {
+    "parameter": "pb/2V @16 m/s",
+    "unit": "-",
+    "work_order": 0.019,
+    "recomputed": 0.020694675422557974,
+    "note": ""
+   },
+   {
+    "parameter": "Time for 30 deg bank at steady rate",
+    "unit": "s",
+    "work_order": 1.0,
+    "recomputed": 0.9487925605991079,
+    "note": ""
+   },
+   {
+    "parameter": "Liquid / elevon roll moment @16 m/s",
+    "unit": "%",
+    "work_order": 16.532258064516128,
+    "recomputed": 13.017882132770293,
+    "note": ""
+   },
+   {
+    "parameter": "D-09 ratio elevon/liquid at 1.2 V_stall (1 g)",
+    "unit": "-",
+    "work_order": null,
+    "recomputed": 6.301002976009031,
+    "note": "at 14.4 m/s; 4.4 at n = 1.44; requirement >= 3"
+   },
+   {
+    "parameter": "Roll syringe stroke",
+    "unit": "mm",
+    "work_order": 124.0,
+    "recomputed": 124.33979929054325,
+    "note": ""
+   },
+   {
+    "parameter": "Roll line length (each)",
+    "unit": "m",
+    "work_order": 0.55,
+    "recomputed": 0.5534187259642466,
+    "note": ""
+   },
+   {
+    "parameter": "Liquid filling the roll lines",
+    "unit": "g",
+    "work_order": 0.0,
+    "recomputed": 55.63571852314561,
+    "note": "missing from the work-order budget"
+   },
+   {
+    "parameter": "Carriage force, 1.0 s constant-speed stroke",
+    "unit": "N",
+    "work_order": 25.0,
+    "recomputed": 23.6614604918328,
+    "note": ""
+   },
+   {
+    "parameter": "Carriage force, 0.7 s constant-speed stroke",
+    "unit": "N",
+    "work_order": 33.0,
+    "recomputed": 38.89144914747071,
+    "note": ""
+   },
+   {
+    "parameter": "Mechanical power, 0.7 s stroke",
+    "unit": "W",
+    "work_order": null,
+    "recomputed": 6.908221401592683,
+    "note": "servo class std_35kg peak output 6.4 W"
+   },
+   {
+    "parameter": "Roll servo lever arm",
+    "unit": "mm",
+    "work_order": 72.0,
+    "recomputed": 71.78761659137919,
+    "note": ""
+   },
+   {
+    "parameter": "Roll servo torque, 1.0 s stroke",
+    "unit": "N.m",
+    "work_order": 1.8,
+    "recomputed": 1.6985998537797595,
+    "note": ""
+   },
+   {
+    "parameter": "Full-travel time, servo class std_35kg",
+    "unit": "s",
+    "work_order": 0.7,
+    "recomputed": 0.7759999999999472,
+    "note": "servo at full effort through the lever; generic class data (TODO-VERIFY)"
+   },
+   {
+    "parameter": "Suction-side minimum absolute pressure",
+    "unit": "kPa",
+    "work_order": null,
+    "recomputed": 47.733661107111985,
+    "note": "vapour pressure 2.3 kPa -> no cavitation; check tube collapse"
+   },
+   {
+    "parameter": "Pitch-loop CG travel",
+    "unit": "+-mm",
+    "work_order": 5.6,
+    "recomputed": 5.453901625456684,
+    "note": ""
+   },
+   {
+    "parameter": "Pitch-loop CG travel",
+    "unit": "+-% MAC",
+    "work_order": 2.7,
+    "recomputed": 2.5283159873780563,
+    "note": ""
+   },
+   {
+    "parameter": "Static margin, pistons centred",
+    "unit": "% MAC",
+    "work_order": 9.0,
+    "recomputed": 9.001330225648983,
+    "note": "neutral point +2.9 mm from ARP (wing -0.5 mm, pod estimate +3.4 mm)"
+   },
+   {
+    "parameter": "Static margin window (pitch travel only)",
+    "unit": "% MAC",
+    "work_order": "6.3 .. 11.7",
+    "recomputed": "6.5 .. 11.5",
+    "note": ""
+   },
+   {
+    "parameter": "Pitch full-travel time, servo class mini_9kg",
+    "unit": "s",
+    "work_order": null,
+    "recomputed": 0.8029999999999442,
+    "note": "with the 0.8 s software slew limit; 0.73 s at full effort"
+   },
+   {
+    "parameter": "Pitch loop suction-side minimum absolute pressure",
+    "unit": "kPa",
+    "work_order": null,
+    "recomputed": 52.09110424426879,
+    "note": "line limit 40 kPa; without the slew limit 40 kPa (tube collapse / degassing risk)"
+   },
+   {
+    "parameter": "Spray duration, full tank (200 mL)",
+    "unit": "s",
+    "work_order": 40.0,
+    "recomputed": 40.0,
+    "note": "work-order column: 200 mL"
+   },
+   {
+    "parameter": "Spray track, full tank @17.0 m/s",
+    "unit": "m",
+    "work_order": 640.0,
+    "recomputed": 680.0,
+    "note": "work-order column: 200 mL at 16 m/s"
+   },
+   {
+    "parameter": "Deposition @17.0 m/s",
+    "unit": "mL/m",
+    "work_order": 0.31,
+    "recomputed": 0.29411764705882354,
+    "note": "work-order column: at 16 m/s"
+   },
+   {
+    "parameter": "Static thrust (generic motor/prop model)",
+    "unit": "N",
+    "work_order": null,
+    "recomputed": 13.0234184275936,
+    "note": "21 A, 310 W; TODO-VERIFY with real data"
+   },
+   {
+    "parameter": "Static thrust / weight at the mass cap",
+    "unit": "-",
+    "work_order": 0.6,
+    "recomputed": 0.6810354317442416,
+    "note": "requirement >= 0.6"
+   },
+   {
+    "parameter": "Cruise current @17.0 m/s",
+    "unit": "A",
+    "work_order": null,
+    "recomputed": 4.156288753137637,
+    "note": "L/D 10.8; about 23 min on 80 % of the pack"
+   },
+   {
+    "parameter": "Effective C_m0 at zero elevon (about the neutral point)",
+    "unit": "-",
+    "work_order": 0.02,
+    "recomputed": 0.0024127007677175226,
+    "note": "airfoil section moment + washout; section data are NeuralFoil estimates (TODO-VERIFY)"
+   },
+   {
+    "parameter": "Trim speed range with C_m0 = 0.02 (work-order check)",
+    "unit": "m/s",
+    "work_order": "19 .. 26",
+    "recomputed": "19.4 .. 26.4",
+    "note": "reproduces the work-order observation"
+   },
+   {
+    "parameter": "Elevon trim for 17.0 m/s, pitch piston centred",
+    "unit": "deg",
+    "work_order": null,
+    "recomputed": -4.8897279666644184,
+    "note": "trailing edge up negative; frozen at this value in LIQUID_FULL (D-08)"
+   },
+   {
+    "parameter": "LIQUID_FULL trim speed, pitch piston full aft / centre / full forward",
+    "unit": "m/s",
+    "work_order": null,
+    "recomputed": "14.4 / 17.0 / 19.3",
+    "note": "elevons frozen; the pitch loop moves trim speed by changing static margin"
+   },
+   {
+    "parameter": "Pitch piston position where trim speed = guard speed",
+    "unit": "-",
+    "work_order": null,
+    "recomputed": -0.756376531222047,
+    "note": "aft travel beyond this is unusable in LIQUID_FULL (guard trips first)"
+   },
+   {
+    "parameter": "Max trim C_L in LIQUID_FULL (piston full aft)",
+    "unit": "-",
+    "work_order": null,
+    "recomputed": 0.6101979439508105,
+    "note": "below C_Lmax 0.89: the wing cannot be stalled statically with frozen elevons"
+   }
+  ],
+  "checks": {
+   "R-08_mass": {
+    "mass_full_kg": 2.0290453844218916,
+    "cap_kg": 1.95,
+    "margin_kg": -0.07904538442189168,
+    "pass": false,
+    "mass_nominal_kg": 1.9790453844218916,
+    "pass_nominal_fill": false,
+    "risk_kg": 0.055,
+    "pass_with_risk": false,
+    "required_margin_kg": 0.0,
+    "pass_margin_rule": false,
+    "legal_class_pass": false
+   },
+   "D-09": {
+    "v_stall": 12.035327099315502,
+    "v_eval": 14.442392519178602,
+    "de_trim_deg": -7.086914363075554,
+    "roll_throw_available_deg": 15.0,
+    "elevon_moment_Nm": 2.718836156725875,
+    "liquid_moment_1g_Nm": 0.43149260000000006,
+    "ratio_1g": 6.301002976009031,
+    "n_max": 1.44,
+    "ratio_at_n_max": 4.375696511117383,
+    "required": 3.0,
+    "pass": true
+   },
+   "R-05": {
+    "sm_min_allowed": 0.05,
+    "sm_max_allowed": 0.12,
+    "cases": [
+     {
+      "bag_error_mm": 0.0,
+      "sm_min": 0.06264329526951354,
+      "sm_max": 0.11736849380976747,
+      "sm_pass": true,
+      "lateral_asymmetry_mm": 1.4226466090603073e-15,
+      "lateral_authority_mm": 21.685074339791726,
+      "lateral_fraction": 6.560487581311981e-17,
+      "lateral_pass": true
+     },
+     {
+      "bag_error_mm": 5.0,
+      "sm_min": 0.06264329526951354,
+      "sm_max": 0.11736849380976747,
+      "sm_pass": true,
+      "lateral_asymmetry_mm": 0.4928425986316288,
+      "lateral_authority_mm": 21.685074339791726,
+      "lateral_fraction": 0.02272727272727267,
+      "lateral_pass": true
+     },
+     {
+      "bag_error_mm": 10.0,
+      "sm_min": 0.06078058704243071,
+      "sm_max": 0.11925046916999214,
+      "sm_pass": true,
+      "lateral_asymmetry_mm": 0.985685197263259,
+      "lateral_authority_mm": 21.685074339791726,
+      "lateral_fraction": 0.04545454545454539,
+      "lateral_pass": true
+     },
+     {
+      "bag_error_mm": 20.0,
+      "sm_min": 0.0562111543428559,
+      "sm_max": 0.12381990186956694,
+      "sm_pass": false,
+      "lateral_asymmetry_mm": 1.971370394526519,
+      "lateral_authority_mm": 21.685074339791726,
+      "lateral_fraction": 0.09090909090909084,
+      "lateral_pass": true
+     }
+    ],
+    "pass_nominal": true
+   },
+   "thrust_to_weight": {
+    "value": 0.6810354317442416,
+    "required": 0.6,
+    "pass": true
+   },
+   "trim_check": {
+    "authority_deg": 1.5082020644327652,
+    "sm_reserve": 0.0007549102311238259,
+    "tol_sm_deg": 0.04617674512628037,
+    "tol_authority_deg": 0.7541010322163826,
+    "tolerance_deg": 0.05,
+    "de_per_mm_cg_deg": 0.283564628717534,
+    "trim_speed_per_deg_mps": 1.5437757866009287
+   },
+   "directional": {
+    "Cnb_wing": 0.0010793391798916004,
+    "Cnb_fins": 0.0,
+    "Cnb_pod": -0.017647100090029354,
+    "Cnb_total_arp": -0.016567760910137754,
+    "Cnb_total_cg": -0.015377013674301854,
+    "Clb_total": -0.03994132432004689,
+    "target": 0.05,
+    "CL": 0.4350828380459397
+   }
+  },
+  "budget": [
+   {
+    "item": "airframe",
+    "work_order_g": 602.0,
+    "recomputed_g": 602.0000000000002,
+    "note": ""
+   },
+   {
+    "item": "tip_fins",
+    "work_order_g": 0.0,
+    "recomputed_g": 0.0,
+    "note": "not in the work-order budget"
+   },
+   {
+    "item": "landing_gear",
+    "work_order_g": 0.0,
+    "recomputed_g": 0.0,
+    "note": "not in the work-order budget"
+   },
+   {
+    "item": "motor_prop",
+    "work_order_g": 75.0,
+    "recomputed_g": 75.0,
+    "note": ""
+   },
+   {
+    "item": "esc",
+    "work_order_g": 35.0,
+    "recomputed_g": 35.0,
+    "note": ""
+   },
+   {
+    "item": "battery",
+    "work_order_g": 220.0,
+    "recomputed_g": 220.0,
+    "note": ""
+   },
+   {
+    "item": "fc",
+    "work_order_g": 30.0,
+    "recomputed_g": 30.0,
+    "note": ""
+   },
+   {
+    "item": "avionics",
+    "work_order_g": 55.0,
+    "recomputed_g": 55.0,
+    "note": ""
+   },
+   {
+    "item": "elevon_servos",
+    "work_order_g": 28.0,
+    "recomputed_g": 28.0,
+    "note": ""
+   },
+   {
+    "item": "roll_unit_dry",
+    "work_order_g": 176.0,
+    "recomputed_g": 176.0,
+    "note": ""
+   },
+   {
+    "item": "pitch_unit_dry",
+    "work_order_g": 61.0,
+    "recomputed_g": 61.0,
+    "note": ""
+   },
+   {
+    "item": "cells_tubing",
+    "work_order_g": 45.0,
+    "recomputed_g": 66.07790403433947,
+    "note": ""
+   },
+   {
+    "item": "roll_liquid",
+    "work_order_g": 200.0,
+    "recomputed_g": 210.0,
+    "note": ""
+   },
+   {
+    "item": "pitch_liquid",
+    "work_order_g": 60.0,
+    "recomputed_g": 65.0,
+    "note": ""
+   },
+   {
+    "item": "line_fill_liquid",
+    "work_order_g": 0.0,
+    "recomputed_g": 70.96748038755231,
+    "note": "not in the work-order budget"
+   },
+   {
+    "item": "spray_hardware",
+    "work_order_g": 90.0,
+    "recomputed_g": 90.00000000000001,
+    "note": ""
+   },
+   {
+    "item": "spray_water",
+    "work_order_g": 150.0,
+    "recomputed_g": 150.0,
+    "note": ""
+   },
+   {
+    "item": "wiring_misc",
+    "work_order_g": 45.0,
+    "recomputed_g": 45.0,
+    "note": ""
+   },
+   {
+    "item": "TOTAL",
+    "work_order_g": 1872.0,
+    "recomputed_g": 1979.045384421892,
+    "note": ""
+   }
+  ],
+  "balance": {
+   "x_cg_target": 0.022277645840765522,
+   "x_cg_now": 0.022280515307978258,
+   "static_margin_now": 0.09001330225648983,
+   "static_margin_target": 0.09,
+   "balance_component": "battery",
+   "x_now": 0.2738,
+   "x_required": 0.27377418724616764,
+   "bag_x_now": 0.0223
+  },
+  "cl_max": {
+   "CL_max_trimmed": 0.8856200083507327,
+   "de_at_stall": -0.17808302779615476,
+   "alpha_stall": 0.25076625037577527,
+   "CL_max_clean": 0.9653076488972444,
+   "eta_critical": 0.28928571428571437
+  },
+  "servo_travel_times": {
+   "mini_9kg": 2.02519999999981,
+   "std_20kg": 1.0877999999999128,
+   "std_35kg": 0.7759999999999472,
+   "std_45kg_hv": 0.6467999999999614
+  },
+  "trim_ref": {
+   "de_ref_deg": -4.8897279666644184,
+   "alpha_deg": 7.002872249125368,
+   "CL": 0.4350828380459397,
+   "thrust_N": 1.8023727757415515
+  },
+  "stall": {
+   "v_stall_nominal": 11.886114086806522,
+   "v_stall_full": 12.035327099315502,
+   "cl_max_design": 0.89,
+   "v_stall_empty": 11.426790326936409,
+   "v_guard": 15.044158874144378
+  },
+  "speed_band": [
+   16.0,
+   18.0
+  ],
+  "aero": {
+   "CL0": -0.0044813495653203,
+   "CLa": 4.214984907079079,
+   "Cm0": 0.002353212831631226,
+   "Cma": 0.055952062900297916,
+   "Cma_wing": -0.01073410944110141,
+   "CLde": 0.8859036925114353,
+   "Cmde": -0.4075365635646507,
+   "x_np_m": 0.00286349235909848,
+   "x_np_wing_m": -0.0005493459717667904,
+   "CYb": -0.06413212007225962,
+   "Clb": -0.03994132432004689,
+   "Cnb": -0.016567760910137754,
+   "Clp": -0.4395626600560023,
+   "Cnp": -0.0816882358427253,
+   "CYp": 0.1393267371132007,
+   "CLq": 4.130676552820489,
+   "Cmq": -1.2554584699907285,
+   "Clr": 0.04771674512078661,
+   "Cnr": -0.0005469377691591345,
+   "CYr": -0.0007066779558571839,
+   "Clda": 0.266221616911865,
+   "Cnda": 0.01458239147883281
+  },
+  "aero_backend": "asb",
+  "inertia_nominal": {
+   "Ixx": 0.06509902073840113,
+   "Iyy": 0.06068530265791589,
+   "Izz": 0.12358655925412991,
+   "Ixz": -0.00018146422145353273
+  },
+  "roll_moment": {
+   "cell_Nm": 0.41187930000000006,
+   "parasitic_Nm": 0.01961329999999998,
+   "total_Nm": 0.43149260000000006,
+   "analytic_rho_Vc_g_arm_Nm": 0.4118793,
+   "parasitic_fraction": 0.04761904761904756,
+   "pitch_coupling_kgm": -2.354515962778997e-06
+  }
+ }
+}

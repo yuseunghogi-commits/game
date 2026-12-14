@@ -1,0 +1,20 @@
+item,work_order_g,recomputed_g,note
+airframe,602,602,
+tip_fins,0,16.24,not in the work-order budget
+landing_gear,0,79.7491,not in the work-order budget
+motor_prop,75,95,
+esc,35,35,
+battery,220,220,
+fc,30,30,
+avionics,55,61,
+elevon_servos,28,28,
+roll_unit_dry,176,157.9,
+pitch_unit_dry,61,61,
+cells_tubing,45,57.2867,
+roll_liquid,200,170,
+pitch_liquid,60,55,
+line_fill_liquid,0,42.8755,not in the work-order budget
+spray_hardware,90,90,
+spray_water,150,100,
+wiring_misc,45,45,
+TOTAL,1872,1946.05,

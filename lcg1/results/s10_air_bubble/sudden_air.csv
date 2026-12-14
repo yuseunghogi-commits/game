@@ -1,0 +1,7 @@
+case,guard_tripped,guard,detect_time_s,handback_delay_s,bank_max_deg,pitch_min_deg,pitch_max_deg,airspeed_min_mps,airspeed_max_mps,altitude_loss_m,recover_time_s,elevon_roll_share_end_pct,piston_recentre_time_s,mode_end,R-06,R-07
+"roll loop, 5 mL in the right half, in the syringe/line",False,none,n/a,n/a,25.2994,6.19057,6.56321,17.4627,17.5804,0,0,2.0644,n/a,LIQUID_FULL,True,
+"roll loop, 5 mL in the right half, in the cell",False,none,n/a,n/a,25.274,6.06678,6.35231,17.499,17.6252,0.0467911,0,2.0644,n/a,LIQUID_FULL,True,
+"roll loop, 5 mL in the left half, in the cell",False,none,n/a,n/a,25.5329,6.03985,6.34529,17.4999,17.6277,0.0506287,0,2.0644,n/a,LIQUID_FULL,True,
+"pitch loop, 5 mL in the nose half, in the syringe/line",False,none,n/a,n/a,25.3073,6.15653,6.8219,17.3802,17.5804,0,0,2.0644,n/a,LIQUID_FULL,True,
+"pitch loop, 5 mL in the nose half, in the cell",False,none,n/a,n/a,25.354,6.07156,7.271,17.2392,17.5804,0,0,2.0644,n/a,LIQUID_FULL,True,
+"pitch loop, 5 mL in the tail half, in the cell",False,none,n/a,n/a,25.2744,5.47242,6.46447,17.513,17.8158,0.320091,0,2.0644,n/a,LIQUID_FULL,True,

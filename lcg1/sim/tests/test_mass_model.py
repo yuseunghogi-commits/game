@@ -1,4 +1,5 @@
-"""Mass model: analytic checks of work order section 5.7 and bookkeeping."""
+"""Mass model: analytic checks of work order section 5.7, the mass budget and
+the batch model used by the 6-DOF simulation (FastMass)."""
 from __future__ import annotations
 
 import copy
@@ -6,9 +7,10 @@ import copy
 import numpy as np
 import pytest
 
+from sim import gear as gearlib
 from sim import sizing
 from sim.config import nested, load_config
-from sim.mass_model import MassModel
+from sim.mass_model import FastMass, MassModel
 
 
 def test_roll_moment_equals_rho_vc_g_arm(any_cfg):
@@ -141,12 +143,171 @@ def test_yaml_is_the_single_source_for_mass(cfg):
     assert MassModel(longer).roll.arm == pytest.approx(MassModel(cfg).roll.arm * 1.3 / cfg["wing"]["span_m"], rel=1e-9)
 
 
-def test_recomputed_budget_explains_the_difference_to_the_work_order(cfg):
-    """The work-order budget omitted the liquid that fills the lines."""
-    mp = MassModel(cfg).properties(0, 0, sizing.nominal_fill(cfg))
-    groups = mp.group_masses()
-    wo = cfg["work_order_baseline"]["mass_budget_g"]
-    assert groups["roll_liquid_lines"] > 0.040 and groups["pitch_liquid_lines"] > 0.010
+# ---------------------------------------------------------------------------
+# mass budget
+# ---------------------------------------------------------------------------
+def test_recomputed_budget_explains_the_difference_to_the_work_order(cfg_wo):
+    """Gate-1 finding: the work-order budget omitted the liquid that fills the lines."""
+    mm = MassModel(cfg_wo)
+    groups = mm.properties(0, 0, sizing.nominal_fill(cfg_wo)).group_masses()
+    wo = cfg_wo["work_order_baseline"]["mass_budget_g"]
+    rho = cfg_wo["constants"]["rho_liquid"]
+    # lines that are entered exactly as the work order has them
     for key in ("airframe", "motor_prop", "esc", "battery", "fc", "avionics", "elevon_servos", "roll_unit_dry",
                 "pitch_unit_dry", "spray_hardware", "spray_water", "wiring_misc"):
         assert groups[key] * 1e3 == pytest.approx(wo[key], abs=0.5), key
+    # the loop liquid is the displaced volume twice plus what never leaves the cells and syringes
+    for key, loop in (("roll_liquid", mm.roll), ("pitch_liquid", mm.pitch)):
+        assert groups[key] * 1e3 == pytest.approx(wo[key] + 2 * (loop.dead + loop.residual) * rho * 1e3, abs=0.5), key
+    # ... and the lines are full of liquid, which the work order did not count
+    assert "line_fill_liquid" not in wo
+    assert groups["line_fill_liquid"] * 1e3 > 60.0
+    full = mm.properties(0, 0, 1.0).mass
+    assert full > cfg_wo["limits"]["mass_cap_kg"]              # over the D-02 cap with the 200 mL tank
+    assert full * 1e3 == pytest.approx(2029.0, abs=1.5)        # the Gate-1 figure
+
+
+def test_budget_lines_sum_to_the_total(any_cfg):
+    mm = MassModel(any_cfg)
+    mp = mm.properties(0, 0, sizing.nominal_fill(any_cfg))
+    rows = sizing.budget_table(any_cfg, mp)
+    lines, total = rows[:-1], rows[-1]
+    assert total["item"] == "TOTAL"
+    assert [r["item"] for r in lines] == list(any_cfg["mass"]["budget_lines"])       # nothing outside the list
+    assert sum(r["recomputed_g"] for r in lines) == pytest.approx(total["recomputed_g"], rel=1e-12)
+    assert total["recomputed_g"] == pytest.approx(mp.mass * 1e3, rel=1e-12)
+    assert total["work_order_g"] == pytest.approx(sum(any_cfg["work_order_baseline"]["mass_budget_g"].values()))
+    assert all(r["recomputed_g"] >= 0.0 for r in lines)
+
+
+def test_budget_has_the_line_fill_liquid_and_the_landing_gear(flying_cfg):
+    """Gate-1 decisions 1 and 3: both are permanent lines of the budget."""
+    mm = MassModel(flying_cfg)
+    rows = {r["item"]: r for r in sizing.budget_table(flying_cfg, mm.properties(0, 0, sizing.nominal_fill(flying_cfg)))}
+    rho = flying_cfg["constants"]["rho_liquid"]
+    line_volume = sum(loop.volumes(0.0)[k] for loop in (mm.roll, mm.pitch) for k in ("line_plus", "line_minus"))
+    assert rows["line_fill_liquid"]["recomputed_g"] == pytest.approx(rho * line_volume * 1e3, rel=1e-9)
+    assert rows["line_fill_liquid"]["recomputed_g"] > 20.0
+    gear = sum(m for _, m, _ in gearlib.gear_items(flying_cfg))
+    assert rows["landing_gear"]["recomputed_g"] == pytest.approx(gear * 1e3, rel=1e-9)
+    assert rows["landing_gear"]["recomputed_g"] > 40.0
+    assert rows["tip_fins"]["recomputed_g"] > 0.0
+    for name in ("line_fill_liquid", "landing_gear", "tip_fins"):
+        assert rows[name]["work_order_g"] == 0.0 and rows[name]["note"] == "not in the work-order budget"
+
+
+def test_line_fill_does_not_move_with_the_pistons(any_cfg):
+    mm = MassModel(any_cfg)
+    ref = mm.properties(0, 0, 1.0).group_masses()["line_fill_liquid"]
+    for xr, xp in ((1, 1), (-1, 0.3), (0.2, -1)):
+        assert mm.properties(xr, xp, 0.3).group_masses()["line_fill_liquid"] == pytest.approx(ref, rel=1e-12)
+
+
+def test_full_tank_mass_against_the_cap(cfg, cfg_r80):
+    """D-02 [FIXED] with the landing gear on board.  R60 keeps the 50 g margin of Gate-1 decision 3;
+    R80 is inside the cap (decision 2) but without that margin."""
+    cap, margin = cfg["limits"]["mass_cap_kg"], sizing.spray_capacity(cfg)["required_margin_kg"]
+    m60, m80 = MassModel(cfg).properties(0, 0, 1.0).mass, MassModel(cfg_r80).properties(0, 0, 1.0).mass
+    assert m60 <= cap - margin + 1e-9
+    assert cap - margin < m80 <= cap
+    for c in (cfg, cfg_r80):
+        assert c["spray"]["tank_max_m3"] >= c["spray"]["tank_min_m3"] - 1e-12   # never below 100 mL
+
+
+# ---------------------------------------------------------------------------
+# FastMass (batch model of the 6-DOF simulation) against MassModel
+# ---------------------------------------------------------------------------
+def _fast_args(mm: MassModel, x_r: float, x_p: float, f_s: float, n: int = 1):
+    vr, vp = mm.roll.volumes(x_r), mm.pitch.volumes(x_p)
+    one = np.ones(n)
+    return (x_r * one, vr["cell_plus"] * one, vr["cell_minus"] * one, x_p * one, vp["cell_plus"] * one, vp["cell_minus"] * one,
+            f_s * mm.spray_max * one)
+
+
+def _about_cg(total, first, j_o):
+    """CG and inertia about the CG from (M, S, J_O) of one run."""
+    r = first / total
+    return r, j_o - total * (np.dot(r, r) * np.eye(3) - np.outer(r, r))
+
+
+STATES = [(0.0, 0.0, 1.0), (1.0, -1.0, 0.0), (-1.0, 1.0, 0.5), (0.35, -0.6, 0.75), (-0.8, 0.1, 0.02)]
+
+
+@pytest.mark.parametrize("state", STATES)
+def test_fast_mass_equals_mass_model(any_cfg, state):
+    mm = MassModel(any_cfg)
+    ref = mm.properties(*state)
+    total, first, j_o = FastMass(mm, 1).props(*_fast_args(mm, *state))
+    cg, j_cg = _about_cg(total[0], first[0], j_o[0])
+    assert total[0] == pytest.approx(ref.mass, rel=1e-12)
+    assert np.allclose(cg, ref.cg, atol=1e-12)
+    assert np.allclose(j_cg, ref.inertia, rtol=1e-10, atol=1e-12)
+
+
+def test_fast_mass_is_vectorised(mm):
+    """One call for N runs gives what N single calls give."""
+    args = [np.concatenate(cols) for cols in zip(*(_fast_args(mm, *s) for s in STATES))]
+    total, first, j_o = FastMass(mm, len(STATES)).props(*args)
+    for i, state in enumerate(STATES):
+        t1, s1, j1 = FastMass(mm, 1).props(*_fast_args(mm, *state))
+        assert total[i] == pytest.approx(t1[0], rel=1e-13)
+        assert np.allclose(first[i], s1[0], atol=1e-14) and np.allclose(j_o[i], j1[0], atol=1e-14)
+
+
+@pytest.mark.parametrize("error", [(0.010, 0.0, 0.0), (-0.020, 0.0, 0.0), (0.0, 0.010, 0.0), (0.005, -0.003, 0.002)])
+def test_fast_mass_bag_error_is_the_spray_position_error(mm, error):
+    """Spray bag off its station (Gate-1 decision 7): same result as MassModel with ``spray_pos_error``."""
+    state = (0.2, -0.3, 1.0)
+    ref = mm.properties(*state, spray_pos_error=error)
+    total, first, j_o = FastMass(mm, 1, bag_error=np.array([error])).props(*_fast_args(mm, *state))
+    cg, j_cg = _about_cg(total[0], first[0], j_o[0])
+    assert total[0] == pytest.approx(ref.mass, rel=1e-12)
+    assert np.allclose(cg, ref.cg, atol=1e-12)
+    assert np.allclose(j_cg, ref.inertia, rtol=1e-10, atol=1e-12)
+    # the CG moves by the water's share of the mass times the error, and not at all once the bag is empty
+    nominal = mm.properties(*state)
+    share = mm.rho_liquid * mm.spray_max / nominal.mass
+    assert np.allclose(ref.cg - nominal.cg, share * np.array(error), atol=1e-12)
+    empty = FastMass(mm, 1, bag_error=np.array([error])).props(*_fast_args(mm, 0.2, -0.3, 0.0))
+    assert np.allclose(empty[1][0] / empty[0][0], mm.properties(0.2, -0.3, 0.0).cg, atol=1e-12)
+
+
+def test_fast_mass_cg_shift_displaces_the_whole_distribution(mm):
+    """Build error ``cg_shift``: same mass, CG moved by exactly the shift, inertia about the CG unchanged."""
+    state = (0.5, 0.25, 0.6)
+    d = np.array([[0.004, -0.002, 0.001], [-0.010, 0.0, 0.0], [0.0, 0.0, 0.0]])
+    args = [np.repeat(a, 3) for a in _fast_args(mm, *state)]
+    t0, s0, j0 = FastMass(mm, 3).props(*args)
+    t1, s1, j1 = FastMass(mm, 3, cg_shift=d).props(*args)
+    assert np.allclose(t1, t0, rtol=1e-14)
+    for i in range(3):
+        cg0, jc0 = _about_cg(t0[i], s0[i], j0[i])
+        cg1, jc1 = _about_cg(t1[i], s1[i], j1[i])
+        assert np.allclose(cg1 - cg0, d[i], atol=1e-13)
+        assert np.allclose(jc1, jc0, rtol=1e-10, atol=1e-12)
+    assert np.allclose(j1[2], j0[2], atol=0.0) and np.allclose(s1[2], s0[2], atol=0.0)   # zero shift changes nothing
+
+
+def test_fast_mass_extra_mass_is_a_point_mass(mm):
+    state = (0.0, 0.0, 1.0)
+    m_e, r_e = 0.030, np.array([0.05, 0.20, -0.01])
+    t0, s0, j0 = FastMass(mm, 1).props(*_fast_args(mm, *state))
+    t1, s1, j1 = FastMass(mm, 1, extra_mass=np.array([m_e]), extra_pos=r_e[None, :]).props(*_fast_args(mm, *state))
+    assert t1[0] - t0[0] == pytest.approx(m_e, rel=1e-12)
+    assert np.allclose(s1[0] - s0[0], m_e * r_e, atol=1e-14)
+    assert np.allclose(j1[0] - j0[0], m_e * (np.dot(r_e, r_e) * np.eye(3) - np.outer(r_e, r_e)), atol=1e-14)
+
+
+def test_fast_mass_counts_only_the_liquid_that_is_on_board(mm):
+    """A half loop that has lost liquid (leak) is lighter by exactly that liquid; the cell that holds less
+    liquid carries less, the syringe side is unchanged."""
+    state = (0.0, 0.0, 1.0)
+    args = list(_fast_args(mm, *state))
+    half = mm.roll.half_volume
+    lost = 12e-6
+    t0, s0, _ = FastMass(mm, 1).props(*args)
+    leaky = list(args)
+    leaky[1] = args[1] - lost                               # plus cell of the roll loop holds 12 mL less
+    t1, s1, _ = FastMass(mm, 1).props(*leaky, half_r=(np.array([half - lost]), np.array([half])))
+    assert t0[0] - t1[0] == pytest.approx(mm.rho_liquid * lost, rel=1e-12)
+    assert np.allclose(s0[0] - s1[0], mm.rho_liquid * lost * mm.roll.cell_plus, atol=1e-14)

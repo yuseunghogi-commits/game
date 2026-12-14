@@ -1,0 +1,7 @@
+sigma_w_mps,controller,bank_rms_deg,bank_max_deg,sideslip_rms_deg,airspeed_err_rms_mps,airspeed_err_max_mps,altitude_err_max_m,heading_drift_max_deg,roll_piston_rms,roll_piston_saturated_pct,pitch_piston_rms,pitch_piston_saturated_pct,roll_piston_travel_per_s,pitch_piston_travel_per_s,roll_servo_current_mean_A,pitch_servo_current_mean_A,elevon_travel_deg_per_s,guard_trips
+0.5,ELEVON,0.210068,0.789519,0.718834,0.202627,0.67201,2.16657,9.26921,0,0,0,0,0,0,0.05,0.05,4.82842,0
+0.5,LIQUID_ROLL,0.713409,2.99942,0.712332,0.202469,0.672127,2.16201,10.2237,0.21428,0.0714286,0,0,1.11547,0,1.05024,0.05,2.14746,0
+0.5,LIQUID_FULL,0.716297,2.68071,0.703616,0.265477,0.906767,4.45211,10.297,0.215113,0.0357143,0.131586,0,1.11744,0.230157,1.05075,0.460202,0,0
+1,ELEVON,0.421814,1.57736,1.42638,0.408489,1.33766,4.36682,16.522,0,0,0,0,0,0,0.05,0.05,9.67012,0
+1,LIQUID_ROLL,1.89572,7.71281,1.37197,0.407814,1.33869,4.32775,29.1177,0.405115,8.13095,0,0,1.66598,0,1.41798,0.05,4.19278,0
+1,LIQUID_FULL,1.91804,8.4114,1.35492,0.536611,1.78309,8.93903,31.9741,0.40732,8.20238,0.249083,0,1.66313,0.460947,1.4188,0.476967,0,0
