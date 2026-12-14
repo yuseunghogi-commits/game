@@ -1,0 +1,19 @@
+item,work_order_g,recomputed_g,note
+airframe,602,602,
+motor_prop,75,75,
+esc,35,35,
+battery,220,220,
+fc,30,30,
+avionics,55,55,
+elevon_servos,28,28,
+roll_unit_dry,176,176,
+pitch_unit_dry,61,61,
+cells_tubing,45,66.0642,
+roll_liquid,200,210,plus 55.6 g filling the lines (next row)
+roll_liquid_lines,0,55.6357,not in the work-order budget
+pitch_liquid,60,65,plus 15.3 g filling the lines (next row)
+pitch_liquid_lines,0,15.3153,not in the work-order budget
+spray_hardware,90,90,
+spray_water,150,150,
+wiring_misc,45,45,
+TOTAL,1872,1979.02,

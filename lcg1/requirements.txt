@@ -1,0 +1,9 @@
+# LCG-1 simulation dependencies (Python >= 3.11)
+numpy>=1.26
+scipy>=1.11
+matplotlib>=3.8
+pyyaml>=6.0
+pytest>=8.0
+# Optional but recommended: vortex-lattice derivatives. Without it the
+# built-in VLM in sim/vlm_builtin.py is used (see sim/aero.py).
+aerosandbox>=4.2
