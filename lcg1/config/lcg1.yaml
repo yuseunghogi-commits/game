@@ -64,7 +64,7 @@ operating_limits:
   launch:
     headwind_max_mps: 3.0          # S14 disturbance cases flown up to this
     crosswind_max_mps: 3.0
-    tailwind_max_mps: 0.0          # launch into wind only (S14 flies a 3 m/s tailwind as a robustness case)
+    tailwind_max_mps: 0.0          # launch into wind only (S14 flies a tail wind of half the head-wind case as a robustness case)
 
 flight:
   # Liquid-mode reference speed.  Gate-1 decision 5: >= 17 m/s, exact value chosen by S12 (Monte Carlo) as the lowest
@@ -410,10 +410,15 @@ pitch_loop:
     state: as_built                  # as_built = before the neutral-point measurement; np_measured = after it (variant np_measured)
     fraction: 0.35                   # CALC setting fitted for the first flights: share of the stroke each way that keeps the static
                                      # margin inside the R-05 window for every as-built airframe (monte_carlo tolerances, worst corner),
-                                     # rounded down to `step`.  The software end stop (LCG_P_LIM) is the same number.
+                                     # rounded down to `step`.  The software end stop (LCGP_STOP) is the same number.
     fraction_after_np: 1.0           # CALC setting allowed once the neutral point has been measured (monte_carlo.after_np_measurement);
                                      # used by the variant np_measured
     step: 0.05                       # adjustment step of the stops (CAD: screw stops with a scale, Phase 4)
+    turn_study_fractions: [0.35, 0.45, 0.5, 0.55, 0.65, 0.75, 0.85, 0.95, 1.0]   # S19: settings at which the R-02 turn is flown
+                                     # (which setting the 25 deg turn in turbulence needs)
+    turn_mc_fractions: [0.35, 0.5, 0.55]   # S19 part B: the same turn over the uncertain as-built airframes (monte_carlo) at the
+                                     # worst-corner setting, at the largest setting with 100 % R-05 compliance in the
+                                     # 2000-airframe Monte Carlo of S17 (Gate-2 item 10 read literally) and one step above it
   syringe:
     bore_m: 0.022                    # EST
     dead_volume_m3: 1.0e-6
@@ -654,6 +659,8 @@ monte_carlo:                         # S12 (section 5.6).  Uniform +- ranges unl
     airspeed_noise_mps: 0.15         # EST error of one leg-averaged airspeed
     stroke_calibration_error: 0.03   # EST error of the CG shift per unit piston travel (volume calibration, mass)
     n_airframes: 2000
+    n_compliance_large: 200000       # S17: size of the static-only sample that shows how the "100 % of the sample" end-stop
+                                     # setting depends on the sample size (tolerances are bounded: it tends to the worst corner)
   seed: 20260
   mass_kg: 0.030                     # unmodelled mass at the nominal CG (the CG error is sampled separately)
   cg_x_m: 0.002                      # after balancing on a jig (test plan); larger errors are caught by the trim check
@@ -730,9 +737,13 @@ fc:
     mixer_check_tol_us: 15.0         # EST allowed difference between the script's and the firmware's elevon PWM (entry condition)
     log_every_n_cycles: 5            # EST LCG1 / LCG2 log lines at 10 Hz
     vm_instruction_count: 100000     # EST SCR_VM_I_COUNT (firmware default 10000 is too small for one 50 Hz cycle; TODO-VERIFY)
+    vm_basis: "estimate, 10 x the firmware default; not measured (the PC test mock does not count instructions). TODO-VERIFY with the run-time log of the firmware (SCR_DEBUG_OPTS bit 3)."
     heap_size_bytes: 400000          # EST SCR_HEAP_SIZE (firmware reports the size it needed; TODO-VERIFY)
+    heap_measured_pc_kB: 226         # PC measurement, 64-bit Lua 5.3 under the test mock, memory kept after loading the script
+                                     # (upper bound: includes the mock's side of the parameter tables)
+    heap_basis: "PC measurement in 64-bit Lua 5.3 under the test mock: about 226 kB kept after loading (upper bound), garbage between collections not measured on the board. 400 kB is about 1.8 x that. The board's own Lua build is not measured; the firmware reports the heap it needed (TODO-VERIFY)."
   # ArduPlane's roll / pitch controllers do not know that the script overrides the elevons: their integrators keep
-  # integrating an error the surfaces no longer answer (AP_FW_Controller::_get_rate_out, AC_PID::update_i; fc/API_NOTES.md 16)
+  # integrating an error the surfaces no longer answer (AP_FW_Controller::_get_rate_out, AC_PID::update_i; fc/API_NOTES.md 14a)
   # and the hand-back to ELEVON would start with a surface step.  The script therefore sets RLL_RATE_IMAX (liquid states)
   # and PTCH_RATE_IMAX (LIQUID_FULL) to 0 while it holds the axis and restores them when it lets go.  The trim the
   # integrators carried must then be in the servo trims: checked on entry.  Lead-engineer proposal for Gate 3;

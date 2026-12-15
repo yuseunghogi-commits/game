@@ -47,6 +47,7 @@ from .common import *  # noqa: F401,F403
 from .s12_monte_carlo import static_r05
 
 NAME = "s17_r05_end_stops"
+LARGE_SAMPLE_UP_TO = 0.60    # the large static sample covers the settings up to this share of the stroke
 ASSERTS = ["R-05"]
 N_STAGE = 4
 
@@ -72,8 +73,18 @@ def compliance(cfg, state: str, fractions, n: int, seed: int) -> list[dict]:
         r = static_r05(c, smp["perturb"], n, stop=float(f))
         rows.append({"tolerances": state, "end_stop_fraction": float(f), "R05_pass_pct": 100.0 * float(r["R-05"].mean()),
                      "sm_lowest_pct": float(r["sm_min_pct"].min()), "sm_highest_pct": float(r["sm_max_pct"].max()),
-                     "airframes": n})
+                     "airframes": n, "airframes_outside": int((~r["R-05"]).sum())})
     return rows
+
+
+def largest_full_compliance(rows) -> float | None:
+    """Largest end-stop setting of ``rows`` up to which every sampled airframe is inside the R-05 window."""
+    best = None
+    for r in sorted(rows, key=lambda x: x["end_stop_fraction"]):
+        if r["airframes_outside"] > 0:
+            break
+        best = float(r["end_stop_fraction"])
+    return best
 
 
 class Truth:
@@ -186,6 +197,15 @@ def run(cfg: dict) -> dict:
     comp = compliance(cfg, "as_built", fractions, n_static, int(mcfg["seed"]) + 171) \
         + compliance(cfg, "np_measured", fractions, n_static, int(mcfg["seed"]) + 172)
     report.write_csv(out / "end_stop_compliance.csv", comp)
+    # The tolerances are bounded (uniform), so the share of airframes outside the window above the worst-corner setting is
+    # small but not zero: whether a Monte Carlo shows "100 %" there depends on its size.  A large static sample shows it.
+    n_large = int(mcfg["np_measurement"].get("n_compliance_large", 0))
+    comp_large = compliance(cfg, "as_built", [f for f in fractions if f <= LARGE_SAMPLE_UP_TO + 1e-9], n_large,
+                            int(mcfg["seed"]) + 173) if n_large else []
+    if comp_large:
+        report.write_csv(out / "end_stop_compliance_large_sample.csv", comp_large)
+    full_ok = {"sample": {"airframes": n_static, "fraction": largest_full_compliance([r for r in comp if r["tolerances"] == "as_built"])},
+               "large_sample": {"airframes": n_large, "fraction": largest_full_compliance(comp_large) if comp_large else None}}
 
     def rate(state_, f):
         return next(r["R05_pass_pct"] for r in comp if r["tolerances"] == state_ and abs(r["end_stop_fraction"] - f) < 1e-9)
@@ -281,6 +301,13 @@ def run(cfg: dict) -> dict:
         f"- Setting allowed once the CG-to-neutral-point distance is known within +-{need_mm:.0f} mm: {100 * f1:.0f} %.",
         f"- This configuration (`{cfg['meta']['variant']}`) has the stops at {100 * float(es['fraction']):.0f} % (state `{state}`).", "",
         "Pass rate against the setting:", "", report.md_table(comp, digits=4), "",
+        f"Largest setting at which every airframe of the sample complies: {100 * full_ok['sample']['fraction']:.0f} % with {n_static} airframes"
+        + (f"; {100 * full_ok['large_sample']['fraction']:.0f} % with {n_large} airframes (static check only, same tolerances):"
+           if comp_large and full_ok["large_sample"]["fraction"] is not None else "."), "",
+        *( [report.md_table(comp_large, digits=5), "",
+            "- The tolerances are bounded, so above the worst-corner setting the share of airframes outside the window is small but not zero; "
+            "a larger sample finds them.  \"100 % of a Monte Carlo sample\" therefore tends to the worst-corner setting as the sample grows, "
+            "and the worst-corner value is the one that holds for every airframe within tolerance.", ""] if comp_large else [] ),
         "## B. Battery tray", "",
         f"- Travel +-{1e3 * tray['travel_m']:.0f} mm in {1e3 * tray['step_m']:.1f} mm steps; battery {1e3 * tray['battery_mass_kg']:.0f} g.  "
         f"CG correction +-{1e3 * tray['cg_shift_full_m']:.2f} mm (full tank; +-{1e3 * tray['cg_shift_empty_m']:.2f} mm empty) = "
@@ -292,7 +319,7 @@ def run(cfg: dict) -> dict:
         f"{1e3 * tray['nose_room_m']:.0f} mm short of the {1e3 * float(cfg['mass']['cg_target']['battery_tray']['nose_clearance_min_m']):.0f} mm "
         f"nose clearance line ({pf(tray['fits'])}; pod dimensions are estimates until Phase 4).", "",
         "## C. Neutral-point measurement with the pitch loop, ELEVON mode", "",
-        "Procedure (calm air, FBWA, ELEVON state; the script holds the pitch piston at a test position, `LCG_NP_XP`):", "",
+        "Procedure (calm air, FBWA, ELEVON state; the script holds the pitch piston at a test position, `LCG_TEST_XP`):", "",
         f"1. Level legs of {mcfg['np_measurement']['leg_time_s']:g} s each: {legs_txt}.  The piston positions are the end stops in force.",
         "2. For each leg note the mean elevon command (collective part, from the log), the mean airspeed and the aircraft mass.",
         "3. Fit `de = c0 + a (CL - CL_ref) + b dx` with `dx` = known CG shift of the piston position; CG-to-neutral-point distance = `(a / b) CL_ref`.",
@@ -326,7 +353,7 @@ def run(cfg: dict) -> dict:
         f"-> tolerance **{tol_full['tolerance_deg']:.2f} deg**, set by the {tol_full['set_by']}; meaningful: {'yes' if tol_full['meaningful'] else 'NO'}.  "
         f"It stays meaningful as long as the free play of the elevon linkage is below {tol_full['free_play_allowed_deg']:.1f} deg at the surface "
         "(value to measure).", "",
-        "Files: `end_stop_compliance.csv`, `np_measurement.csv`, `np_measurement_summary.csv`, `end_stops.json`, `end_stops.png`.", ""]
+        "Files: `end_stop_compliance.csv`, `end_stop_compliance_large_sample.csv`, `np_measurement.csv`, `np_measurement_summary.csv`, `end_stops.json`, `end_stops.png`.", ""]
     write_md(out, "s17.md", md)
     ok_final = [r for r in final if r["full_travel"]]
     report.update_summary(NAME, cfg, (
@@ -335,5 +362,6 @@ def run(cfg: dict) -> dict:
         f"the widened stops in {len(ok_final)} of {len(final)} error/repeat combinations; trim-check tolerance {tol['tolerance_deg']:.2f} deg "
         f"(set by the {tol['set_by']})."))
     return {"passed": passed, "requirements": {"R-05": bool(checks["initial_stops_100pct_as_built"] and checks["yaml_setting_matches_state"])},
-            "checks": checks, "stops": stops, "compliance": comp, "battery_tray": tray, "np_measurement": study["rows"], "np_summary": final,
+            "checks": checks, "stops": stops, "compliance": comp, "compliance_large_sample": comp_large, "full_compliance_up_to": full_ok,
+            "battery_tray": tray, "np_measurement": study["rows"], "np_summary": final,
             "np_bias_mm": study["bias_mm"], "vertical_offset_correction_mm": study["vertical_offset_correction_mm"], "trim_check": tol, "trim_check_after_np": tol_full, "dir": str(out)}

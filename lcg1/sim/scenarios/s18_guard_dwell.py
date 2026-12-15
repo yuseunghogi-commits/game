@@ -233,6 +233,10 @@ def run(cfg: dict) -> dict:
 
     passed = all(checks.values())
     w20 = None if limit_sigma is None else limit_sigma / float(st["sigma_w_per_wind_6m"])
+
+    def dwell_txt(x):
+        """A selected dwell time, or the plain statement that no candidate meets the nuisance-trip rule."""
+        return "none (no candidate meets the rule)" if x is None else f"{x} s"
     md = header("S18 saturation-guard dwell time (Gate-2 decisions E, 9)", cfg) + [
         f"Pitch end stops at {100 * float(cfg['pitch_loop']['end_stop']['fraction']):.0f} % of the stroke "
         f"(state `{cfg['pitch_loop']['end_stop'].get('state', 'as_built')}`).  {off['n_seed']} gust series per turbulence level, flown straight "
@@ -256,9 +260,11 @@ def run(cfg: dict) -> dict:
             f"(variant `np_measured`).  With the stops at {100 * float(cfg['pitch_loop']['end_stop']['fraction']):.0f} % the guards trip in "
             f"{turn_trip:.0f} % of the 25 deg turns at the R-02 turbulence level (the pitch loop has too little travel for that turn) and in "
             f"{straight_trip:.0f} % of the straight runs up to twice that level."]),
-        f"- Roll dwell selected: **{sel['roll']} s** (YAML {yaml_dwell['roll']:g} s); pitch dwell selected: **{sel['pitch']} s** "
+        f"- Roll dwell selected: **{dwell_txt(sel['roll'])}** (YAML {yaml_dwell['roll']:g} s); pitch dwell selected: **{dwell_txt(sel['pitch'])}** "
         f"(YAML {yaml_dwell['pitch']:g} s).",
-        f"- Turbulence limit for liquid mode: sigma_w <= **{limit_sigma} m/s** (trip rate of all guards together <= {lim:g} %)."
+        (f"- Turbulence limit for liquid mode: sigma_w <= **{limit_sigma} m/s** (trip rate of all guards together <= {lim:g} %)."
+         if limit_sigma is not None else
+         f"- Turbulence limit for liquid mode: **no level meets the rule** (trip rate of all guards together <= {lim:g} %) with these end stops.")
         + (f"  With the low-altitude Dryden relation sigma_w = {st['sigma_w_per_wind_6m']} x (mean wind at 6 m) this corresponds to a mean wind of "
            f"about {w20:.0f} m/s; the operating limit in the YAML is set well below that (see `operating_limits`)." if w20 else ""),
         "- Checks: " + ", ".join(f"`{k}` {pf(v)}" for k, v in checks.items()) + ".", "",
@@ -266,9 +272,9 @@ def run(cfg: dict) -> dict:
         "`guard_dwell.json`, `guard_dwell.png`.", ""]
     write_md(out, "s18.md", md)
     report.update_summary(NAME, cfg, (
-        f"saturation-guard dwell: roll {sel['roll']} s, pitch {sel['pitch']} s selected (YAML {yaml_dwell['roll']:g} / {yaml_dwell['pitch']:g} s); "
+        f"saturation-guard dwell selected: roll {dwell_txt(sel['roll'])}, pitch {dwell_txt(sel['pitch'])} (YAML {yaml_dwell['roll']:g} / {yaml_dwell['pitch']:g} s); "
         f"leak altitude loss with them {leak_loss('roll', yaml_dwell['roll']) if yaml_dwell['roll'] in dw['roll'] else float('nan'):.1f} m (roll), "
         f"{leak_loss('pitch', yaml_dwell['pitch']) if yaml_dwell['pitch'] in dw['pitch'] else float('nan'):.1f} m (pitch); turbulence limit for "
-        f"liquid mode sigma_w {limit_sigma} m/s."))
+        + (f"liquid mode sigma_w {limit_sigma} m/s." if limit_sigma is not None else "liquid mode: no level meets the rule with these end stops.")))
     return {"passed": passed, "requirements": {}, "checks": checks, "selected": sel, "limit_sigma": limit_sigma, "nuisance": tabs,
             "all_guards": all_rows, "leaks": leaks, "selection": sel_rows, "dir": str(out)}

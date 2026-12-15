@@ -672,7 +672,7 @@ Value list of the parameter: [AP_Airspeed_Params.cpp#L45](https://github.com/Ard
 | Storage | microSD on SDMMC1, FATFS ([MatekH743/hwdef.dat#L163](https://github.com/ArduPilot/ardupilot/blob/Plane-4.7.3/libraries/AP_HAL_ChibiOS/hwdef/MatekH743/hwdef.dat#L163), [MatekH743/hwdef.dat#L217](https://github.com/ArduPilot/ardupilot/blob/Plane-4.7.3/libraries/AP_HAL_ChibiOS/hwdef/MatekH743/hwdef.dat#L217)) | SD card on SPI2, FATFS ([MatekH7A3-Wing/hwdef.dat#L9](https://github.com/ArduPilot/ardupilot/blob/Plane-4.7.3/libraries/AP_HAL_ChibiOS/hwdef/MatekH7A3-Wing/hwdef.dat#L9), [MatekH7A3-Wing/hwdef.dat#L11](https://github.com/ArduPilot/ardupilot/blob/Plane-4.7.3/libraries/AP_HAL_ChibiOS/hwdef/MatekH7A3-Wing/hwdef.dat#L11)); no dataflash device in this target |
 | OSD | MAX7456, `OSD_TYPE` default 1 | AT7456E, `OSD_TYPE` default 1 ([MatekH7A3/hwdef.inc#L153](https://github.com/ArduPilot/ardupilot/blob/Plane-4.7.3/libraries/AP_HAL_ChibiOS/hwdef/MatekH7A3/hwdef.inc#L153)) |
 
-H7A3-WING claims received with the work order, compared with hwdef and README:
+H7A3-WING facts stated in the Gate-2 decision (item 13, from the manufacturer's product page), compared with hwdef and README:
 
 | Claim | Result |
 |---|---|

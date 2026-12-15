@@ -175,15 +175,17 @@ def test_no_design_numbers_duplicated_in_scenarios():
             assert not re.search(pat, text), f"{path.relative_to(ROOT)} contains a hard-coded design value {pat}"
 
 
-def test_obsolete_phase1_files_are_gone():
+def test_obsolete_files_of_earlier_gates_are_gone():
+    """The generators of the frozen Gate-1 and Gate-2 reports are in the git history only: the results they read have
+    been recomputed since, so running them again would rewrite a record with numbers it never had."""
     for rel in ("config/variants/gate1_recommended.yaml", "tools/adopt_recommended.py", "tools/make_gate1_report.py",
-                "tools/balance_writeback.py"):
+                "tools/balance_writeback.py", "tools/make_gate2_report.py"):
         assert not (ROOT / rel).exists(), rel
     for path in list((ROOT / "sim").rglob("*.py")) + list((ROOT / "tools").glob("*.py")):
         if "tests" in path.parts:
             continue
         text = path.read_text(encoding="utf-8")
-        for word in ("gate1_recommended", "adopt_recommended", "make_gate1_report", "balance_writeback"):
+        for word in ("gate1_recommended", "adopt_recommended", "make_gate1_report", "balance_writeback", "make_gate2_report"):
             assert word not in text, f"{path.relative_to(ROOT)} still refers to {word}"
 
 

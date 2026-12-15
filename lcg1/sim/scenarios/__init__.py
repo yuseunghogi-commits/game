@@ -20,4 +20,5 @@ REGISTRY = {
     "s16": "s16_adverse_yaw",
     "s17": "s17_r05_end_stops",
     "s18": "s18_guard_dwell",
+    "s19": "s19_turn_vs_stops",
 }

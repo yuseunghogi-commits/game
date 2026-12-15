@@ -8,6 +8,7 @@
   {
    "case": "bank: rolling gust 1.2 rad/s into a right turn, full tank",
    "guard": "none",
+   "guard_before_failure": "agl",
    "detect_time_s": NaN,
    "handback_delay_s": NaN,
    "airspeed_filter_lag_s": NaN,
@@ -27,6 +28,7 @@
   {
    "case": "bank: rolling gust 1.2 rad/s into a right turn, empty tank",
    "guard": "agl",
+   "guard_before_failure": "none",
    "detect_time_s": -2.0961010704922955e-13,
    "handback_delay_s": 0.08000000000000007,
    "airspeed_filter_lag_s": NaN,
@@ -46,6 +48,7 @@
   {
    "case": "bank: rolling gust 1.2 rad/s into a left turn, full tank",
    "guard": "bank",
+   "guard_before_failure": "none",
    "detect_time_s": 0.6199999999997772,
    "handback_delay_s": 0.08000000000000007,
    "airspeed_filter_lag_s": NaN,
@@ -65,6 +68,7 @@
   {
    "case": "bank: rolling gust 1.6 rad/s into a right turn, full tank",
    "guard": "none",
+   "guard_before_failure": "agl",
    "detect_time_s": NaN,
    "handback_delay_s": NaN,
    "airspeed_filter_lag_s": NaN,
@@ -84,6 +88,7 @@
   {
    "case": "pitch: 7 m/s down-gust, straight",
    "guard": "none",
+   "guard_before_failure": "none",
    "detect_time_s": NaN,
    "handback_delay_s": NaN,
    "airspeed_filter_lag_s": NaN,
@@ -103,6 +108,7 @@
   {
    "case": "height: pilot descends through the floor",
    "guard": "agl",
+   "guard_before_failure": "none",
    "detect_time_s": 4.139999999999702,
    "handback_delay_s": 0.0799999999999983,
    "airspeed_filter_lag_s": NaN,
@@ -122,6 +128,7 @@
   {
    "case": "airspeed: 5 m/s tail gust, straight",
    "guard": "airspeed_low",
+   "guard_before_failure": "none",
    "detect_time_s": 0.8599999999997721,
    "handback_delay_s": 0.06000000000022787,
    "airspeed_filter_lag_s": 0.5599999999997713,
@@ -141,6 +148,7 @@
   {
    "case": "RC failsafe, straight",
    "guard": "failsafe",
+   "guard_before_failure": "none",
    "detect_time_s": 0.019999999999789964,
    "handback_delay_s": 0.08000000000000007,
    "airspeed_filter_lag_s": NaN,
@@ -160,6 +168,7 @@
   {
    "case": "flight-mode change, 25 deg turn",
    "guard": "none",
+   "guard_before_failure": "agl",
    "detect_time_s": NaN,
    "handback_delay_s": NaN,
    "airspeed_filter_lag_s": NaN,
@@ -179,6 +188,7 @@
   {
    "case": "script error, 25 deg turn",
    "guard": "none",
+   "guard_before_failure": "agl",
    "detect_time_s": NaN,
    "handback_delay_s": NaN,
    "airspeed_filter_lag_s": NaN,
@@ -317,5 +327,30 @@
    "R-06": true,
    "R-07": null
   }
+ ],
+ "guard_cases_not_reached": [
+  {
+   "case": "bank: rolling gust 1.2 rad/s into a right turn, full tank",
+   "guard_before_event": "agl",
+   "lead_s": 0.34000000000020236
+  },
+  {
+   "case": "bank: rolling gust 1.6 rad/s into a right turn, full tank",
+   "guard_before_event": "agl",
+   "lead_s": 0.34000000000020236
+  },
+  {
+   "case": "flight-mode change, 25 deg turn",
+   "guard_before_event": "agl",
+   "lead_s": 0.34000000000020236
+  },
+  {
+   "case": "script error, 25 deg turn",
+   "guard_before_event": "agl",
+   "lead_s": 0.34000000000020236
+  }
+ ],
+ "guard_cases_without_trip": [
+  "pitch: 7 m/s down-gust, straight"
  ]
 }

@@ -163,7 +163,9 @@ Defaults are generated into the block at the top of `lcg1.lua`.
 
 | Parameter | What to do |
 |---|---|
-| `SERVOn_MIN` / `_MAX` / `_TRIM` of both elevons | full travel = `LCG_ELV_THROW` at the surface, trim = surface in line with the wing |
+| `SERVOn_MIN` / `_MAX` of both elevons | full travel = `LCG_ELV_THROW` at the surface |
+| `SERVOn_TRIM` of both elevons | the cruise trim (reflex): first by the linkage on the bench (`LCG_ELV_REFLEX` at the surface), then by the trim flight of section 3a |
+| `LCG_ELV_REFLEX` | surface angle measured on the bench with both elevon outputs at `SERVOn_TRIM`, after the trim flight |
 | `LCG_ELV_THROW` | measured surface angle at full servo travel |
 | `SERVOn_MIN` / `_MAX` / `_TRIM` of both piston servos | PWM at which the carriage is at -1 / +1 / centre; lever angle at the ends = `LCGR_TRAVEL` / `LCGP_TRAVEL` |
 | `LCG_FB_R_LO/HI`, `LCG_FB_P_LO/HI` | sensor reading with the carriage at -1 and +1 |
@@ -175,6 +177,24 @@ Defaults are generated into the block at the top of `lcg1.lua`.
 | `SPR_TANK_ML` | the volume actually filled in |
 | pump curve (generated block of `lcg1.lua`) | bench calibration of command against flow; change `spray.pump.curve` in the YAML and regenerate |
 | FBWA tuning (`RLL_RATE_*`, `PTCH_RATE_*`, `RLL2SRV_*`, `PTCH2SRV_*`) | not generated: the simulation uses a stand-in attitude controller; tune in flight |
+
+### 3a. Trim flight for the integrator hold (lead-engineer proposal, `fc/API_NOTES.md` 14a)
+
+While the script overrides the elevons it holds the firmware's roll / pitch integrators at zero (`LCG_FW_IHOLD`), so the
+trim those integrators normally carry has to be in the servo trims.  Once per airframe, and again after any change of
+the CG, the linkage or the reference speed:
+
+1. Set `SERVO_AUTO_TRIM = 1`.  The script refuses both liquid states while it is on (block code 4).
+2. Fly FBWA straight and level at `LCG_V_REF` (17.5 m/s) in calm air, pistons centred, for a few minutes.
+3. Land, set `SERVO_AUTO_TRIM = 0`, read `SERVOn_TRIM` of both elevons and measure the surface angle at that PWM: this is `LCG_ELV_REFLEX`.
+4. Check flight: the script lets LIQUID_FULL in only if the long average of the firmware's elevator demand is within `LCG_FW_ITOL` (1 deg); otherwise it reports block code 18 ("FBWA trim not in servo trims") and the trim flight is repeated.
+
+Not verified on hardware or in SITL (open items).
+
+### 3b. Script memory and run time
+
+`SCR_HEAP_SIZE` = 400000 bytes (firmware default on both boards: 200000).  Basis: PC measurement in 64-bit Lua 5.3 under the test mock: about 226 kB kept after loading (upper bound), garbage between collections not measured on the board. 400 kB is about 1.8 x that. The board's own Lua build is not measured; the firmware reports the heap it needed (TODO-VERIFY).
+`SCR_VM_I_COUNT` = 100000 (firmware default 10000).  Basis: estimate, 10 x the firmware default; not measured (the PC test mock does not count instructions). TODO-VERIFY with the run-time log of the firmware (SCR_DEBUG_OPTS bit 3).
 
 ## 4. Boards
 

@@ -1,6 +1,6 @@
 """Lua-in-the-loop: the real ``fc/lcg1.lua`` flies the 6-DOF simulation of ``sim/flight.py``.
 
-    PYTHONPATH=. python fc/tests/lua_in_loop.py            # writes results/lua_in_loop/
+    PYTHONPATH=. python fc/tests/lua_in_loop.py            # writes results/lua_in_loop__np_measured/
 
 The simulation's own controller (``sim/control.py``) is kept, but only as the stand-in for ArduPlane in FBWA with a
 pilot: its switch input is held at ELEVON, so it never takes part in the liquid states.  Its elevon and throttle
@@ -280,11 +280,11 @@ def main() -> int:
         "The Lua script flies the simulation through the mock firmware (see the module text of `fc/tests/lua_in_loop.py`). "
         "The FBWA stand-in is the simulation's elevon controller, not ArduPlane: hand-back sizes show the mechanism only.", "",
         f"## Bank capture (R-01 limits: overshoot <= {100 * r01['overshoot_max']:.0f} %, settle <= {r01['settle_time_s']:.0f} s) — "
-        f"Lua within limits: {ok_cap}", "", report.md_table(cap, digits=2), "",
-        f"## 360 deg turn in LIQUID_FULL — Lua completes it in a liquid state: {ok_turn}", "", report.md_table(trn, digits=2), "",
+        f"Lua within limits: {ok_cap}", "", report.md_table(cap, digits=3), "",
+        f"## 360 deg turn in LIQUID_FULL — Lua completes it in a liquid state: {ok_turn}", "", report.md_table(trn, digits=3), "",
         "## Hand-back of the elevons to FBWA", "",
         "The turn continues after the hand-back, so some pitch and bank movement is the turn itself; compare the three controllers.", "",
-        report.md_table(hb, digits=2), "",
+        report.md_table(hb, digits=3), "",
         f"Largest elevator step in the first 0.5 s: integrators held {max(r['elevator_step_deg'] for r in held):.2f} deg, "
         f"left running {max(r['elevator_step_deg'] for r in free):.2f} deg.  Largest altitude loss: held "
         f"{max(r['altitude_loss_m'] for r in held):.1f} m, left running {max(r['altitude_loss_m'] for r in free):.1f} m.", "",

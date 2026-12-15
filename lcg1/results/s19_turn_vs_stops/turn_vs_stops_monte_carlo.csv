@@ -1,0 +1,4 @@
+end_stop_fraction,airframes,entered_LIQUID_FULL,refused_by_trim_check,R-02_pass_pct_of_entered,R-03_pass_pct_of_entered,R-02_and_R-03_pass_pct_of_all,guard_trips,pitch_saturation_trips,airspeed_err_p95_mps,R-05_static_pass_pct,trim_check_tolerance_deg
+0.35,500,386,114,79.7927,79.5337,61.4,78,78,1.54024,100,0.35
+0.5,500,386,114,97.4093,96.8912,74.8,10,10,1.18523,99.8,0.35
+0.55,500,386,114,98.9637,98.7047,76.2,4,4,1.1239,99.2,0.35

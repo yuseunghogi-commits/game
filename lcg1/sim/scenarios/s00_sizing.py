@@ -1,6 +1,7 @@
 """S0 — sizing re-check (work order section 3 table, R-08, D-09, thrust) and
-the configuration rules added by the Gate-1 decisions: 50 g margin to the mass
-cap with the landing gear, spray capacity, gear layout, trim-check tolerance,
+the configuration rules added by the gate decisions: margin to the mass cap
+(Gate-2 item 2), spray capacity, bungee-launch and belly-landing hardware and
+its clearances (Gate-2 decision A and item 6), trim-check tolerance,
 directional-stability target.
 
 Writes <results>/s00_sizing[__variant]/: sizing.md, sizing_table.csv,

@@ -95,7 +95,8 @@ def recovery_metrics(cfg: dict, log: dict, k: int, t_fail: float, h0: float, par
     phi_cmd = deg(log["phi_cmd"][k])
     mode = log["mode"][k]
     t_trip = float(log["t_trip"][k])
-    tripped = bool(np.isfinite(t_trip) and t_trip >= t_fail - 1e-6)
+    early = bool(np.isfinite(t_trip) and t_trip < t_fail - 1e-6)     # a guard had latched ELEVON before the event: case not reached
+    tripped = bool(np.isfinite(t_trip) and not early)
     par = par or ctl.controller_params(cfg)
     ok = (np.abs(phi - phi_cmd) <= bank_tol) & (np.abs(log["h_dot"][k]) <= hdot_tol) & (v >= par["v_guard"]) & (log["excess"][k] <= 0.0)
     win = int(round(3.0 / dt))
@@ -142,8 +143,9 @@ def recovery_metrics(cfg: dict, log: dict, k: int, t_fail: float, h0: float, par
     if tripped:
         j = min(i_trip + 1, len(t) - 1)
         cmd_zero = bool(abs(log["xr_cmd"][k, j]) < 1e-6 and abs(log["xp_cmd"][k, j]) < 1e-6)
-    # a guard can trip before the failure is injected (e.g. the pitch-saturation guard in a turn with the pitch
-    # end stops at their initial setting): then there is no "before the guard" interval
+    # a guard can trip before the failure is injected (e.g. the height or the pitch-saturation guard in a turn with the
+    # pitch end stops at their initial setting): the planned event then meets an aircraft that is already back on its
+    # elevons.  Such a case counts as "no guard trip" for the event and is reported as not reached (guard_before_failure).
     before_guard = (t >= t_fail) & (t <= t_trip) if tripped else np.zeros(len(t), dtype=bool)
     out = {"guard_tripped": tripped, "guard": ctl.GUARD_NAMES[reason] if tripped else "none",
            "detect_time_s": (t_trip - t_fail) if tripped else np.nan,
@@ -153,7 +155,8 @@ def recovery_metrics(cfg: dict, log: dict, k: int, t_fail: float, h0: float, par
            "altitude_loss_m": alt_loss, "altitude_min_m": float(h[after].min()),
            "altitude_at_guard_m": float(h[i_trip]) if tripped else np.nan,
            "altitude_loss_before_guard_m": float(h[i_f] - h[before_guard].min()) if before_guard.any() else np.nan,
-           "guard_before_failure": bool(tripped and t_trip < t_fail - 1e-9),
+           "guard_before_failure": ctl.GUARD_NAMES[int(log["reason_final"][k])] if early else "none",
+           "guard_before_failure_lead_s": (t_fail - t_trip) if early else np.nan,
            "altitude_loss_after_guard_m": float(h[i_trip] - h[t >= t_trip].min()) if tripped else np.nan,
            "bank_at_guard_deg": float(abs(phi[i_trip])) if tripped else np.nan,
            "recover_time_s": t_rec, "stable_at_end": stable_end,

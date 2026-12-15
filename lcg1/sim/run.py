@@ -36,7 +36,7 @@ def main(argv=None) -> int:
             return 2
         mod = importlib.import_module(f"sim.scenarios.{modname}")
         res = mod.run(cfg)
-        if res.get("dir"):   # machine-readable copy of what the scenario returned (read by tools/make_gate2_report.py)
+        if res.get("dir"):   # machine-readable copy of what the scenario returned (read by tools/make_gate3_report.py)
             report.write_json(pathlib.Path(res["dir"]) / "result.json", {k: v for k, v in res.items() if k != "dir"})
         print(f"[{modname}] variant={cfg['meta']['variant']} -> {'PASS' if res.get('passed') else 'see report'}; "
               f"output: {res.get('dir')}")

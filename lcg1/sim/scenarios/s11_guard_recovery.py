@@ -82,7 +82,7 @@ def run(cfg: dict) -> dict:
         flowing = np.where((log["spray_flow"][k] > 1e-8) & (log["t"] >= F.T_FAIL))[0]
         r["spray_runs_on_for_s"] = float(log["t"][flowing[-1]] - F.T_FAIL) if len(flowing) else 0.0
         r["x_cg_shift_mm"] = 1e3 * float(log["x_cg"][k, -1] - log["x_cg"][k, i_f])
-    cols_a = ("case", "guard", "detect_time_s", "handback_delay_s", "airspeed_filter_lag_s", "centre_cmd_immediate", "piston_recentre_time_s",
+    cols_a = ("case", "guard", "guard_before_failure", "detect_time_s", "handback_delay_s", "airspeed_filter_lag_s", "centre_cmd_immediate", "piston_recentre_time_s",
               "bank_max_deg", "pitch_min_deg", "pitch_max_deg", "airspeed_min_mps", "altitude_at_guard_m", "altitude_loss_after_guard_m",
               "altitude_min_m", "recover_time_s", "R-06", "R-07")
     cols_b = ("case", "guard", "handback_delay_s", "elevons_live_at_end", "roll_piston_end", "pitch_piston_end", "bank_max_deg", "airspeed_min_mps",
@@ -96,6 +96,10 @@ def run(cfg: dict) -> dict:
     p7 = bool(len(with_r7) >= 7 and all(r["R-07"] for r in with_r7) and all(r["guard_tripped"] for r in ra))
     p6 = bool(all(r["R-06"] for r in rb) and all(r["elevons_live_at_end"] or r["mode_end"] == "LIQUID_FULL" and "pump" in r["case"] for r in rb))
     bank = [r for r in ra if r["case"].startswith("bank")]
+    bank_trip = [r for r in bank if r["guard_tripped"]]
+    bank_loss = [r["altitude_loss_after_guard_m"] for r in bank_trip]
+    early = [r for r in ra if r["guard_before_failure"] != "none"]                         # planned event not reached
+    no_trip = [r for r in ra if not r["guard_tripped"] and r["guard_before_failure"] == "none"]   # event flown, guard limit not reached
     F.plot_cases(out / "bank_guard.png", ra, [r["case"] for r in bank], f"S11 bank guard near the {floor:.0f} m floor ({cfg['meta']['variant']})", span=10.0)
     F.plot_cases(out / "other_guards.png", ra, [r["case"] for r in ra if not r["case"].startswith("bank")][:6],
                  f"S11 other guard conditions ({cfg['meta']['variant']})", span=14.0)
@@ -113,9 +117,16 @@ def run(cfg: dict) -> dict:
         f"**R-06 (RC loss, script crash, pump stuck on): {pf(p6)}**.", "",
         "## A. Guard conditions", "",
         f"Start height {floor + 5:.0f} m (floor of the liquid modes {floor:.0f} m).", "",
-        f"- Bank guard: tripped at 45 deg, largest bank {max(r['bank_max_deg'] for r in bank):.1f} deg, height lost after the guard at most "
-        f"{max(r['altitude_loss_after_guard_m'] for r in bank):.1f} m, lowest height {min(r['altitude_min_m'] for r in bank):.1f} m, controlled flight again "
-        f"{max(r['recover_time_s'] for r in bank):.1f} s after the guard.",
+        (f"- Bank-gust cases in which a guard tripped at the event ({len(bank_trip)} of {len(bank)}): largest bank "
+         f"{max(r['bank_max_deg'] for r in bank_trip):.1f} deg, height lost after the guard at most {max(bank_loss):.1f} m, lowest height "
+         f"{min(r['altitude_min_m'] for r in bank_trip):.1f} m, controlled flight again {max(r['recover_time_s'] for r in bank_trip):.1f} s after the guard."
+         if bank_trip else "- No bank-gust case reached its event with the aircraft still in a liquid state."),
+        *([f"- **{len(early)} of {len(ra)} cases were not reached**: a guard had already latched the aircraft to ELEVON before the planned event ("
+           + "; ".join(f"{r['case']}: {r['guard_before_failure']} guard {r['guard_before_failure_lead_s']:.2f} s before the event" for r in early)
+           + ").  The planned guard is therefore not demonstrated in these cases and R-07 is not shown for this configuration.  "
+           "With the pitch end stops at their initial setting the 25 deg turn in LIQUID_FULL does not hold its height (S3, S19); "
+           f"the cases start {floor + 5:.0f} m up, so the height guard acts first."] if early else []),
+        *([f"- {len(no_trip)} case(s) were flown but did not reach the guard limit: " + "; ".join(r["case"] for r in no_trip) + "."] if no_trip else []),
         (f"- The airspeed guards use the filtered airspeed (time constant {cfg['flight']['airspeed_filter_tau_s']:.1f} s): the guard came "
          f"{max(lag):.2f} s after the unfiltered airspeed crossed the limit.  This lag is in addition to the 0.3 s of R-07 and is covered by the "
          "margin between the guard speed (1.25 x stall) and the stall." if lag else "- The airspeed case did not trip the airspeed guard."),
@@ -138,6 +149,12 @@ def run(cfg: dict) -> dict:
     write_md(out, "s11.md", md)
     report.update_summary(NAME, cfg, (
         f"{len(with_r7)} guard / crash cases: hand-back {max(hb):.2f} s max (limit {r7['revert_time_s']:.1f} s), pistons re-centred in <= {max(rec):.2f} s "
-        f"-> R-07 {pf(p7)}; bank guard near the floor: {max(r['altitude_loss_after_guard_m'] for r in bank):.1f} m lost; RC loss / script crash / pump "
-        f"stuck on -> R-06 {pf(p6)}."))
-    return {"passed": bool(p6 and p7), "requirements": {"R-06": p6, "R-07": p7}, "guards": ta, "failures": tb, "dir": str(out)}
+        f"-> R-07 {pf(p7)}; " + (f"bank guard near the floor: {max(bank_loss):.1f} m lost; " if bank_loss else "")
+        + (f"{len(early)} of {len(ra)} guard cases not reached (a guard had already put the aircraft back on its elevons before the event: "
+           f"{', '.join(sorted({r['guard_before_failure'] for r in early}))}); " if early else "")
+        + (f"{len(no_trip)} guard case(s) did not reach the guard limit; " if no_trip else "")
+        + f"RC loss / script crash / pump stuck on -> R-06 {pf(p6)}."))
+    return {"passed": bool(p6 and p7), "requirements": {"R-06": p6, "R-07": p7}, "guards": ta, "failures": tb,
+            "guard_cases_not_reached": [{"case": r["case"], "guard_before_event": r["guard_before_failure"],
+                                         "lead_s": r["guard_before_failure_lead_s"]} for r in early],
+            "guard_cases_without_trip": [r["case"] for r in no_trip], "dir": str(out)}

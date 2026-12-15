@@ -505,6 +505,7 @@ def board_checks(cfg: dict, board: dict) -> list[dict]:
 # fc/lcg1_params.md
 # ----------------------------------------------------------------------------------------------
 def params_md(cfg: dict, tables: list[dict], boards: dict, par: dict) -> str:
+    fh, sc = cfg["fc"]["firmware_hold"], cfg["fc"]["script"]
     fc = cfg["fc"]
     fw = fc["firmware"]
     mix, rail = mixer_settings(cfg), servo_rail_current(cfg)
@@ -532,7 +533,10 @@ def params_md(cfg: dict, tables: list[dict], boards: dict, par: dict) -> str:
         L.append("")
     L += ["## 3. Values that must be set or measured before flight", "",
           "| Parameter | What to do |", "|---|---|",
-          "| `SERVOn_MIN` / `_MAX` / `_TRIM` of both elevons | full travel = `LCG_ELV_THROW` at the surface, trim = surface in line with the wing |",
+          "| `SERVOn_MIN` / `_MAX` of both elevons | full travel = `LCG_ELV_THROW` at the surface |",
+          "| `SERVOn_TRIM` of both elevons | the cruise trim (reflex): first by the linkage on the bench (`LCG_ELV_REFLEX` at the surface), "
+          "then by the trim flight of section 3a |",
+          "| `LCG_ELV_REFLEX` | surface angle measured on the bench with both elevon outputs at `SERVOn_TRIM`, after the trim flight |",
           "| `LCG_ELV_THROW` | measured surface angle at full servo travel |",
           "| `SERVOn_MIN` / `_MAX` / `_TRIM` of both piston servos | PWM at which the carriage is at -1 / +1 / centre; lever angle at the ends = `LCGR_TRAVEL` / `LCGP_TRAVEL` |",
           "| `LCG_FB_R_LO/HI`, `LCG_FB_P_LO/HI` | sensor reading with the carriage at -1 and +1 |",
@@ -544,6 +548,19 @@ def params_md(cfg: dict, tables: list[dict], boards: dict, par: dict) -> str:
           "| `SPR_TANK_ML` | the volume actually filled in |",
           "| pump curve (generated block of `lcg1.lua`) | bench calibration of command against flow; change `spray.pump.curve` in the YAML and regenerate |",
           "| FBWA tuning (`RLL_RATE_*`, `PTCH_RATE_*`, `RLL2SRV_*`, `PTCH2SRV_*`) | not generated: the simulation uses a stand-in attitude controller; tune in flight |",
+          "", "### 3a. Trim flight for the integrator hold (lead-engineer proposal, `fc/API_NOTES.md` 14a)", "",
+          "While the script overrides the elevons it holds the firmware's roll / pitch integrators at zero (`LCG_FW_IHOLD`), so the",
+          "trim those integrators normally carry has to be in the servo trims.  Once per airframe, and again after any change of",
+          "the CG, the linkage or the reference speed:", "",
+          "1. Set `SERVO_AUTO_TRIM = 1`.  The script refuses both liquid states while it is on (block code 4).",
+          f"2. Fly FBWA straight and level at `LCG_V_REF` ({num(float(cfg['flight']['v_ref']))} m/s) in calm air, pistons centred, for a few minutes.",
+          "3. Land, set `SERVO_AUTO_TRIM = 0`, read `SERVOn_TRIM` of both elevons and measure the surface angle at that PWM: this is `LCG_ELV_REFLEX`.",
+          f"4. Check flight: the script lets LIQUID_FULL in only if the long average of the firmware's elevator demand is within `LCG_FW_ITOL` "
+          f"({num(float(fh['trim_tolerance_deg']))} deg); otherwise it reports block code 18 (\"FBWA trim not in servo trims\") and the trim flight is repeated.",
+          "", "Not verified on hardware or in SITL (open items).", "",
+          "### 3b. Script memory and run time", "",
+          f"`SCR_HEAP_SIZE` = {num(sc['heap_size_bytes'])} bytes (firmware default on both boards: 200000).  Basis: {sc['heap_basis']}",
+          f"`SCR_VM_I_COUNT` = {num(sc['vm_instruction_count'])} (firmware default 10000).  Basis: {sc['vm_basis']}",
           "", "## 4. Boards", "",
           "Required-spec table of `fc.required` checked against each board profile.  `?` = the board definition of the",
           "firmware does not state it (open item).", ""]

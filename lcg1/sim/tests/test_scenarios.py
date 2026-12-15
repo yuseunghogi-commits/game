@@ -8,6 +8,7 @@ import json
 import os
 import pathlib
 
+import numpy as np
 import pytest
 
 from sim import sizing
@@ -160,3 +161,191 @@ def test_s13_reduced_grid(results_tmp):
     assert res["variant_b_ideal_feedback"]["r01_ok"]
     assert not (res["variant_b"]["r01_ok"] and res["variant_b"]["gust_ok"])
     assert (results_tmp / "s13_trade_study__wo_baseline" / "trade_study.csv").exists()
+
+
+# ---------------------------------------------------------------------------
+# Phase 2b: bungee launch and belly landing (S14), pitch end stops (S17)
+# ---------------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def launch_rows(cfg):
+    """One batch of launches at the recommended bungee set-up (the full S14 sweep takes minutes)."""
+    s14 = _module("s14_launch_landing")
+    tank = float(cfg["spray"]["tank_max_m3"])
+    cases = [{"name": "full", "volume": tank}, {"name": "empty", "volume": 0.0},
+             {"name": "hand", "volume": tank, "method": "hand"},
+             {"name": "jam up", "volume": tank, "jam": "up"}, {"name": "jam neutral", "volume": tank, "jam": "neutral"},
+             {"name": "weak", "volume": tank, "tension": 0.5 * float(cfg["launch_landing"]["bungee"]["tension_start_n"])}]
+    return {r["case"]: r for r in s14.launch(cfg, cases, s14._alpha_stall(cfg))}
+
+
+def test_s14_recommended_launch_meets_the_release_speed_rule(cfg, launch_rows):
+    """Gate-2 item 4: release speed >= 1.2 x stall at full tank, with the hook loads and the line set-up of the YAML."""
+    ll = cfg["launch_landing"]
+    rules, bg = ll["rules"], ll["bungee"]
+    assert ll["method"] == "ramp"
+    assert float(rules["release_speed_ratio_min"]) >= 1.2
+    for name in ("full", "empty"):
+        r = launch_rows[name]
+        assert r["rules_met"] and r["released"] and r["flew_away"] and not r["ground_contact"], name
+        assert r["release_speed_ratio"] >= float(rules["release_speed_ratio_min"])
+        assert r["tension_N"] == pytest.approx(float(bg["tension_start_n"])) and r["stretch_m"] == pytest.approx(float(bg["stretch_m"]))
+        assert r["hook_load_peak_N"] <= float(bg["tension_start_n"]) + 1e-6           # linear line: the peak is the start tension
+        assert r["initial_acceleration_g"] <= float(rules["load_factor_max"])
+        assert r["stretch_ratio"] <= float(bg["stretch_ratio_max"])
+        assert r["alpha_margin_deg"] >= float(rules["alpha_margin_deg"])
+        assert r["min_height_m"] >= float(rules["ground_clearance_min_m"])
+    assert launch_rows["full"]["mass_g"] > launch_rows["empty"]["mass_g"]
+    assert launch_rows["full"]["release_speed_mps"] < launch_rows["empty"]["release_speed_mps"]   # the heavier aircraft leaves slower
+    assert launch_rows["full"]["mass_g"] <= 1e3 * float(cfg["limits"]["mass_cap_kg"])
+
+
+def test_s14_takeoff_parameters_of_the_fc_files_come_from_this_launch(cfg, launch_rows):
+    """The motor may only start after the line has left the hook: the script files take the delay from this launch."""
+    motor = cfg["launch_landing"]["motor"]
+    assert float(motor["start_delay_s"]) > 0.0
+    assert 0.3 < launch_rows["full"]["release_time_s"] < 3.0
+
+
+def test_s14_hand_release_is_not_the_recommended_method(launch_rows):
+    """Recorded finding: released from the hand at rest, the same line does not meet the rules (the report says so)."""
+    assert not launch_rows["hand"]["rules_met"]
+    assert launch_rows["hand"]["height_lost_max_m"] > launch_rows["full"]["height_lost_max_m"]
+
+
+def test_s14_elevon_at_its_limit_is_reported_not_hidden(launch_rows):
+    """Gate-2 item 4 "behaviour if one elevon is at its limit": the cases run and report what happened."""
+    for name in ("jam up", "jam neutral"):
+        r = launch_rows[name]
+        assert r["released"] and np.isfinite(r["bank_max_deg"]) and np.isfinite(r["height_at_end_m"])
+        assert isinstance(r["flew_away"], bool) and isinstance(r["ground_contact"], bool)
+    assert launch_rows["jam up"]["bank_max_deg"] > launch_rows["full"]["bank_max_deg"] + 1.0   # the jam is really in the model
+    assert launch_rows["weak"]["release_speed_mps"] < launch_rows["full"]["release_speed_mps"]
+
+
+def test_s14_belly_landing_on_grass(cfg):
+    """Touchdown speed and slide distance on dry and wet grass, empty tank (after the dump) and full tank."""
+    s14 = _module("s14_launch_landing")
+    ll = cfg["launch_landing"]
+    a = s14._alpha_stall(cfg)
+    tank = float(cfg["spray"]["tank_max_m3"])
+    st = sizing.stall_speeds(cfg)
+    rows = {}
+    for surface in ("grass_dry", "grass_wet"):
+        assert surface in ll["skid_friction"]
+        res = s14.landing(cfg, [{"name": "empty", "volume": 0.0, "surface": surface}, {"name": "full", "volume": tank, "surface": surface}], a)
+        rows[surface] = {r["case"]: r for r in res}
+    for surface, pair in rows.items():
+        for name, r in pair.items():
+            assert r["touched_down"] and r["stopped"] and r["rules_met"], (surface, name)
+            assert 1.0 < r["touchdown_speed_ratio"] < 1.5
+            assert 0.0 < r["slide_distance_m"] <= float(ll["rules"]["slide_distance_max_m"])
+            assert r["propeller_min_height_mm"] > 0.0                       # Gate-2 item 6: the folded propeller stays clear
+        assert pair["empty"]["stall_speed_mps"] == pytest.approx(st["v_stall_empty"], rel=1e-6)
+        assert pair["empty"]["touchdown_airspeed_mps"] < pair["full"]["touchdown_airspeed_mps"]   # why the dump is on the checklist
+    assert rows["grass_wet"]["empty"]["slide_distance_m"] > rows["grass_dry"]["empty"]["slide_distance_m"]
+    assert float(ll["skid_friction"]["grass_wet"]) < float(ll["skid_friction"]["grass_dry"])
+
+
+def test_belly_protection_checks(cfg, mm):
+    """Gate-2 item 6: nozzles and propeller above the skid line or protected, no liquid line as the lowest point."""
+    from sim import launch as launchlib
+
+    s14 = _module("s14_launch_landing")
+    belly = launchlib.protection_checks(cfg, mm, s14._alpha_stall(cfg))
+    assert belly["pass"] and all(belly["checks"].values())
+    assert belly["checks"]["folding_propeller"]
+    assert belly["nozzle_above_ground_level_m"] >= float(cfg["launch_landing"]["rules"]["nozzle_clearance_min_m"])
+    assert belly["lowest_liquid_above_skid_m"] > 0.0 and belly["hook_above_skid_m"] >= 0.0
+    assert belly["roll_to_tip_strike_deg"] >= float(cfg["launch_landing"]["rules"]["tip_strike_roll_min_deg"])
+    assert "gear" not in cfg                                    # Gate-2 decision A: the wheeled gear is gone completely
+
+
+def test_end_stop_settings_follow_the_tolerances(cfg, cfg_np, aero, mm):
+    """Gate-2 item 10: the initial stop setting is the largest step that keeps every as-built airframe inside the R-05
+    window at the worst corner; the widened setting needs the neutral-point measurement."""
+    es, lim = cfg["pitch_loop"]["end_stop"], cfg["limits"]
+    stops = sizing.end_stop_fractions(cfg, aero, mm)
+    a, b = stops["as_built"], stops["np_measured"]
+    assert a["fraction"] == pytest.approx(float(es["fraction"])) and es["state"] == "as_built"
+    assert b["fraction"] == pytest.approx(float(es["fraction_after_np"]))
+    assert cfg_np["pitch_loop"]["end_stop"]["state"] == "np_measured"
+    assert float(cfg_np["pitch_loop"]["end_stop"]["fraction"]) == pytest.approx(b["fraction"])
+    assert a["fraction"] < b["fraction"] <= 1.0 and a["error_m"] > b["error_m"] > 0.0
+    step = float(es["step"])
+    for s in (a, b):
+        assert lim["static_margin_min"] - 1e-9 <= s["sm_min"] < s["sm_max"] <= lim["static_margin_max"] + 1e-9
+        assert s["fraction"] <= s["fraction_unrounded"] + 1e-9                      # rounded down, never up
+        assert abs(s["fraction"] / step - round(s["fraction"] / step)) < 1e-6       # a setting the stops can be put at
+    assert a["fraction_unrounded"] - a["fraction"] < step                           # ... and the largest such setting
+
+
+def test_s17_end_stops_battery_tray_and_np_measurement(cfg, results_tmp):
+    c = copy.deepcopy(cfg)
+    c["monte_carlo"]["np_measurement"]["n_airframes"] = 600        # smaller sample than the report run (2000 airframes)
+    c["monte_carlo"]["np_measurement"]["n_compliance_large"] = 20000    # ... and than its large static sample
+    res = _module("s17_r05_end_stops").run(c)
+    full, stops = res["full_compliance_up_to"], res["stops"]
+    # "100 % of a sample" is never below the worst-corner setting and shrinks towards it as the sample grows (Gate-2 item 10)
+    assert full["sample"]["airframes"] == 600 and full["large_sample"]["airframes"] == 20000
+    assert stops["as_built"]["fraction"] <= full["large_sample"]["fraction"] <= full["sample"]["fraction"] < 1.0
+    big = {round(r["end_stop_fraction"], 2): r for r in res["compliance_large_sample"]}
+    assert big[0.6]["airframes_outside"] > big[0.5]["airframes_outside"] > 0 == big[round(stops["as_built"]["fraction"], 2)]["airframes_outside"]
+    assert (results_tmp / "s17_r05_end_stops" / "end_stop_compliance_large_sample.csv").exists()
+    r = res
+    assert res["passed"] and res["requirements"]["R-05"]
+    checks = r["checks"]
+    assert all(checks.values()), checks
+    comp = {(c["tolerances"], round(c["end_stop_fraction"], 3)): c for c in r["compliance"]}
+    stop0 = float(cfg["pitch_loop"]["end_stop"]["fraction"])
+    assert comp[("as_built", round(stop0, 3))]["R05_pass_pct"] == 100.0           # the initial setting: every airframe complies
+    assert comp[("as_built", 1.0)]["R05_pass_pct"] < 100.0                        # full travel before the measurement: not all do
+    assert comp[("np_measured", 1.0)]["R05_pass_pct"] == 100.0
+    tray = r["battery_tray"]
+    assert tray["travel_m"] == pytest.approx(float(cfg["mass"]["cg_target"]["battery_tray"]["travel_m"]))
+    assert tray["fits"] and tray["covers_np_tolerance"] and tray["cg_step_m"] < 0.001
+    assert (results_tmp / "s17_r05_end_stops" / "end_stop_compliance.csv").exists()
+    tc, tc_np = r["trim_check"], r["trim_check_after_np"]
+    assert tc["tolerance_deg"] >= tc["floor_deg"] - 0.01 and tc_np["tolerance_deg"] >= tc_np["floor_deg"] - 0.01   # Gate-2 item 11
+    assert tc_np["meaningful"] and tc_np["tolerance_deg"] == pytest.approx(0.54, abs=0.02)
+    # the widened stops need the neutral point within about 2 mm: only the careful measurements get there
+    reach = {(x["elevon_repeatability_deg"], x["repeats"]): x["np_error_997_mm"] for x in r["np_summary"]}
+    need = 1e3 * sum(float(v) for v in cfg["monte_carlo"]["after_np_measurement"].values())
+    assert min(reach.values()) < need < max(reach.values())
+    assert reach[(0.05, 8)] < reach[(0.05, 2)] and reach[(0.05, 8)] < reach[(0.2, 8)]     # more repeats / better repeatability help
+
+
+def test_s19_turn_needs_wider_end_stops_than_the_first_flights_have(cfg):
+    """S19, reduced: the 25 deg turn in LIQUID_FULL is short of pitch authority at the initial end-stop setting and has
+    it at full travel; the trim-check tolerance follows the setting."""
+    s19 = _module("s19_turn_vs_stops")
+    es = cfg["pitch_loop"]["end_stop"]
+    f0, f1 = float(es["fraction"]), float(es["fraction_after_np"])
+    assert set(es["turn_mc_fractions"]) <= set(es["turn_study_fractions"]) and f0 in es["turn_study_fractions"] and f1 in es["turn_study_fractions"]
+    narrow, wide = s19.with_stop(cfg, f0), s19.with_stop(cfg, f1)
+    assert narrow["pitch_loop"]["end_stop"]["fraction"] == f0 and wide["pitch_loop"]["end_stop"]["fraction"] == f1
+    assert cfg["pitch_loop"]["end_stop"]["fraction"] == f0                                    # the configuration passed in is not changed
+    assert narrow["control"]["trim_check"]["tolerance_deg"] <= wide["control"]["trim_check"]["tolerance_deg"]
+    rows = s19.study(cfg, fractions=[f0, f1], n_gust=4)
+    lo, hi = rows
+    assert lo["end_stop_fraction"] == f0 and hi["end_stop_fraction"] == f1 and lo["turbulent_runs"] == hi["turbulent_runs"] == 2 * 4      # both turn directions
+    assert hi["R-02_pass_pct"] == 100.0 and hi["R-03_pass_pct"] == 100.0 and hi["still_air_pass"] and hi["guard_trips"] == 0
+    right, left = hi["pitch_piston_still_air_right"], hi["pitch_piston_still_air_left"]
+    assert max(right, left) > f0             # the steady turn needs more than the initial stops give (in the worse direction)
+    assert min(right, left) > 0.8 * f0       # ... and nearly all of them in the other one
+    assert abs(right - left) > 0.05          # propeller gyroscopic moment: its sign follows the turn direction
+    assert lo["pitch_piston_peak"] <= f0 + 1e-6 and lo["airspeed_err_max_mps"] > hi["airspeed_err_max_mps"]
+    assert s19.smallest_passing(rows) in (f0, f1)
+    assert s19.smallest_passing([dict(hi, guard_trips=1)]) is None                              # the largest setting fails -> no setting passes
+    ok = dict(hi)
+    assert s19.smallest_passing([dict(ok, end_stop_fraction=0.4, still_air_pass=False), dict(ok, end_stop_fraction=0.6), dict(ok, end_stop_fraction=1.0)]) == 0.6
+
+
+def test_s19_monte_carlo_counts_refusals_and_static_compliance(cfg):
+    s19 = _module("s19_turn_vs_stops")
+    f0 = float(cfg["pitch_loop"]["end_stop"]["fraction"])
+    row, = s19.monte_carlo(cfg, fractions=[f0], n=24)
+    assert row["airframes"] == 24 and row["entered_LIQUID_FULL"] + row["refused_by_trim_check"] == 24
+    assert row["R-05_static_pass_pct"] == 100.0                      # the initial setting is the worst-corner one: every airframe complies
+    assert 0 <= row["pitch_saturation_trips"] <= row["guard_trips"] <= row["entered_LIQUID_FULL"]
+    assert 0.0 <= row["R-02_and_R-03_pass_pct_of_all"] <= 100.0 * row["entered_LIQUID_FULL"] / 24 + 1e-9
+

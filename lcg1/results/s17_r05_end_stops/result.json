@@ -41,7 +41,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 5.692486502005786,
    "sm_highest_pct": 11.258957650008396,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "as_built",
@@ -49,7 +50,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 5.581609567854027,
    "sm_highest_pct": 11.378768332918773,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "as_built",
@@ -57,7 +59,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 5.470732633702269,
    "sm_highest_pct": 11.49857901582915,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "as_built",
@@ -65,7 +68,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 5.35985569955051,
    "sm_highest_pct": 11.618389698739529,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "as_built",
@@ -73,7 +77,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 5.248978765398752,
    "sm_highest_pct": 11.738200381649907,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "as_built",
@@ -81,7 +86,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 5.138101831246992,
    "sm_highest_pct": 11.858011064560285,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "as_built",
@@ -89,7 +95,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 5.027224897095236,
    "sm_highest_pct": 11.977821747470662,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "as_built",
@@ -97,7 +104,8 @@
    "R05_pass_pct": 99.65,
    "sm_lowest_pct": 4.9080968711987225,
    "sm_highest_pct": 12.09763243038104,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 7
   },
   {
    "tolerances": "as_built",
@@ -105,7 +113,8 @@
    "R05_pass_pct": 98.6,
    "sm_lowest_pct": 4.788888456373715,
    "sm_highest_pct": 12.21744311329142,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 28
   },
   {
    "tolerances": "as_built",
@@ -113,7 +122,8 @@
    "R05_pass_pct": 97.2,
    "sm_lowest_pct": 4.669680041548709,
    "sm_highest_pct": 12.337253796201798,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 56
   },
   {
    "tolerances": "as_built",
@@ -121,7 +131,8 @@
    "R05_pass_pct": 95.3,
    "sm_lowest_pct": 4.550471626723704,
    "sm_highest_pct": 12.457064479112175,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 94
   },
   {
    "tolerances": "as_built",
@@ -129,7 +140,8 @@
    "R05_pass_pct": 92.7,
    "sm_lowest_pct": 4.431263211898697,
    "sm_highest_pct": 12.576875162022555,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 146
   },
   {
    "tolerances": "as_built",
@@ -137,7 +149,8 @@
    "R05_pass_pct": 89.64999999999999,
    "sm_lowest_pct": 4.312054797073691,
    "sm_highest_pct": 12.696685844932931,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 207
   },
   {
    "tolerances": "as_built",
@@ -145,7 +158,8 @@
    "R05_pass_pct": 85.65,
    "sm_lowest_pct": 4.192846382248685,
    "sm_highest_pct": 12.81649652784331,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 287
   },
   {
    "tolerances": "as_built",
@@ -153,7 +167,8 @@
    "R05_pass_pct": 81.45,
    "sm_lowest_pct": 4.07363796742368,
    "sm_highest_pct": 12.93630721075369,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 371
   },
   {
    "tolerances": "as_built",
@@ -161,7 +176,8 @@
    "R05_pass_pct": 76.64999999999999,
    "sm_lowest_pct": 3.954429552598674,
    "sm_highest_pct": 13.056117893664066,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 467
   },
   {
    "tolerances": "as_built",
@@ -169,7 +185,8 @@
    "R05_pass_pct": 71.95,
    "sm_lowest_pct": 3.8352211377736687,
    "sm_highest_pct": 13.175928576574444,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 561
   },
   {
    "tolerances": "np_measured",
@@ -177,7 +194,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 6.878519342314073,
    "sm_highest_pct": 10.059565599864799,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "np_measured",
@@ -185,7 +203,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 6.767269079588941,
    "sm_highest_pct": 10.17039893993221,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "np_measured",
@@ -193,7 +212,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 6.656018816863815,
    "sm_highest_pct": 10.281232279999628,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "np_measured",
@@ -201,7 +221,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 6.544768554138688,
    "sm_highest_pct": 10.39206562006704,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "np_measured",
@@ -209,7 +230,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 6.433518291413558,
    "sm_highest_pct": 10.502898960134456,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "np_measured",
@@ -217,7 +239,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 6.322268028688431,
    "sm_highest_pct": 10.61373230020187,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "np_measured",
@@ -225,7 +248,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 6.2110177659633035,
    "sm_highest_pct": 10.724565640269281,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "np_measured",
@@ -233,7 +257,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 6.099767503238173,
    "sm_highest_pct": 10.835398980336699,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "np_measured",
@@ -241,7 +266,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 5.988517240513048,
    "sm_highest_pct": 10.946232320404112,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "np_measured",
@@ -249,7 +275,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 5.87726697778792,
    "sm_highest_pct": 11.057065660471526,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "np_measured",
@@ -257,7 +284,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 5.766016715062791,
    "sm_highest_pct": 11.16789900053894,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "np_measured",
@@ -265,7 +293,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 5.654766452337662,
    "sm_highest_pct": 11.279088959684358,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "np_measured",
@@ -273,7 +302,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 5.543516189612534,
    "sm_highest_pct": 11.390412266785145,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "np_measured",
@@ -281,7 +311,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 5.432265926887406,
    "sm_highest_pct": 11.501735573885933,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "np_measured",
@@ -289,7 +320,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 5.321015664162277,
    "sm_highest_pct": 11.613058880986719,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "np_measured",
@@ -297,7 +329,8 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 5.209765401437149,
    "sm_highest_pct": 11.724382188087505,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   },
   {
    "tolerances": "np_measured",
@@ -305,9 +338,103 @@
    "R05_pass_pct": 100.0,
    "sm_lowest_pct": 5.098515138712021,
    "sm_highest_pct": 11.835705495188291,
-   "airframes": 2000
+   "airframes": 2000,
+   "airframes_outside": 0
   }
  ],
+ "compliance_large_sample": [
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.2,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.509671225809736,
+   "sm_highest_pct": 11.47268124795519,
+   "airframes": 200000,
+   "airframes_outside": 0
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.25,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.399054424823587,
+   "sm_highest_pct": 11.5859326806998,
+   "airframes": 200000,
+   "airframes_outside": 0
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.3,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.288437623837439,
+   "sm_highest_pct": 11.69918411344441,
+   "airframes": 200000,
+   "airframes_outside": 0
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.35,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.17782082285129,
+   "sm_highest_pct": 11.81243554618902,
+   "airframes": 200000,
+   "airframes_outside": 0
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.4,
+   "R05_pass_pct": 100.0,
+   "sm_lowest_pct": 5.067204021865139,
+   "sm_highest_pct": 11.925686978933632,
+   "airframes": 200000,
+   "airframes_outside": 0
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.45,
+   "R05_pass_pct": 99.991,
+   "sm_lowest_pct": 4.95658722087899,
+   "sm_highest_pct": 12.03893841167824,
+   "airframes": 200000,
+   "airframes_outside": 18
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.5,
+   "R05_pass_pct": 99.8985,
+   "sm_lowest_pct": 4.845970419892842,
+   "sm_highest_pct": 12.152189844422852,
+   "airframes": 200000,
+   "airframes_outside": 203
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.55,
+   "R05_pass_pct": 99.4615,
+   "sm_lowest_pct": 4.735353618906692,
+   "sm_highest_pct": 12.265441277167463,
+   "airframes": 200000,
+   "airframes_outside": 1077
+  },
+  {
+   "tolerances": "as_built",
+   "end_stop_fraction": 0.6,
+   "R05_pass_pct": 98.476,
+   "sm_lowest_pct": 4.624736817920542,
+   "sm_highest_pct": 12.378692709912073,
+   "airframes": 200000,
+   "airframes_outside": 3048
+  }
+ ],
+ "full_compliance_up_to": {
+  "sample": {
+   "airframes": 2000,
+   "fraction": 0.5
+  },
+  "large_sample": {
+   "airframes": 200000,
+   "fraction": 0.4
+  }
+ },
  "battery_tray": {
   "travel_m": 0.03,
   "step_m": 0.0025,

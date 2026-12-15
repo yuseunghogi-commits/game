@@ -1,0 +1,1213 @@
+{
+ "what": "PC tests of fc/lcg1.lua: Lua 5.3 (lupa) with mock ArduPilot bindings, and the script inside the 6-DOF simulation. Not run on a flight controller or in SITL.",
+ "total": 206,
+ "passed": 206,
+ "failed": 0,
+ "skipped": 0,
+ "unlisted_tests": 0,
+ "modules": [
+  {
+   "module": "test_fc_state_machine",
+   "covers": "state machine: states, switch, entry conditions (6.3)",
+   "tests": 45,
+   "passed": 45,
+   "failed": 0,
+   "skipped": 0,
+   "time_s": 4.5,
+   "functions": [
+    {
+     "name": "test_script_loads_and_reports",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_elevon_state_only_centres_the_pistons",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_on_the_ground_the_switch_does_nothing",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_switch_to_liquid_roll",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_switch_straight_to_full_passes_through_liquid_roll",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_switch_down_one_step_at_a_time",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_switch_from_full_to_elevon",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_entry_condition",
+     "cases": 25,
+     "passed": 25,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_entry_allowed_just_inside_the_limits",
+     "cases": 5,
+     "passed": 5,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_entry_follows_when_the_condition_clears",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_block_message_is_not_repeated_every_cycle",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_second_allowed_flight_mode",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_liquid_full_needs_the_pitch_piston_centred",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_without_position_sensors_the_commands_count_as_positions",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_missing_firmware_integrator_parameters_block_entry",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_both_board_parameter_files_fly_the_script",
+     "cases": 2,
+     "passed": 2,
+     "failed": 0,
+     "skipped": 0
+    }
+   ]
+  },
+  {
+   "module": "test_fc_guards",
+   "covers": "guards, latch, re-arm, hand-back, script error, D-08 expiry (6.3)",
+   "tests": 59,
+   "passed": 59,
+   "failed": 0,
+   "skipped": 0,
+   "time_s": 6.0,
+   "functions": [
+    {
+     "name": "test_guard_latches_to_elevon",
+     "cases": 32,
+     "passed": 32,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_no_guard_just_inside_the_limits",
+     "cases": 6,
+     "passed": 6,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_ground_station_never_seen_or_failsafe_off_is_no_guard",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_guards_do_nothing_in_elevon",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_rearm_only_by_cycling_the_switch",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_what_happens_on_a_guard",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_elevons_revert_within_r07_time",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_spray_stays_off_after_a_guard_until_the_switches_are_safe",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_roll_saturation_guard_needs_the_dwell_time",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_roll_saturation_dwell_restarts_after_an_interruption",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_roll_saturation_without_bank_error_is_no_guard",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_roll_saturation_guard_off_with_zero_dwell",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_pitch_saturation_guard_needs_the_dwell_time",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_pitch_saturation_guard_only_in_liquid_full",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_pitch_saturation_guard_off_with_zero_dwell",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_piston_that_does_not_follow_trips_the_mismatch_guard",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_piston_moving_at_the_slowest_credible_speed_is_no_mismatch",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_silent_position_sensor_trips_the_mismatch_guard",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_position_sensor_on_a_bus_that_does_not_exist_blocks_entry",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_analog_position_sensors",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_script_error_latches_to_elevon_and_the_script_survives",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_script_error_in_elevon_blocks_entry_until_the_switch_is_cycled",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_dead_script_d08_override_expires_by_itself",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    }
+   ]
+  },
+  {
+   "module": "test_fc_trim_and_hold",
+   "covers": "LIQUID_FULL trim check and firmware integrator hold (Gate-1 item 6, API_NOTES 14a)",
+   "tests": 20,
+   "passed": 20,
+   "failed": 0,
+   "skipped": 0,
+   "time_s": 3.1,
+   "functions": [
+    {
+     "name": "test_trim_as_predicted_is_accepted",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_trim_check_tolerance",
+     "cases": 4,
+     "passed": 4,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_trim_check_can_be_switched_off",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_trim_prediction_follows_speed_and_tank_volume",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_a_gust_does_not_open_the_gate",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_refusal_clears_when_the_trim_is_right",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_reflex_parameter_is_the_surface_angle_at_servo_trim",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_trim_carried_by_the_firmware_integrator_is_refused",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_firmware_trim_tolerance",
+     "cases": 2,
+     "passed": 2,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_integrator_limits_follow_the_state",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_integrator_limits_are_restored_on_a_guard",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_integrator_limits_are_restored_on_a_script_error",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_a_tuned_integrator_limit_is_put_back_as_found",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_integrator_limit_found_at_zero_is_repaired_at_start",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_hold_switched_off_leaves_the_firmware_alone",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_dead_script_leaves_the_limit_at_zero_until_the_next_start",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    }
+   ]
+  },
+  {
+   "module": "test_fc_outputs",
+   "covers": "piston, pump, elevon and throttle outputs; control-law signs; watchdog (6.4)",
+   "tests": 25,
+   "passed": 25,
+   "failed": 0,
+   "skipped": 0,
+   "time_s": 2.8,
+   "functions": [
+    {
+     "name": "test_roll_piston_pwm_follows_the_crank_geometry",
+     "cases": 6,
+     "passed": 6,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_test_positions_respect_the_end_stops",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_pitch_piston_slew_limit",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_roll_piston_slew_limit_when_set",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_pitch_piston_never_passes_the_end_stop_setting",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_software_stop_is_the_smaller_of_limit_and_stop",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_roll_piston_limit",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_reversed_piston_servo",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_liquid_roll_leaves_pitch_to_the_firmware",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_lateral_trim_is_captured",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_liquid_full_freezes_the_elevons_at_the_captured_trim",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_sas_is_off_by_default_and_limited_when_on",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_throttle_in_liquid_full_is_bounded_and_slew_limited",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_outputs_stay_inside_servo_limits",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_roll_law_signs",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_bank_target_is_limited",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_pitch_law_signs",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_throttle_law_signs",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_script_function_outputs_keep_the_last_value_when_the_script_stops",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_watchdog_functions_centre_the_pistons_and_stop_the_pump",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    }
+   ]
+  },
+  {
+   "module": "test_fc_spray",
+   "covers": "spray modes, zone and drift check, remaining volume, dump before landing (6.5, Gate-2 items 7-8)",
+   "tests": 32,
+   "passed": 32,
+   "failed": 0,
+   "skipped": 0,
+   "time_s": 3.6,
+   "functions": [
+    {
+     "name": "test_spray_low_runs_the_pump_at_the_nominal_flow",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_each_condition_alone_stops_the_pump",
+     "cases": 13,
+     "passed": 13,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_spray_demo_only_in_a_liquid_state_inside_its_window",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_spray_demo_wind_limit",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_spray_low_has_no_wind_limit_but_checks_the_drift",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_zone_edge_uses_radius_minus_margin",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_pump_stops_before_the_aircraft_leaves_the_zone",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_predicted_drift_counts_against_the_zone",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_zone_centre_precision_of_a_32_bit_parameter",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_remaining_volume_is_the_integral_of_the_commanded_flow",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_pump_stops_at_the_estimated_empty_point",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_arming_starts_a_new_flight_with_a_full_tank",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_flow_proportional_to_ground_speed_when_selected",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_dump_runs_at_full_rate_past_the_estimated_empty_point",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_dump_stops",
+     "cases": 4,
+     "passed": 4,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_dump_is_an_elevon_state_function",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_spray_messages",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    }
+   ]
+  },
+  {
+   "module": "test_fc_params",
+   "covers": "generated parameter files, firmware names, board profiles, script load (6.2, 6.7)",
+   "tests": 19,
+   "passed": 19,
+   "failed": 0,
+   "skipped": 0,
+   "time_s": 4.0,
+   "functions": [
+    {
+     "name": "test_generated_files_are_up_to_date",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_parameter_tables_respect_the_firmware_limits",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_every_parameter_the_script_reads_exists_and_every_parameter_is_read",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_defaults_come_from_the_yaml",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_guard_speed_is_1_25_times_the_stall_speed",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_every_firmware_parameter_is_in_the_api_notes",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_every_binding_the_script_calls_is_in_the_api_notes",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_script_uses_only_what_the_firmware_sandbox_offers",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_board_meets_the_required_spec",
+     "cases": 2,
+     "passed": 2,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_board_files_differ_only_where_the_boards_differ",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_i2c_addresses_do_not_clash",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_airspeed_sensor_is_mandatory_in_the_parameter_files",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_bungee_launch_parameters_follow_the_s14_result",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_stored_parameter_values_survive_a_restart",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_parameter_change_is_picked_up_within_a_second",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_output_moved_to_another_servo_number_is_found",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_instructions_per_cycle_are_far_below_the_limit",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_memory_use_is_below_the_script_heap",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    }
+   ]
+  },
+  {
+   "module": "test_fc_lua_in_loop",
+   "covers": "the Lua script flying the 6-DOF simulation; log overlay tool (5.5, 6.8)",
+   "tests": 6,
+   "passed": 6,
+   "failed": 0,
+   "skipped": 0,
+   "time_s": 36.7,
+   "functions": [
+    {
+     "name": "test_lua_script_meets_r01_in_the_simulation",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_lua_script_and_simulation_controller_agree",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_liquid_roll_capture_with_the_lua_script",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_guard_in_the_loop_returns_the_elevons_within_r07",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_flight_log_overlay_on_the_matching_scenario",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    },
+    {
+     "name": "test_overlay_tool_reports_missing_columns",
+     "cases": 1,
+     "passed": 1,
+     "failed": 0,
+     "skipped": 0
+    }
+   ]
+  }
+ ],
+ "entry_conditions": [
+  {
+   "name": "LCG_ENABLE off",
+   "block_code": 1,
+   "message_contains": "disabled",
+   "outcome": "passed"
+  },
+  {
+   "name": "elevon output not found",
+   "block_code": 2,
+   "message_contains": "outputs not found",
+   "outcome": "passed"
+  },
+  {
+   "name": "no airspeed sensor",
+   "block_code": 3,
+   "message_contains": "no airspeed sensor",
+   "outcome": "passed"
+  },
+  {
+   "name": "airspeed sensor not used",
+   "block_code": 3,
+   "message_contains": "no airspeed sensor",
+   "outcome": "passed"
+  },
+  {
+   "name": "servo auto trim on",
+   "block_code": 4,
+   "message_contains": "SERVO_AUTO_TRIM",
+   "outcome": "passed"
+  },
+  {
+   "name": "elevon mixer differs",
+   "block_code": 5,
+   "message_contains": "mixer",
+   "outcome": "passed"
+  },
+  {
+   "name": "RC failsafe",
+   "block_code": 7,
+   "message_contains": "failsafe",
+   "outcome": "passed"
+  },
+  {
+   "name": "battery failsafe",
+   "block_code": 7,
+   "message_contains": "failsafe",
+   "outcome": "passed"
+  },
+  {
+   "name": "emergency stop",
+   "block_code": 7,
+   "message_contains": "failsafe",
+   "outcome": "passed"
+  },
+  {
+   "name": "flight mode RTL",
+   "block_code": 8,
+   "message_contains": "flight mode",
+   "outcome": "passed"
+  },
+  {
+   "name": "flight mode MANUAL",
+   "block_code": 8,
+   "message_contains": "flight mode",
+   "outcome": "passed"
+  },
+  {
+   "name": "disarmed",
+   "block_code": 9,
+   "message_contains": "not flying",
+   "outcome": "passed"
+  },
+  {
+   "name": "not flying",
+   "block_code": 9,
+   "message_contains": "not flying",
+   "outcome": "passed"
+  },
+  {
+   "name": "flying for less than LCG_FLY_S",
+   "block_code": 9,
+   "message_contains": "not flying",
+   "outcome": "passed"
+  },
+  {
+   "name": "below LCG_ALT_MIN",
+   "block_code": 10,
+   "message_contains": "height",
+   "outcome": "passed"
+  },
+  {
+   "name": "banked 16 deg",
+   "block_code": 11,
+   "message_contains": "bank",
+   "outcome": "passed"
+  },
+  {
+   "name": "banked -16 deg",
+   "block_code": 11,
+   "message_contains": "bank",
+   "outcome": "passed"
+  },
+  {
+   "name": "too slow",
+   "block_code": 12,
+   "message_contains": "airspeed",
+   "outcome": "passed"
+  },
+  {
+   "name": "too fast",
+   "block_code": 12,
+   "message_contains": "airspeed",
+   "outcome": "passed"
+  },
+  {
+   "name": "no airspeed reading",
+   "block_code": 16,
+   "message_contains": "sensor data",
+   "outcome": "passed"
+  },
+  {
+   "name": "no velocity",
+   "block_code": 16,
+   "message_contains": "sensor data",
+   "outcome": "passed"
+  },
+  {
+   "name": "AHRS unhealthy",
+   "block_code": 16,
+   "message_contains": "sensor data",
+   "outcome": "passed"
+  },
+  {
+   "name": "position sensor silent",
+   "block_code": 14,
+   "message_contains": "piston sensor",
+   "outcome": "passed"
+  },
+  {
+   "name": "roll piston off centre",
+   "block_code": 13,
+   "message_contains": "pistons not centred",
+   "outcome": "passed"
+  },
+  {
+   "name": "pitch piston off centre",
+   "block_code": 13,
+   "message_contains": "pistons not centred",
+   "outcome": "passed"
+  }
+ ],
+ "guards": [
+  {
+   "name": "bank +46",
+   "guard_code": 1,
+   "message_contains": "bank",
+   "within_s": 0.02,
+   "outcome": {
+    "LIQUID_ROLL": "passed",
+    "LIQUID_FULL": "passed"
+   }
+  },
+  {
+   "name": "bank -46",
+   "guard_code": 1,
+   "message_contains": "bank",
+   "within_s": 0.02,
+   "outcome": {
+    "LIQUID_ROLL": "passed",
+    "LIQUID_FULL": "passed"
+   }
+  },
+  {
+   "name": "pitch +26",
+   "guard_code": 2,
+   "message_contains": "pitch",
+   "within_s": 0.02,
+   "outcome": {
+    "LIQUID_ROLL": "passed",
+    "LIQUID_FULL": "passed"
+   }
+  },
+  {
+   "name": "pitch -21",
+   "guard_code": 2,
+   "message_contains": "pitch",
+   "within_s": 0.02,
+   "outcome": {
+    "LIQUID_ROLL": "passed",
+    "LIQUID_FULL": "passed"
+   }
+  },
+  {
+   "name": "airspeed 13 m/s",
+   "guard_code": 3,
+   "message_contains": "airspeed low",
+   "within_s": 0.7,
+   "outcome": {
+    "LIQUID_ROLL": "passed",
+    "LIQUID_FULL": "passed"
+   }
+  },
+  {
+   "name": "airspeed 30 m/s",
+   "guard_code": 4,
+   "message_contains": "airspeed high",
+   "within_s": 0.7,
+   "outcome": {
+    "LIQUID_ROLL": "passed",
+    "LIQUID_FULL": "passed"
+   }
+  },
+  {
+   "name": "height 49 m",
+   "guard_code": 5,
+   "message_contains": "height",
+   "within_s": 0.02,
+   "outcome": {
+    "LIQUID_ROLL": "passed",
+    "LIQUID_FULL": "passed"
+   }
+  },
+  {
+   "name": "RC failsafe",
+   "guard_code": 6,
+   "message_contains": "failsafe",
+   "within_s": 0.02,
+   "outcome": {
+    "LIQUID_ROLL": "passed",
+    "LIQUID_FULL": "passed"
+   }
+  },
+  {
+   "name": "battery failsafe",
+   "guard_code": 6,
+   "message_contains": "failsafe",
+   "within_s": 0.02,
+   "outcome": {
+    "LIQUID_ROLL": "passed",
+    "LIQUID_FULL": "passed"
+   }
+  },
+  {
+   "name": "emergency stop",
+   "guard_code": 6,
+   "message_contains": "failsafe",
+   "within_s": 0.02,
+   "outcome": {
+    "LIQUID_ROLL": "passed",
+    "LIQUID_FULL": "passed"
+   }
+  },
+  {
+   "name": "disarmed",
+   "guard_code": 6,
+   "message_contains": "failsafe",
+   "within_s": 0.02,
+   "outcome": {
+    "LIQUID_ROLL": "passed",
+    "LIQUID_FULL": "passed"
+   }
+  },
+  {
+   "name": "ground station lost",
+   "guard_code": 6,
+   "message_contains": "failsafe",
+   "within_s": 0.02,
+   "outcome": {
+    "LIQUID_ROLL": "passed",
+    "LIQUID_FULL": "passed"
+   }
+  },
+  {
+   "name": "flight mode change",
+   "guard_code": 8,
+   "message_contains": "flight mode",
+   "within_s": 0.02,
+   "outcome": {
+    "LIQUID_ROLL": "passed",
+    "LIQUID_FULL": "passed"
+   }
+  },
+  {
+   "name": "no airspeed reading",
+   "guard_code": 12,
+   "message_contains": "sensor data",
+   "within_s": 0.02,
+   "outcome": {
+    "LIQUID_ROLL": "passed",
+    "LIQUID_FULL": "passed"
+   }
+  },
+  {
+   "name": "no velocity",
+   "guard_code": 12,
+   "message_contains": "sensor data",
+   "within_s": 0.02,
+   "outcome": {
+    "LIQUID_ROLL": "passed",
+    "LIQUID_FULL": "passed"
+   }
+  },
+  {
+   "name": "AHRS unhealthy",
+   "guard_code": 12,
+   "message_contains": "sensor data",
+   "within_s": 0.02,
+   "outcome": {
+    "LIQUID_ROLL": "passed",
+    "LIQUID_FULL": "passed"
+   }
+  }
+ ]
+}
