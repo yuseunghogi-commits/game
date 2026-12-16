@@ -1,5 +1,5 @@
-// Surface shaders. All surfaces read the baked light map (world XZ) and the per-vertex
-// direct light on walls; a few flickering fixtures add a small dynamic term.
+// Surface shaders. All surfaces read the baked light map (world XZ) and, for walls, per-vertex
+// baked direct light, corner occlusion, tube warmth and the occluded flicker term.
 import * as THREE from 'three';
 import { CEIL, HALF } from './layout';
 
@@ -12,65 +12,67 @@ export interface Textures {
   troffer: THREE.Texture;
   macro: THREE.Texture;
   light: THREE.Texture;
+  flick: THREE.Texture;
 }
 
 export interface SharedUniforms {
   uLight: { value: THREE.Texture };
+  uFlickTex: { value: THREE.Texture };
   uMacro: { value: THREE.Texture };
-  uFlick: { value: THREE.Vector4[] };
+  /** Per flicker slot: gain - 1 (0 when steady). Applied to the baked, wall-occluded contribution. */
+  uFlickD: { value: Float32Array };
   uFogColor: { value: THREE.Color };
   uFogDensity: { value: number };
   uKD: { value: number };
   uKB: { value: number };
   uKW: { value: number };
-  uTint: { value: THREE.Color };
+  uCool: { value: THREE.Color };
+  uWarm: { value: THREE.Color };
 }
 
 export function sharedUniforms(t: Textures): SharedUniforms {
   return {
     uLight: { value: t.light },
+    uFlickTex: { value: t.flick },
     uMacro: { value: t.macro },
-    uFlick: { value: Array.from({ length: FLICKER_SLOTS }, () => new THREE.Vector4(0, 0, 0, 0)) },
-    uFogColor: { value: new THREE.Color(0.62, 0.55, 0.33) },
-    uFogDensity: { value: 0.011 },
+    uFlickD: { value: new Float32Array(FLICKER_SLOTS) },
+    uFogColor: { value: new THREE.Color(0.5, 0.45, 0.28) },
+    uFogDensity: { value: 0.0125 },
     uKD: { value: 6.0 }, // floor direct
-    uKB: { value: 2.6 }, // bounce
-    uKW: { value: 6.9 }, // wall direct
-    uTint: { value: new THREE.Color(1.0, 0.93, 0.76) }, // aged fluorescent: pale yellowish white
+    uKB: { value: 2.5 }, // bounce
+    uKW: { value: 6.6 }, // wall direct
+    // old tubes: between a faintly green-white and a yellowed, warmer white
+    uCool: { value: new THREE.Color(0.97, 0.96, 0.84) },
+    uWarm: { value: new THREE.Color(1.0, 0.88, 0.66) },
   };
 }
 
 const COMMON = /* glsl */ `
 uniform sampler2D uLight;
+uniform sampler2D uFlickTex;
 uniform sampler2D uMacro;
-uniform vec4 uFlick[${FLICKER_SLOTS}];
+uniform float uFlickD[${FLICKER_SLOTS}];
 uniform vec3 uFogColor;
 uniform float uFogDensity;
 uniform float uKD;
 uniform float uKB;
 uniform float uKW;
-uniform vec3 uTint;
+uniform vec3 uCool;
+uniform vec3 uWarm;
 varying vec3 vWorld;
 const float CEIL = ${CEIL.toFixed(3)};
 const float HALFW = ${HALF.toFixed(1)};
-vec3 lmap(vec2 xz) { return texture2D(uLight, (xz + HALFW) / (2.0 * HALFW)).rgb; }
+vec2 muv(vec2 xz) { return (xz + HALFW) / (2.0 * HALFW); }
+vec4 lmap(vec2 xz) { return texture2D(uLight, muv(xz)); }
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
-// dynamic part of flickering fixtures (baked at nominal brightness; this adds the deviation)
-float flick(vec3 p, vec3 n) {
-  float s = 0.0;
-  for (int i = 0; i < ${FLICKER_SLOTS}; i++) {
-    vec4 f = uFlick[i];
-    if (f.z == 0.0) continue;
-    vec3 d = vec3(f.x, CEIL - 0.01, f.y) - p;
-    float r2 = dot(d, d) + 0.15;
-    if (r2 > 60.0) continue;
-    float rr = sqrt(r2);
-    float cr = max(dot(n, d) / rr, 0.0);
-    float ce = pow(max(d.y / rr, 0.0), 0.8);
-    s += f.z * ce * cr / r2 * (1.0 - r2 / 60.0);
-  }
-  return s;
+vec3 tint(float w) { return mix(uCool, uWarm, clamp(w, 0.0, 1.0)); }
+float slotDelta(float slot1) {
+  float d = 0.0;
+  for (int i = 0; i < ${FLICKER_SLOTS}; i++) if (abs(slot1 - float(i + 1)) < 0.5) d = uFlickD[i];
+  return d;
 }
+// baked, wall-occluded flicker term for a floor-level point
+float flickFloor(vec2 xz) { vec2 f = texture2D(uFlickTex, muv(xz)).rg; return f.r * slotDelta(f.g); }
 vec3 fog(vec3 col) {
   float d = length(vWorld - cameraPosition);
   float f = 1.0 - exp(-pow(d * uFogDensity, 2.0));
@@ -80,14 +82,34 @@ vec3 fog(vec3 col) {
 
 const VERT = /* glsl */ `
 attribute float aLight;
+attribute float aAO;
+attribute float aWarm;
+attribute vec2 aFlick;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying float vDirect;
+varying float vAO;
+varying float vWarm;
+varying vec2 vFlick;
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
   vWorld = wp.xyz;
   vNormal = normalize(mat3(modelMatrix) * normal);
   vDirect = aLight;
+  vAO = aAO;
+  vWarm = aWarm;
+  vFlick = aFlick;
+  gl_Position = projectionMatrix * viewMatrix * wp;
+}
+`;
+
+const PLAIN_VERT = /* glsl */ `
+varying vec3 vWorld;
+varying vec3 vNormal;
+void main() {
+  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vWorld = wp.xyz;
+  vNormal = normalize(mat3(modelMatrix) * normal);
   gl_Position = projectionMatrix * viewMatrix * wp;
 }
 `;
@@ -112,21 +134,37 @@ uniform sampler2D uMap;
 varying vec3 vNormal;
 void main() {
   vec3 p = vWorld;
-  vec3 L = lmap(p.xz);
+  vec4 L = lmap(p.xz);
+  // loop pile at three scales so neither the 0.4 m tile nor one noise reads as a pattern
   vec3 c = texture2D(uMap, p.xz / 0.4).rgb;
   vec2 q = mat2(0.8, -0.6, 0.6, 0.8) * p.xz;
   c = mix(c, texture2D(uMap, q / 0.57 + 0.31).rgb, 0.4);
+  float fine = texture2D(uMap, p.zx / 0.13 + 0.7).g;
+  c *= 0.93 + 0.14 * fine / max(0.25, dot(c, vec3(0.333)));
+  // broadloom laid in 3.66 m strips; neighbouring strips run with opposite pile direction,
+  // so they shade differently with the viewing angle, with a faint seam between them
+  float sz = p.z / 3.66;
+  float strip = floor(sz);
+  float dir = mod(strip, 2.0) < 1.0 ? 1.0 : -1.0;
+  vec2 view = normalize(cameraPosition.xz - p.xz + 1e-4);
+  c *= 1.0 + 0.035 * dir * view.x + 0.03 * (hash12(vec2(strip, 3.0)) - 0.5);
+  float sd = min(fract(sz), 1.0 - fract(sz)) * 3.66;
+  c *= 1.0 - 0.07 * (1.0 - smoothstep(0.0, 0.008, sd));
   vec3 m = texture2D(uMacro, p.xz / 11.0).rgb;
   vec3 m2 = texture2D(uMacro, p.xz / 29.0 + 0.5).rgb;
-  // damp, matted areas: darker, no shine
-  float damp = smoothstep(0.58, 0.78, m.r) * 0.6 + smoothstep(0.6, 0.82, m2.g) * 0.45;
-  c *= (1.0 - 0.2 * damp) * (0.93 + 0.14 * m.b);
-  c = mix(c, c * vec3(0.95, 0.93, 0.98), smoothstep(0.4, 0.7, m2.b) * 0.5);
-  float ao = mix(0.5, 1.0, smoothstep(0.0, 0.55, L.b));
-  float E = uKD * L.r + uKB * L.g + 0.03 + uKD * flick(p, vec3(0.0, 1.0, 0.0));
-  vec3 col = fog(c * uTint * E * ao);
+  vec3 m3 = texture2D(uMacro, p.xz / 53.0 + 0.2).rgb;
+  // worn, flattened traffic areas: a little lighter and greyer
+  float wear = smoothstep(0.45, 0.75, m3.r);
+  c = mix(c, c * vec3(1.05, 1.03, 1.04), wear * 0.6);
+  // damp, matted patches: slightly darker, never glossy
+  float damp = smoothstep(0.62, 0.8, m.r) * 0.45 + smoothstep(0.64, 0.84, m2.g) * 0.35;
+  c *= (1.0 - 0.16 * damp) * (0.94 + 0.12 * m.b);
+  float ao = mix(0.45, 1.0, smoothstep(0.0, 0.6, L.b));
+  float E = uKD * L.r + uKB * L.g + 0.03 + uKD * flickFloor(p.xz);
+  vec3 col = fog(c * tint(L.a) * E * ao);
 ${OUT}
 }`,
+    PLAIN_VERT,
   );
 }
 
@@ -141,35 +179,54 @@ uniform vec3 uFlat;
 uniform float uUseFlat;
 varying vec3 vNormal;
 varying float vDirect;
+varying float vAO;
+varying float vWarm;
+varying vec2 vFlick;
 void main() {
   vec3 p = vWorld;
   vec3 n = normalize(vNormal);
-  float along = abs(n.x) > 0.5 ? p.z : p.x;
+  bool xFacing = abs(n.x) > 0.5;
+  float along = xFacing ? p.z : p.x;
+  float perp = xFacing ? p.x : p.z;
   vec2 uv = vec2(along, p.y);
   if (abs(n.y) > 0.6) uv = p.xz;
-  vec3 c;
   vec3 m = texture2D(uMacro, vec2(along, p.y * 1.3) / 6.0).rgb;
   vec3 m2 = texture2D(uMacro, vec2(along * 0.37 + p.y * 0.11, p.y) / 3.3 + 0.21).rgb;
+  vec3 c;
   if (uUseFlat > 0.5) {
     c = uFlat * (0.95 + 0.08 * m.b);
+    c *= mix(0.85, 1.0, smoothstep(0.0, 0.08, p.y)); // scuffed lower edge
   } else {
-    c = texture2D(uMap, uv / 0.5).rgb;
-    // faded, uneven paper: broad tone drift, sun-faded panels, faint seams every 0.53 m roll
-    c *= 0.94 + 0.12 * m.r;
-    c = mix(c, c * vec3(1.03, 1.0, 0.9), smoothstep(0.45, 0.7, m.g) * 0.6);
-    float seam = 1.0 - smoothstep(0.0, 0.004, abs(fract(along / 0.53) - 0.5) - 0.497);
-    c *= 1.0 - 0.05 * seam;
-    // water marks drifting down from the ceiling, very restrained
-    float stain = smoothstep(0.7, 0.86, m2.r) * smoothstep(1.4, 2.6, p.y + 0.5 * m2.g);
-    c = mix(c, c * vec3(0.86, 0.79, 0.62), stain * 0.55);
-    // scuffing near the floor
-    c *= mix(0.86, 1.0, smoothstep(0.08, 0.55, p.y + 0.2 * (m.g - 0.5)));
+    // print offset per wall, so neighbouring walls are not in perfect registration
+    float wallKey = hash12(vec2(floor(perp * 2.0), xFacing ? 1.0 : 2.0));
+    c = texture2D(uMap, uv / 0.5 + vec2(wallKey, wallKey * 3.1)).rgb;
+    // 0.53 m rolls: each drop from a slightly different batch / fade
+    float roll = floor(along / 0.53 + wallKey);
+    float rh = hash12(vec2(roll, floor(perp * 2.0) + 7.0));
+    c *= 0.972 + 0.056 * rh;
+    c = mix(c, c * vec3(1.02, 1.0, 0.93), step(0.82, rh) * 0.7);
+    // butt seams: dark hairline with a faintly lifted, lighter edge beside it
+    float fr = fract(along / 0.53 + wallKey);
+    float sd = min(fr, 1.0 - fr) * 0.53;
+    c *= 1.0 - 0.07 * (1.0 - smoothstep(0.0006, 0.0018, sd));
+    c *= 1.0 + 0.025 * (1.0 - smoothstep(0.002, 0.005, sd)) * smoothstep(0.0012, 0.002, sd);
+    // broad, uneven fading and yellowing toward the ceiling
+    c *= 0.95 + 0.1 * m.r;
+    c = mix(c, c * vec3(1.0, 0.95, 0.8), smoothstep(1.6, 2.7, p.y) * 0.18 * (0.5 + m.g));
+    // occasional faint tide mark
+    float stain = smoothstep(0.76, 0.9, m2.r) * smoothstep(1.7, 2.65, p.y + 0.5 * m2.g);
+    c = mix(c, c * vec3(0.88, 0.82, 0.66), stain * 0.35);
+    // grime and scuffs just above the baseboard
+    c *= mix(0.84, 1.0, smoothstep(0.08, 0.45, p.y + 0.18 * (m.g - 0.5)));
   }
-  vec3 L = lmap(p.xz + n.xz * 0.35);
-  float E = uKW * vDirect + uKB * L.g * (0.82 + 0.3 * p.y / CEIL) + 0.03 + uKW * flick(p, n);
-  float ao = mix(0.72, 1.0, smoothstep(0.0, 0.4, p.y)) * mix(0.8, 1.0, smoothstep(0.0, 0.35, CEIL - p.y));
-  ao *= mix(0.78, 1.0, smoothstep(0.06, 0.33, L.b));
-  vec3 col = fog(c * uTint * E * ao);
+  vec4 L = lmap(p.xz + n.xz * 0.35);
+  float fl = vFlick.x * slotDelta(vFlick.y);
+  // mild compression of the scallops each tube throws on nearby walls (diffuser + bounce soften them in reality)
+  float E = uKW * 0.72 * pow(max(vDirect + fl, 0.0), 0.82) + uKB * L.g * (0.8 + 0.3 * p.y / CEIL) + 0.03;
+  float ao = mix(0.7, 1.0, smoothstep(0.0, 0.4, p.y)) * mix(0.78, 1.0, smoothstep(0.0, 0.35, CEIL - p.y));
+  // inside corners and T-junctions
+  ao *= mix(0.55, 1.0, smoothstep(0.0, 0.5, vAO));
+  vec3 col = fog(c * tint(mix(vWarm, L.a, 0.3)) * E * ao);
 ${OUT}
 }`,
   );
@@ -187,35 +244,42 @@ void main() {
   vec3 p = vWorld;
   vec2 uv = p.xz / 0.6;
   vec2 id = floor(uv);
-  // rotate the fissure pattern per tile so the ceiling does not read as one repeated print
   vec2 f = fract(uv);
   float h = hash12(id);
-  if (h > 0.5) f = f.yx;
-  if (fract(h * 7.0) > 0.5) f.x = 1.0 - f.x;
-  vec3 c = textureGrad(uMap, f, dFdx(uv), dFdy(uv)).rgb;
+  // rotate the fissure pattern per tile so the ceiling does not read as one repeated print
+  vec2 g = f;
+  if (h > 0.5) g = g.yx;
+  if (fract(h * 7.0) > 0.5) g.x = 1.0 - g.x;
+  vec3 c = textureGrad(uMap, g, dFdx(uv), dFdy(uv)).rgb;
   float edge = min(min(f.x, 1.0 - f.x), min(f.y, 1.0 - f.y));
-  bool isTile = edge > 0.03;
-  // per-tile tone (replaced / older tiles), a few stained ones
-  if (isTile) {
-    c *= 0.93 + 0.09 * fract(h * 13.7);
+  vec4 L = lmap(p.xz);
+  if (edge > 0.03) {
+    // replaced / older tiles
+    c *= 0.92 + 0.1 * fract(h * 13.7);
+    c = mix(c, c * vec3(1.0, 0.95, 0.82), step(0.9, fract(h * 31.0)) * 0.6);
+    // tiles beside the fixtures yellow with heat
+    c = mix(c, c * vec3(1.0, 0.93, 0.75), smoothstep(0.1, 0.25, L.r) * 0.35);
     float hs = hash12(id + 17.0);
-    if (hs < 0.014) {
+    // a few tiles sitting slightly off their grid: dark gap along one edge
+    if (hs < 0.02) {
+      float e1 = fract(hs * 97.0) > 0.5 ? f.x : f.y;
+      c *= mix(0.55, 1.0, smoothstep(0.03, 0.06, e1)) * (0.94 + 0.06 * e1);
+    }
+    // rare, faint water mark
+    if (hs > 0.988) {
       vec2 sc = vec2(hash12(id + 3.0), hash12(id + 5.0)) * 0.5 + 0.25;
       float wob = texture2D(uMacro, f * 0.45 + id * 0.137).g;
       float dd = length((f - sc) * vec2(1.0, 0.8)) + 0.45 * (wob - 0.5);
-      float blot = smoothstep(0.3, 0.18, dd);
-      float rim = smoothstep(0.05, 0.0, abs(dd - 0.26)) * 0.6;
-      c = mix(c, c * vec3(0.88, 0.8, 0.62), blot * 0.35 + rim * 0.25);
+      c = mix(c, c * vec3(0.9, 0.83, 0.66), smoothstep(0.3, 0.18, dd) * 0.3 + smoothstep(0.05, 0.0, abs(dd - 0.26)) * 0.15);
     }
-    // slight sag shading toward the middle of each tile
     c *= 0.97 + 0.03 * smoothstep(0.0, 0.25, edge);
   }
-  vec3 L = lmap(p.xz);
-  float ao = mix(0.62, 1.0, smoothstep(0.0, 0.45, L.b));
-  float E = (uKB * 0.7 * L.g + uKD * 0.07 * L.r + 0.022) * ao + uKD * 0.12 * flick(p - vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0));
-  vec3 col = fog(c * uTint * E);
+  float ao = mix(0.55, 1.0, smoothstep(0.0, 0.5, L.b));
+  float E = (uKB * 0.68 * L.g + uKD * 0.065 * L.r + 0.022 + uKD * 0.065 * flickFloor(p.xz)) * ao;
+  vec3 col = fog(c * tint(L.a) * E);
 ${OUT}
 }`,
+    PLAIN_VERT,
   );
 }
 
@@ -227,16 +291,19 @@ export function trofferMaterial(s: SharedUniforms, t: Textures) {
     vertexShader: /* glsl */ `
 attribute float aIntensity;
 attribute float aSlot;
+attribute float aTubeWarm;
 varying vec3 vWorld;
 varying vec2 vUv;
 varying float vI;
 varying float vSlot;
+varying float vTW;
 void main() {
   vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
   vWorld = wp.xyz;
   vUv = uv;
   vI = aIntensity;
   vSlot = aSlot;
+  vTW = aTubeWarm;
   gl_Position = projectionMatrix * viewMatrix * wp;
 }`,
     fragmentShader: /* glsl */ `
@@ -247,19 +314,21 @@ uniform float uGain[${FLICKER_SLOTS}];
 varying vec2 vUv;
 varying float vI;
 varying float vSlot;
+varying float vTW;
 void main() {
   vec3 tex = texture2D(uMap, vUv).rgb;
   float g = 1.0;
   for (int i = 0; i < ${FLICKER_SLOTS}; i++) if (abs(vSlot - float(i)) < 0.5) g = uGain[i];
   float frame = step(tex.g, 0.62);
-  vec3 L = lmap(vWorld.xz);
+  vec4 L = lmap(vWorld.xz);
   vec3 col;
   if (vI <= 0.0) {
     col = tex * vec3(0.55, 0.55, 0.52) * (uKB * L.g + 0.004);
   } else {
-    // slightly warm, slightly green-white old tubes
-    vec3 tint = mix(vec3(1.0, 0.97, 0.86), vec3(1.0, 0.99, 0.92), vI);
-    col = mix(tex * tint * uEmit * vI * g, tex * (uKB * L.g * 1.4 + 0.15 * g), frame);
+    // older tubes are warmer and slightly darkened toward the tube ends
+    vec3 lens = mix(vec3(0.98, 1.0, 0.93), vec3(1.0, 0.9, 0.72), vTW);
+    float ends = mix(1.0, 0.85 + 0.15 * smoothstep(0.0, 0.18, min(vUv.y, 1.0 - vUv.y)), vTW);
+    col = mix(tex * lens * uEmit * vI * g * ends, tex * (uKB * L.g * 1.4 + 0.15 * g), frame);
   }
   col = fog(col);
 ${OUT}
@@ -277,14 +346,15 @@ ${COMMON}
 varying vec3 vNormal;
 void main() {
   vec3 p = vWorld;
-  vec3 L = lmap(p.xz);
+  vec4 L = lmap(p.xz);
   float depth = -p.y;
   float n = texture2D(uMacro, p.xz * 1.7 + p.y * 0.8).r;
   // torn carpet lip, then subfloor and darkness
   vec3 c = depth < 0.03 ? vec3(0.3, 0.24, 0.15) : depth < 0.09 ? vec3(0.2, 0.19, 0.17) : vec3(0.09, 0.085, 0.08) * (0.7 + 0.6 * n);
   float E = (uKD * L.r + uKB * L.g) * exp(-depth * 3.2) * 0.45;
-  vec3 col = fog(c * uTint * E);
+  vec3 col = fog(c * tint(L.a) * E);
 ${OUT}
 }`,
+    PLAIN_VERT,
   );
 }

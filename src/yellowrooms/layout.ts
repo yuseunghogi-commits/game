@@ -81,8 +81,8 @@ function carve(r: Rng, a: number, b: number): [number, number][] {
   const gaps: [number, number][] = [];
   const n = Math.max(1, Math.round(L / range(r, 6, 11)));
   for (let i = 0; i < n; i++) {
-    const wide = r() < 0.22;
-    const w = wide ? range(r, 3.5, 7) : range(r, 1.0, 2.2);
+    const kind = r();
+    const w = kind < 0.2 ? range(r, 3.5, 7) : kind < 0.34 ? range(r, 0.85, 1.0) : range(r, 1.1, 2.2);
     const c = range(r, a + 0.3, b - 0.3);
     gaps.push([snap(c - w / 2), snap(c + w / 2)]);
   }
@@ -149,6 +149,49 @@ export function buildLayout(seed = 20190513): Layout {
         if (alongX) genWalls.push({ x0: snap(cx + len / 2), z0: cz, x1: snap(cx + len / 2), z1: snap(cz + rl) });
         else genWalls.push({ x0: cx, z0: snap(cz + len / 2), x1: snap(cx + rl), z1: snap(cz + len / 2) });
       }
+    }
+  }
+
+  // Rule for every added wall: it may only touch another wall end-to-face (a T or L joint);
+  // otherwise it keeps at least 0.9 m clear, so no slivers or near-misses appear.
+  const gap = (a: Wall, b: Wall) => {
+    const h = WALL_T / 2;
+    const dx = Math.max(b.x0 - h - (a.x1 + h), a.x0 - h - (b.x1 + h), 0);
+    const dz = Math.max(b.z0 - h - (a.z1 + h), a.z0 - h - (b.z1 + h), 0);
+    return Math.hypot(dx, dz);
+  };
+  const fits = (w: Wall, others: Wall[], except: Wall[] = []) => others.every((o) => except.includes(o) || gap(w, o) >= 0.9);
+  for (const lf of leaves) {
+    const w = lf.x1 - lf.x0, d = lf.z1 - lf.z0;
+    if (reserved.some((rs) => overlaps(rs, lf))) continue;
+    // baffle: a short wall set 1.2-1.8 m in front of one side of the room, screening what lies beyond
+    if (w * d > 90 && r() < 0.45) {
+      const side = Math.floor(r() * 4);
+      const off = snap(range(r, 1.2, 1.8));
+      const len = snap(range(r, 2.4, 4.2));
+      const alongX = side < 2;
+      const span = alongX ? w : d;
+      if (span > len + 3) {
+        const c = snap((alongX ? lf.x0 : lf.z0) + range(r, 1.5 + len / 2, span - 1.5 - len / 2));
+        const at = side === 0 ? lf.z0 + off : side === 1 ? lf.z1 - off : side === 2 ? lf.x0 + off : lf.x1 - off;
+        const bw: Wall = alongX ? { x0: c - len / 2, z0: at, x1: c + len / 2, z1: at } : { x0: at, z0: c - len / 2, x1: at, z1: c + len / 2 };
+        if (fits(bw, genWalls)) genWalls.push(bw);
+      }
+    }
+    // small enclosed room inside a large hall: four walls joined at the corners, one opening
+    if (w * d > 170 && r() < 0.4) {
+      const ew = snap(range(r, 3.3, 5.4)), ed = snap(range(r, 2.7, 4.2));
+      const ex = snap(range(r, lf.x0 + 2, lf.x1 - 2 - ew)), ez = snap(range(r, lf.z0 + 2, lf.z1 - 2 - ed));
+      const door = snap(range(r, 0.95, 1.3));
+      const which = Math.floor(r() * 4);
+      const sides: Wall[][] = [
+        wallX(ez, ex, ex + ew, which === 0 ? [[snap(ex + ew * 0.3), snap(ex + ew * 0.3) + door]] : []),
+        wallX(ez + ed, ex, ex + ew, which === 1 ? [[snap(ex + ew * 0.55), snap(ex + ew * 0.55) + door]] : []),
+        wallZ(ex, ez, ez + ed, which === 2 ? [[snap(ez + ed * 0.35), snap(ez + ed * 0.35) + door]] : []),
+        wallZ(ex + ew, ez, ez + ed, which === 3 ? [[snap(ez + ed * 0.5), snap(ez + ed * 0.5) + door]] : []),
+      ];
+      const box = sides.flat();
+      if (box.every((bw) => fits(bw, genWalls))) genWalls.push(...box);
     }
   }
 

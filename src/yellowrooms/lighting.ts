@@ -13,6 +13,7 @@ export interface Fixture {
   intensity: number;
   off: boolean;
   flicker: number; // -1 = steady, otherwise index into flicker slots
+  warmth: number; // 0 = cooler tube, 1 = warmer / older tube
 }
 
 export const TILE = 0.6;
@@ -67,6 +68,12 @@ export function placeFixtures(L: Layout, solids: Rect[]): Fixture[] {
     r = mulberry32(77 + Math.round(room.x0 * 7 + room.z0 * 131 + room.x1 * 17 + room.z1 * 3));
     const handRoom = res.some((z) => room.x0 >= z.x0 - 0.01 && room.x1 <= z.x1 + 0.01 && room.z0 >= z.z0 - 0.01 && room.z1 <= z.z1 + 0.01);
     const w = room.x1 - room.x0, d = room.z1 - room.z0;
+    // each room has its own character: most are ordinary, some under-lit, a few over-lit;
+    // tubes in one room tend to come from the same (older or newer) batch
+    const mood = r();
+    const roomGain = handRoom ? 1 : mood < 0.2 ? range(r, 0.6, 0.75) : mood > 0.9 ? range(r, 1.05, 1.15) : range(r, 0.88, 1.0);
+    const skip = mood < 0.2 ? 0.18 : 0.07;
+    const roomWarm = r();
     // irregular per-room pattern: orientation, spacing and phase all vary
     const alongX = r() < (w > d ? 0.35 : 0.65);
     const sL = [4, 4, 5, 6][Math.floor(r() * 4)];
@@ -76,7 +83,7 @@ export function placeFixtures(L: Layout, solids: Rect[]): Fixture[] {
     const oz = Math.ceil((room.z0 + 0.9) / TILE) * TILE + Math.floor(r() * 3) * TILE;
     for (let z = oz; z < room.z1 - 0.9; z += stepZ) {
       for (let x = ox; x < room.x1 - 0.9; x += stepX) {
-        if (r() < 0.07) continue; // missing fixture
+        if (r() < skip) continue; // missing fixture
         let fx = x, fz = z;
         if (r() < 0.1) (r() < 0.5 ? (fx += TILE) : (fz += TILE)); // off-pattern
         const ax = r() < 0.06 ? !alongX : alongX; // the odd one rotated
@@ -87,7 +94,12 @@ export function placeFixtures(L: Layout, solids: Rect[]): Fixture[] {
         if (blocked(cx, cz, ax)) continue;
         if (fixtures.some((f) => Math.abs(f.x - cx) < 1.3 && Math.abs(f.z - cz) < 1.3)) continue;
         const aged = r() < 0.12;
-        fixtures.push({ x: cx, z: cz, alongX: ax, intensity: aged ? range(r, 0.72, 0.85) : range(r, 0.92, 1.06), off: false, flicker: -1 });
+        fixtures.push({
+          x: cx, z: cz, alongX: ax,
+          intensity: roomGain * (aged ? range(r, 0.68, 0.82) : range(r, 0.9, 1.05)),
+          off: false, flicker: -1,
+          warmth: Math.min(1, Math.max(0, roomWarm * 0.6 + r() * 0.4 + (aged ? 0.25 : 0))),
+        });
       }
     }
   }
@@ -110,8 +122,11 @@ export function placeFixtures(L: Layout, solids: Rect[]): Fixture[] {
 
 // --------------------------------------------------------------------------- bake
 export interface Bake {
-  texture: THREE.DataTexture; // R direct floor, G bounce, B wall distance (m)
+  texture: THREE.DataTexture; // R direct floor, G bounce, B wall distance (m), A tube warmth
+  flickTexture: THREE.DataTexture; // R occluded contribution of the nearest flickering tube, G its slot + 1
   direct: (px: number, py: number, pz: number, nx: number, ny: number, nz: number) => number;
+  /** Side results of the last direct() call: warmth-weighted light and flicker term. */
+  last: { warm: number; flick: number; slot: number };
   mapRes: number;
 }
 
@@ -178,9 +193,10 @@ export function bake(_L: Layout, solids: Rect[], fixtures: Fixture[]): Bake {
 
   const soft = 0.15;
   const tmp: number[] = [];
+  const last = { warm: 0, flick: 0, slot: -1 };
   const direct = (px: number, py: number, pz: number, nx: number, ny: number, nz: number) => {
     near(px, pz, tmp);
-    let e = 0;
+    let e = 0, ew = 0, fl = 0, fs = -1;
     for (const fi of tmp) {
       const f = lit[fi];
       const dx = f.x - px, dz = f.z - pz, dy = CEIL - 0.01 - py;
@@ -190,22 +206,31 @@ export function bake(_L: Layout, solids: Rect[], fixtures: Fixture[]): Bake {
       const cosR = (nx * dx + ny * dy + nz * dz) / rr;
       if (cosR <= 0) continue;
       // troffer lens spreads a little wider than a bare Lambertian panel
-      const cosE = Math.pow(Math.max(0, dy / rr), 0.8);
+      const cosE = Math.pow(Math.max(0, dy / rr), 0.62);
       const v = 0.5 * (visible(fi, 0, px, pz) + visible(fi, 1, px, pz));
       if (v === 0) continue;
-      e += f.intensity * cosE * cosR / r2 * v;
+      const c = f.intensity * cosE * cosR / r2 * v;
+      e += c;
+      ew += c * f.warmth;
+      if (f.flicker >= 0 && c > fl) { fl = c; fs = f.flicker; }
     }
+    last.warm = e > 1e-6 ? ew / e : 0.5;
+    last.flick = fl;
+    last.slot = fs;
     return e;
   };
 
   // floor direct map
   const N = MAP_N;
-  const R = new Float32Array(N * N);
+  const R = new Float32Array(N * N), W = new Float32Array(N * N), FL = new Float32Array(N * N), FS = new Float32Array(N * N);
   for (let j = 0; j < N; j++) {
     const z = -HALF + (j + 0.5) * MAP_RES;
     for (let i = 0; i < N; i++) {
       const x = -HALF + (i + 0.5) * MAP_RES;
       R[j * N + i] = direct(x, 0, z, 0, 1, 0);
+      W[j * N + i] = last.warm;
+      FL[j * N + i] = last.flick;
+      FS[j * N + i] = last.slot + 1;
     }
   }
   // fill texels whose centre sits inside a wall from free neighbours (reduces dark seams)
@@ -273,14 +298,22 @@ export function bake(_L: Layout, solids: Rect[], fixtures: Fixture[]): Bake {
       data[id * 4] = toH(R[id]);
       data[id * 4 + 1] = toH(b);
       data[id * 4 + 2] = toH(D[id]);
-      data[id * 4 + 3] = toH(1);
+      data[id * 4 + 3] = toH(W[id]);
     }
+  const fdata = new Uint16Array(N * N * 4);
+  for (let id = 0; id < N * N; id++) {
+    fdata[id * 4] = toH(FL[id]);
+    fdata[id * 4 + 1] = toH(FS[id]);
+  }
+  const flickTexture = new THREE.DataTexture(fdata, N, N, THREE.RGBAFormat, THREE.HalfFloatType);
+  flickTexture.magFilter = flickTexture.minFilter = THREE.NearestFilter;
+  flickTexture.needsUpdate = true;
   const texture = new THREE.DataTexture(data, N, N, THREE.RGBAFormat, THREE.HalfFloatType);
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearFilter;
   texture.wrapS = texture.wrapT = THREE.ClampToEdgeWrapping;
   texture.needsUpdate = true;
-  return { texture, direct, mapRes: MAP_RES };
+  return { texture, flickTexture, direct, last, mapRes: MAP_RES };
 }
 
 function dilate(a: Float32Array, solid: Uint8Array, n: number) {

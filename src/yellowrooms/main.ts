@@ -45,11 +45,12 @@ async function main() {
     troffer: trofferTexture(),
     macro: macroNoiseTexture(),
     light: baked.texture,
+    flick: baked.flickTexture,
   };
   for (const t of [tex.wall, tex.carpet, tex.ceiling]) t.anisotropy = Math.min(16, maxAniso);
   const U = sharedUniforms(tex);
 
-  const { walls, baseboards } = buildWalls(layout, baked);
+  const { walls, baseboards } = buildWalls(layout, baked, solids);
   scene.add(new THREE.Mesh(walls, wallMaterial(U, tex)));
   scene.add(new THREE.Mesh(baseboards, wallMaterial(U, tex, new THREE.Color('#b9a57c'))));
   scene.add(new THREE.Mesh(buildFloor(layout), carpetMaterial(U, tex)));
@@ -65,7 +66,6 @@ async function main() {
   // --- flicker state (restrained: brief irregular dips, long quiet stretches)
   const flickers = fixtures.filter((f) => f.flicker >= 0);
   const fstate = flickers.map((f, i) => ({ f, next: 2 + i * 1.7 + Math.random() * 6, until: 0, g: 1 }));
-  for (const s of fstate) U.uFlick.value[s.f.flicker].set(s.f.x, s.f.z, 0, 0);
 
   // --- post: tone mapping, gentle bloom on the tubes only
   const composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 }));
@@ -127,7 +127,7 @@ async function main() {
         st.g = Math.random() < 0.55 ? 0.25 + Math.random() * 0.35 : 1;
         if (time > st.until) { st.until = 0; st.next = time + 6 + Math.random() * 14; st.g = 1; }
       } else st.g = 0.985 + 0.015 * Math.sin(time * 37 + st.f.x);
-      U.uFlick.value[st.f.flicker].z = st.f.intensity * (st.g - 1);
+      U.uFlickD.value[st.f.flicker] = st.g - 1;
       troffer.gains[st.f.flicker] = st.g;
     }
     composer.render();
