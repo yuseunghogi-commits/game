@@ -71,8 +71,10 @@ export function placeFixtures(L: Layout, solids: Rect[]): Fixture[] {
     // each room has its own character: most are ordinary, some under-lit, a few over-lit;
     // tubes in one room tend to come from the same (older or newer) batch
     const mood = r();
-    const roomGain = handRoom ? 1 : mood < 0.2 ? range(r, 0.6, 0.75) : mood > 0.9 ? range(r, 1.05, 1.15) : range(r, 0.88, 1.0);
-    const skip = mood < 0.2 ? 0.18 : 0.07;
+    // only the room the opening view stands in keeps a fixed, ordinary level
+    const startRoom = room.x0 <= 0.15 && room.x1 >= 0.15 && room.z0 <= 0.9 && room.z1 >= 0.9;
+    const roomGain = startRoom ? 1 : mood < 0.2 ? range(r, 0.6, 0.75) : mood > 0.9 ? range(r, 1.05, 1.15) : range(r, 0.88, 1.0);
+    const skip = !startRoom && mood < 0.2 ? 0.18 : 0.07;
     const roomWarm = r();
     // irregular per-room pattern: orientation, spacing and phase all vary
     const alongX = r() < (w > d ? 0.35 : 0.65);
@@ -90,7 +92,7 @@ export function placeFixtures(L: Layout, solids: Rect[]): Fixture[] {
         // snap: the long axis spans two tiles (centre on a grid line), the short axis is centred in a tile
         const cx = ax ? Math.round(fx / TILE) * TILE : (Math.floor(fx / TILE) + 0.5) * TILE;
         const cz = ax ? (Math.floor(fz / TILE) + 0.5) * TILE : Math.round(fz / TILE) * TILE;
-        if (!handRoom && res.some((z2) => inside(z2, cx, cz, 0.6))) continue;
+        if (!handRoom && res.some((z2) => inside(z2, cx, cz, -0.4))) continue; // only skip well inside a hand-built zone
         if (blocked(cx, cz, ax)) continue;
         if (fixtures.some((f) => Math.abs(f.x - cx) < 1.3 && Math.abs(f.z - cz) < 1.3)) continue;
         const aged = r() < 0.12;

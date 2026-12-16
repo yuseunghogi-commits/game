@@ -216,7 +216,7 @@ export function buildLayout(seed = 20190513): Layout {
     ...wallZ(-1.65, -2.25, 4), // foreground wall
     ...wallX(-2.25, -12, -1.65, [[-6.3, -4.8]]),
     ...wallZ(3.45, 1.5, 4),
-    ...wallX(-10.5, -7.05, 6.6, [[1.05, 2.7]]), // middle-distance partition
+    ...wallX(-10.5, -7.05, 6.6, [[-4.65, -3.6], [1.05, 2.7]]), // middle-distance partition: a narrow offset passage and the main one
     ...wallX(-18, -12, 9, [[-8.1, -6.6], [2.55, 3.9]]),
     ...wallZ(7.5, -9.0, -3.6), // right partition
     ...wallX(-6.0, 7.5, 16, [[11.1, 13.05]]),
@@ -244,7 +244,9 @@ export function buildLayout(seed = 20190513): Layout {
   );
   const arches: Arch[] = [];
   // structural arcade: 0.45 m deep piers, 0.75 m wide, 1.6 m openings (2.35 m bays)
-  for (let i = 0; i < 8; i++) arches.push({ c: -44.0 + i * 2.35, w: 1.6, spring: 1.5 });
+  // built by hand: a centimetre or two of difference between nominally identical bays
+  const jit = [0, 0.02, -0.01, 0.015, -0.02, 0.01, 0.0, -0.015];
+  for (let i = 0; i < 8; i++) arches.push({ c: -44.0 + i * 2.35 + jit[i], w: 1.6 + jit[(i + 3) % 8], spring: 1.5 + jit[(i + 5) % 8] });
   const archWalls: ArchWall[] = [
     { axis: 'x', at: -4.05, a: -46, b: -26, t: 0.45, arches },
     { axis: 'x', at: 1.95, a: -46, b: -26, t: 0.45, arches },
@@ -270,7 +272,7 @@ export function buildLayout(seed = 20190513): Layout {
   for (let i = 0; i < px.length; i++)
     for (let j = 0; j < pz.length; j++) {
       if ((i === 2 && j === 3) || (i === 4 && j === 1)) continue; // a couple missing
-      pillars.push({ x: px[i] + (j % 2 ? 0.06 : 0), z: pz[j], s: 0.6 });
+      pillars.push({ x: px[i] + (j % 2 ? 0.06 : 0), z: pz[j], s: 0.6 + ((i * 7 + j * 3) % 5 - 2) * 0.012 });
     }
   const pillarRooms: Rect[] = [PILLARS];
 

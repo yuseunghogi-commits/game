@@ -137,9 +137,9 @@ export function ceilingTexture(): THREE.CanvasTexture {
   const fis = new Float32Array(S * S);
   let seed = 7;
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  for (let n = 0; n < 420; n++) {
+  for (let n = 0; n < 700; n++) {
     let x = rnd() * S, y = rnd() * S, a = rnd() * Math.PI * 2;
-    const len = 6 + rnd() * 22;
+    const len = 4 + rnd() * 12;
     for (let s = 0; s < len; s++) {
       a += (rnd() - 0.5) * 0.9;
       x += Math.cos(a);
@@ -158,7 +158,7 @@ export function ceilingTexture(): THREE.CanvasTexture {
       return [228 * shade, 222 * shade, 205 * shade];
     }
     let k = 1;
-    k *= 1 - 0.35 * fis[y * S + x];
+    k *= 1 - 0.16 * fis[y * S + x];
     const pin = hash2(x, y, 5) < 0.012 ? 0.75 : 1;
     k *= pin;
     k *= 1 + 0.05 * (fbmTile(u, v, 32, 3, 31) - 0.5);

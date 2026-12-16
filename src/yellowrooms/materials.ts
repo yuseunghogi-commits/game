@@ -226,6 +226,8 @@ void main() {
   float ao = mix(0.7, 1.0, smoothstep(0.0, 0.4, p.y)) * mix(0.78, 1.0, smoothstep(0.0, 0.35, CEIL - p.y));
   // inside corners and T-junctions
   ao *= mix(0.55, 1.0, smoothstep(0.0, 0.5, vAO));
+  // the ceiling grid's wall angle leaves a thin shadow line at the top of every wall
+  ao *= mix(0.62, 1.0, smoothstep(0.006, 0.02, CEIL - p.y));
   vec3 col = fog(c * tint(mix(vWarm, L.a, 0.3)) * E * ao);
 ${OUT}
 }`,
@@ -233,17 +235,22 @@ ${OUT}
 }
 
 // ------------------------------------------------------------------ acoustic ceiling
-export function ceilingMaterial(s: SharedUniforms, t: Textures) {
+export function ceilingMaterial(s: SharedUniforms, t: Textures, mask: THREE.Texture) {
   return mat(
-    { ...s, uMap: { value: t.ceiling } },
+    { ...s, uMap: { value: t.ceiling }, uMask: { value: mask } },
     /* glsl */ `
 ${COMMON}
 uniform sampler2D uMap;
+uniform sampler2D uMask;
 varying vec3 vNormal;
 void main() {
   vec3 p = vWorld;
   vec2 uv = p.xz / 0.6;
   vec2 id = floor(uv);
+  // tiles replaced by a recessed troffer are open (the T-bar edge stays)
+  vec2 fr = fract(uv);
+  float bar = min(min(fr.x, 1.0 - fr.x), min(fr.y, 1.0 - fr.y));
+  if (texture2D(uMask, (id + 84.0 + 0.5) / 168.0).r > 0.5 && bar > 0.0) discard;
   vec2 f = fract(uv);
   float h = hash12(id);
   // rotate the fissure pattern per tile so the ceiling does not read as one repeated print
@@ -335,6 +342,26 @@ ${OUT}
 }`,
   });
   return { material: m, gains: flickGain.value };
+}
+
+// ------------------------------------------------------------------ troffer housing (inner steel sides)
+export function housingMaterial(s: SharedUniforms) {
+  return mat(
+    { ...s },
+    /* glsl */ `
+${COMMON}
+varying vec3 vNormal;
+void main() {
+  vec3 p = vWorld;
+  vec4 L = lmap(p.xz);
+  // painted steel, lit by the lens right above it: brighter toward the lens
+  float up = clamp((p.y - CEIL) / 0.06, 0.0, 1.0);
+  float E = uKB * L.g * 0.9 + uKD * L.r * (0.25 + 0.9 * up) + 0.02;
+  vec3 col = fog(vec3(0.62, 0.6, 0.55) * tint(L.a) * E);
+${OUT}
+}`,
+    PLAIN_VERT,
+  );
 }
 
 // ------------------------------------------------------------------ floor-hole pit

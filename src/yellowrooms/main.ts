@@ -7,8 +7,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { buildLayout } from './layout';
 import { bake, placeFixtures, solidRects } from './lighting';
 import { carpetTexture, ceilingTexture, macroNoiseTexture, trofferTexture, wallpaperTexture } from './textures';
-import { FLICKER_SLOTS, carpetMaterial, ceilingMaterial, pitMaterial, sharedUniforms, trofferMaterial, wallMaterial } from './materials';
-import { buildCeiling, buildFloor, buildPits, buildTroffers, buildWalls } from './geometry';
+import { FLICKER_SLOTS, carpetMaterial, ceilingMaterial, housingMaterial, pitMaterial, sharedUniforms, trofferMaterial, wallMaterial } from './materials';
+import { buildCeiling, buildFloor, buildHousings, buildPits, buildTroffers, buildWalls, ceilingMask } from './geometry';
 import { Spectator } from './camera';
 import { VIEWS } from './views';
 
@@ -57,7 +57,8 @@ async function main() {
   const pitMat = pitMaterial(U);
   pitMat.side = THREE.DoubleSide;
   scene.add(new THREE.Mesh(buildPits(layout), pitMat));
-  const ceiling = new THREE.Mesh(buildCeiling(), ceilingMaterial(U, tex));
+  const ceiling = new THREE.Mesh(buildCeiling(), ceilingMaterial(U, tex, ceilingMask(fixtures)));
+  scene.add(buildHousings(fixtures, housingMaterial(U)));
   scene.add(ceiling);
   const troffer = trofferMaterial(U, tex);
   scene.add(buildTroffers(fixtures, troffer.material));

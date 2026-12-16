@@ -299,6 +299,50 @@ export function buildCeiling() {
   return g;
 }
 
+export const RECESS = 0.06; // troffer housing depth above the ceiling plane
+
+/** Per-tile mask of the ceiling grid: 1 where a troffer replaces the tile (the ceiling shader cuts it out). */
+export const MASK_N = 168;
+const MASK_OFF = 84; // tile index offset: tile i covers [ (i-84)*0.6, (i-83)*0.6 )
+export function ceilingMask(fixtures: Fixture[]) {
+  const d = new Uint8Array(MASK_N * MASK_N);
+  for (const f of fixtures) {
+    const hx = f.alongX ? 0.6 : 0.3, hz = f.alongX ? 0.3 : 0.6;
+    for (let x = f.x - hx + 0.3; x < f.x + hx; x += 0.6)
+      for (let z = f.z - hz + 0.3; z < f.z + hz; z += 0.6) {
+        const i = Math.floor(x / 0.6) + MASK_OFF, j = Math.floor(z / 0.6) + MASK_OFF;
+        if (i >= 0 && j >= 0 && i < MASK_N && j < MASK_N) d[j * MASK_N + i] = 255;
+      }
+  }
+  const t = new THREE.DataTexture(d, MASK_N, MASK_N, THREE.RedFormat, THREE.UnsignedByteType);
+  t.magFilter = t.minFilter = THREE.NearestFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
+/** Open steel housings (four inner sides) for the recessed troffers. */
+export function buildHousings(fixtures: Fixture[], material: THREE.Material) {
+  const pos: number[] = [], nor: number[] = [];
+  const quad = (a: number[], b: number[], c: number[], d: number[], n: number[]) => {
+    for (const p of [a, b, c, a, c, d]) { pos.push(...p); nor.push(...n); }
+  };
+  const y0 = CEIL, y1 = CEIL + RECESS;
+  for (const f of fixtures) {
+    const hx = f.alongX ? 0.6 : 0.3, hz = f.alongX ? 0.3 : 0.6;
+    const x0 = f.x - hx, x1 = f.x + hx, z0 = f.z - hz, z1 = f.z + hz;
+    quad([x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1], [1, 0, 0]);
+    quad([x1, y0, z1], [x1, y1, z1], [x1, y1, z0], [x1, y0, z0], [-1, 0, 0]);
+    quad([x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z0], [0, 0, 1]);
+    quad([x0, y0, z1], [x0, y1, z1], [x1, y1, z1], [x1, y0, z1], [0, 0, -1]);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  const m = new THREE.Mesh(g, material);
+  m.frustumCulled = false;
+  return m;
+}
+
 export function buildTroffers(fixtures: Fixture[], material: THREE.Material) {
   const g = new THREE.PlaneGeometry(0.6, 1.2);
   g.rotateX(Math.PI / 2); // face down; local v along +Z
@@ -310,7 +354,7 @@ export function buildTroffers(fixtures: Fixture[], material: THREE.Material) {
   const up = new THREE.Vector3(0, 1, 0);
   fixtures.forEach((f, i) => {
     q.setFromAxisAngle(up, f.alongX ? Math.PI / 2 : 0);
-    m.compose(new THREE.Vector3(f.x, CEIL - 0.004, f.z), q, new THREE.Vector3(1, 1, 1));
+    m.compose(new THREE.Vector3(f.x, CEIL + RECESS - 0.002, f.z), q, new THREE.Vector3(1, 1, 1));
     mesh.setMatrixAt(i, m);
     intensity[i] = f.off ? 0 : f.intensity;
     slot[i] = f.flicker;
