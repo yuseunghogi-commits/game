@@ -35,7 +35,7 @@ export function sharedUniforms(t: Textures): SharedUniforms {
     uFogDensity: { value: 0.011 },
     uKD: { value: 6.0 }, // floor direct
     uKB: { value: 2.6 }, // bounce
-    uKW: { value: 7.5 }, // wall direct
+    uKW: { value: 6.9 }, // wall direct
     uTint: { value: new THREE.Color(1.0, 0.93, 0.76) }, // aged fluorescent: pale yellowish white
   };
 }
@@ -212,7 +212,7 @@ void main() {
   }
   vec3 L = lmap(p.xz);
   float ao = mix(0.62, 1.0, smoothstep(0.0, 0.45, L.b));
-  float E = (uKB * 0.82 * L.g + uKD * 0.09 * L.r + 0.022) * ao + uKD * 0.12 * flick(p - vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0));
+  float E = (uKB * 0.7 * L.g + uKD * 0.07 * L.r + 0.022) * ao + uKD * 0.12 * flick(p - vec3(0.0, 1.0, 0.0), vec3(0.0, 1.0, 0.0));
   vec3 col = fog(c * uTint * E);
 ${OUT}
 }`,
@@ -223,7 +223,7 @@ ${OUT}
 export function trofferMaterial(s: SharedUniforms, t: Textures) {
   const flickGain = { value: new Float32Array(FLICKER_SLOTS).fill(1) };
   const m = new THREE.ShaderMaterial({
-    uniforms: { ...s, uMap: { value: t.troffer }, uEmit: { value: 5.2 }, uGain: flickGain },
+    uniforms: { ...s, uMap: { value: t.troffer }, uEmit: { value: 4.3 }, uGain: flickGain },
     vertexShader: /* glsl */ `
 attribute float aIntensity;
 attribute float aSlot;

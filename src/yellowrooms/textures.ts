@@ -50,7 +50,7 @@ export function wallpaperTexture(): THREE.CanvasTexture {
   const S = 512;
   const bands = 6;
   const bw = S / bands;
-  const base: [number, number, number] = [202, 186, 128];
+  const base: [number, number, number] = [200, 186, 136];
   return makeCanvasTexture(S, S, (x, y) => {
     const u = x / S, v = y / S;
     const band = Math.floor(x / bw);
@@ -62,14 +62,14 @@ export function wallpaperTexture(): THREE.CanvasTexture {
     k *= 1 - 0.05 * (1 - smooth(0.6, 2.2, edge));
     // motif: chain of pointed ovals in the lighter bands
     if (band % 2 === 0) {
-      const rep = S / 8; // 8 motifs per tile vertically
+      const rep = S / 12; // 12 motifs per tile vertically (~4 cm)
       const cy = ((y + (band % 4 === 0 ? 0 : rep / 2)) % rep) / rep - 0.5; // -0.5..0.5
       const cx = bx - 0.5;
       // pointed oval (vesica-like): |x| < w(y)
       const halfH = 0.36;
       const t = Math.abs(cy) / halfH;
       if (t < 1) {
-        const wv = 0.17 * Math.sqrt(1 - t * t) * (1 - 0.35 * t);
+        const wv = 0.12 * Math.sqrt(1 - t * t) * (1 - 0.35 * t);
         const dd = Math.abs(cx) - wv;
         // outline + faint fill
         const outline = 1 - smooth(0.0, 0.035, Math.abs(dd));

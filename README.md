@@ -113,4 +113,5 @@ npm run dev    # open http://localhost:5173/yellowrooms.html
 
 - Code: `src/yellowrooms/`. `layout.ts` has the floor plan, `textures.ts` the procedural textures, `lighting.ts` fixture placement and the light bake, `materials.ts` the shaders, `geometry.ts` the meshes, `camera.ts` the camera, and `main.ts` the renderer.
 - URL options: `?view=x,z,yaw,pitch` sets the starting view, `?top` shows the floor plan from above, and `?nobloom` turns off bloom.
-- Screenshots: `docs/yellowrooms/`.
+- Fixed viewpoints for before/after comparison (`src/yellowrooms/views.ts`): `?shot=main`, `partitions`, `arcade-entrance`, `arcade-center`, `pillars`, `dark`, `reverse`, plus `?top` for the plan. Fixture placement is seeded per room, so editing one area doesn't move the lights in others.
+- Screenshots: `docs/yellowrooms/`, one per fixed viewpoint, plus `floor-hole.png` and `unlit-edge.png`.

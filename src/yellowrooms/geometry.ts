@@ -104,8 +104,9 @@ export function buildWalls(L: Layout, bake: Bake) {
   }
 
   for (const aw of L.archWalls) buildArchWall(walls, aw, (s0, s1) => {
-    if (aw.axis === 'x') addBase(s0, aw.at - h, s1, aw.at + h);
-    else addBase(aw.at - h, s0, aw.at + h, s1);
+    const ht = aw.t / 2;
+    if (aw.axis === 'x') addBase(s0, aw.at - ht, s1, aw.at + ht);
+    else addBase(aw.at - ht, s0, aw.at + ht, s1);
   });
 
   return { walls: walls.geometry(), baseboards: base.geometry() };
@@ -113,7 +114,7 @@ export function buildWalls(L: Layout, bake: Bake) {
 
 /** Wall with round-headed openings. Built in (s along wall, y, t across wall) then mapped to world. */
 function buildArchWall(b: Builder, aw: ArchWall, addBase: (s0: number, s1: number) => void) {
-  const h = WALL_T / 2;
+  const h = aw.t / 2;
   const map = (s: number, y: number, t: number): V3 => (aw.axis === 'x' ? [s, y, aw.at + t] : [aw.at + t, y, s]);
   const mapN = (ns: number, ny: number, nt: number): V3 => (aw.axis === 'x' ? [ns, ny, nt] : [nt, ny, ns]);
   const ROWS = 6;

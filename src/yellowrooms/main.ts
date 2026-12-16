@@ -10,6 +10,7 @@ import { carpetTexture, ceilingTexture, macroNoiseTexture, trofferTexture, wallp
 import { FLICKER_SLOTS, carpetMaterial, ceilingMaterial, pitMaterial, sharedUniforms, trofferMaterial, wallMaterial } from './materials';
 import { buildCeiling, buildFloor, buildPits, buildTroffers, buildWalls } from './geometry';
 import { Spectator } from './camera';
+import { VIEWS } from './views';
 
 const params = new URLSearchParams(location.search);
 const status = document.getElementById('status')!;
@@ -24,7 +25,7 @@ async function main() {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, params.has('dpr') ? Number(params.get('dpr')) : 1.5));
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.NeutralToneMapping;
-  renderer.toneMappingExposure = 1.0;
+  renderer.toneMappingExposure = 0.92;
   document.body.appendChild(renderer.domElement);
   const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
@@ -76,7 +77,7 @@ async function main() {
   const useTop = params.has('top');
   if (useTop) ceiling.visible = false;
   composer.addPass(new RenderPass(scene, useTop ? top : camera));
-  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.32, 0.55, 1.6);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.22, 0.5, 1.8);
   if (!params.has('nobloom')) composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const resize = () => {
@@ -94,6 +95,8 @@ async function main() {
   const spec = new Spectator(camera, renderer.domElement, (locked) => hint.classList.toggle('hidden', locked));
   const s = layout.start;
   spec.set(s.x, s.z, s.yaw, s.pitch);
+  const shot = params.get('shot');
+  if (shot && VIEWS[shot]) spec.set(...VIEWS[shot]);
   const v = params.get('view');
   if (v) {
     const [x, z, yaw, pitch] = v.split(',').map(Number);
@@ -103,6 +106,7 @@ async function main() {
   // hooks for automated screenshots
   (window as unknown as Record<string, unknown>).__yr = {
     setView: (x: number, z: number, yaw: number, pitch = 0) => spec.set(x, z, yaw, pitch),
+    views: VIEWS,
     frame: () => composer.render(),
     stats: () => ({ walls: layout.walls.length, fixtures: fixtures.length, holes: layout.holes.length, tris: renderer.info.render.triangles }),
     layout,

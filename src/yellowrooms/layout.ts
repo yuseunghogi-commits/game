@@ -12,7 +12,8 @@ export interface Rect { x0: number; z0: number; x1: number; z1: number }
 export interface Wall { x0: number; z0: number; x1: number; z1: number }
 export interface Arch { c: number; w: number; spring: number }
 /** Wall with round-headed openings. Axis 'x' = runs along X at z = at. */
-export interface ArchWall { axis: 'x' | 'z'; at: number; a: number; b: number; arches: Arch[] }
+/** Wall with round-headed openings, thickness t. Axis 'x' = runs along X at z = at. */
+export interface ArchWall { axis: 'x' | 'z'; at: number; a: number; b: number; t: number; arches: Arch[] }
 export interface Pillar { x: number; z: number; s: number }
 export interface Hole { pts: [number, number][]; cx: number; cz: number }
 
@@ -199,10 +200,11 @@ export function buildLayout(seed = 20190513): Layout {
     ...wallZ(-26, -12, 8, [[-3.45, 1.35], [-9.15, -7.5], [4.05, 5.55]]),
   );
   const arches: Arch[] = [];
-  for (let i = 0; i < 7; i++) arches.push({ c: -43.35 + i * 2.5, w: 1.5, spring: 1.62 });
+  // structural arcade: 0.45 m deep piers, 0.75 m wide, 1.6 m openings (2.35 m bays)
+  for (let i = 0; i < 8; i++) arches.push({ c: -44.0 + i * 2.35, w: 1.6, spring: 1.5 });
   const archWalls: ArchWall[] = [
-    { axis: 'x', at: -4.05, a: -46, b: -26, arches },
-    { axis: 'x', at: 1.95, a: -46, b: -26, arches },
+    { axis: 'x', at: -4.05, a: -46, b: -26, t: 0.45, arches },
+    { axis: 'x', at: 1.95, a: -46, b: -26, t: 0.45, arches },
   ];
   const arcadeRooms: Rect[] = [
     { x0: -46, z0: -4.05, x1: -26, z1: 1.95 },
@@ -218,10 +220,14 @@ export function buildLayout(seed = 20190513): Layout {
     ...wallZ(42, 12, 34, [[18, 20.1], [28.95, 31.05]]),
   );
   const pillars: Pillar[] = [];
-  for (let i = 0; i < 6; i++)
-    for (let j = 0; j < 6; j++) {
+  // structural bays alternate slightly (3.4 / 3.8 m) and are set out by hand-measured offsets,
+  // so the grid reads as built, not stamped
+  const px = [22.7, 26.3, 29.9, 33.7, 37.1, 40.3];
+  const pz = [14.6, 18.1, 21.9, 25.3, 29.0, 32.1];
+  for (let i = 0; i < px.length; i++)
+    for (let j = 0; j < pz.length; j++) {
       if ((i === 2 && j === 3) || (i === 4 && j === 1)) continue; // a couple missing
-      pillars.push({ x: 22.95 + i * 3.6, z: 14.55 + j * 3.6, s: 0.5 });
+      pillars.push({ x: px[i] + (j % 2 ? 0.06 : 0), z: pz[j], s: 0.6 });
     }
   const pillarRooms: Rect[] = [PILLARS];
 

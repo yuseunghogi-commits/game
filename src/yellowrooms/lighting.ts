@@ -33,7 +33,10 @@ function rasterRect(occ: Uint8Array, x0: number, z0: number, x1: number, z1: num
 export function solidRects(L: Layout): Rect[] {
   const h = WALL_T / 2;
   const out: Rect[] = L.walls.map((w: Wall) => ({ x0: w.x0 - h, z0: w.z0 - h, x1: w.x1 + h, z1: w.z1 + h }));
-  for (const aw of L.archWalls) for (const [p, q] of archSolids(aw)) out.push(aw.axis === 'x' ? { x0: p, z0: aw.at - h, x1: q, z1: aw.at + h } : { x0: aw.at - h, z0: p, x1: aw.at + h, z1: q });
+  for (const aw of L.archWalls) {
+    const ht = aw.t / 2;
+    for (const [p, q] of archSolids(aw)) out.push(aw.axis === 'x' ? { x0: p, z0: aw.at - ht, x1: q, z1: aw.at + ht } : { x0: aw.at - ht, z0: p, x1: aw.at + ht, z1: q });
+  }
   for (const p of L.pillars as Pillar[]) out.push({ x0: p.x - p.s / 2, z0: p.z - p.s / 2, x1: p.x + p.s / 2, z1: p.z + p.s / 2 });
   return out;
 }
@@ -52,7 +55,7 @@ export function archSolids(aw: ArchWall): [number, number][] {
 
 // --------------------------------------------------------------------------- fixtures
 export function placeFixtures(L: Layout, solids: Rect[]): Fixture[] {
-  const r = mulberry32(77);
+  let r = mulberry32(77);
   const res = reservedZones();
   const fixtures: Fixture[] = [];
   const blocked = (x: number, z: number, alongX: boolean) => {
@@ -60,6 +63,8 @@ export function placeFixtures(L: Layout, solids: Rect[]): Fixture[] {
     return solids.some((s) => x + hx > s.x0 && x - hx < s.x1 && z + hz > s.z0 && z - hz < s.z1);
   };
   for (const room of L.rooms) {
+    // per-room seed: editing one area never reshuffles fixtures elsewhere
+    r = mulberry32(77 + Math.round(room.x0 * 7 + room.z0 * 131 + room.x1 * 17 + room.z1 * 3));
     const handRoom = res.some((z) => room.x0 >= z.x0 - 0.01 && room.x1 <= z.x1 + 0.01 && room.z0 >= z.z0 - 0.01 && room.z1 <= z.z1 + 0.01);
     const w = room.x1 - room.x0, d = room.z1 - room.z0;
     // irregular per-room pattern: orientation, spacing and phase all vary
