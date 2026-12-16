@@ -95,3 +95,22 @@ npm run build      # 타입 검사 + 배포용 빌드 (dist/)
 - 모든 수치는 [추후 밸런싱] 기준값. 자세한 확장 내용과 밸런스 점검 결과는 `docs/EXTENSIONS_1.1.md`.
 - 영어 표시는 화면 문구를 사전으로 바꾸는 방식(beta)이라 일부 문장이 어색할 수 있다.
 - AI 경쟁사(시장 M3)는 확정 결정(M4 가격 수용자 시장)과 충돌하므로 넣지 않았다.
+
+## Yellow Rooms (3D interior prototype)
+
+A separate page, independent of the game above: an empty, irregularly partitioned office interior with faded striped wallpaper, damp loop-pile carpet, a suspended acoustic ceiling and old fluorescent troffers. You explore it with a free spectator camera. The environment is static, and all of its geometry and textures are generated in code.
+
+```bash
+npm run dev    # open http://localhost:5173/yellowrooms.html
+```
+
+| Control | Action |
+|---|---|
+| Click | Capture the mouse |
+| W A S D | Move (fixed eye height, no collision) |
+| Mouse | Look around |
+| Esc | Release the mouse |
+
+- Code: `src/yellowrooms/`. `layout.ts` has the floor plan, `textures.ts` the procedural textures, `lighting.ts` fixture placement and the light bake, `materials.ts` the shaders, `geometry.ts` the meshes, `camera.ts` the camera, and `main.ts` the renderer.
+- URL options: `?view=x,z,yaw,pitch` sets the starting view, `?top` shows the floor plan from above, and `?nobloom` turns off bloom.
+- Screenshots: `docs/yellowrooms/`.

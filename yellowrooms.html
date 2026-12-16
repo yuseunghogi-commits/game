@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Yellow Rooms</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #000; }
+      canvas { display: block; cursor: crosshair; }
+      #status { position: fixed; inset: 0; display: grid; place-items: center; color: #c8bb8a; font: 14px/1.4 ui-monospace, Menlo, Consolas, monospace; pointer-events: none; }
+      #hint { position: fixed; left: 16px; bottom: 14px; color: rgba(255, 255, 255, 0.82); font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); pointer-events: none; transition: opacity 0.4s; }
+      #hint.hidden { opacity: 0; }
+    </style>
+  </head>
+  <body>
+    <div id="status"></div>
+    <div id="hint">Click to look around · W A S D move · Mouse look · Esc release</div>
+    <script type="module" src="/src/yellowrooms/main.ts"></script>
+  </body>
+</html>
