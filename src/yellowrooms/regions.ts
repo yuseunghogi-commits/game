@@ -4,10 +4,12 @@
 import * as THREE from 'three';
 import type { Fixture } from './lighting';
 import { LightField, LightPatch, LightView } from './lightfield';
-import { Moving, SolidIndex, buildFloor, buildHousings, buildPits, buildTroffers, buildWalls, maskData } from './geometry';
+import { Moving, SolidIndex, buildCeiling, buildFloor, buildHousings, buildPits, buildTroffers, buildWallsSteps, drain, maskData } from './geometry';
 import { SharedUniforms, Textures, wallMaterial } from './materials';
 import { Adapter, Job, movedWall } from './world/director';
 import { blockRects, grow, rectsOverlap } from './world/geom';
+import { innerRect } from './world/passage';
+import { HALF, Rect } from './layout';
 import { allFixtures, contentBounds, World } from './world/world';
 import type { PassageKit } from './passages';
 import type { Motion, RegionContent } from './world/types';
@@ -27,6 +29,8 @@ interface Prepared {
   groups: Map<number, Group>;
   mask: Uint8Array | null;
   floor: THREE.BufferGeometry | null;
+  ceiling: THREE.BufferGeometry | null;
+  cutKey: string;
 }
 
 export interface SharedMaterials {
@@ -35,6 +39,7 @@ export interface SharedMaterials {
   pit: THREE.Material;
   ceilingMask: THREE.DataTexture;
   floor: THREE.Mesh;
+  ceiling: THREE.Mesh;
 }
 
 const SHELL = -1;
@@ -49,7 +54,12 @@ export class RegionRenderer {
 
   constructor(private world: World, private field: LightField, private U: SharedUniforms, private tex: Textures, private m: SharedMaterials, private kit: PassageKit | null = null) {}
 
-  private passagesChanged() { this.kit?.setCuts([...this.world.passages().values()].map((v) => v.p)); }
+  /** the service passages the shared floor and ceiling are currently cut open for */
+  private cutKey = '';
+  private cuts(replace?: Map<number, RegionContent>): { rects: Rect[]; key: string } {
+    const rects = this.world.regions.flatMap((r) => this.contentOf(r.index, replace).passages.map(innerRect));
+    return { rects, key: rects.map((r) => `${r.x0},${r.z0},${r.x1},${r.z1}`).join(';') };
+  }
 
   private contentOf(idx: number, replace?: Map<number, RegionContent>): RegionContent {
     if (idx === SHELL) return { walls: this.world.shell, archWalls: [], pillars: [], holes: [], passages: [], fixtures: [], rooms: [] };
@@ -70,11 +80,12 @@ export class RegionRenderer {
     };
   }
 
-  private buildGroup(idx: number, content: RegionContent, lv: LightView, lv0: LightView | null, si: SolidIndex, motion: Motion | null, moving: Moving | null, before: Fixture[] | null): Group {
+  /** A region's meshes, built in slices of a few milliseconds (see buildWallsSteps). */
+  private *buildGroup(idx: number, content: RegionContent, lv: LightView, lv0: LightView | null, si: SolidIndex, motion: Motion | null, moving: Moving | null, before: Fixture[] | null): Generator<void, Group> {
     const move = { value: new THREE.Vector4() };
     const mix = { value: lv0 ? 0 : 1 };
     const group = new THREE.Group();
-    const { walls, baseboards } = buildWalls(content, lv, lv0, si, moving);
+    const { walls, baseboards } = yield* buildWallsSteps(content, lv, lv0, si, moving);
     const own = (m: THREE.ShaderMaterial) => { m.uniforms.uLightMix = mix; return m; };
     const wm = new THREE.Mesh(walls, own(wallMaterial(this.U, this.tex, null, move)));
     const bm = new THREE.Mesh(baseboards, own(wallMaterial(this.U, this.tex, baseColor, move)));
@@ -90,7 +101,7 @@ export class RegionRenderer {
       const pm = new THREE.Mesh(buildPits(content), this.m.pit);
       group.add(pm);
     }
-    if (this.kit) for (const p of content.passages) group.add(this.kit.build(p, lv, lv0, mix));
+    if (this.kit) for (const p of content.passages) group.add(yield* this.kit.buildSteps(p, lv, lv0, mix));
     group.userData.region = idx;
     return { group, move, motion, mix, fadeStart: 0, fadeDur: 0 };
   }
@@ -100,11 +111,17 @@ export class RegionRenderer {
     const si = new SolidIndex(this.world.solids().flatMap(blockRects));
     for (const idx of [SHELL, ...this.world.regions.map((r) => r.index)]) {
       const c = this.contentOf(idx);
-      const g = this.buildGroup(idx, c, this.field.view, null, si, null, null, null);
+      const g = drain(this.buildGroup(idx, c, this.field.view, null, si, null, null, null));
       this.groups.set(idx, g);
       this.root.add(g.group);
     }
-    this.passagesChanged();
+    // the shared floor and ceiling, open over holes and passages
+    const c = this.cuts();
+    this.cutKey = c.key;
+    this.m.floor.geometry.dispose();
+    this.m.floor.geometry = buildFloor({ holes: this.world.regions.flatMap((r) => r.content.holes) }, c.rects);
+    this.m.ceiling.geometry.dispose();
+    this.m.ceiling.geometry = buildCeiling(c.rects);
   }
 
   // ------------------------------------------------------------------ transaction adapter
@@ -120,7 +137,7 @@ export class RegionRenderer {
   private *prepare(job: Job): Generator<void, Prepared> {
     const t0 = performance.now();
     // where seams lead is not geometry: nothing to build
-    if (job.kind === 'topology') return { patch: null, groups: new Map(), mask: null, floor: null };
+    if (job.kind === 'topology') return { patch: null, groups: new Map(), mask: null, floor: null, ceiling: null, cutKey: this.cutKey };
     const replace = new Map<number, RegionContent>();
     for (const [i, p] of job.props) replace.set(i, p.content);
     const solids = this.world.solids(replace).flatMap(blockRects);
@@ -165,8 +182,11 @@ export class RegionRenderer {
     // regions to rebuild: the changed ones, and every one whose light changed
     const rebuild = new Set<number>(job.regions);
     if (patch) for (const idx of [SHELL, ...this.world.regions.map((r) => r.index)]) {
-      const b = idx === SHELL ? null : this.world.regions[idx].bounds;
-      if (!b || rectsOverlap(b, patch.area)) rebuild.add(idx);
+      // the outer shell (its faces within 0.2 m of the edge of the map) only where the changed
+      // light reaches it: everywhere else its light, corners and joints are exactly as they were
+      if (idx === SHELL) { if (patch.areas.some((a) => a.x0 < -HALF + 0.3 || a.x1 > HALF - 0.3 || a.z0 < -HALF + 0.3 || a.z1 > HALF - 0.3)) rebuild.add(idx); continue; }
+      const b = this.world.regions[idx].bounds;
+      if (patch.areas.some((a) => rectsOverlap(b, a))) rebuild.add(idx);
     }
     const groups = new Map<number, Group>();
     for (const idx of rebuild) {
@@ -200,21 +220,25 @@ export class RegionRenderer {
         moving = null;
       }
       const before = lv0 ? (reg?.content.fixtures ?? null) : null;
-      groups.set(idx, this.buildGroup(idx, content, lv, lv0, si, motion, moving, before));
+      groups.set(idx, yield* this.buildGroup(idx, content, lv, lv0, si, motion, moving, before));
       yield;
     }
-    let mask: Uint8Array | null = null, floor: THREE.BufferGeometry | null = null;
+    let mask: Uint8Array | null = null, floor: THREE.BufferGeometry | null = null, ceiling: THREE.BufferGeometry | null = null;
+    let cutKey = this.cutKey;
     if (job.kind === 'rebuild' || job.kind === 'light') {
       const fx: Fixture[] = [];
       for (const r of this.world.regions) fx.push(...this.contentOf(r.index, replace).fixtures);
       mask = maskData(fx);
       const holesChanged = job.regions.some((i) => (replace.get(i)?.holes.length ?? 0) + this.world.regions[i].content.holes.length > 0);
-      if (holesChanged) floor = buildFloor({ holes: this.world.regions.flatMap((r) => this.contentOf(r.index, replace).holes) });
+      const c = this.cuts(replace);
+      cutKey = c.key;
+      if (holesChanged || c.key !== this.cutKey) floor = buildFloor({ holes: this.world.regions.flatMap((r) => this.contentOf(r.index, replace).holes) }, c.rects);
+      if (c.key !== this.cutKey) ceiling = buildCeiling(c.rects);
     }
     this.stats.prepares++;
     this.stats.lastPrepareMs = performance.now() - t0;
     this.stats.rebuilt = groups.size;
-    return { patch, groups, mask, floor };
+    return { patch, groups, mask, floor, ceiling, cutKey };
   }
 
   private commit(job: Job, p: Prepared) {
@@ -235,13 +259,15 @@ export class RegionRenderer {
     if (job.kind === 'motion-end') for (const i of job.regions) this.groups.get(i)!.move.value.set(0, 0, 0, 0);
     if (p.mask) { (this.m.ceilingMask.image.data as unknown as Uint8Array).set(p.mask); this.m.ceilingMask.needsUpdate = true; }
     if (p.floor) { this.m.floor.geometry.dispose(); this.m.floor.geometry = p.floor; }
-    if (job.kind === 'rebuild') this.passagesChanged();
+    if (p.ceiling) { this.m.ceiling.geometry.dispose(); this.m.ceiling.geometry = p.ceiling; }
+    this.cutKey = p.cutKey;
   }
 
   /** Per frame: light cross-fades and creeping-wall offsets. */
   update(dt: number) {
     this.time += dt;
     this.U.uTime.value = this.time;
+    this.U.uFadeOn.value = this.time < this.field.fadeEnd ? 1 : 0;
     for (const g of this.groups.values()) {
       if (g.mix.value >= 1) continue;
       const u = Math.min(1, Math.max(0, (this.time - g.fadeStart) / g.fadeDur));
@@ -258,6 +284,35 @@ export class RegionRenderer {
   }
 
   fading() { return this.time < this.field.fadeEnd || [...this.groups.values()].some((g) => g.mix.value < 1); }
+
+  private orderList: { d: number; g: THREE.Group }[] = [];
+  /**
+   * Opaque draw order: region groups nearest the camera first; the shared floor and ceiling stay
+   * at group order 0 and so come after all of them. The costly floor and ceiling shaders then
+   * run only where no wall already covers the pixel (the image is the same, only less is shaded).
+   */
+  order(x: number, z: number) {
+    const list = this.orderList;
+    list.length = 0;
+    for (const [idx, g] of this.groups) {
+      if (!g.group.visible) continue;
+      let d: number;
+      if (idx === SHELL) d = Math.max(0, HALF - Math.max(Math.abs(x), Math.abs(z)));
+      else {
+        const r = this.world.regions[idx].rect;
+        d = Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1));
+      }
+      list.push({ d, g: g.group });
+    }
+    list.sort((a, b) => a.d - b.d);
+    for (let k = 0; k < list.length; k++) {
+      const g = list[k].g, o = k - 1000;
+      if (g.renderOrder === o) continue;
+      g.renderOrder = o;
+      // a nested group (a passage) would otherwise restart the order for its own meshes
+      for (const c of g.children) if ((c as THREE.Group).isGroup) c.renderOrder = o;
+    }
+  }
 }
 
 function dispose(g: THREE.Object3D) {

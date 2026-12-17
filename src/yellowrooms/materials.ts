@@ -22,6 +22,8 @@ export interface SharedUniforms {
   /** per-texel fade (start, duration) of the light map, and the clock it runs on */
   uFade: { value: THREE.Texture };
   uTime: { value: number };
+  /** 1 while any texel of the light map is still cross-fading, else 0 (then only uLight is read) */
+  uFadeOn: { value: number };
   /** vertex light / tube intensity cross-fade; each region group has its own */
   uLightMix: { value: number };
   uFlickTex: { value: THREE.Texture };
@@ -37,12 +39,7 @@ export interface SharedUniforms {
   uWarm: { value: THREE.Color };
   /** light of the canonical (closed, at the origin) service passage, in its local frame */
   uCanon: { value: THREE.Texture };
-  /** floor/ceiling rectangles taken over by service passages (x0, z0, x1, z1) */
-  uCut: { value: THREE.Vector4[] };
-  uCutN: { value: number };
 }
-
-export const MAX_CUTS = 16;
 
 export function sharedUniforms(t: Textures & { lightPrev?: THREE.Texture; fade?: THREE.Texture }): SharedUniforms {
   return {
@@ -50,6 +47,7 @@ export function sharedUniforms(t: Textures & { lightPrev?: THREE.Texture; fade?:
     uLightPrev: { value: t.lightPrev ?? t.light },
     uFade: { value: t.fade ?? t.light },
     uTime: { value: 0 },
+    uFadeOn: { value: 0 },
     uLightMix: { value: 1 },
     uFlickTex: { value: t.flick },
     uMacro: { value: t.macro },
@@ -63,8 +61,6 @@ export function sharedUniforms(t: Textures & { lightPrev?: THREE.Texture; fade?:
     uCool: { value: new THREE.Color(0.97, 0.96, 0.84) },
     uWarm: { value: new THREE.Color(1.0, 0.88, 0.66) },
     uCanon: { value: t.light },
-    uCut: { value: Array.from({ length: MAX_CUTS }, () => new THREE.Vector4()) },
-    uCutN: { value: 0 },
   };
 }
 
@@ -73,6 +69,7 @@ uniform sampler2D uLight;
 uniform sampler2D uLightPrev;
 uniform sampler2D uFade;
 uniform float uTime;
+uniform float uFadeOn;
 uniform sampler2D uFlickTex;
 uniform sampler2D uMacro;
 uniform float uFlickD[${FLICKER_SLOTS}];
@@ -89,6 +86,8 @@ const float HALFW = ${HALF.toFixed(1)};
 vec2 muv(vec2 xz) { return (xz + HALFW) / (2.0 * HALFW); }
 vec4 lmapW(vec2 xz) {
   vec2 u = muv(xz);
+  // no cross-fade running anywhere: every texel shows the current light (one fetch, not three)
+  if (uFadeOn < 0.5) return texture2D(uLight, u);
   vec2 f = texture2D(uFade, u).rg;
   float k = f.g <= 0.0 ? 1.0 : clamp((uTime - f.r) / f.g, 0.0, 1.0);
   return mix(texture2D(uLightPrev, u), texture2D(uLight, u), k * k * (3.0 - 2.0 * k));
@@ -122,10 +121,10 @@ vec3 camPos() { return cameraPosition; }
 #endif
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 vec3 tint(float w) { return mix(uCool, uWarm, clamp(w, 0.0, 1.0)); }
+// slot1: flicker slot + 1 (0 = none), possibly interpolated: the nearest slot counts
 float slotDelta(float slot1) {
-  float d = 0.0;
-  for (int i = 0; i < ${FLICKER_SLOTS}; i++) if (abs(slot1 - float(i + 1)) < 0.5) d = uFlickD[i];
-  return d;
+  int i = int(floor(slot1 + 0.5)) - 1;
+  return i >= 0 && i < ${FLICKER_SLOTS} ? uFlickD[clamp(i, 0, ${FLICKER_SLOTS - 1})] : 0.0;
 }
 // baked, wall-occluded flicker term for a floor-level point
 #ifdef CANON
@@ -133,18 +132,6 @@ float flickFloor(vec2 xz) { float k = canonW(xz); if (k >= 1.0) return 0.0; vec2
 #else
 float flickFloor(vec2 xz) { vec2 f = texture2D(uFlickTex, muv(xz)).rg; return f.r * slotDelta(f.g); }
 #endif
-uniform vec4 uCut[${MAX_CUTS}];
-uniform float uCutN;
-// the shared floor and ceiling leave the service passages to their own surfaces
-void cutPassages(vec2 xz) {
-#ifndef CANON
-  for (int i = 0; i < ${MAX_CUTS}; i++) {
-    if (float(i) >= uCutN) break;
-    vec4 r = uCut[i];
-    if (xz.x > r.x && xz.x < r.z && xz.y > r.y && xz.y < r.w) discard;
-  }
-#endif
-}
 vec3 fog(vec3 col) {
   float d = length(FOGPOS - cameraPosition);
   float f = 1.0 - exp(-pow(d * uFogDensity, 2.0));
@@ -242,7 +229,6 @@ uniform sampler2D uMap;
 varying vec3 vNormal;
 void main() {
   vec3 p = vWorld;
-  cutPassages(p.xz);
   vec4 L = lmap(p.xz);
   // loop pile at three scales so neither the 0.4 m tile nor one noise reads as a pattern
   vec3 c = texture2D(uMap, p.xz / 0.4).rgb;
@@ -359,7 +345,6 @@ uniform sampler2D uMask;
 varying vec3 vNormal;
 void main() {
   vec3 p = vWorld;
-  cutPassages(p.xz);
 #ifdef CANON
   // a passage's grid is laid from its lane centrelines, so its troffers sit between the bars
   vec2 uv = (p.xz + vec2(0.0, 0.3)) / 0.6;
@@ -456,8 +441,8 @@ varying float vSlot;
 varying float vTW;
 void main() {
   vec3 tex = texture2D(uMap, vUv).rgb;
-  float g = 1.0;
-  for (int i = 0; i < ${FLICKER_SLOTS}; i++) if (abs(vSlot - float(i)) < 0.5) g = uGain[i];
+  int si = int(floor(vSlot + 0.5));
+  float g = si >= 0 && si < ${FLICKER_SLOTS} ? uGain[clamp(si, 0, ${FLICKER_SLOTS - 1})] : 1.0;
   float frame = step(tex.g, 0.62);
   vec4 L = lmap(vWorld.xz);
   vec3 col;

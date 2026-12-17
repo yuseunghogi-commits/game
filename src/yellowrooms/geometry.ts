@@ -66,6 +66,12 @@ class Builder {
   map0: ((p: V3) => V3) | null = null;
   /** where to evaluate the current light (creeping wall: where it will stand when it stops) */
   map1: ((p: V3) => V3) | null = null;
+  /**
+   * Per vertex, where its light is evaluated: x, y, z and normal for the current light, x and z
+   * for the previous one. The light itself is evaluated afterwards, in slices (see lightSteps).
+   */
+  private ev: number[] = [];
+  private ev0: number[] = [];
   constructor(private lv: LightView, private lv0: LightView | null, private solids: SolidIndex) {}
 
   vert(p: V3, n: V3) {
@@ -73,15 +79,11 @@ class Builder {
     this.nor.push(n[0], n[1], n[2]);
     const py = Math.min(CEIL - 0.03, Math.max(0.02, p[1]));
     const p1 = this.map1 ? this.map1(p) : p;
-    const e = this.lv.direct(p1[0] + n[0] * 0.05, py, p1[2] + n[2] * 0.05, n[0], n[1], n[2]);
-    this.light.push(e);
-    this.warm.push(this.lv.last.warm);
-    // flicker: occluded contribution and its slot (slot + 1, 0 = none)
-    this.flick.push(this.lv.last.flick, this.lv.last.slot + 1);
+    this.ev.push(p1[0] + n[0] * 0.05, py, p1[2] + n[2] * 0.05, n[0], n[1], n[2]);
     if (this.lv0) {
       const q = this.map0 ? this.map0(p) : p;
-      this.light0.push(this.lv0.direct(q[0] + n[0] * 0.05, py, q[2] + n[2] * 0.05, n[0], n[1], n[2]));
-    } else this.light0.push(e);
+      this.ev0.push(q[0] + n[0] * 0.05, q[2] + n[2] * 0.05);
+    }
     const m = this.tag ? this.tag(p) : [0, 0];
     this.move.push(m[0], m[1]);
     // inside corners and T-junctions: distance from just in front of the face to any other solid
@@ -89,6 +91,22 @@ class Builder {
     const d = horiz ? this.solids.clearance(p[0] + n[0] * 0.03, p[2] + n[2] * 0.03, p[0] - n[0] * 0.04, p[2] - n[2] * 0.04, n[0], n[2]) : 1;
     this.ao.push(d);
     return this.pos.length / 3 - 1;
+  }
+
+  /** Evaluate the light of every vertex (in vertex order), yielding after every `chunk` of them. */
+  *lightSteps(chunk: number): Generator<void, void> {
+    const { ev, ev0, lv, lv0 } = this;
+    const n = ev.length / 6;
+    for (let i = 0; i < n; i++) {
+      const b = i * 6;
+      const e = lv.direct(ev[b], ev[b + 1], ev[b + 2], ev[b + 3], ev[b + 4], ev[b + 5]);
+      this.light.push(e);
+      this.warm.push(lv.last.warm);
+      // flicker: occluded contribution and its slot (slot + 1, 0 = none)
+      this.flick.push(lv.last.flick, lv.last.slot + 1);
+      this.light0.push(lv0 ? lv0.direct(ev0[i * 2], ev[b + 1], ev0[i * 2 + 1], ev[b + 3], ev[b + 4], ev[b + 5]) : e);
+      if (i % chunk === chunk - 1) yield;
+    }
   }
 
   /** Planar grid: origin o, edge vectors u and v, outward normal n. us = positions along u (m), vs = fractions of vLen. */
@@ -206,7 +224,25 @@ function endInfo(si: SolidIndex, w: Wall, self: Rect, end: 0 | 1): { ext: number
 export interface WallSet { walls: Wall[]; archWalls: ArchWall[]; pillars: Pillar[] }
 export interface Moving { wall: number; tag: MoveTag; map0: ((p: V3) => V3) | null; map1?: ((p: V3) => V3) | null }
 
+/** Run a sliced build to the end. */
+export function drain<T>(it: Generator<void, T>): T {
+  let s = it.next();
+  while (!s.done) s = it.next();
+  return s.value;
+}
+
+/** Vertices lit per slice of a sliced build (a few milliseconds of work). */
+export const LIGHT_SLICE = 600;
+
 export function buildWalls(L: WallSet, light: LightView, light0: LightView | null, si: SolidIndex, moving: Moving | null = null) {
+  return drain(buildWallsSteps(L, light, light0, si, moving));
+}
+
+/**
+ * Wall, pillar and arch geometry of a region, built in slices: a step per wall element, then its
+ * vertex light a slice at a time (the same values, in the same order, as all at once).
+ */
+export function* buildWallsSteps(L: WallSet, light: LightView, light0: LightView | null, si: SolidIndex, moving: Moving | null = null): Generator<void, { walls: THREE.BufferGeometry; baseboards: THREE.BufferGeometry }> {
   const walls = new Builder(light, light0, si);
   const base = new Builder(light, light0, si);
   const h = WALL_T / 2;
@@ -217,7 +253,8 @@ export function buildWalls(L: WallSet, light: LightView, light0: LightView | nul
     base.grid([x0 - t, BASE_H, z0 - t], [1, 0, 0], [0, 0, 1], samples(x1 - x0 + 2 * t), z1 - z0 + 2 * t, [0, 1, 0], [0, 1]);
   };
 
-  L.walls.forEach((w, k) => {
+  for (let k = 0; k < L.walls.length; k++) {
+    const w = L.walls[k];
     const self = { x0: w.x0 - h, z0: w.z0 - h, x1: w.x1 + h, z1: w.z1 + h };
     const e0 = endInfo(si, w, self, 0), e1 = endInfo(si, w, self, 1);
     const horiz = w.z0 === w.z1;
@@ -230,7 +267,8 @@ export function buildWalls(L: WallSet, light: LightView, light0: LightView | nul
     walls.map1 = base.map1 = mv ? mv.map1 ?? null : null;
     boxSides(walls, si, x0, z0, x1, z1, 0, CEIL, WALL_ROWS, skip);
     addBase(x0, z0, x1, z1, skip);
-  });
+    yield;
+  }
   walls.tag = base.tag = null;
   walls.map0 = base.map0 = null;
   walls.map1 = base.map1 = null;
@@ -256,8 +294,11 @@ export function buildWalls(L: WallSet, light: LightView, light0: LightView | nul
       if (aw.axis === 'x') addBase(s0, aw.at - ht, s1, aw.at + ht);
       else addBase(aw.at - ht, s0, aw.at + ht, s1);
     }, [!buried(aw.a, -1), !buried(aw.b, 1)]);
+    yield;
   }
 
+  yield* walls.lightSteps(LIGHT_SLICE);
+  yield* base.lightSteps(LIGHT_SLICE);
   return { walls: walls.geometry(), baseboards: base.geometry() };
 }
 
@@ -334,7 +375,8 @@ function buildArchWall(b: Builder, aw: ArchWall, addBase: (s0: number, s1: numbe
   }
 }
 
-export function buildFloor(L: { holes: Hole[] }) {
+/** Outline of the whole floor plate, with openings (shape space: x, sy * z). */
+function plate(openings: [number, number][][], sy: number) {
   const shape = new THREE.Shape();
   const E = HALF + 0.2;
   shape.moveTo(-E, E);
@@ -342,13 +384,22 @@ export function buildFloor(L: { holes: Hole[] }) {
   shape.lineTo(E, -E);
   shape.lineTo(-E, -E);
   shape.closePath();
-  for (const hole of L.holes) {
+  for (const pts of openings) {
     const path = new THREE.Path();
-    hole.pts.forEach(([x, z], i) => (i === 0 ? path.moveTo(x, -z) : path.lineTo(x, -z)));
+    pts.forEach(([x, z], i) => (i === 0 ? path.moveTo(x, sy * z) : path.lineTo(x, sy * z)));
     path.closePath();
     shape.holes.push(path);
   }
-  const g = new THREE.ShapeGeometry(shape, 1);
+  return new THREE.ShapeGeometry(shape, 1);
+}
+const rectPts = (r: Rect): [number, number][] => [[r.x0, r.z0], [r.x1, r.z0], [r.x1, r.z1], [r.x0, r.z1]];
+
+/**
+ * The shared carpet: open over floor holes (their pits show through) and over the service
+ * passages, which bring their own floor (cut here in geometry, not per pixel in the shader).
+ */
+export function buildFloor(L: { holes: Hole[] }, cuts: Rect[] = []) {
+  const g = plate([...L.holes.map((h) => h.pts), ...cuts.map(rectPts)], -1);
   g.rotateX(-Math.PI / 2);
   return g;
 }
@@ -381,8 +432,9 @@ export function buildPits(L: { holes: Hole[] }) {
   return g;
 }
 
-export function buildCeiling() {
-  const g = new THREE.PlaneGeometry(2 * HALF + 0.4, 2 * HALF + 0.4, 1, 1);
+/** The shared suspended ceiling (facing down), open over the service passages. */
+export function buildCeiling(cuts: Rect[] = []) {
+  const g = plate(cuts.map(rectPts), 1);
   g.rotateX(Math.PI / 2);
   g.translate(0, CEIL, 0);
   return g;

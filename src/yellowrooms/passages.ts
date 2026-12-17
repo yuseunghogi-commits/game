@@ -8,10 +8,10 @@
 import * as THREE from 'three';
 import { CEIL, Rect, WALL_T } from './layout';
 import { LightField, LightView } from './lightfield';
-import { MASK_N, SolidIndex, buildHousings, buildTroffers, buildWalls, maskData } from './geometry';
+import { MASK_N, SolidIndex, buildHousings, buildTroffers, buildWallsSteps, drain, maskData } from './geometry';
 import { SharedUniforms, Textures, canonical, carpetMaterial, ceilingMaterial, housingMaterial, trofferMaterial, wallMaterial } from './materials';
 import { blockRects, wallSolid } from './world/geom';
-import { LB, LOCAL_INNER, P, dirToWorld, innerRect, localFixtures, localWalls, rotY, toWorld } from './world/passage';
+import { LB, LOCAL_INNER, P, dirToWorld, localFixtures, localWalls, rotY, toWorld } from './world/passage';
 import type { Passage } from './world/types';
 
 /** Weight of the canonical light at a local point (1 where the seam can be seen from). Same as the shader's. */
@@ -22,27 +22,30 @@ export function canonW(u: number, v: number): number {
   return u > LB ? 1 : ss(LB - 2.6, LB, u);
 }
 
-/** Light evaluated in a passage's local frame: canonical near the seam, the world's toward the mouths. */
-function blendView(p: Passage, world: LightView, canon: LightView): LightView {
-  const last = { warm: 0.5, flick: 0, slot: -1 };
-  return {
-    last,
-    direct(px, py, pz, nx, ny, nz) {
-      const k = canonW(px, pz);
-      let e = 0, warm = 0, flick = 0, slot = -1;
-      if (k > 0) { const c = canon.direct(px, py, pz, nx, ny, nz); e += k * c; warm += k * canon.last.warm; }
-      if (k < 1) {
-        const [x, z] = toWorld(p, px, pz);
-        const [wx, wz] = dirToWorld(p, nx, nz);
-        const a = world.direct(x, py, z, wx, ny, wz);
-        e += (1 - k) * a; warm += (1 - k) * world.last.warm;
-        flick = (1 - k) * world.last.flick; slot = world.last.slot;
-      }
-      last.warm = warm; last.flick = flick; last.slot = slot;
-      return e;
-    },
-  };
+/**
+ * Light evaluated in a passage's local frame: canonical near the seam, the world's toward the mouths.
+ * (A class, not a closure per passage, so the engine compiles `direct` once.)
+ */
+class BlendView implements LightView {
+  readonly last = { warm: 0.5, flick: 0, slot: -1 };
+  constructor(private readonly p: Passage, private readonly world: LightView, private readonly canon: LightView) {}
+  direct(px: number, py: number, pz: number, nx: number, ny: number, nz: number): number {
+    const { p, world, canon, last } = this;
+    const k = canonW(px, pz);
+    let e = 0, warm = 0, flick = 0, slot = -1;
+    if (k > 0) { const c = canon.direct(px, py, pz, nx, ny, nz); e += k * c; warm += k * canon.last.warm; }
+    if (k < 1) {
+      const [x, z] = toWorld(p, px, pz);
+      const [wx, wz] = dirToWorld(p, nx, nz);
+      const a = world.direct(x, py, z, wx, ny, wz);
+      e += (1 - k) * a; warm += (1 - k) * world.last.warm;
+      flick = (1 - k) * world.last.flick; slot = world.last.slot;
+    }
+    last.warm = warm; last.flick = flick; last.slot = slot;
+    return e;
+  }
 }
+const blendView = (p: Passage, world: LightView, canon: LightView): LightView => new BlendView(p, world, canon);
 
 export interface PassageMaterials {
   wall: THREE.ShaderMaterial;
@@ -70,7 +73,7 @@ export class PassageKit {
   readonly template: LightField;
   readonly mats: PassageMaterials;
 
-  constructor(private U: SharedUniforms, tex: Textures, baseColor: THREE.Color) {
+  constructor(U: SharedUniforms, tex: Textures, baseColor: THREE.Color) {
     const solids = localWalls('none', 'none').map((w) => wallSolid(w, 0));
     this.template = new LightField(solids.flatMap(blockRects), localFixtures());
     U.uCanon.value = this.template.texture;
@@ -93,13 +96,18 @@ export class PassageKit {
    * owning region group's `mix`).
    */
   build(p: Passage, lv: LightView, lv0: LightView | null, mix: { value: number } = { value: 1 }): THREE.Group {
+    return drain(this.buildSteps(p, lv, lv0, mix));
+  }
+
+  /** The same, in slices (see buildWallsSteps). */
+  *buildSteps(p: Passage, lv: LightView, lv0: LightView | null, mix: { value: number } = { value: 1 }): Generator<void, THREE.Group> {
     const g = new THREE.Group();
     g.position.set(p.x, 0, p.z);
     g.rotation.y = rotY(p);
     const walls = localWalls(p.mouthA, p.mouthC);
     const si = new HybridIndex(walls.map((w) => wallSolid(w, 0)).flatMap(blockRects), this.closed);
     const canon = this.template.view;
-    const built = buildWalls({ walls, archWalls: [], pillars: [] }, blendView(p, lv, canon), lv0 ? blendView(p, lv0, canon) : null, si);
+    const built = yield* buildWallsSteps({ walls, archWalls: [], pillars: [] }, blendView(p, lv, canon), lv0 ? blendView(p, lv0, canon) : null, si);
     const own = (m: THREE.ShaderMaterial) => new THREE.ShaderMaterial({ uniforms: { ...m.uniforms, uLightMix: mix }, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, defines: m.defines });
     g.add(new THREE.Mesh(built.walls, own(this.mats.wall)), new THREE.Mesh(built.baseboards, own(this.mats.base)));
     const R = LOCAL_INNER;
@@ -124,15 +132,5 @@ export class PassageKit {
     if (p.mouthC === 'end') strip(-P - 0.025, -H + t, -P + 0.025, -h - t); else strip(-P + t, -H - 0.025, -t, -H + 0.025);
     g.userData.passage = p.id;
     return g;
-  }
-
-  /** Tell the shared floor and ceiling where passages are (they leave those areas to the passages). */
-  setCuts(passages: Passage[]) {
-    const n = Math.min(passages.length, this.U.uCut.value.length);
-    for (let k = 0; k < n; k++) {
-      const r = innerRect(passages[k]);
-      this.U.uCut.value[k].set(r.x0, r.z0, r.x1, r.z1);
-    }
-    this.U.uCutN.value = n;
   }
 }

@@ -176,3 +176,36 @@ Where an opening leads is no longer decided by the geometry around it. Scattered
   - Distant regions are hidden after 0.5 s, and their GPU buffers are released after 30 s. Logical state stays. Disable this with `?nocull`. The destinations of the passage you are in are preloaded.
 - Hooks: `__yr.passages()`, `__yr.inPassage(id, u, v, yaw, pitch)`, `__yr.toWorld(id, u, v)`, `__yr.move(dx, dz)`, `__yr.crossings()`, `__yr.plan(true, path, marks)` (plan overlay with links), `__yr.trigger('relink', [], ['p0','p3'])`.
 - Tests: `tests/yellowrooms/topology.test.ts`. Screenshots: `docs/yellowrooms/topology/`.
+
+### Performance
+
+The target is a mid-range desktop CPU with integrated graphics (no dedicated GPU).
+
+Effect on output:
+
+- **CPU changes:** these change no output. The generated world, the light maps, the vis tables and every mesh attribute hash identically before and after. `tests/yellowrooms/exact.test.ts` checks each shortcut against the original code.
+- **Rendering changes:** two of them alter the image slightly.
+  - The floor and ceiling are triangulated differently, which changes pixels along their edges.
+  - Carpet and ceiling use 8× instead of 16× anisotropic filtering.
+
+  At every fixed viewpoint the mean difference is under 1/255, and at most about 1 % of pixels differ by more than 8/255.
+
+What changed:
+
+- **Rendering:**
+  - Opaque geometry is drawn nearest-first, and the floor and ceiling (the costliest shaders) after all walls, so they are shaded only where no wall covers the pixel.
+  - The floor and ceiling are single plates with real holes instead of overlapping pieces.
+  - Light textures fade only where a change is still fading (`uFadeOn`).
+  - Anisotropic filtering is 16× on the wallpaper and 8× on carpet and ceiling (these were 16×).
+- **Adaptive resolution** (`quality.ts`): the pixel ratio starts at min(device, 1.5). Each second, the median GPU time (timer query where the browser offers it, else the frame interval of light frames) decides whether to step it down or up by 15 %, to no less than 60 % of the start. `?dpr=N` fixes the ratio and turns adaptation off.
+- **Startup:**
+  - Shader programs are compiled before the meshes are built.
+  - The light's ray casting skips free space using an exact distance field.
+  - The visibility test decides most cases without `atan2`/`hypot`, and the tube falloff `pow` is cached by exact arguments.
+  - The sealed-pocket check runs on wall runs instead of cells.
+- **While exploring:** rebuilding a region after a change is spread over frames in small steps under a 7 ms per-frame budget. That covers the light patch (rays, floor texels, bounce, distances, even the texels the commit will write) and the meshes (wall by wall, vertex light in slices). The commit then only swaps meshes and copies prepared data.
+- **Measuring:**
+  - `?prof` records per-frame CPU laps, read with `__yr.prof()`.
+  - `__yr.startup` holds the startup phases (ms), and `__yr.programs()` gives the shader program counts.
+  - `?steady` disables flicker and supply sag for reproducible frames.
+  - `__yr.three` exposes the renderer, scene and camera.

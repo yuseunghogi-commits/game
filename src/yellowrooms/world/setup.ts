@@ -44,8 +44,8 @@ export function repairLayout(world: World): RepairReport {
           if (len < 0.6) continue;
           reg.content.walls[k] = cand;
           const n = count();
-          const occ = occFromSolids(all());
-          const sealed = sealedPockets(occ, grow(rectOf(wallSolid(cand, 0)), 2)).some((a) => a > 1);
+          // (the pocket check only matters for an edit that would be kept)
+          const sealed = n < cur && sealedPockets(occFromSolids(all()), grow(rectOf(wallSolid(cand, 0)), 2)).some((a) => a > 1);
           if (n < cur && !sealed) { cur = n; done = true; edits.push(`${reg.id}: ${fmt(w)} -> ${fmt(cand)}`); break; }
           reg.content.walls[k] = w;
         }

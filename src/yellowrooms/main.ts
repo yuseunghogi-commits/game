@@ -20,10 +20,11 @@ import { visibleRegions } from './world/visibility';
 import { PassageKit } from './passages';
 import { Ambience } from './audio';
 import { carpetTexture, ceilingTexture, macroNoiseTexture, trofferTexture, wallpaperTexture } from './textures';
-import { FLICKER_SLOTS, carpetMaterial, ceilingMaterial, housingMaterial, pitMaterial, sharedUniforms, trofferMaterial } from './materials';
-import { buildCeiling, buildFloor, ceilingMask } from './geometry';
+import { FLICKER_SLOTS, carpetMaterial, ceilingMaterial, housingMaterial, pitMaterial, sharedUniforms, trofferMaterial, wallMaterial } from './materials';
+import { ceilingMask } from './geometry';
 import { Spectator } from './camera';
 import { VIEWS } from './views';
+import { GpuTimer, ResolutionGovernor } from './quality';
 
 const params = new URLSearchParams(location.search);
 const status = document.getElementById('status')!;
@@ -33,9 +34,16 @@ async function main() {
   status.textContent = 'building…';
   await new Promise((r) => setTimeout(r, 30));
   const t0 = performance.now();
+  // startup phases (ms), reported in the console line below and as __yr.startup
+  const phases: Record<string, number> = {};
+  let pt = t0;
+  const phase = (name: string) => { const t = performance.now(); phases[name] = Math.round(t - pt); pt = t; };
 
   const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, params.has('dpr') ? Number(params.get('dpr')) : 1.5));
+  // ?dpr=N fixes the pixel ratio; otherwise it starts at the device's (at most 1.5) and adapts
+  const fixedRatio = params.has('dpr');
+  const maxRatio = Math.min(window.devicePixelRatio, fixedRatio ? Number(params.get('dpr')) : 1.5);
+  renderer.setPixelRatio(maxRatio);
   renderer.setSize(window.innerWidth, window.innerHeight);
   renderer.toneMapping = THREE.NeutralToneMapping;
   renderer.toneMappingExposure = 0.92;
@@ -53,7 +61,9 @@ async function main() {
   // initial topology (the regions the opening view looks into are left as authored)
   const { world, repair } = buildWorld(layout, placeFixtures(layout, solidRects(layout)), seed, avoidIndices(World.fromLayout(layout, [])));
   const fixtures = world.regions.flatMap((r) => r.content.fixtures);
+  phase('world');
   const field = new LightField(world.solids().flatMap(blockRects), world.regions.flatMap((r) => allFixtures(r.content)));
+  phase('light');
   const tex = {
     wall: wallpaperTexture(),
     carpet: carpetTexture(),
@@ -65,21 +75,52 @@ async function main() {
     fade: field.fadeTexture,
     flick: field.flickTexture,
   };
-  for (const t of [tex.wall, tex.carpet, tex.ceiling]) t.anisotropy = Math.min(16, maxAniso);
+  // floor and ceiling at 8x: indistinguishable from 16x here (mean difference < 0.03/255) and
+  // a good part of their sampling cost at grazing angles
+  tex.wall.anisotropy = Math.min(16, maxAniso);
+  for (const t of [tex.carpet, tex.ceiling]) t.anisotropy = Math.min(8, maxAniso);
   const U = sharedUniforms(tex);
+  phase('textures');
 
-  const floor = new THREE.Mesh(buildFloor(layout), carpetMaterial(U, tex));
+  // floor and ceiling geometry (open over holes and passages) is made by the region renderer
+  const floor = new THREE.Mesh(new THREE.BufferGeometry(), carpetMaterial(U, tex));
   scene.add(floor);
   const pitMat = pitMaterial(U);
   pitMat.side = THREE.DoubleSide;
   const mask = ceilingMask(fixtures);
-  const ceiling = new THREE.Mesh(buildCeiling(), ceilingMaterial(U, tex, mask));
+  const ceiling = new THREE.Mesh(new THREE.BufferGeometry(), ceilingMaterial(U, tex, mask));
+  // the floor and ceiling are drawn after everything else (see RegionRenderer.order); where a wall
+  // meets them at exactly the same depth the wall keeps the pixel, as it would drawn after them
+  floor.material.depthFunc = THREE.LessDepth;
+  ceiling.material.depthFunc = THREE.LessDepth;
   scene.add(ceiling);
   const troffer = trofferMaterial(U, tex);
   const kit = new PassageKit(U, tex, new THREE.Color('#b9a57c'));
-  const regions = new RegionRenderer(world, field, U, tex, { troffer: troffer.material, housing: housingMaterial(U), pit: pitMat, ceilingMask: mask, floor }, kit);
+  phase('passageKit');
+  const housing = housingMaterial(U);
+  // Create every scene program now: the GPU process compiles and links them while the region
+  // meshes are built, instead of the first frame waiting for the driver. A stand-in mesh per
+  // material (instanced where the real meshes are) gives the programs the real meshes will use,
+  // compiled for a render target as the scene pass renders into one.
+  {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0], 3));
+    const s = new THREE.Scene();
+    for (const m of [floor.material, ceiling.material, housing, pitMat, wallMaterial(U, tex), kit.mats.wall, kit.mats.carpet, kit.mats.ceiling, kit.mats.housing]) s.add(new THREE.Mesh(g, m));
+    for (const m of [troffer.material, kit.mats.troffer]) s.add(new THREE.InstancedMesh(g, m, 1));
+    const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+    renderer.setRenderTarget(rt);
+    renderer.compile(s, camera);
+    renderer.setRenderTarget(null);
+    rt.dispose();
+    g.dispose();
+  }
+  const programsEarly = renderer.info.programs?.length ?? 0;
+  phase('precompile');
+  const regions = new RegionRenderer(world, field, U, tex, { troffer: troffer.material, housing, pit: pitMat, ceilingMask: mask, floor, ceiling }, kit);
   regions.buildAll();
   scene.add(regions.root);
+  phase('meshes');
   scene.traverse((o) => (o.frustumCulled = false));
 
   // --- spatial reconstruction
@@ -87,6 +128,7 @@ async function main() {
   const hfov = () => 2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
   const director = new Director(world, regions.adapter(), { seed, rate, hfov: hfov(), enabled: !params.has('still') });
   const deterministic = params.has('deterministic');
+  const steady = params.has('steady');
   const ambience = new Ambience();
   renderer.domElement.addEventListener('click', () => ambience.start());
   let seenEvents = 0;
@@ -191,6 +233,7 @@ async function main() {
 
   // hooks for automated screenshots and checks
   let lastFrameMs = 0;
+  let programs: { early: number; firstFrame: number } | null = null;
   (window as unknown as Record<string, unknown>).__yr = {
     setView: (x: number, z: number, yaw: number, pitch = 0) => spec.set(x, z, yaw, pitch),
     views: VIEWS,
@@ -200,6 +243,7 @@ async function main() {
       fixtures: world.regions.reduce((n, r) => n + r.content.fixtures.length, 0),
       holes: world.regions.reduce((n, r) => n + r.content.holes.length, 0),
       tris: renderer.info.render.triangles, calls: renderer.info.render.calls, frameMs: lastFrameMs,
+      pixelRatio: renderer.getPixelRatio(), gpuTimer: gpuTimer.available,
       renderer: regions.stats, director: director.status(),
     }),
     layout,
@@ -247,23 +291,60 @@ async function main() {
     fading: () => regions.fading(),
     /** switch to the plan view and back (same running state) */
     topView: (on: boolean) => { renderPass.camera = on ? top : camera; ceiling.visible = !on; cull(true); },
+    /** startup phases (ms) */
+    startup: phases,
+    /** shader programs: created before the meshes were built, and in all after the first frame */
+    programs: () => programs,
+    /** renderer internals, for measurement scripts */
+    three: { renderer, scene, camera, composer, bloom, renderPass, floor, ceiling },
   };
 
   status.textContent = '';
-  console.info(`[yellowrooms] built in ${(performance.now() - t0).toFixed(0)} ms: ${world.regions.length} regions, ${fixtures.length} fixtures, ${world.passages().size} passages; layout repair ${repair.before} -> ${repair.after} defects`);
+  phase('setup');
+  console.info(`[yellowrooms] built in ${(performance.now() - t0).toFixed(0)} ms (${Object.entries(phases).map(([k, v]) => `${k} ${v}`).join(', ')}): ${world.regions.length} regions, ${fixtures.length} fixtures, ${world.passages().size} passages; layout repair ${repair.before} -> ${repair.after} defects`);
+
+  // ?prof: per-frame CPU time of each part of the frame (read with __yr.prof())
+  const prof = params.has('prof') ? new Map<string, { n: number; sum: number; max: number }>() : null;
+  let lapT = 0;
+  const lap = (name: string) => {
+    if (!prof) return;
+    const t = performance.now();
+    const e = prof.get(name) ?? { n: 0, sum: 0, max: 0 };
+    e.n++; e.sum += t - lapT; e.max = Math.max(e.max, t - lapT);
+    prof.set(name, e);
+    lapT = t;
+  };
+  (window as unknown as { __yr: Record<string, unknown> }).__yr.prof = (reset = true) => {
+    const out = Object.fromEntries([...(prof ?? new Map())].map(([k, e]) => [k, { avg: +(e.sum / e.n).toFixed(3), max: +e.max.toFixed(2), n: e.n }]));
+    if (reset) prof?.clear();
+    return out;
+  };
+
+  // adaptive resolution (see quality.ts): only when the pixel ratio is not fixed by ?dpr
+  const gpuTimer = new GpuTimer(renderer.getContext() as WebGL2RenderingContext);
+  const governor = fixedRatio ? null : new ResolutionGovernor(maxRatio, Math.max(0.5, maxRatio * 0.6), gpuTimer.available);
+  let lastF = 0;
 
   const clock = new THREE.Clock();
   renderer.setAnimationLoop(() => {
     const f0 = performance.now();
+    const interval = lastF ? f0 - lastF : 0;
+    lastF = f0;
+    lapT = f0;
     const dt = Math.min(0.05, clock.getDelta());
     time += dt;
     const ax = camera.position.x, az = camera.position.z;
     spec.update(dt);
     seam(ax, az);
+    lap('move');
     cull();
+    lap('cull');
     const c = camera.position;
     director.update(dt, { x: c.x, z: c.z, yaw: spec.yaw }, deterministic ? 0 : 7, () => performance.now());
+    lap('director');
     regions.update(dt);
+    regions.order(c.x, c.z);
+    lap('regions');
     ambience.update(camera);
     // warning signs from the director: a supply sag, an early flicker, a sound somewhere
     const ev = director.events;
@@ -279,8 +360,11 @@ async function main() {
     }
     seenEvents = ev.length;
     if (sagT > 0) { sagT -= dt; if (sagT <= 0) sag = 0; }
+    // ?steady: no flicker and no supply sag (reproducible frames for image comparisons)
+    if (steady) sag = 0;
     renderer.toneMappingExposure = 0.92 * (1 - sag);
     for (const st of fstate) {
+      if (steady) { U.uFlickD.value[st.slot] = 0; troffer.gains[st.slot] = 1; continue; }
       if (time > st.next && st.until === 0) st.until = time + 0.25 + Math.random() * 0.9;
       if (st.until > 0) {
         st.g = Math.random() < 0.55 ? 0.25 + Math.random() * 0.35 : 1;
@@ -290,8 +374,23 @@ async function main() {
       troffer.gains[st.slot] = st.g;
     }
     if (overlay && Math.floor(time * 4) !== Math.floor((time - dt) * 4)) overlay(world, director, c.x, c.z, spec.yaw);
+    lap('misc');
+    if (governor) gpuTimer.begin();
     composer.render();
+    if (governor) gpuTimer.end();
+    lap('render');
+    // the previous frame's own CPU time: a long one says nothing about the GPU
+    const cpuBusy = lastFrameMs > 8;
     lastFrameMs = performance.now() - f0;
+    if (governor && time > 2) {
+      const gpu = gpuTimer.poll();
+      const r = gpuTimer.available ? (gpu !== null ? governor.sample(gpu, time) : null) : cpuBusy ? null : governor.sample(interval, time);
+      if (r !== null) { renderer.setPixelRatio(r); composer.setPixelRatio(r); }
+    }
+    if (phases.firstFrame === undefined) {
+      phases.firstFrame = Math.round(lastFrameMs);
+      programs = { early: programsEarly, firstFrame: renderer.info.programs?.length ?? 0 };
+    }
     (window as unknown as Record<string, unknown>).__yrReady = true;
   });
 }

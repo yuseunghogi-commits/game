@@ -192,35 +192,72 @@ export function occFromSolids(solids: Solid[]): OccGrid {
 /**
  * Free-space components. Returns the area (m²) of every component other than the largest
  * that touches `win` — i.e. pockets sealed off by the change being checked.
+ *
+ * Components are found from runs of free cells along each row, joined to the runs they touch in
+ * the row before (union-find), and reported in the order of their first cell, as a cell-by-cell
+ * flood fill in scan order would number them (ties for the largest go to the first).
  */
 export function sealedPockets(g: OccGrid, win: Rect): number[] {
-  const lab = new Int32Array(ON * ON);
-  const sizes: number[] = [0];
-  const touches: boolean[] = [false];
-  const stack = new Int32Array(ON * ON);
+  const data = g.data;
   const wi0 = cellOf(win.x0), wi1 = cellOf(win.x1), wj0 = cellOf(win.z0), wj1 = cellOf(win.z1);
-  for (let s = 0; s < ON * ON; s++) {
-    if (g.data[s] || lab[s]) continue;
-    const id = sizes.length;
-    let sp = 0, n = 0, t = false;
-    stack[sp++] = s;
-    lab[s] = id;
-    while (sp) {
-      const c = stack[--sp];
+  const R = runs;
+  let n = 0;
+  let prev0 = 0, prev1 = 0; // runs of the previous row: [prev0, prev1)
+  // the guard ring is solid: rows 1..ON-2, and a run never reaches a row's ends
+  for (let j = 1; j < ON - 1; j++) {
+    const row = j * ON;
+    const cur0 = n;
+    let p = prev0;
+    for (let i = 1; i < ON - 1; i++) {
+      if (data[row + i]) continue;
+      const a = i;
+      while (!data[row + i + 1]) i++;
+      const b = i;
+      if (n === R.a.length) growRuns();
+      R.a[n] = a; R.b[n] = b; R.parent[n] = n;
+      R.size[n] = b - a + 1;
+      R.first[n] = row + a;
+      R.touch[n] = j >= wj0 && j <= wj1 && b >= wi0 && a <= wi1 ? 1 : 0;
+      // runs of the row before that share a column with this one (4-connectivity)
+      while (p < prev1 && R.b[p] < a) p++;
+      for (let q = p; q < prev1 && R.a[q] <= b; q++) unionRuns(q, n);
+      // the last of them may also reach the next run of this row
+      if (p < prev1 && R.b[p] <= b) p++;
       n++;
-      const ci = c % ON, cj = (c / ON) | 0;
-      if (!t && ci >= wi0 && ci <= wi1 && cj >= wj0 && cj <= wj1) t = true;
-      for (const d of [1, -1, ON, -ON]) {
-        const e = c + d;
-        if (!g.data[e] && !lab[e]) { lab[e] = id; stack[sp++] = e; }
-      }
     }
-    sizes.push(n);
-    touches.push(t);
+    prev0 = cur0; prev1 = n;
   }
-  let big = 1;
-  for (let k = 1; k < sizes.length; k++) if (sizes[k] > sizes[big]) big = k;
+  // per component (root): cells, first cell, window contact
+  const roots: number[] = [];
+  for (let r = 0; r < n; r++) {
+    const root = findRun(r);
+    if (root === r) { roots.push(r); continue; }
+    R.size[root] += R.size[r];
+    if (R.first[r] < R.first[root]) R.first[root] = R.first[r];
+    R.touch[root] |= R.touch[r];
+  }
+  roots.sort((x, y) => R.first[x] - R.first[y]);
+  let big = 0;
+  for (let k = 1; k < roots.length; k++) if (R.size[roots[k]] > R.size[roots[big]]) big = k;
   const out: number[] = [];
-  for (let k = 1; k < sizes.length; k++) if (k !== big && touches[k]) out.push(sizes[k] * OCC * OCC);
+  for (let k = 0; k < roots.length; k++) if (k !== big && R.touch[roots[k]]) out.push(R.size[roots[k]] * OCC * OCC);
   return out;
+}
+/** scratch run table of sealedPockets (reused: a call runs to completion before the next starts) */
+const runs = { a: new Int32Array(1 << 15), b: new Int32Array(1 << 15), parent: new Int32Array(1 << 15), size: new Int32Array(1 << 15), first: new Int32Array(1 << 15), touch: new Uint8Array(1 << 15) };
+function growRuns() {
+  const m = runs.a.length * 2;
+  const re = <T extends Int32Array | Uint8Array>(x: T): T => { const y = new (x.constructor as { new (n: number): T })(m); y.set(x); return y; };
+  runs.a = re(runs.a); runs.b = re(runs.b); runs.parent = re(runs.parent); runs.size = re(runs.size); runs.first = re(runs.first); runs.touch = re(runs.touch);
+}
+function findRun(x: number): number {
+  const P = runs.parent;
+  let r = x;
+  while (P[r] !== r) r = P[r];
+  while (P[x] !== r) { const nx = P[x]; P[x] = r; x = nx; }
+  return r;
+}
+function unionRuns(x: number, y: number) {
+  const a = findRun(x), b = findRun(y);
+  if (a !== b) runs.parent[Math.max(a, b)] = Math.min(a, b);
 }
