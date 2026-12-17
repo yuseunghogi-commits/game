@@ -84,6 +84,33 @@ and the topology, and calls the game layer, which rebuilds only those region act
 Actors are built in priority order, at most `BuildsPerFrame` per frame. The whole world is never
 built at once.
 
+## Stability rules (Phase 2a)
+
+- **Visibility counts walls, not just floors.** A ray that hits a wall walks through it and marks
+  every region the wall's body lies in. Boundary lines are owned by the region east/south of them,
+  whose floor the ray never reaches; without this, that owner could be rebuilt (or left unbuilt)
+  while its wall was on screen.
+- **Jobs check their neighbourhood.** A job records the versions of the regions around it when
+  generation starts. Generation fits the new boundary lines to those walls, so if any neighbour
+  is committed first, the job is aborted ("neighbour changed") rather than committed.
+- **Component lifecycle.** A region actor destroys its previous build's components and creates new
+  ones under names unique within the actor (`MakeUniqueObjectName`), registered as instance
+  components. A rebuild in the same frame never meets a component still pending kill.
+- **Collision readiness.** Regions within `SyncCollisionDistanceM` (8 m) of the player, the
+  start area, seam destinations and loaded areas are built with synchronous collision. Farther
+  regions cook asynchronously and are not trusted for `CollisionGraceSeconds` (1 s). The manager
+  ticks before the player's movement. A fall guard returns the player to the last safe spot if they
+  ever drop below the floor.
+- **Region edges.** A region owns its west and north lines. For its east and south lines it keeps a
+  stand-in of the neighbour's walls (`EdgeWalls`), shown and collidable only while that neighbour
+  is not built. It is never shown together with the owner, so nothing z-fights. Its collision
+  stays on until the owner's async cook can be trusted.
+- **No light through walls.** Pool lights are assigned by `AssignLights` (core, tested). A troffer
+  gets an unshadowed light only within its leak-free radius (`LeakFreeRadius`: every free cell
+  inside it is in plain view of the troffer). Any other troffer needs one of the shadowed lights,
+  or an unshadowed one cut to that radius if it still reaches the floor (≥ 3 m). Otherwise it gets
+  no light and relies on emissive + Lumen. Lights stay on their troffers while the choice holds.
+
 ## Adding levels (20+)
 
 A level is a `LevelProfile`. It holds the archetype weights, the passage count, the size of the

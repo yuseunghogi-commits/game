@@ -62,6 +62,8 @@ void AYRGameMode::RestartPlayer(AController* NewPlayer)
 	EnsureManager();
 	if (!NewPlayer) return;
 	Manager->InitWorld(); // the start pose comes from the logical world
+	// the floor and walls around the start exist, with collision, before the player does
+	Manager->PrepareArea(Manager->StartLocation());
 	const FTransform T(Manager->StartRotation(), Manager->StartLocation());
 	RestartPlayerAtTransform(NewPlayer, T);
 	NewPlayer->SetControlRotation(Manager->StartRotation());

@@ -230,4 +230,25 @@ bool World::Deserialize(const std::string& s) {
   return true;
 }
 
+int EdgeOwner(int region, int side) {
+  if (region < 0 || region >= kRN * kRN) return -1;
+  const int i = region % kRN, j = region / kRN;
+  if (side == 0) return i + 1 < kRN ? region + 1 : -1;
+  if (side == 1) return j + 1 < kRN ? region + kRN : -1;
+  return -1;
+}
+
+std::vector<Wall> EdgeWalls(const World& w, int region, int side) {
+  std::vector<Wall> out;
+  const int n = EdgeOwner(region, side);
+  if (n < 0) return out;
+  const RegionState& nb = w.Region(n);
+  for (const Wall& wl : nb.content.walls) {
+    const bool onLine = side == 0 ? (wl.x0 == wl.x1 && std::abs(wl.x0 - nb.rect.x0) < kEps)
+                                  : (wl.z0 == wl.z1 && std::abs(wl.z0 - nb.rect.z0) < kEps);
+    if (onLine) out.push_back(wl);
+  }
+  return out;
+}
+
 } // namespace yr

@@ -92,6 +92,7 @@ struct Director::Job {
   std::vector<int> regions;
   std::map<int, Recipe> recipes;
   std::map<int, uint32_t> versions;  // dependency snapshot
+  std::map<int, uint32_t> neighbours; // versions of the regions around the job (generation's fixed obstacles)
   std::map<int, Persistence> persistence;
   std::map<int, std::vector<std::string>> tags;
   std::string phId, def;
@@ -389,6 +390,17 @@ void Director::RunJobs(double dt) {
           j->versions[r] = reg.version;
           reg.lock = j->id;
         }
+        // the 8-neighbourhood outside the job is what generation fits the new lines against
+        for (int r : j->regions) {
+          const RegionState& reg = world.Region(r);
+          for (int dj = -1; dj <= 1; ++dj)
+            for (int di = -1; di <= 1; ++di) {
+              const int ni = reg.i + di, nj = reg.j + dj;
+              if (ni < 0 || nj < 0 || ni >= kRN || nj >= kRN) continue;
+              const int n = ni + nj * kRN;
+              if (j->versions.count(n) == 0) j->neighbours[n] = world.Region(n).version;
+            }
+        }
         j->gen.reset(new Generation(world, j->recipes, Hash(seed_, static_cast<uint32_t>(jobSeq_), static_cast<uint32_t>(world.time * 10)), false));
         j->state = Job::State::Generating;
         active = j.get();
@@ -408,6 +420,17 @@ void Director::RunJobs(double dt) {
   for (size_t k = 0; k < jobs_.size();) {
     Job& j = *jobs_[k];
     if (j.dead) { jobs_.erase(jobs_.begin() + static_cast<long>(k)); continue; }
+    if (j.state == Job::State::Ready || j.state == Job::State::Generating) {
+      bool stale = false;
+      for (const auto& nv : j.neighbours) if (world.Region(nv.first).version != nv.second) { stale = true; break; }
+      if (stale) {
+        // committing would join new boundary lines to walls that no longer exist
+        if (active == &j) active = nullptr;
+        Abort(j, "neighbour changed");
+        jobs_.erase(jobs_.begin() + static_cast<long>(k));
+        continue;
+      }
+    }
     if (j.state == Job::State::Ready) {
       if (CanCommit(j)) { Commit(j); jobs_.erase(jobs_.begin() + static_cast<long>(k)); continue; }
       if (world.time - j.readyAt > cfg_.jobTimeout) { Abort(j, "timeout"); jobs_.erase(jobs_.begin() + static_cast<long>(k)); continue; }
@@ -427,7 +450,9 @@ bool Director::CanCommit(const Job& j) const {
     }
     else if (!InstantEligible(reg, obs, j.id)) return false;
   }
-  // neighbours outside the job were the fixed obstacles of generation: they must not have changed
+  // neighbours outside the job were the fixed obstacles of generation: RunJobs aborts a job whose
+  // neighbourhood changed before it reaches this point
+  for (const auto& nv : j.neighbours) if (world.Region(nv.first).version != nv.second) return false;
   return true;
 }
 

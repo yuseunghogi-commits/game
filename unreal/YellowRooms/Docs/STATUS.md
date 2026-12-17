@@ -1,4 +1,59 @@
-# Milestone 1 — completion report
+# Phase 2a — Level 0 stability fixes (latest)
+
+The four P0 issues from the Phase 1 audit are fixed in code. The spatial core was rebuilt and
+retested here. **Unreal was still not available:** the UE-side changes are written and reviewed,
+**not compiled or run**.
+
+| Fix | Where | Verified here? |
+|---|---|---|
+| 1. Component name collisions on rebuild | `AYRRegionActor`: unique names (`MakeUniqueObjectName`), instance-component registration, one teardown path (`DestroyBuiltComponents`) | No (UE). Automation test `YellowRooms.Region.RebuildLifecycle` written, not run |
+| 2. Collision readiness | Sync collision within 8 m / start / seams / loads; async elsewhere with a 1 s grace; manager ticks before the player; fall guard | No (UE). `YellowRooms.Region.SyncCollisionReady` written, not run |
+| 3. Light through walls | Core `LeakFreeRadius` + `AssignLights`; manager uses them (shadowed lights 10 → 24) | **Policy yes** (core tests); in-engine lighting no |
+| 4. Missing boundary walls | Core `EdgeOwner`/`EdgeWalls`; per-side stand-ins in `AYRRegionActor`, switched by `UpdateEdges` | **Coverage yes** (core test); in-engine no. `YellowRooms.Region.EdgeStandIn` written, not run |
+
+Two core defects were found while doing this, and fixed:
+
+- **Walls in view did not always mark their owner visible.** In 2.6 % of wall hits (66 of 2,520),
+  the wall in view belonged to a region the visibility pass did not mark. That region could then
+  be committed while its wall was on screen. Rays now walk through the solid they hit
+  (`YRSense.cpp`).
+- **Jobs could commit against a neighbour that had changed.** This left a 0.8 m near-miss at a
+  region corner. It is reproduced by director seed 77 / walker seed 9 at t = 537 s. Jobs now
+  snapshot their 8-neighbourhood and abort if it changes (`YRDirector.cpp`). With the check
+  disabled, the new test finds 55 defective commits; with it, 0.
+
+These change the core's behaviour on purpose: more regions count as visible, and some jobs abort.
+The 20-minute exploration now gives 945 commits, 16 aborts and 62 phenomena (was 830 / 6 / 75).
+Every invariant still holds: nothing committed in view, nothing in the player's zone, no defects,
+no sealed pockets, never inside a solid.
+
+P1 review: removed the redundant `bProcedural = true` from `UYRHumWave` (the parent sets it). No
+other change was clearly justified without a compiler. Left as risks: one-shot cues on procedural
+waves (`YRAudio.cpp`), texture mipmaps (`YRMaterials.cpp`), `SetCrouchedHalfHeight` (`YRCharacter.cpp`).
+
+**Checks run here:**
+- Core suite: 24 tests, 3,897 checks, 0 failures, with g++ 13.3 and clang++, both `-Werror`.
+- The same suite clean under AddressSanitizer + UBSan.
+- clang-tidy (clang-analyzer, bugprone, performance) on the core: no bugs. Style notes only
+  (floating-point loop counters, pre-existing).
+
+**Must be checked in UE 5.4:** see "Phase 2a manual verification" below.
+
+## Phase 2a manual verification (UE 5.4)
+
+1. Build. Run `Automation RunTests YellowRooms`. Expect all `YellowRooms.Core.*` and
+   `YellowRooms.Region.*` tests to pass.
+2. Press Play. You start standing on the floor, with no drop (F3 shows `fall recoveries 0`).
+3. Walk 10+ minutes through several seams. Fall recoveries stay 0, there is no wall
+   pass-through, and there are no `Cannot create object` / name warnings in the log.
+4. Stand still facing a long view; then sprint along a long corridor. No missing walls or holes
+   at the far end of the view.
+5. Stand in a lit room beside the unlit section, or a wall with a dark room behind it. No light
+   pool on the far side of the wall. Check `stat gpu` with 24 shadowed rect lights; if it is too
+   costly, lower `ShadowedLights` (unshadowed lights stay leak-free; fewer troffers get a light).
+6. F5 / F9 save and load: you land on the floor, and lights and sag start fresh.
+
+# Milestone 1 — completion report (previous)
 
 ## What was verified, and how
 

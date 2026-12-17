@@ -1,6 +1,7 @@
 // Tests for the engine-independent spatial core (no Unreal needed). Build: see CMakeLists.txt.
 // These are logic tests. They do not replace running the game in the editor (see Docs/STATUS.md).
 #include "Core/YRDirector.h"
+#include "Core/YRLighting.h"
 #include "Core/YRPassage.h"
 
 #include <chrono>
@@ -9,10 +10,12 @@
 #include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <map>
 #include <set>
 
 using namespace yr;
 
+static constexpr double kPi = 3.14159265358979323846;
 static int gFails = 0, gChecks = 0;
 #define CHECK(cond, ...) do { ++gChecks; if (!(cond)) { ++gFails; std::printf("    FAIL %s:%d: %s  ", __FILE__, __LINE__, #cond); std::printf(__VA_ARGS__); std::printf("\n"); } } while (0)
 
@@ -324,7 +327,19 @@ TEST(long_exploration_stays_coherent) {
       if (d.zones.ZoneOf(r) == d.obs.playerZone) { ++zoneCommits; std::printf("    zone commit: region %d gradual=%d player region %d\n", r, d.lastCommitGradual, d.obs.playerRegion); }
       if (PointGap(w.Region(r).bounds, p.x, p.z) < kMinDist - 1e-6 && d.visible[static_cast<size_t>(r)]) ++nearCommits;
     }
-    worstDefects = std::max(worstDefects, CountDefects(w));
+    const size_t nd = CountDefects(w);
+    if (nd > worstDefects && std::getenv("YR_DEBUG_DEFECT")) {
+      const std::vector<Solid> all = w.Solids();
+      for (const Defect& df : FindDefects(all, {}, [&](int o) -> const Rect* { return o >= 0 ? &w.Region(o).rect : nullptr; })) {
+        const Solid& sa = all[static_cast<size_t>(df.a)];
+        std::printf("    DEFECT t=%.2f %s: a owner %d kind %d (%.3f,%.3f)-(%.3f,%.3f)", w.time, df.reason, sa.owner, int(sa.kind), sa.x0, sa.z0, sa.x1, sa.z1);
+        if (df.b >= 0) { const Solid& sb = all[static_cast<size_t>(df.b)]; std::printf(" | b owner %d kind %d (%.3f,%.3f)-(%.3f,%.3f)", sb.owner, int(sb.kind), sb.x0, sb.z0, sb.x1, sb.z1); }
+        std::printf("  committed:");
+        for (int q : regs) std::printf(" %d(%s)", q, w.Region(q).archetype.c_str());
+        std::printf(" gradual=%d\n", d.lastCommitGradual);
+      }
+    }
+    worstDefects = std::max(worstDefects, nd);
     worstPocket = std::max(worstPocket, WorstPocket(w));
   };
   int stuck = 0;
@@ -462,6 +477,238 @@ TEST(generation_and_world_build_timing) {
   }
   std::printf("    world build %.1f ms; 4-region tx %.2f ms in %d steps (worst step %.2f ms) [CPU, this container]\n", build, total, g.Steps(), worstStep);
   CHECK(g.Ok(), "tx ok");
+}
+
+// ------------------------------------------------------------------ Phase 2a regressions
+/** Owners of the solids whose blocking footprint overlaps the occupancy cell at (x, z). */
+static std::set<int> OwnersAt(const World& w, double x, double z) {
+  const double cx0 = (CellOf(x) - 1) * kOcc - kHalf, cz0 = (CellOf(z) - 1) * kOcc - kHalf;
+  const Rect cell{cx0, cz0, cx0 + kOcc, cz0 + kOcc};
+  std::set<int> out;
+  std::vector<Rect> br;
+  for (const Solid& s : w.Solids()) {
+    br.clear(); BlockRects(s, br);
+    for (const Rect& r : br) if (r.x0 < cell.x1 && r.x1 > cell.x0 && r.z0 < cell.z1 && r.z1 > cell.z0) out.insert(s.owner);
+  }
+  return out;
+}
+
+TEST(seen_walls_mark_their_owner_visible) {
+  // A wall face in view belongs to the region that owns the wall, which is not always the region
+  // whose floor the ray crossed last (each region owns its west and north boundary lines). That
+  // owner must count as visible, or it could be rebuilt (or left unbuilt) while its wall is seen.
+  const World& w = Base();
+  Rng r(4242);
+  int poses = 0, hits = 0, missed = 0;
+  while (poses < 120) {
+    const double x = r.Range(-kHalf + 1, kHalf - 1), z = r.Range(-kHalf + 1, kHalf - 1);
+    if (!Free(w, x, z, 0.3)) continue;
+    ++poses;
+    const Camera2D cam{x, z, r.Range(-kPi, kPi), 1.6};
+    const std::vector<uint8_t> vis = VisibleRegions(w, cam);
+    // the same world-fixed 0.5 degree ray grid VisibleRegions uses (this checks ownership, not sampling)
+    const double da = 0.5 * kPi / 180;
+    for (int k = -40; k <= 40; k += 4) {
+      const double a = (std::round(cam.yaw / da) + k) * da;
+      const double dx = -std::sin(a), dz = -std::cos(a);
+      for (double s = 0.18; s < 2 * kHalf * 1.42; s += 0.18) {
+        const double px = x + dx * s, pz = z + dz * s;
+        if (RegionIndexAt(px, pz) < 0) break;
+        if (!w.occ.SolidAt(px, pz)) continue;
+        ++hits;
+        for (int o : OwnersAt(w, px, pz))
+          if (o >= 0 && !vis[static_cast<size_t>(o)]) { if (missed++ < 3) std::printf("    unseen owner %d of a wall hit at (%.2f, %.2f) from (%.2f, %.2f)\n", o, px, pz, x, z); }
+        break;
+      }
+    }
+  }
+  std::printf("    %d poses, %d wall hits, %d hits whose owner was not visible\n", poses, hits, missed);
+  CHECK(missed == 0, "every wall in view marks its owner visible (%d misses)", missed);
+}
+
+TEST(jobs_never_commit_against_changed_neighbours) {
+  // Generation fits a job's boundary lines to the walls of the regions around it. If one of those
+  // neighbours is committed by another job first, the prepared result no longer fits (a 0.8 m
+  // near-miss at a region corner was found this way) and must be thrown away, not committed.
+  int defectsAfterCommit = 0, staleAborts = 0, commitsTotal = 0;
+  // (director seed, walker seed, minutes): the first run reproduces the near-miss found at t=537 s
+  struct Run { uint32_t director, walker; int minutes; };
+  for (const Run run : {Run{77u, 9u, 10}, Run{5u, 7u, 4}}) {
+    World w = Base();
+    StartInfo s; Base(&s);
+    Director d(w, run.director);
+    Walker p(w, d, run.walker, s);
+    d.onCommit = [&](const std::vector<int>&) { ++commitsTotal; if (CountDefects(w) != 0) ++defectsAfterCommit; };
+    for (int f = 0; f < 60 * 60 * run.minutes; ++f) {
+      p.Step(1.0 / 60);
+      d.Update(1.0 / 60, Camera2D{p.x, p.z, p.yaw, 1.6}, true);
+      for (const WorldEvent& e : d.events) if (e.type == EventType::Abort && e.what == "neighbour changed") ++staleAborts;
+      d.events.clear();
+    }
+  }
+  std::printf("    14 simulated min: commits=%d, aborts for a changed neighbour=%d, commits leaving a defect=%d\n", commitsTotal, staleAborts, defectsAfterCommit);
+  CHECK(defectsAfterCommit == 0, "no commit leaves a joint/clearance defect (%d)", defectsAfterCommit);
+}
+
+TEST(line_of_sight_and_leak_free_radius_basics) {
+  // one wall 2 m east of the point, nothing else (apart from the far map shell)
+  OccGrid occ;
+  occ.Build({WallSolid(Wall{2.0, -3.0, 2.0, 3.0}, 0)});
+  CHECK(LineOfSight(occ, 0, 0, 1.5, 0), "clear in front of the wall");
+  CHECK(!LineOfSight(occ, 0, 0, 3.0, 0), "blocked through the wall");
+  const double r = LeakFreeRadius(occ, 0, 0, 7.0);
+  std::printf("    wall at 2 m (0.15 thick): leak-free radius %.2f m\n", r);
+  CHECK(r >= 1.8 && r <= 2.0 + kWallT / 2 + kOcc, "radius stops at the wall (%.2f)", r);
+  OccGrid open;
+  open.Build({});
+  CHECK(std::abs(LeakFreeRadius(open, 0, 0, 7.0) - 7.0) < 1e-9, "open floor: full radius");
+  // a pillar casts a shadow too
+  OccGrid pil;
+  pil.Build({PillarSolid(Pillar{3.0, 0.0, 0.5}, 0)});
+  const double rp = LeakFreeRadius(pil, 0, 0, 7.0);
+  CHECK(rp <= 3.0 + 0.25 + kOcc, "behind a pillar is out of view (%.2f)", rp);
+}
+
+TEST(light_reach_never_crosses_a_wall) {
+  // Every lit troffer of the starting world: within its leak-free radius there must be no free
+  // floor the troffer cannot see (brute force over every cell), give or take one cell.
+  const World& w = Base();
+  int fixtures = 0, violations = 0, full = 0;
+  double sum = 0, worstExcess = 0;
+  const auto t0 = std::chrono::steady_clock::now();
+  double radiusMs = 0;
+  for (const RegionState& reg : w.regions) {
+    const std::vector<Fixture> all = AllFixtures(reg.content);
+    for (size_t k = 0; k < all.size(); k += 3) {
+      const Fixture& f = all[k];
+      if (w.occ.SolidAt(f.x, f.z)) continue;
+      ++fixtures;
+      const auto a = std::chrono::steady_clock::now();
+      const double r = LeakFreeRadius(w.occ, f.x, f.z, 7.0);
+      radiusMs += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - a).count();
+      sum += r; if (r >= 7.0 - 1e-9) ++full;
+      // the true radius: nearest free cell centre that is out of the troffer's sight
+      double truth = 7.0;
+      const int ci0 = CellOf(f.x - 7.2), ci1 = CellOf(f.x + 7.2), cj0 = CellOf(f.z - 7.2), cj1 = CellOf(f.z + 7.2);
+      for (int cj = cj0; cj <= cj1; ++cj)
+        for (int ci = ci0; ci <= ci1; ++ci) {
+          if (w.occ.At(ci, cj)) continue;
+          const double cx = (ci - 1 + 0.5) * kOcc - kHalf, cz = (cj - 1 + 0.5) * kOcc - kHalf;
+          const double d = std::hypot(cx - f.x, cz - f.z);
+          if (d >= truth) continue;
+          if (!LineOfSight(w.occ, f.x, f.z, cx, cz)) truth = d;
+        }
+      const double excess = r - truth;
+      worstExcess = std::max(worstExcess, excess);
+      if (excess > kOcc + 1e-9) ++violations;
+    }
+  }
+  const double total = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+  std::printf("    %d troffers: mean leak-free radius %.2f m, %d at the full 7 m; worst overshoot %.3f m; %.3f ms per radius [CPU] (check %.0f ms)\n",
+              fixtures, sum / std::max(1, fixtures), full, worstExcess, radiusMs / std::max(1, fixtures), total);
+  CHECK(violations == 0, "no light reaches more than one cell past what it can see (%d)", violations);
+}
+
+TEST(region_edges_are_complete_without_their_owner) {
+  // A region's east and south boundary walls belong to its neighbours. With EdgeWalls standing in,
+  // every solid on those lines is accounted for by the region's own content, the stand-ins, or the
+  // shell; and the region never owns walls on those lines itself (so nothing is drawn twice).
+  const World& w = Base();
+  int uncovered = 0, onlyEdge = 0, doubled = 0, samples = 0;
+  std::vector<Rect> br;
+  for (const RegionState& reg : w.regions) {
+    std::vector<Rect> own, edge, shell;
+    std::vector<Solid> sol;
+    ContentSolids(reg.content, reg.index, sol);
+    for (const Solid& s : sol) BlockRects(s, own);
+    for (const Solid& s : w.ShellSolids()) BlockRects(s, shell);
+    for (int side = 0; side < 2; ++side) {
+      for (const Wall& e : EdgeWalls(w, reg.index, side)) BlockRects(WallSolid(e, EdgeOwner(reg.index, side)), edge);
+      for (const Wall& o : reg.content.walls) {
+        const bool mine = side == 0 ? (o.x0 == o.x1 && std::abs(o.x0 - reg.rect.x1) < kEps) : (o.z0 == o.z1 && std::abs(o.z0 - reg.rect.z1) < kEps);
+        if (mine) ++doubled;
+      }
+    }
+    auto in = [](const std::vector<Rect>& rs, double x, double z) { for (const Rect& r : rs) if (x >= r.x0 - 1e-9 && x <= r.x1 + 1e-9 && z >= r.z0 - 1e-9 && z <= r.z1 + 1e-9) return true; return false; };
+    for (int side = 0; side < 2; ++side) {
+      if (EdgeOwner(reg.index, side) < 0) continue;
+      const double a = side == 0 ? reg.rect.z0 : reg.rect.x0, b = side == 0 ? reg.rect.z1 : reg.rect.x1;
+      for (double u = a + 0.1; u < b - 0.1; u += 0.05) {
+        const double x = side == 0 ? reg.rect.x1 : u, z = side == 0 ? u : reg.rect.z1;
+        // any solid of the full world on the boundary line
+        bool solid = false;
+        for (const Solid& s : w.Solids()) { br.clear(); BlockRects(s, br); if (in(br, x, z)) { solid = true; break; } }
+        if (!solid) continue;
+        ++samples;
+        const bool byOwn = in(own, x, z) || in(shell, x, z), byEdge = in(edge, x, z);
+        if (!byOwn && !byEdge) ++uncovered;
+        if (!byOwn && byEdge) ++onlyEdge;
+      }
+    }
+  }
+  std::printf("    %d solid boundary samples: %d drawn only by a neighbour's line (needs the stand-in), %d uncovered\n", samples, onlyEdge, uncovered);
+  CHECK(uncovered == 0, "boundary walls complete with stand-ins (%d gaps)", uncovered);
+  CHECK(onlyEdge > 0, "the neighbour-owned lines are real walls the region depends on");
+  CHECK(doubled == 0, "no region owns a wall on its own east/south line (%d)", doubled);
+}
+
+TEST(light_pool_never_leaks) {
+  // The light pool as the game fills it near many points of the starting world: every unshadowed
+  // light's reach stays within its troffer's leak-free radius; shadowed lights are within budget;
+  // a second pass with the same input keeps every light on the same troffer (no jumping).
+  const World& w = Base();
+  const double fullR = 7.0, minPlainR = 3.0;
+  const int total = 40, shadowed = 24;
+  Rng r(99);
+  int points = 0, lit = 0, plainLit = 0, clamped = 0, leaks = 0, moved = 0, overShadow = 0, unknownPlain = 0;
+  std::map<uint64_t, double> leakOf;
+  while (points < 25) {
+    const double x = r.Range(-kHalf + 1, kHalf - 1), z = r.Range(-kHalf + 1, kHalf - 1);
+    if (!Free(w, x, z, 0.3)) continue;
+    ++points;
+    std::vector<LightCandidate> cands;
+    int budget = 60; // leak radii computed this pass; the rest stay unknown, as in the game
+    for (const RegionState& reg : w.regions) {
+      const std::vector<Fixture> all = AllFixtures(reg.content);
+      for (size_t k = 0; k < all.size(); ++k) {
+        const Fixture& f = all[k];
+        if (f.off) continue;
+        const double d = std::hypot(f.x - x, f.z - z);
+        if (d > 30) continue;
+        const uint64_t key = (static_cast<uint64_t>(reg.index) << 32) | k;
+        LightCandidate c;
+        c.key = key;
+        c.rank = d * (LineOfSight(w.occ, x, z, f.x, f.z) ? 1 : 2);
+        auto it = leakOf.find(key);
+        if (it != leakOf.end()) c.leakR = it->second;
+        else if (budget-- > 0) c.leakR = leakOf[key] = LeakFreeRadius(w.occ, f.x, f.z, fullR);
+        cands.push_back(c);
+      }
+    }
+    const std::vector<LightSlot> a = AssignLights(cands, shadowed, total, fullR, minPlainR, {});
+    std::vector<uint64_t> prev;
+    int sh = 0;
+    for (const LightSlot& s : a) {
+      prev.push_back(s.key);
+      if (s.key == kNoFixture) continue;
+      ++lit;
+      if (s.shadowed) { ++sh; continue; }
+      ++plainLit;
+      auto it = leakOf.find(s.key);
+      if (it == leakOf.end()) { ++unknownPlain; continue; }
+      if (s.radius > it->second + 1e-9) ++leaks;
+      if (s.radius < fullR) ++clamped;
+    }
+    if (sh > shadowed) ++overShadow;
+    const std::vector<LightSlot> b = AssignLights(cands, shadowed, total, fullR, minPlainR, prev);
+    for (size_t k = 0; k < a.size(); ++k) if (a[k].key != b[k].key) ++moved;
+  }
+  std::printf("    %d points: %d lights on (%d unshadowed, %d of them cut short), %d leaking, %d moved on a repeat pass\n", points, lit, plainLit, clamped, leaks, moved);
+  CHECK(leaks == 0, "no unshadowed light reaches past its leak-free radius (%d)", leaks);
+  CHECK(unknownPlain == 0, "a troffer with no leak radius yet never gets an unshadowed light (%d)", unknownPlain);
+  CHECK(overShadow == 0, "shadow budget respected");
+  CHECK(moved == 0, "lights stay on their troffers when the choice holds (%d moved)", moved);
+  CHECK(lit > points * 20, "the pool is used (%d lights over %d points)", lit, points);
 }
 
 /** Top-down plan of a world as SVG (logical layout only: this is not a rendering). */

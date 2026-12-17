@@ -2,7 +2,9 @@
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "ProceduralMeshComponent.h"
+#include "UObject/UObjectGlobals.h"
 #include "YRConvert.h"
 #include "YRMaterials.h"
 #include "Core/YRGeom.h"
@@ -133,11 +135,35 @@ AYRRegionActor::AYRRegionActor()
 	RootComponent = Root;
 }
 
-UProceduralMeshComponent* AYRRegionActor::NewMesh(const TCHAR* Name, bool bCollision)
+namespace
 {
-	UProceduralMeshComponent* C = NewObject<UProceduralMeshComponent>(this, Name);
+	/**
+	 * A new component of this actor under a name unique within it: a component destroyed by the
+	 * previous build is only pending kill and keeps its name until garbage collection.
+	 */
+	template <class T>
+	T* NewComponent(AActor* Owner, const TCHAR* Base)
+	{
+		const FName Name = MakeUniqueObjectName(Owner, T::StaticClass(), FName(Base));
+		T* C = NewObject<T>(Owner, Name);
+		Owner->AddInstanceComponent(C);
+		return C;
+	}
+
+	void ReleaseComponent(AActor* Owner, UActorComponent* C)
+	{
+		if (!C) return;
+		Owner->RemoveInstanceComponent(C);
+		C->DestroyComponent();
+	}
+}
+
+UProceduralMeshComponent* AYRRegionActor::NewMesh(const TCHAR* Name, bool bCollision, bool bSync)
+{
+	UProceduralMeshComponent* C = NewComponent<UProceduralMeshComponent>(this, Name);
 	C->SetupAttachment(Root);
-	C->bUseAsyncCooking = true;
+	// near the player the collision must exist this frame; elsewhere it is cooked off the game thread
+	C->bUseAsyncCooking = !bSync;
 	C->SetCollisionEnabled(bCollision ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision);
 	C->SetCollisionProfileName(bCollision ? TEXT("BlockAll") : TEXT("NoCollision"));
 	C->RegisterComponent();
@@ -145,16 +171,41 @@ UProceduralMeshComponent* AYRRegionActor::NewMesh(const TCHAR* Name, bool bColli
 	return C;
 }
 
-void AYRRegionActor::Build(const yr::World& World, int32 RegionIndex, UYRMaterials* Materials)
+void AYRRegionActor::DestroyBuiltComponents()
 {
-	for (UProceduralMeshComponent* C : Meshes) if (C) C->DestroyComponent();
+	for (UProceduralMeshComponent* C : Meshes) ReleaseComponent(this, C);
 	Meshes.Reset();
-	for (UInstancedStaticMeshComponent* C : TrofferSets) if (C) C->DestroyComponent();
+	for (UInstancedStaticMeshComponent* C : TrofferSets) ReleaseComponent(this, C);
 	TrofferSets.Reset();
-	for (auto& KV : Switches) if (KV.Key) KV.Key->DestroyComponent();
+	// the switch plates are in Meshes as well; the map only indexes them
 	Switches.Reset();
 	MovingWall = nullptr;
+	for (int32 Side = 0; Side < 2; ++Side)
+	{
+		ReleaseComponent(this, Edge[Side]);
+		Edge[Side] = nullptr;
+		EdgeOwnerIndex[Side] = -1;
+		EdgeVersion[Side] = 0;
+		bEdgeActive[Side] = false;
+	}
 	Fixtures.Reset();
+}
+
+int32 AYRRegionActor::LiveComponentCount() const
+{
+	int32 N = 0;
+	for (const UProceduralMeshComponent* C : Meshes) N += C ? 1 : 0;
+	for (const UInstancedStaticMeshComponent* C : TrofferSets) N += C ? 1 : 0;
+	for (int32 Side = 0; Side < 2; ++Side) N += Edge[Side] ? 1 : 0;
+	return N;
+}
+
+void AYRRegionActor::Build(const yr::World& World, int32 RegionIndex, UYRMaterials* Materials, bool bSync)
+{
+	DestroyBuiltComponents();
+	++BuildCount;
+	bSyncCollision = bSync;
+	BuildTime = GetWorld() ? GetWorld()->GetTimeSeconds() : 0.0;
 
 	Region = RegionIndex;
 	Mats = Materials;
@@ -203,7 +254,7 @@ void AYRRegionActor::Build(const yr::World& World, int32 RegionIndex, UYRMateria
 	auto Emit = [&](FMeshData& D, EYRSurface S, const TCHAR* Name, bool bCollision) -> UProceduralMeshComponent*
 	{
 		if (D.V.Num() == 0) return nullptr;
-		UProceduralMeshComponent* Mc = NewMesh(Name, bCollision);
+		UProceduralMeshComponent* Mc = NewMesh(Name, bCollision, bSync);
 		Mc->CreateMeshSection_LinearColor(0, D.V, D.I, D.N, D.UV, {}, {}, bCollision);
 		Mc->SetMaterial(0, Materials->Get(S));
 		return Mc;
@@ -239,7 +290,7 @@ void AYRRegionActor::Build(const yr::World& World, int32 RegionIndex, UYRMateria
 	}
 	if (Cube)
 	{
-		UInstancedStaticMeshComponent* Set = NewObject<UInstancedStaticMeshComponent>(this, TEXT("Troffers"));
+		UInstancedStaticMeshComponent* Set = NewComponent<UInstancedStaticMeshComponent>(this, TEXT("Troffers"));
 		Set->SetupAttachment(Root);
 		Set->SetStaticMesh(Cube);
 		Set->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -274,7 +325,7 @@ void AYRRegionActor::Build(const yr::World& World, int32 RegionIndex, UYRMateria
 			const double X = Hx ? Along : W.x0 + Inward * Face, Z = Hx ? W.z0 + Inward * Face : Along;
 			FMeshData Plate;
 			Plate.Box(P(X - (Hx ? 0.04 : 0.01), Z - (Hx ? 0.01 : 0.04), 1.15), P(X + (Hx ? 0.04 : 0.01), Z + (Hx ? 0.01 : 0.04), 1.27));
-			UProceduralMeshComponent* Sw = NewMesh(*FString::Printf(TEXT("Switch%d"), G), true);
+			UProceduralMeshComponent* Sw = NewMesh(*FString::Printf(TEXT("Switch%d"), G), true, bSync);
 			Sw->CreateMeshSection_LinearColor(0, Plate.V, Plate.I, Plate.N, Plate.UV, {}, {}, true);
 			Sw->SetMaterial(0, Materials->Get(EYRSurface::Baseboard));
 			Sw->ComponentTags.Add(TEXT("YRSwitch"));
@@ -282,6 +333,59 @@ void AYRRegionActor::Build(const yr::World& World, int32 RegionIndex, UYRMateria
 			break;
 		}
 	}
+
+	// stand-ins for the neighbours' boundary walls: built now, shown by the manager when needed
+	for (int32 Side = 0; Side < 2; ++Side) BuildEdge(World, Side, bSync);
+}
+
+void AYRRegionActor::BuildEdge(const yr::World& World, int32 Side, bool bSync)
+{
+	if (Side < 0 || Side > 1 || !Mats) return;
+	ReleaseComponent(this, Edge[Side]);
+	Edge[Side] = nullptr;
+	bEdgeActive[Side] = false;
+	EdgeOwnerIndex[Side] = yr::EdgeOwner(Region, Side);
+	EdgeVersion[Side] = EdgeOwnerIndex[Side] >= 0 ? World.Region(EdgeOwnerIndex[Side]).version : 0;
+	if (EdgeOwnerIndex[Side] < 0) return;
+	FMeshData W, B;
+	W.Repeat = UYRMaterials::RepeatMetres(EYRSurface::Wallpaper);
+	for (const yr::Wall& Wl : yr::EdgeWalls(World, Region, Side)) WallBox(W, B, Wl, yr::kWallT);
+	if (W.V.Num() == 0) return;
+	UProceduralMeshComponent* C = NewComponent<UProceduralMeshComponent>(this, Side == 0 ? TEXT("EdgeEast") : TEXT("EdgeSouth"));
+	C->SetupAttachment(Root);
+	C->bUseAsyncCooking = !bSync;
+	C->SetCollisionProfileName(TEXT("BlockAll"));
+	C->RegisterComponent();
+	// the same geometry and materials the owner draws: walls (with collision), then baseboards
+	C->CreateMeshSection_LinearColor(0, W.V, W.I, W.N, W.UV, {}, {}, true);
+	C->SetMaterial(0, Mats->Get(EYRSurface::Wallpaper));
+	if (B.V.Num())
+	{
+		C->CreateMeshSection_LinearColor(1, B.V, B.I, B.N, B.UV, {}, {}, false);
+		C->SetMaterial(1, Mats->Get(EYRSurface::Baseboard));
+	}
+	Edge[Side] = C;
+	SetEdgeActive(Side, false);
+}
+
+void AYRRegionActor::SetEdgeActive(int32 Side, bool bActive, bool bKeepCollision)
+{
+	if (Side < 0 || Side > 1) return;
+	bEdgeActive[Side] = bActive;
+	UProceduralMeshComponent* C = Edge[Side];
+	if (!C) return;
+	if (C->IsVisible() != bActive) C->SetVisibility(bActive);
+	// collision may outlive visibility for a moment: the owner's async cook may not be done yet
+	const ECollisionEnabled::Type Want = bActive || bKeepCollision ? ECollisionEnabled::QueryAndPhysics : ECollisionEnabled::NoCollision;
+	if (C->GetCollisionEnabled() != Want) C->SetCollisionEnabled(Want);
+}
+
+bool AYRRegionActor::EdgeStale(const yr::World& World, int32 Side) const
+{
+	if (Side < 0 || Side > 1) return false;
+	const int32 Owner = yr::EdgeOwner(Region, Side);
+	if (Owner != EdgeOwnerIndex[Side]) return true;
+	return Owner >= 0 && World.Region(Owner).version != EdgeVersion[Side];
 }
 
 void AYRRegionActor::UpdateMotion(const yr::RegionState& Reg)

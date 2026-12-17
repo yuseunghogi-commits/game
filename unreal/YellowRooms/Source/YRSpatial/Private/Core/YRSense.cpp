@@ -9,6 +9,8 @@ namespace yr {
 
 namespace {
 constexpr double kPi = 3.14159265358979323846;
+/** How far a ray walks through a solid it hit to find every region the solid body lies in (m). */
+constexpr double kSeenDepth = 0.6;
 double AngleDiff(double a, double b) { double d = std::fmod(a - b + kPi, 2 * kPi); if (d < 0) d += 2 * kPi; return d - kPi; }
 // yaw 0 faces -z; the direction of yaw is (-sin, -cos)
 double YawTo(double dx, double dz) { return std::atan2(-dx, -dz); }
@@ -34,7 +36,18 @@ std::vector<uint8_t> VisibleRegions(const World& w, const Camera2D& cam, double 
     int last = here;
     for (double s = step; s < maxDist; s += step) {
       const double x = cam.x + dx * s, z = cam.z + dz * s;
-      if (w.occ.SolidAt(x, z)) break;
+      if (w.occ.SolidAt(x, z)) {
+        // The wall face in view belongs to whichever region owns the wall: boundary lines are owned
+        // by the region east/south of them, whose floor the ray never reaches. Walk through the
+        // solid in fine steps and mark the region of every solid sample (conservative).
+        for (double u = 0; u < kSeenDepth; u += kOcc / 4) {
+          const double sx = x + dx * u, sz = z + dz * u;
+          if (!w.occ.SolidAt(sx, sz)) break;
+          const int sr = RegionIndexAt(sx, sz);
+          if (sr >= 0) vis[static_cast<size_t>(sr)] = 1;
+        }
+        break;
+      }
       const int r = RegionIndexAt(x, z);
       if (r < 0) break;
       if (r != last) { vis[static_cast<size_t>(r)] = 1; last = r; }
@@ -50,6 +63,35 @@ std::vector<uint8_t> VisibleRegions(const World& w, const Camera2D& cam, double 
       }
     }
   return vis;
+}
+
+// ------------------------------------------------------------------ lighting support
+bool LineOfSight(const OccGrid& occ, double x0, double z0, double x1, double z1) {
+  const double dx = x1 - x0, dz = z1 - z0, len = std::sqrt(dx * dx + dz * dz);
+  const int n = std::max(1, static_cast<int>(std::ceil(len / (kOcc / 4))));
+  for (int k = 0; k <= n; ++k) {
+    const double t = static_cast<double>(k) / n;
+    if (occ.SolidAt(x0 + dx * t, z0 + dz * t)) return false;
+  }
+  return true;
+}
+
+double LeakFreeRadius(const OccGrid& occ, double x, double z, double maxR) {
+  // Radial rays dense enough that neighbouring rays are at most one cell apart at maxR. Along each,
+  // the first free sample after a solid is floor the point cannot see: the radius stops short of it.
+  const double step = kOcc / 2;
+  const int rays = std::max(16, static_cast<int>(std::ceil(2 * kPi * maxR / kOcc)));
+  double best = maxR;
+  for (int k = 0; k < rays; ++k) {
+    const double a = 2 * kPi * k / rays, dx = std::cos(a), dz = std::sin(a);
+    bool blocked = false;
+    for (double s = step; s < best; s += step) {
+      const bool solid = occ.SolidAt(x + dx * s, z + dz * s);
+      if (solid) blocked = true;
+      else if (blocked) { best = std::max(0.0, s - step); break; }
+    }
+  }
+  return best;
 }
 
 // ------------------------------------------------------------------ connectivity

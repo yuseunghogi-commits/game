@@ -8,7 +8,7 @@ This folder is the start of the standalone UE5 game. The browser prototype (`src
 Vite + Three.js) stays untouched as the technical reference.
 
 > **Status: written, not yet built in Unreal.** The engine-independent spatial core is compiled and
-> tested here (18 tests, 3,880 checks, all passing). The Unreal game layer has not been compiled,
+> tested here (24 tests, 3,897 checks, all passing; see Phase 2a in Docs/STATUS.md). The Unreal game layer has not been compiled,
 > run, screenshotted or profiled: this environment had no Unreal Engine, no GPU and no Windows
 > machine. See [Docs/STATUS.md](Docs/STATUS.md) for exactly what is verified and what is not.
 
@@ -55,7 +55,7 @@ cmake --build build/core -j
 ./build/core/yr_core_tests --plan a.svg b.svg   # export the logical plan (start / after 10 min)
 ```
 
-In the editor there are also automation tests under `YellowRooms.Core.*` (Session Frontend →
+In the editor there are also automation tests under `YellowRooms.Core.*` and `YellowRooms.Region.*` (Session Frontend →
 Automation). They have not been run, because no editor was available.
 
 ## Layout

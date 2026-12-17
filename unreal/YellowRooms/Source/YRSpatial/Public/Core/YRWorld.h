@@ -48,4 +48,13 @@ public:
   bool Deserialize(const std::string& s);
 };
 
+/**
+ * Each region owns the wall line on its west and north boundary. The east (side 0) and south
+ * (side 1) boundaries of `region` are therefore drawn by its neighbour: EdgeOwner names it (-1 on
+ * the map edge, where the shell stands instead) and EdgeWalls returns the neighbour's walls on that
+ * shared line, so a renderer can stand them in while the neighbour itself is not built.
+ */
+int EdgeOwner(int region, int side);
+std::vector<Wall> EdgeWalls(const World& w, int region, int side);
+
 } // namespace yr

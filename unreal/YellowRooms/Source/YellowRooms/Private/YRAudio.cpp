@@ -13,7 +13,7 @@ UYRHumWave::UYRHumWave(const FObjectInitializer& ObjectInitializer) : Super(Obje
 	Duration = INDEFINITELY_LOOPING_DURATION;
 	SoundGroup = SOUNDGROUP_Default;
 	bLooping = true;
-	bProcedural = true;
+	// bProcedural is already set by USoundWaveProcedural's constructor
 }
 
 int32 UYRHumWave::OnGeneratePCMAudio(TArray<uint8>& OutAudio, int32 NumSamples)

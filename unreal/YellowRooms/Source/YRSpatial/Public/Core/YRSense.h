@@ -17,6 +17,16 @@ std::vector<uint8_t> VisibleRegions(const World& w, const Camera2D& cam, double 
 /** Is the point inside the camera's horizontal field of view (no occlusion test)? */
 bool InFov(const Camera2D& cam, double x, double z, double marginDeg = 0);
 
+// ------------------------------------------------------------------ lighting support
+/** Is the straight segment between two points free of solids on the occupancy grid (plan view)? */
+bool LineOfSight(const OccGrid& occ, double x0, double z0, double x1, double z1);
+/**
+ * The largest radius (m, at most maxR) around (x, z) inside which every free cell is in plain view
+ * of the point: a light whose reach is limited to it cannot illuminate floor or walls on the far side
+ * of a solid, even without casting shadows. Plan-view, accurate to about one occupancy cell.
+ */
+double LeakFreeRadius(const OccGrid& occ, double x, double z, double maxR);
+
 // ------------------------------------------------------------------ connectivity
 constexpr double kLinkW = 100; // weight of a passage link edge (it binds regions into one zone)
 /** Free width (m) along the boundary between region r and its east (dir 0) or south (dir 1) neighbour. */
