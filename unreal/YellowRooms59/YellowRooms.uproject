@@ -1,0 +1,17 @@
+{
+	"FileVersion": 3,
+	"EngineAssociation": "5.9",
+	"Category": "",
+	"Description": "Yellow Rooms - Level 0 (original liminal-space environment), Unreal Engine 5.9 game layer",
+	"Modules": [
+		{ "Name": "YRSpatial", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "YRMeshing", "Type": "Runtime", "LoadingPhase": "Default" },
+		{ "Name": "YellowRooms", "Type": "Runtime", "LoadingPhase": "Default", "AdditionalDependencies": [ "Engine", "ProceduralMeshComponent", "EnhancedInput" ] }
+	],
+	"Plugins": [
+		{ "Name": "ProceduralMeshComponent", "Enabled": true },
+		{ "Name": "EnhancedInput", "Enabled": true },
+		{ "Name": "PythonScriptPlugin", "Enabled": true, "TargetAllowList": [ "Editor" ] },
+		{ "Name": "EditorScriptingUtilities", "Enabled": true, "TargetAllowList": [ "Editor" ] }
+	]
+}

@@ -1,0 +1,111 @@
+# Status: UE 5.9 Level 0 foundation
+
+**Verified here** means built and run in this environment (Linux, g++ 13 / clang 18, no Unreal, no GPU).
+**Unverified** means written and reviewed at source level only. Nothing in this file claims that
+the Unreal layer compiles or runs.
+
+## Implementation status
+
+| Milestone item | Status |
+|---|---|
+| 1. Clean UE 5.9 project | written: `.uproject` (5.9), targets (`BuildSettingsVersion.Latest`), configs — **unverified** |
+| 2. Spatial core integrated | **verified**: byte-identical to the 5.4 baseline; 24/24 core tests, 3,897 checks |
+| 3. Level 0 start environment generated | **verified** in the core and the mesher; spawn flow written (`AYRGameMode::RestartPlayer` → `PrepareArea`) — Unreal side **unverified** |
+| 4. Walls, floors, ceilings, pillars, arches, troffers rendered | geometry **verified** (mesher tests; browser preview in `Docs/preview/`); Unreal upload **unverified** |
+| 5. Walk, run, crouch | written (`AYRCharacter`, Enhanced Input) — **unverified** |
+| 6. Collision and spawning | collision boxes **verified** against core solids; Unreal physics bodies **unverified** |
+| 7. Basic lighting and materials | textures and sounds generated and **verified** (tests); material graphs (`yr_setup.py`) and lights **unverified** |
+| 8. World manager connected | written (`UYRWorldSubsystem`) — **unverified** |
+| Reconstruction, phenomena, non-Euclidean seams, streaming, zone protection | core **verified** (unchanged); Unreal wiring ported from the 5.4 layer — **unverified** |
+| Save/load | core serialization **verified**; Unreal slot I/O **unverified** |
+| Environmental audio | hum loop and flicker generated and **verified** (seamless loop); playback **unverified** |
+
+## Verified results (this environment)
+
+See `Docs/test-results.log`.
+
+| Suite | Tests | Checks | Failures |
+|---|---|---|---|
+| `yr_core_tests` (unchanged core) | 24 | 3,897 | 0 |
+| `yr_mesh_tests` (new) | 15 | 9,072 | 0 |
+| `yr_asset_tests` (new) | 6 | 40 | 0 |
+
+- All three suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
+- The mesher and generator are also clean under `-Wconversion -Wfloat-conversion`.
+- The mesher and asset suites pass under AddressSanitizer + UndefinedBehaviorSanitizer (g++).
+- **Mesher facts checked over all 64 regions** (several seeds where noted):
+  - every triangle faces along its normal, in the core frame and after `EngineFrame`;
+  - every core solid sample is inside a collision box, and no collision stands where the occupancy
+    grid has no solid;
+  - the floor has collision everywhere except holes; every hole has a lid; the ceiling is closed;
+  - 54 arches over 5 seeds: the middle 60 % of each opening is clear up to 1.8 m or the spring line,
+    and the spandrel above the crown is solid;
+  - each boundary stand-in box equals one of the owner's own boxes (161 compared);
+  - lenses: one per fixture, 1.14 × 0.54 m, centred; no tile or tee inside any lens;
+  - grid lines at region seams are neither doubled nor missing;
+  - meshes stay valid through 3 minutes of simulated reconstruction.
+- **Size and cost:**
+  - starting world: 136,788 triangles, worst region 3,346;
+  - building all 64 regions takes 6.8 ms on this container's CPU (≈0.11 ms per region).
+  This is CPU mesh construction only. No GPU measurements were made.
+- **Browser preview** (`Docs/preview/*.jpg`, three.js + SwiftShader). It shows the mesher's output
+  with the generated textures and simple stand-in lights. It is not an Unreal render and says
+  nothing about Lumen, exposure or the final materials.
+
+## Unverified, and what could break first
+
+The highest-risk API uses, as checked at source level. The UE 5.9 API documentation could not be
+reached from this environment, so these are judged against UE 5.4–5.7.
+
+1. **Hidden Lumen proxies** (`bAffectIndirectLightingWhileHidden` on instanced cubes). If 5.9 Lumen
+   supports procedural meshes directly, or ignores hidden primitives, the proxies are either
+   redundant or ineffective.
+   - Check: with F3, compare the lit look with `AYRRegionActor::bUseLumenProxies` on and off.
+2. **Face winding convention.** The mesher emits faces whose (B−A)×(C−A) points along the normal in
+   Unreal's frame (the same convention the 5.4 layer used).
+   - Check: if walls are invisible from inside rooms, set Project Settings → Yellow Rooms →
+     *Flip Winding*. One switch fixes every mesh.
+3. **`UYRCollisionSet`**: a primitive component with its own `UBodySetup` of box elements, and no
+   render proxy. Collision profile, `RecreatePhysicsState` and the body setup's lifetime need
+   confirming.
+   - Check: the `Region.CollisionImmediate` automation test.
+4. **`FYRWorldTickFunction`** (USTRUCT subclass of `FTickFunction`, registered on the persistent
+   level) and its use as a prerequisite of the pawn and its movement component.
+5. **Enhanced Input objects created at runtime** (actions, modifiers, mapping context).
+6. **Exposure:** histogram auto exposure with min = max = `ExposureEV100`, plus the troffer lumen
+   value. Both are first guesses that need tuning on screen.
+7. **`yr_setup.py`:** names of material expression properties and texture/sound properties in the
+   5.9 Python API.
+8. **`EAutomationTestFlags`** used as a constexpr flag set; this type changed in 5.5.
+
+## First run checklist (UE 5.9)
+
+1. Build `YellowRoomsEditor` (README). Keep the complete error list if it fails.
+2. Run `import yr_setup; yr_setup.run()`. Check the Output Log for `[yr_setup] done`.
+3. Run `Automation RunTests YellowRooms`. Expected: four tests pass:
+   - `Region.RebuildLifecycle`
+   - `Region.CollisionImmediate`
+   - `Region.EdgeStandIn`
+   - `Core.Conversion`
+4. Play:
+   - you start standing on carpet, facing an opening;
+   - walls are visible from inside;
+   - F3 shows `fall recoveries 0`.
+5. Walk for at least 10 minutes:
+   - through arches, pillar halls and the unlit section;
+   - across passage seams (F3 counts `seams`);
+   - checking that you never fall, never pass through a wall, and never see a hole in a long view
+     (boundary stand-ins).
+6. Look for light leaking through walls next to dark rooms. Check the cost with `stat gpu` and
+   `stat unit`, and tune `LightBudget` and `ShadowedLights`.
+7. F5, walk away, F9: you should reappear on the floor with the same surroundings.
+
+## Not in this milestone
+
+- Light switches and interaction.
+- Other levels.
+- Menus.
+- Packaging.
+- Hardware ray tracing settings.
+- Final material tuning.
+- Sound beyond the hum and flicker.

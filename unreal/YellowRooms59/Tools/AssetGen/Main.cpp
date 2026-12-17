@@ -1,0 +1,29 @@
+// Writes the source art into a folder (default: Content/SourceArt next to this project).
+//   yr_assetgen <out-dir>
+#include "YRAssetGen.h"
+
+#include <cstdio>
+#include <string>
+
+int main(int argc, char** argv) {
+  const std::string dir = argc > 1 ? argv[1] : "Content/SourceArt";
+  using namespace yrart;
+  struct T { const char* name; Image (*fn)(); } tex[] = {
+      {"T_YRWallpaper.png", Wallpaper}, {"T_YRCarpet.png", Carpet}, {"T_YRCeilingTile.png", CeilingTile},
+      {"T_YRLens.png", Lens}, {"T_YRMacro.png", Macro}};
+  struct S { const char* name; Sound (*fn)(); } snd[] = {{"S_YRHumLoop.wav", HumLoop}, {"S_YRFlicker.wav", FlickerBuzz}};
+  int failed = 0;
+  for (const T& t : tex) {
+    const std::string p = dir + "/" + t.name;
+    const bool ok = WriteFile(p, EncodePng(t.fn()));
+    std::printf("%s %s\n", ok ? "wrote" : "FAILED", p.c_str());
+    failed += !ok;
+  }
+  for (const S& s : snd) {
+    const std::string p = dir + "/" + s.name;
+    const bool ok = WriteFile(p, EncodeWav(s.fn()));
+    std::printf("%s %s\n", ok ? "wrote" : "FAILED", p.c_str());
+    failed += !ok;
+  }
+  return failed ? 1 : 0;
+}

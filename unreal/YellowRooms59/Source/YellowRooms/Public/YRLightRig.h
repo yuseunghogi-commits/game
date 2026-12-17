@@ -1,0 +1,30 @@
+// The pool of real rect lights. The world subsystem assigns them every quarter second to the
+// troffers that matter most (yr::AssignLights): only a shadow-casting light may reach past a wall;
+// an unshadowed one is cut to its troffer's leak-free radius. Every other troffer is lit by its
+// emissive lens and Lumen alone.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "YRLightRig.generated.h"
+
+class URectLightComponent;
+
+UCLASS(NotPlaceable)
+class YELLOWROOMS_API AYRLightRig : public AActor
+{
+	GENERATED_BODY()
+public:
+	AYRLightRig();
+	/** Create `Count` lights, the first `Shadowed` of them casting shadows. Call once. */
+	void CreatePool(int32 Count, int32 Shadowed, float RadiusCm);
+	int32 Num() const { return Lights.Num(); }
+	int32 NumShadowed() const { return ShadowedCount; }
+	/** Place light `K` on a troffer (centre, cm), or switch it off when `bOn` is false. */
+	void SetLight(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, bool bAlongX);
+	int32 NumOn() const;
+
+private:
+	UPROPERTY() TArray<TObjectPtr<URectLightComponent>> Lights;
+	int32 ShadowedCount = 0;
+};

@@ -1,0 +1,55 @@
+// Player controller: creates the Enhanced Input actions and mapping context in code (no input
+// assets needed), and handles the session keys: release the mouse, debug overlay, quick save/load.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/PlayerController.h"
+#include "YRPlayerController.generated.h"
+
+class UInputAction;
+class UInputMappingContext;
+struct FInputActionValue;
+
+USTRUCT()
+struct FYRInputActions
+{
+	GENERATED_BODY()
+	UPROPERTY() TObjectPtr<UInputAction> Move;    // Axis2D: x = right, y = forward
+	UPROPERTY() TObjectPtr<UInputAction> Look;    // Axis2D: x = yaw, y = pitch
+	UPROPERTY() TObjectPtr<UInputAction> Run;
+	UPROPERTY() TObjectPtr<UInputAction> Crouch;
+	UPROPERTY() TObjectPtr<UInputAction> Jump;
+	UPROPERTY() TObjectPtr<UInputAction> ReleaseMouse;
+	UPROPERTY() TObjectPtr<UInputAction> ToggleDebug;
+	UPROPERTY() TObjectPtr<UInputAction> QuickSave;
+	UPROPERTY() TObjectPtr<UInputAction> QuickLoad;
+	UPROPERTY() TObjectPtr<UInputMappingContext> Context;
+};
+
+UCLASS()
+class YELLOWROOMS_API AYRPlayerController : public APlayerController
+{
+	GENERATED_BODY()
+public:
+	/** The actions, created on first use (the pawn binds them when possessed). */
+	const FYRInputActions& Actions();
+	bool IsDebugShown() const { return bDebug; }
+	double MessageUntil = 0;
+	FString Message;
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void SetupInputComponent() override;
+
+private:
+	void CreateActions();
+	void ReleaseMouse(const FInputActionValue&);
+	void ToggleDebug(const FInputActionValue&) { bDebug = !bDebug; }
+	void QuickSave(const FInputActionValue&);
+	void QuickLoad(const FInputActionValue&);
+	void Say(const FString& Text);
+
+	UPROPERTY() FYRInputActions A;
+	bool bDebug = false;
+	bool bMouseFree = false;
+};

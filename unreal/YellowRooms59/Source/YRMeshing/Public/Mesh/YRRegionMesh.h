@@ -1,0 +1,101 @@
+// Engine-independent construction of what a region looks like and what it collides with.
+//
+// The spatial core (YRSpatial) holds the logical layout. This module turns one region's logical
+// content into:
+//   - render meshes, one buffer per surface kind (wallpaper, carpet, ceiling tiles, grid tees,
+//     troffer housings and lenses, ...), with normals and two UV sets;
+//   - collision boxes, built from the core's solids (the same footprints the occupancy grid and
+//     every spatial rule use), not from the render meshes;
+//   - the moving wall of a gradual phenomenon, and the stand-ins for the neighbour-owned boundary
+//     walls, as separate pieces so the game can offset or switch them.
+//
+// Units are metres in the core frame: plan (x, z), y up, as the core. EngineFrame() converts a
+// buffer to Unreal's frame (centimetres, X = x, Y = z, Z = y). That mapping is a reflection, so it
+// also reverses every triangle's winding to keep the faces pointing the same way.
+//
+// Everything here is plain C++17 (no Unreal types) and is tested in Tests/Core.
+#pragma once
+
+#include "Core/YRWorld.h"
+
+#include <array>
+#include <cstdint>
+#include <vector>
+
+namespace yr {
+namespace mesh {
+
+enum class Surface : uint8_t {
+  Wallpaper,      // partitions, pillars, arch walls, passage walls
+  Baseboard,
+  Carpet,
+  CeilingTile,    // mineral-fibre panels (the slab's underside)
+  CeilingGrid,    // exposed tee grid, 24 mm, on the 0.6 m module
+  HoleDark,       // the inside of floor holes
+  TrofferHousing, // painted steel frame and louvre bars
+  TrofferLens,    // opal diffuser; vertex colour red = brightness 0..1 (driven at runtime)
+  Count
+};
+constexpr int kSurfaces = static_cast<int>(Surface::Count);
+const char* SurfaceName(Surface s);
+/** Texture repeat (m) of a surface's UV0; UV1 is the same plan/height coordinate over kMacroRepeat. */
+double RepeatMetres(Surface s);
+constexpr double kMacroRepeat = 4.0;
+
+struct Buffer {
+  std::vector<float> pos;  // xyz
+  std::vector<float> nrm;  // xyz
+  std::vector<float> uv0;  // uv (detail texture)
+  std::vector<float> uv1;  // uv (large-scale variation)
+  std::vector<float> col;  // rgba
+  std::vector<uint32_t> idx;
+  size_t Verts() const { return pos.size() / 3; }
+  size_t Tris() const { return idx.size() / 3; }
+  bool Empty() const { return idx.empty(); }
+  void Clear();
+};
+
+/** An axis-aligned collision box (core frame, metres; y up). */
+struct Box { double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0; };
+
+struct Piece {
+  std::array<Buffer, kSurfaces> surf;
+  std::vector<Box> collision;
+  bool Empty() const;
+};
+
+/** Where one troffer's lens vertices are in the TrofferLens buffer (for runtime brightness). */
+struct LensRef { int fixture = -1; uint32_t first = 0; uint32_t count = 0; };
+
+struct RegionBuild {
+  int region = -1;
+  uint32_t version = 0;
+  Piece main;                 // everything static
+  Piece moving;               // the wall in gradual motion (offset by the game), if any
+  int movingWall = -1;
+  std::vector<LensRef> lenses; // into main.surf[TrofferLens], one per fixture of AllFixtures()
+};
+
+/** Build a region's meshes and collision from the world's current content. */
+RegionBuild BuildRegion(const World& w, int region);
+/**
+ * Stand-in for the boundary walls the east (side 0) or south (side 1) neighbour owns (EdgeWalls):
+ * shown by the game only while that neighbour is not built.
+ */
+Piece BuildEdge(const World& w, int region, int side);
+/** The outer shell on the map edge (four walls, owner -1): built once, never rebuilt. */
+Piece BuildShell(const World& w);
+/** Vertical dimensions (m) shared with the game and the tests. */
+constexpr double kHoleDepth = 1.6;
+constexpr double kLidTop = -0.35, kLidBottom = -0.45;
+constexpr double kFloorDepth = 0.10, kCeilSlab = 0.05;
+/** Set the lens vertex colours from per-fixture brightness (0..1, one per AllFixtures entry). */
+void SetLensBrightness(Buffer& lens, const std::vector<LensRef>& refs, const std::vector<float>& brightness);
+
+/** Convert a buffer to Unreal's frame: centimetres, (x, z, y) -> (X, Y, Z), winding reversed. */
+Buffer EngineFrame(const Buffer& b);
+/** Collision box in Unreal's frame: centre and half extent (cm). */
+void EngineBox(const Box& b, double centre[3], double half[3]);
+
+} // namespace mesh
+} // namespace yr

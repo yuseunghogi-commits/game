@@ -1,0 +1,53 @@
+# Standalone build of the engine-independent modules and their tests (no Unreal needed).
+#   cmake -S Tests/Core -B build/core && cmake --build build/core -j
+#   ./build/core/yr_core_tests   # spatial core (the validated 24 tests, unchanged)
+#   ./build/core/yr_mesh_tests   # mesh and collision construction
+cmake_minimum_required(VERSION 3.16)
+project(YRCoreTests CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+if(NOT CMAKE_BUILD_TYPE)
+  set(CMAKE_BUILD_TYPE RelWithDebInfo)
+endif()
+set(CORE ${CMAKE_CURRENT_SOURCE_DIR}/../../Source/YRSpatial)
+set(MESH ${CMAKE_CURRENT_SOURCE_DIR}/../../Source/YRMeshing)
+file(GLOB CORE_SRC ${CORE}/Private/Core/*.cpp)
+file(GLOB MESH_SRC ${MESH}/Private/Mesh/*.cpp)
+
+add_library(yr_core STATIC ${CORE_SRC})
+target_include_directories(yr_core PUBLIC ${CORE}/Public)
+add_library(yr_mesh STATIC ${MESH_SRC})
+target_include_directories(yr_mesh PUBLIC ${MESH}/Public)
+target_link_libraries(yr_mesh PUBLIC yr_core)
+
+add_executable(yr_core_tests ${CMAKE_CURRENT_SOURCE_DIR}/CoreTests.cpp)
+target_link_libraries(yr_core_tests PRIVATE yr_core)
+add_executable(yr_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/MeshTests.cpp)
+target_link_libraries(yr_mesh_tests PRIVATE yr_mesh)
+
+foreach(t yr_core yr_mesh yr_core_tests yr_mesh_tests)
+  if(MSVC)
+    target_compile_options(${t} PRIVATE /W4 /WX /EHs-c-)
+  else()
+    # mimic Unreal's strictness: warnings are errors, shadowing included; no exceptions or RTTI
+    target_compile_options(${t} PRIVATE -Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti)
+  endif()
+endforeach()
+
+# source-art generator (textures and sounds) and its tests
+set(ART ${CMAKE_CURRENT_SOURCE_DIR}/../../Tools/AssetGen)
+add_library(yr_art STATIC ${ART}/YRAssetGen.cpp)
+target_include_directories(yr_art PUBLIC ${ART})
+add_executable(yr_assetgen ${ART}/Main.cpp)
+target_link_libraries(yr_assetgen PRIVATE yr_art)
+add_executable(yr_asset_tests ${CMAKE_CURRENT_SOURCE_DIR}/AssetTests.cpp)
+target_link_libraries(yr_asset_tests PRIVATE yr_art yr_mesh)
+foreach(t yr_art yr_assetgen yr_asset_tests)
+  if(NOT MSVC)
+    target_compile_options(${t} PRIVATE -Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti)
+  endif()
+endforeach()
+
+# geometry dump for the browser preview (Docs/preview/viewer.html): yr_mesh_export <dir> [seed]
+add_executable(yr_mesh_export ${CMAKE_CURRENT_SOURCE_DIR}/MeshExport.cpp)
+target_link_libraries(yr_mesh_export PRIVATE yr_mesh)

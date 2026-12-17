@@ -1,0 +1,118 @@
+// Owns Level 0's logical world and keeps the rendered world in step with it.
+//
+//   logical (YRSpatial)         geometry (YRMeshing)          presentation (this module)
+//   yr::World, yr::Director --> yr::mesh::BuildRegion ------> AYRRegionActor (meshes, boxes, proxies)
+//   residency, topology,        BuildEdge, BuildShell         streaming, seams, lights, audio
+//   phenomena, lighting rules                                 save/load, fall guard
+//
+// Each frame, before the player moves (a TG_PrePhysics tick function that the pawn and its movement
+// component depend on): carry the player across passage seams, observe, let the director generate
+// a slice and commit what nobody can see, stream region actors, keep boundary stand-ins complete,
+// turn events into cues, and assign the light pool.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/EngineBaseTypes.h"
+#include "Subsystems/WorldSubsystem.h"
+#include "Core/YRDirector.h"
+#include "YRWorldSubsystem.generated.h"
+
+class AYRRegionActor;
+class AYRLightRig;
+class UYRMaterialLibrary;
+class UYRCollisionSet;
+class UAudioComponent;
+class UYRWorldSubsystem;
+
+USTRUCT()
+struct FYRWorldTickFunction : public FTickFunction
+{
+	GENERATED_BODY()
+	UYRWorldSubsystem* Owner = nullptr;
+	virtual void ExecuteTick(float DeltaTime, ELevelTick TickType, ENamedThreads::Type CurrentThread, const FGraphEventRef& MyCompletionGraphEvent) override;
+	virtual FString DiagnosticMessage() override { return TEXT("YRWorldSubsystem"); }
+};
+template <>
+struct TStructOpsTypeTraits<FYRWorldTickFunction> : public TStructOpsTypeTraitsBase2<FYRWorldTickFunction>
+{
+	enum { WithCopy = false };
+};
+
+UCLASS()
+class YELLOWROOMS_API UYRWorldSubsystem : public UWorldSubsystem
+{
+	GENERATED_BODY()
+public:
+	virtual bool DoesSupportWorldType(const EWorldType::Type WorldType) const override;
+	virtual void Deinitialize() override;
+
+	/** Build the logical world, materials, shell, light pool and tick (idempotent). The game mode calls it. */
+	void Begin();
+	bool HasBegun() const { return Director.IsValid(); }
+	/** Build the regions around a point now (spawn, load): collision exists before the player does. */
+	void PrepareArea(const FVector& Where);
+	FVector StartLocation() const;
+	FRotator StartRotation() const;
+	bool IsJumpAllowed() const { return Level.allowJump; }
+
+	bool SaveToSlot(const FString& Slot);
+	bool LoadFromSlot(const FString& Slot);
+	FString DebugText() const;
+
+	/** Region actors currently built (streamed in), by region index. */
+	const TMap<int32, TObjectPtr<AYRRegionActor>>& BuiltRegions() const { return Regions; }
+	const yr::World& LogicalWorld() const { return World; }
+
+	void GameTick(float DeltaSeconds);
+
+	// measurements (game thread, ms) and counters, shown by the debug overlay
+	float LastDirectorMs = 0, LastStreamingMs = 0, LastLightingMs = 0, WorldBuildMs = 0, LastBuildMs = 0;
+	int32 FallRecoveries = 0, Builds = 0, SeamCrossings = 0;
+
+private:
+	void HandleSeams(APawn* Pawn);
+	void GuardFall(APawn* Pawn);
+	void Stream();
+	void UpdateEdges();
+	void HandleEvents();
+	void UpdateLights(const FVector& Eye, float DeltaSeconds);
+	void Rebuild(int32 Region);
+	void Release(int32 Region);
+	void MakeDirector(uint32 DirectorSeed);
+	void SetupPostProcess();
+	void HookPawn(APawn* Pawn);
+	TArray<float> FixtureBrightness(int32 Region) const;
+	APawn* Player() const;
+
+	yr::World World;
+	yr::LevelProfile Level;
+	TUniquePtr<yr::Director> Director;
+	yr::StartInfo Start{};
+	int32 Seed = 0;
+
+	FYRWorldTickFunction TickFn;
+	UPROPERTY() TObjectPtr<UYRMaterialLibrary> Library;
+	UPROPERTY() TMap<int32, TObjectPtr<AYRRegionActor>> Regions;
+	/** Released region actors, hidden and kept for reuse (no spawn/destroy churn while streaming). */
+	UPROPERTY() TArray<TObjectPtr<AYRRegionActor>> Pool;
+	UPROPERTY() TObjectPtr<AActor> Shell;
+	UPROPERTY() TObjectPtr<AYRLightRig> Rig;
+	UPROPERTY() TObjectPtr<UAudioComponent> Hum;
+
+	std::vector<yr::Residency> Residency;
+	FVector LastPlayerPos = FVector::ZeroVector;
+	bool bHavePos = false;
+	FVector LastSafePos = FVector::ZeroVector;
+	bool bHaveSafePos = false;
+	TWeakObjectPtr<APawn> HookedPawn;
+
+	/** Temporary light sag per region (warning cue): multiplier and until when. */
+	TMap<int32, TPair<float, double>> Sag;
+	TSet<int32> DirtyFixtures;
+	double LightTimer = 0;
+	/** Leak-free radius per troffer (key: region << 32 | fixture); cleared when walls change. */
+	TMap<uint64, float> LeakCache;
+	TArray<uint64> PendingLeak;
+	/** Which troffer each pool light shows, so lights stay put while still chosen. */
+	TArray<uint64> SlotFixture;
+};

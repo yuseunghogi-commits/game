@@ -1,0 +1,52 @@
+<!doctype html><html><body style="margin:0;background:#000"><canvas id=c></canvas>
+<script type=module>
+import * as THREE from './three.module.js';
+const W=1600,H=900;
+const r=new THREE.WebGLRenderer({canvas:document.getElementById('c'),antialias:true});
+r.setSize(W,H); r.outputColorSpace=THREE.SRGBColorSpace; r.toneMapping=THREE.ACESFilmicToneMapping; r.toneMappingExposure=1.0;
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x000000);
+const cam=new THREE.PerspectiveCamera(65,W/H,0.05,120);
+const meta=await (await fetch('mesh.json')).json(); const bin=await (await fetch('mesh.bin')).arrayBuffer();
+const L=new THREE.TextureLoader();
+const tex=n=>{const t=L.load(n);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t};
+const mats={
+ Wallpaper:new THREE.MeshStandardMaterial({map:tex('T_YRWallpaper.png'),roughness:0.85,vertexColors:true}),
+ Baseboard:new THREE.MeshStandardMaterial({color:0xb8ab8a,roughness:0.55,vertexColors:true}),
+ Carpet:new THREE.MeshStandardMaterial({map:tex('T_YRCarpet.png'),roughness:1,vertexColors:true}),
+ CeilingTile:new THREE.MeshStandardMaterial({map:tex('T_YRCeilingTile.png'),roughness:0.95,vertexColors:true}),
+ CeilingGrid:new THREE.MeshStandardMaterial({color:0xdad4c4,roughness:0.45,vertexColors:true}),
+ HoleDark:new THREE.MeshStandardMaterial({color:0x050403,roughness:1}),
+ TrofferHousing:new THREE.MeshStandardMaterial({color:0xdcd8cc,roughness:0.42,vertexColors:true}),
+ TrofferLens:new THREE.MeshStandardMaterial({map:tex('T_YRLens.png'),emissiveMap:tex('T_YRLens.png'),emissive:0xffffff,emissiveIntensity:1.0,color:0x777777,roughness:0.35}),
+};
+let frontBad=0;
+for(const p of meta.pieces){
+  let o=p.off; const nv=p.verts, nt=p.tris;
+  const f=(n)=>{const a=new Float32Array(bin,o,n);o+=n*4;return a};
+  const pos=f(nv*3),nrm=f(nv*3),uv=f(nv*2),uv1=f(nv*2),col=f(nv*4); const idx=new Uint32Array(bin,o,nt*3);
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(pos,3)); g.setAttribute('normal',new THREE.BufferAttribute(nrm,3));
+  g.setAttribute('uv',new THREE.BufferAttribute(uv,2));
+  const c3=new Float32Array(nv*3); for(let k=0;k<nv;k++){c3[k*3]=col[k*4];c3[k*3+1]=col[k*4+1];c3[k*3+2]=col[k*4+2];}
+  if(p.surface==='TrofferLens'){ // red channel = brightness
+    const c=new Float32Array(nv*3); for(let k=0;k<nv;k++){c[k*3]=c[k*3+1]=c[k*3+2]=col[k*4];}
+    g.setAttribute('color',new THREE.BufferAttribute(c,3));
+    const m=mats.TrofferLens.clone(); m.vertexColors=true; m.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n totalEmissiveRadiance*=vColor.rgb*2.2;')};
+    g.setIndex(new THREE.BufferAttribute(idx,1)); scene.add(new THREE.Mesh(g,m)); continue;
+  }
+  g.setAttribute('color',new THREE.BufferAttribute(c3,3));
+  g.setIndex(new THREE.BufferAttribute(idx,1));
+  // FrontSide only: a wrong winding would show up as missing faces
+  {const me=new THREE.Mesh(g,mats[p.surface]); me.userData.s=p.surface; scene.add(me);}
+}
+// lighting stand-in (not Unreal): dim ambient + point lights under lit troffers near the camera
+scene.add(new THREE.HemisphereLight(0xfff4d8,0x6b5a3a,0.55));
+window.setView=(x,z,yaw,pitch=0,n=48)=>{
+  cam.position.set(x,1.6,z); cam.rotation.order='YXZ'; cam.rotation.set(pitch,yaw,0);
+  for(const l of [...scene.children].filter(c=>c.isPointLight)) scene.remove(l);
+  const fx=meta.fixtures.filter(f=>f[3]>0&&!f[4]).map(f=>({f,d:(f[0]-x)**2+(f[1]-z)**2})).sort((a,b)=>a.d-b.d).slice(0,n);
+  for(const {f} of fx){const l=new THREE.PointLight(0xfff1d6,2.4*f[3],9,1.6); l.position.set(f[0],2.6,f[1]); scene.add(l);}
+  r.render(scene,cam); return fx.length;
+};
+window.meta=meta; window.scene=scene; window.THREE=THREE; window.ready=false; THREE.DefaultLoadingManager.onLoad=()=>{window.ready=true;}; setTimeout(()=>{window.ready=true},20000);
+</script></body></html>

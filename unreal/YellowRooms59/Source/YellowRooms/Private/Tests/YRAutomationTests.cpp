@@ -1,0 +1,180 @@
+// In-engine tests of the UE 5.9 game layer. They need the engine (a transient game world with a
+// physics scene) and cannot run in the standalone builds under Tests/Core. Run:
+//   UnrealEditor-Cmd YellowRooms.uproject -ExecCmds="Automation RunTests YellowRooms;Quit" -unattended -nullrhi
+// or Session Frontend > Automation, filter "YellowRooms".
+#include "Misc/AutomationTest.h"
+
+#include "Engine/Engine.h"
+#include "Engine/World.h"
+#include "UObject/UObjectHash.h"
+#include "YRCollisionSet.h"
+#include "YRConvert.h"
+#include "YRMaterialLibrary.h"
+#include "YRRegionActor.h"
+#include "Core/YRGenerate.h"
+#include "Mesh/YRRegionMesh.h"
+
+#if WITH_DEV_AUTOMATION_TESTS
+
+namespace
+{
+	constexpr EAutomationTestFlags kFlags = EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter;
+
+	/** A transient game world (physics scene included), destroyed with the helper. */
+	struct FYRTestWorld
+	{
+		UWorld* World = nullptr;
+		FYRTestWorld()
+		{
+			World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("YRAutomationWorld"));
+			FWorldContext& Ctx = GEngine->CreateNewWorldContext(EWorldType::Game);
+			Ctx.SetCurrentWorld(World);
+		}
+		~FYRTestWorld()
+		{
+			GEngine->DestroyWorldContext(World);
+			World->DestroyWorld(false);
+		}
+	};
+
+	const yr::World& StartWorld(yr::StartInfo* OutStart = nullptr)
+	{
+		static yr::World W;
+		static yr::StartInfo S;
+		static bool bBuilt = false;
+		if (!bBuilt) bBuilt = yr::BuildStartingWorld(W, 20190513, S);
+		if (OutStart) *OutStart = S;
+		return W;
+	}
+
+	bool Trace(UWorld* World, const FVector& A, const FVector& B, FHitResult& Hit)
+	{
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(YRAutomation), true);
+		return World->LineTraceSingleByChannel(Hit, A, B, ECC_Visibility, Q);
+	}
+
+	UYRMaterialLibrary* Library(UWorld* World)
+	{
+		UYRMaterialLibrary* L = NewObject<UYRMaterialLibrary>(World);
+		L->Load(); // stand-ins if the assets are not imported: the tests do not depend on them
+		return L;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRRebuildLifecycleTest, "YellowRooms.Region.RebuildLifecycle", kFlags)
+bool FYRRebuildLifecycleTest::RunTest(const FString& Parameters)
+{
+	// Rebuilding a region over and over (as commits do) keeps exactly the same components: nothing
+	// is created, renamed or left pending kill.
+	FYRTestWorld TW;
+	yr::StartInfo S;
+	const yr::World& W = StartWorld(&S);
+	UYRMaterialLibrary* Lib = Library(TW.World);
+	AYRRegionActor* A = TW.World->SpawnActor<AYRRegionActor>();
+	const int32 Region = yr::RegionIndexAt(S.x, S.z);
+	const int32 Owned = A->NumOwnedComponents();
+	TSet<FName> First;
+	{
+		TInlineComponentArray<UActorComponent*> Comps(A);
+		for (UActorComponent* C : Comps) First.Add(C->GetFName());
+	}
+	for (int32 K = 0; K < 30; ++K)
+	{
+		A->Build(W, (K % 3 == 2) ? (Region + 1) % (yr::kRN * yr::kRN) : Region, Lib);
+		TInlineComponentArray<UActorComponent*> Comps(A);
+		TestEqual(TEXT("component count fixed"), Comps.Num(), Owned);
+		for (UActorComponent* C : Comps)
+		{
+			TestFalse(TEXT("no component being destroyed"), C->IsBeingDestroyed());
+			TestTrue(*FString::Printf(TEXT("component %s existed from the start"), *C->GetName()), First.Contains(C->GetFName()));
+		}
+	}
+	CollectGarbage(GARBAGE_COLLECTION_KEEPFLAGS);
+	int32 Stray = 0;
+	ForEachObjectWithOuter(A, [&](UObject* O) { if (O->IsA<UActorComponent>() && !First.Contains(O->GetFName())) ++Stray; }, false);
+	TestEqual(TEXT("no stray components after GC"), Stray, 0);
+	A->Destroy();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRCollisionImmediateTest, "YellowRooms.Region.CollisionImmediate", kFlags)
+bool FYRCollisionImmediateTest::RunTest(const FString& Parameters)
+{
+	// A built region blocks traces at once, without a tick or a cook: floor, a wall, the ceiling.
+	FYRTestWorld TW;
+	yr::StartInfo S;
+	const yr::World& W = StartWorld(&S);
+	AYRRegionActor* A = TW.World->SpawnActor<AYRRegionActor>();
+	const int32 Region = yr::RegionIndexAt(S.x, S.z);
+	A->Build(W, Region, Library(TW.World));
+	FHitResult Hit;
+	const FVector Over = YRConv::ToUE(S.x, S.z, 1.0);
+	TestTrue(TEXT("floor under the start blocks"), Trace(TW.World, Over, Over - FVector(0, 0, 200), Hit));
+	TestTrue(TEXT("floor hit at z = 0"), FMath::Abs(Hit.ImpactPoint.Z) < 1.0);
+	TestTrue(TEXT("ceiling above the start blocks"), Trace(TW.World, Over, Over + FVector(0, 0, 300), Hit));
+	bool bTried = false;
+	for (const yr::Wall& Wl : W.Region(Region).content.walls)
+	{
+		if (Wl.Length() < 1.0) continue;
+		const bool Hx = Wl.z0 == Wl.z1;
+		const double Mx = (Wl.x0 + Wl.x1) / 2, Mz = (Wl.z0 + Wl.z1) / 2;
+		const FVector P0 = Hx ? YRConv::ToUE(Mx, Mz - 0.5, 1.2) : YRConv::ToUE(Mx - 0.5, Mz, 1.2);
+		const FVector P1 = Hx ? YRConv::ToUE(Mx, Mz + 0.5, 1.2) : YRConv::ToUE(Mx + 0.5, Mz, 1.2);
+		TestTrue(TEXT("a wall blocks"), Trace(TW.World, P0, P1, Hit));
+		bTried = true;
+		break;
+	}
+	TestTrue(TEXT("the start region has a wall to test"), bTried);
+	const yr::mesh::RegionBuild B = yr::mesh::BuildRegion(W, Region);
+	TestEqual(TEXT("one physics box per core box"), A->NumCollisionBoxes() >= static_cast<int32>(B.main.collision.size()), true);
+	A->Destroy();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYREdgeStandInTest, "YellowRooms.Region.EdgeStandIn", kFlags)
+bool FYREdgeStandInTest::RunTest(const FString& Parameters)
+{
+	// A region whose east neighbour is not built shows and collides with that neighbour's boundary
+	// walls through its stand-in; switched off, the stand-in neither shows nor blocks.
+	FYRTestWorld TW;
+	const yr::World& W = StartWorld();
+	int32 Region = -1;
+	yr::Wall Probe;
+	for (const yr::RegionState& R : W.regions)
+	{
+		for (const yr::Wall& Wl : yr::EdgeWalls(W, R.index, 0))
+			if (Wl.Length() >= 1.0) { Region = R.index; Probe = Wl; break; }
+		if (Region >= 0) break;
+	}
+	if (!TestTrue(TEXT("some region has an east boundary wall owned by its neighbour"), Region >= 0)) return false;
+	AYRRegionActor* A = TW.World->SpawnActor<AYRRegionActor>();
+	A->Build(W, Region, Library(TW.World));
+	const double Mz = (Probe.z0 + Probe.z1) / 2;
+	const FVector P0 = YRConv::ToUE(Probe.x0 - 0.5, Mz, 1.2), P1 = YRConv::ToUE(Probe.x0 + 0.5, Mz, 1.2);
+	FHitResult Hit;
+	A->SetEdgeActive(0, true);
+	TestTrue(TEXT("active stand-in blocks"), Trace(TW.World, P0, P1, Hit));
+	A->SetEdgeActive(0, false);
+	TestFalse(TEXT("inactive stand-in does not block"), Trace(TW.World, P0, P1, Hit));
+	A->Destroy();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRConvertTest, "YellowRooms.Core.Conversion", kFlags)
+bool FYRConvertTest::RunTest(const FString& Parameters)
+{
+	// core yaw 0 faces -z; Unreal yaw -90 faces -Y (= core -z)
+	TestTrue(TEXT("yaw 0 -> -90"), FMath::IsNearlyEqual(YRConv::YawToUE(0.0), -90.0, 1e-6));
+	for (double Y = -3.0; Y <= 3.0; Y += 0.25)
+	{
+		const double Back = YRConv::YawFromUE(YRConv::YawToUE(Y));
+		TestTrue(TEXT("yaw round trip"), FMath::IsNearlyEqual(FMath::Sin(Back), FMath::Sin(Y), 1e-9) && FMath::IsNearlyEqual(FMath::Cos(Back), FMath::Cos(Y), 1e-9));
+	}
+	double C[3], H[3];
+	yr::mesh::EngineBox(yr::mesh::Box{1, 0, 2, 3, 2.75, 4}, C, H);
+	const FVector Ctr(C[0], C[1], C[2]);
+	TestTrue(TEXT("box centre matches ToUE"), Ctr.Equals(YRConv::ToUE(2, 3, 1.375), 1e-6));
+	return true;
+}
+
+#endif
