@@ -78,7 +78,7 @@ namespace
 		C->SetHiddenInGame(true);
 		C->bAffectIndirectLightingWhileHidden = true;
 		C->bAffectDistanceFieldLighting = true;
-		C->NumCustomDataFloats = 1;
+		C->SetNumCustomDataFloats(1);
 		return C;
 	}
 
@@ -223,17 +223,16 @@ void AYRRegionActor::SetFixtureBrightness(const TArray<float>& Brightness)
 	Surfaces->UpdateMeshSection_LinearColor(static_cast<int32>(Surface::TrofferLens), LensVerts, LensNormals, LensUV0, LensUV1, TArray<FVector2D>(), TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>(), false);
 	// the GI proxies follow (instance custom data 0 = brightness)
 	const int32 N = FMath::Min(ProxyLenses->GetInstanceCount(), Brightness.Num());
-	for (int32 K = 0; K < N; ++K) ProxyLenses->SetCustomDataValue(K, 0, Brightness[K], false);
-	if (N) ProxyLenses->MarkRenderStateDirty();
+	for (int32 K = 0; K < N; ++K) ProxyLenses->SetCustomDataValue(K, 0, Brightness[K], K == N - 1);
 }
 
 void AYRRegionActor::BuildEdge(const yr::World& World, int32 Side)
 {
 	if (Side < 0 || Side > 1 || Region < 0) return;
-	const int32 Owner = yr::EdgeOwner(Region, Side);
-	EdgeOwnerIndex[Side] = Owner;
-	EdgeVersion[Side] = Owner >= 0 ? World.Region(Owner).version : 0;
-	const yr::mesh::Piece P = Owner >= 0 ? yr::mesh::BuildEdge(World, Region, Side) : yr::mesh::Piece();
+	const int32 OwnerRegion = yr::EdgeOwner(Region, Side);
+	EdgeOwnerIndex[Side] = OwnerRegion;
+	EdgeVersion[Side] = OwnerRegion >= 0 ? World.Region(OwnerRegion).version : 0;
+	const yr::mesh::Piece P = OwnerRegion >= 0 ? yr::mesh::BuildEdge(World, Region, Side) : yr::mesh::Piece();
 	Upload(EdgeMesh(Side), P, Lib, false);
 	EdgeCollision(Side)->SetBoxes(P.collision);
 	SetEdgeActive(Side, bEdgeActive[Side]);
@@ -253,7 +252,19 @@ void AYRRegionActor::SetEdgeActive(int32 Side, bool bActive)
 bool AYRRegionActor::EdgeStale(const yr::World& World, int32 Side) const
 {
 	if (Side < 0 || Side > 1) return false;
-	const int32 Owner = yr::EdgeOwner(Region, Side);
-	if (Owner != EdgeOwnerIndex[Side]) return true;
-	return Owner >= 0 && World.Region(Owner).version != EdgeVersion[Side];
+	const int32 OwnerRegion = yr::EdgeOwner(Region, Side);
+	if (OwnerRegion != EdgeOwnerIndex[Side]) return true;
+	return OwnerRegion >= 0 && World.Region(OwnerRegion).version != EdgeVersion[Side];
+}
+
+void AYRRegionActor::Park()
+{
+	// hidden-in-game does not stop the proxies feeding Lumen (they are hidden on purpose), so a pooled
+	// actor must hold none. Collision goes too, so a stale shape can never block the player.
+	for (UInstancedStaticMeshComponent* P : {ProxyWalls.Get(), ProxyFloor.Get(), ProxyCeiling.Get(), ProxyLenses.Get()})
+		if (P) P->ClearInstances();
+	for (UYRCollisionSet* C : {Collision.Get(), MovingCollision.Get(), EdgeEastCollision.Get(), EdgeSouthCollision.Get()})
+		if (C) C->ClearBoxes();
+	BuiltVersion = 0;
+	Region = -1;
 }

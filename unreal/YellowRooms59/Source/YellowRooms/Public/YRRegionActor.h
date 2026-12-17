@@ -40,6 +40,9 @@ public:
 	/** Lens brightness per fixture (AllFixtures order), 0..1; updates vertex colours and proxies. */
 	void SetFixtureBrightness(const TArray<float>& Brightness);
 
+	/** Return to the pool: drop the Lumen proxies and collision so a hidden actor costs nothing. */
+	void Park();
+
 	/** Rebuild the stand-in of side 0 (east) or 1 (south) if its owner's walls changed. */
 	void BuildEdge(const yr::World& World, int32 Side);
 	void SetEdgeActive(int32 Side, bool bActive);

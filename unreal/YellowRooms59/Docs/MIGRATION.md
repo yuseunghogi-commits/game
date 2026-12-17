@@ -10,7 +10,7 @@ Both are unchanged by this work.
 
 | Item | How |
 |---|---|
-| Spatial core `Source/YRSpatial` (≈3,200 lines). It covers generation, topology, passages, visibility, residency, director/jobs/commits, phenomena, persistence, lighting rules and serialization. | Byte-identical copy; `Tools/check_core_sync.sh` |
+| Spatial core, `Source/YRSpatial` in 5.4 → `Source/YellowRooms/Spatial` here (≈3,200 lines). It covers generation, topology, passages, visibility, residency, director/jobs/commits, phenomena, persistence, lighting rules and serialization. | Byte-identical copy; `Tools/check_core_sync.sh` |
 | Core tests (24 tests, 3,897 checks), including the Phase 2a regressions | Byte-identical copy as `Tests/Core/CoreTests.cpp` |
 | Coordinate conversion `YRConvert.h` | Copied |
 | Save game (`UYRSaveGame`: seed, world blob, pose) | Copied; save format unchanged |
@@ -20,7 +20,7 @@ Both are unchanged by this work.
 
 | Item | 5.4 | 5.9 |
 |---|---|---|
-| Wall, arch, pillar, floor and hole geometry | inside `AYRRegionActor::Build` (Unreal types) | `YRMeshing` (plain C++, tested) |
+| Wall, arch, pillar, floor and hole geometry | inside `AYRRegionActor::Build` (Unreal types) | `Source/YellowRooms/Meshing` (plain C++, tested) |
 | Streaming, seams, events, light pool, fall guard, save/load | `AYRWorldManager` actor | `UYRWorldSubsystem` + `FYRWorldTickFunction` |
 | Boundary stand-ins | built from `EdgeWalls` inside the actor | `yr::mesh::BuildEdge` (tested equal to the owner's boxes) |
 | Light flicker and sag | instance custom data on a cube ISM | lens vertex colour (red channel) + proxy custom data |

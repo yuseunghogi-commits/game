@@ -8,6 +8,6 @@ public class YellowRoomsEditorTarget : TargetRules
 		// track the installed engine's defaults (5.9) rather than pinning an older include order
 		DefaultBuildSettings = BuildSettingsVersion.Latest;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Latest;
-		ExtraModuleNames.AddRange(new string[] { "YellowRooms", "YRMeshing", "YRSpatial" });
+		ExtraModuleNames.Add("YellowRooms");
 	}
 }

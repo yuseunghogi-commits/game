@@ -23,7 +23,7 @@ import os
 import unreal
 
 ROOT = "/Game/YellowRooms"
-SRC = os.path.join(unreal.Paths.project_content_dir(), "SourceArt")
+SRC = unreal.Paths.convert_relative_path_to_full(os.path.join(unreal.Paths.project_content_dir(), "SourceArt"))
 WHITE = "/Engine/EngineResources/WhiteSquareTexture"
 
 MEL = unreal.MaterialEditingLibrary
@@ -105,7 +105,7 @@ def build_surface_master(white, macro):
     base = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -950, -250, parameter_name="BaseTex", texture=white)
     link(uv0, "", base, "UVs")
     mac = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -950, 200, parameter_name="MacroTex", texture=macro,
-               sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
+               sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)  # the macro texture imports as TC_MASKS
     link(uv1, "", mac, "UVs")
     tint = expr(mat, unreal.MaterialExpressionVectorParameter, -950, -20, parameter_name="Tint",
                 default_value=unreal.LinearColor(1, 1, 1, 1))

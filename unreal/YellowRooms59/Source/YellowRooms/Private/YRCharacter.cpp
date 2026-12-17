@@ -1,5 +1,6 @@
 #include "YRCharacter.h"
 
+#include "Engine/World.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "EnhancedInputComponent.h"
@@ -22,7 +23,8 @@ AYRCharacter::AYRCharacter()
 	bUseControllerRotationYaw = true;
 	bUseControllerRotationPitch = false;
 	BaseEyeHeight = kEyeHeight - 90.f;
-	CrouchedEyeHeight = 40.f;
+	// eye 1.05 m above the floor when crouched (capsule half height 55)
+	CrouchedEyeHeight = 50.f;
 
 	UCharacterMovementComponent* M = GetCharacterMovement();
 	M->GetNavAgentPropertiesRef().bCanCrouch = true;
@@ -86,12 +88,15 @@ void AYRCharacter::TryJump(const FInputActionValue&)
 void AYRCharacter::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
 {
 	Super::OnStartCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+	// the camera hangs off the capsule, which shrinks about its centre: put it at the crouched eye
+	Camera->SetRelativeLocation(FVector(0.f, 0.f, BaseEyeHeight));
 	UpdateSpeed();
 }
 
 void AYRCharacter::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
 {
 	Super::OnEndCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
+	Camera->SetRelativeLocation(FVector(0.f, 0.f, BaseEyeHeight));
 	UpdateSpeed();
 }
 

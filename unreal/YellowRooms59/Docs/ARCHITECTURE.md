@@ -3,7 +3,7 @@
 ## Three layers, one direction of dependency
 
 ```
-YRSpatial (C++17, no Unreal)      YRMeshing (C++17, no Unreal)          YellowRooms (Unreal)
+Spatial/ (C++17, no Unreal)       Meshing/ (C++17, no Unreal)           Public/, Private/ (Unreal)
 --------------------------------  ------------------------------------  --------------------------------------
 yr::World    regions, topology,   yr::mesh::BuildRegion(world, r)       UYRWorldSubsystem   owns World + Director,
              occupancy grid         -> render buffers per Surface                           streams, seams, lights
@@ -15,12 +15,23 @@ yr::Lighting AssignLights         EngineFrame core m -> Unreal cm       AYRChara
 ```
 
 The logical world never sees a mesh or an actor, and meshes never decide anything. The game layer
-only presents what the two engine-independent modules decide and build. Both of those modules
-compile and are tested without Unreal (`Tests/Core`).
+only presents what the two engine-independent layers decide and build. Both of them compile and
+are tested without Unreal (`Tests/Core`).
 
-- **YRSpatial** is the validated core of the 5.4 project, copied byte-for-byte. `Tools/check_core_sync.sh`
+All three layers live in one Unreal module, `YellowRooms`, under `Source/YellowRooms/{Spatial,Meshing,Public,Private}`.
+The plain C++ layers are not separate modules on purpose. They have no `*_API` export macros, and the
+core must stay byte-identical to the validated baseline, so it cannot gain them. As separate modules
+they would become separate DLLs in the modular editor build, and the game layer could not link
+against their functions. Compiled inside the game module, they need no exports. `Build.cs` adds their
+`Public` folders to the include path and turns unity builds off, because several core files use the
+same names for file-local helpers. The dependency direction is unchanged: Spatial includes nothing of
+the others, Meshing includes only Spatial, and the standalone CMake build compiles both without Unreal.
+The UE 5.4 project has the same link problem (separate `YRSpatial` module, no exports). It is
+recorded in `Docs/STATUS.md` and left untouched, as required.
+
+- **Spatial/** is the validated core of the 5.4 project, copied byte-for-byte. `Tools/check_core_sync.sh`
   checks this. Its 24 tests (3,897 checks) are kept unchanged as `Tests/Core/CoreTests.cpp`.
-- **YRMeshing** is new. It contains what the 5.4 layer did inside its region actor (wall boxes,
+- **Meshing/** is new. It contains what the 5.4 layer did inside its region actor (wall boxes,
   arch spandrels, floor-hole subtraction), moved out of Unreal so it can be tested. It adds:
   - collision boxes derived from the core's solids;
   - a modelled ceiling: 0.6 m tiles and 24 mm tees on the world grid, both cut around troffers;
@@ -49,7 +60,7 @@ compile and are tested without Unreal (`Tests/Core`).
 |---|---|---|---|
 | Collision | cooked from the procedural mesh, sync near the player and async elsewhere, 1 s grace, stand-ins kept solid during async cooks | **box sets from core solids**, created instantly | Collision is independent of rendering (a requirement). There is no cooking, so there is nothing to wait for: the readiness problem disappears by construction. |
 | Component lifecycle | runtime `NewObject` per build, unique names, one teardown path | **fixed default subobjects**; rebuild = replace section data and boxes | Nothing is created or destroyed at runtime, so names cannot collide and nothing is left pending kill. Streaming pools actors instead of destroying them. |
-| Geometry | inside the actor, untested | `YRMeshing`, 15 tests | Winding in both frames, collision vs. solids, walkable floors, passable arches, stand-in equality, lens bookkeeping, determinism. |
+| Geometry | inside the actor, untested | `Meshing/`, 15 tests | Winding in both frames, collision vs. solids, walkable floors, passable arches, stand-in equality, lens bookkeeping, determinism. |
 | Ceiling | slab + instanced cubes as troffers | tiles + tees + framed troffers with recessed lens | The grid and fixtures carry the space's character; a flat slab with boxes looks procedural. |
 | Tick order | manager actor in TG_PrePhysics + prerequisites | `FYRWorldTickFunction` (TG_PrePhysics) registered by the subsystem; pawn and movement depend on it | Seams, commits and collision are settled before the player moves in the same frame. |
 | Ownership | `AYRWorldManager` actor | `UYRWorldSubsystem` (game/PIE worlds only), started by the game mode | Single owner per world, reachable from anywhere through `GetWorld()->GetSubsystem<>()`. |
@@ -85,7 +96,7 @@ compile and are tested without Unreal (`Tests/Core`).
 
 ## Adding to it
 
-- A new architectural element: a function in `YRMeshing` that writes into a `Piece` (render buffer
+- A new architectural element: a function in `Meshing/` that writes into a `Piece` (render buffer
   plus collision boxes), and a test there. The Unreal side needs no change unless the element
   introduces a new surface kind; in that case add the `Surface` value and an `MI_YR<Name>` in
   `yr_setup.py`.

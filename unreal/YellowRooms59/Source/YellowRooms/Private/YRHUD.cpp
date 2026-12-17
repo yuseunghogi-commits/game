@@ -1,5 +1,6 @@
 #include "YRHUD.h"
 
+#include "Engine/World.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
 #include "Engine/Font.h"

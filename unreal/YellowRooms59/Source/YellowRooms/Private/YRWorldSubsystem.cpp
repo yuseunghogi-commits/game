@@ -1,5 +1,6 @@
 #include "YRWorldSubsystem.h"
 
+#include "Camera/PlayerCameraManager.h"
 #include "Components/AudioComponent.h"
 #include "Engine/Level.h"
 #include "Engine/PostProcessVolume.h"
@@ -46,6 +47,7 @@ bool UYRWorldSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) c
 
 void UYRWorldSubsystem::Deinitialize()
 {
+	UnhookPawn();
 	if (TickFn.IsTickFunctionRegistered()) TickFn.UnRegisterTickFunction();
 	if (Hum) Hum->Stop();
 	Director.Reset();
@@ -71,7 +73,7 @@ void UYRWorldSubsystem::Begin()
 
 	// the outer shell: built once, never rebuilt
 	FActorSpawnParameters P;
-	P.Name = MakeUniqueObjectName(W, AActor::StaticClass(), TEXT("YRShell"));
+	P.Name = MakeUniqueObjectName(W->PersistentLevel, AActor::StaticClass(), TEXT("YRShell"));
 	Shell = W->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, P);
 	if (Shell)
 	{
@@ -108,7 +110,7 @@ void UYRWorldSubsystem::Begin()
 		C->SetBoxes(Piece.collision);
 	}
 
-	P.Name = MakeUniqueObjectName(W, AYRLightRig::StaticClass(), TEXT("YRLightRig"));
+	P.Name = MakeUniqueObjectName(W->PersistentLevel, AYRLightRig::StaticClass(), TEXT("YRLightRig"));
 	Rig = W->SpawnActor<AYRLightRig>(AYRLightRig::StaticClass(), FTransform::Identity, P);
 	if (Rig) Rig->CreatePool(Cfg.LightBudget, Cfg.ShadowedLights, Cfg.LightRadiusCm);
 
@@ -180,6 +182,17 @@ void UYRWorldSubsystem::PrepareArea(const FVector& Where)
 FVector UYRWorldSubsystem::StartLocation() const { return YRConv::ToUE(Start.x, Start.z, 0.0) + FVector(0, 0, 100); }
 FRotator UYRWorldSubsystem::StartRotation() const { return FRotator(0.f, static_cast<float>(YRConv::YawToUE(Start.yaw)), 0.f); }
 
+void UYRWorldSubsystem::UnhookPawn()
+{
+	if (APawn* Old = HookedPawn.Get())
+	{
+		Old->PrimaryActorTick.RemovePrerequisite(this, TickFn);
+		if (ACharacter* Ch = Cast<ACharacter>(Old); Ch && Ch->GetCharacterMovement())
+			Ch->GetCharacterMovement()->PrimaryComponentTick.RemovePrerequisite(this, TickFn);
+	}
+	HookedPawn = nullptr;
+}
+
 APawn* UYRWorldSubsystem::Player() const
 {
 	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
@@ -189,6 +202,7 @@ APawn* UYRWorldSubsystem::Player() const
 void UYRWorldSubsystem::HookPawn(APawn* Pawn)
 {
 	if (HookedPawn.Get() == Pawn) return;
+	UnhookPawn();
 	// seams, rebuilds and collision are settled before the player moves in the same frame
 	Pawn->PrimaryActorTick.AddPrerequisite(this, TickFn);
 	if (ACharacter* Ch = Cast<ACharacter>(Pawn); Ch && Ch->GetCharacterMovement())
@@ -201,13 +215,15 @@ void UYRWorldSubsystem::GameTick(float DeltaSeconds)
 	APawn* Pawn = Player();
 	if (!Pawn || !Director) return;
 	HookPawn(Pawn);
-	const APlayerController* PC = Cast<APlayerController>(Pawn->GetController());
-	FVector Eye = Pawn->GetActorLocation();
-	FRotator View = Pawn->GetActorRotation();
-	if (PC) PC->GetPlayerViewPoint(Eye, View);
-
 	HandleSeams(Pawn);
 	GuardFall(Pawn);
+
+	// the viewpoint is read after any seam or recovery teleport, so the director never judges
+	// visibility from where the player was a moment ago
+	const APlayerController* PC = Cast<APlayerController>(Pawn->GetController());
+	FVector Eye = Pawn->GetActorLocation() + FVector(0, 0, Pawn->BaseEyeHeight);
+	FRotator View = Pawn->GetActorRotation();
+	if (PC) PC->GetPlayerViewPoint(Eye, View);
 
 	// director: observe, decide, generate a slice, commit what nobody can see
 	const double T0 = FPlatformTime::Seconds();
@@ -366,7 +382,7 @@ void UYRWorldSubsystem::Rebuild(int32 R)
 		else
 		{
 			FActorSpawnParameters P;
-			P.Name = MakeUniqueObjectName(GetWorld(), AYRRegionActor::StaticClass(), TEXT("YRRegion"));
+			P.Name = MakeUniqueObjectName(GetWorld()->PersistentLevel, AYRRegionActor::StaticClass(), TEXT("YRRegion"));
 			A = GetWorld()->SpawnActor<AYRRegionActor>(AYRRegionActor::StaticClass(), FTransform::Identity, P);
 		}
 		if (!A) return;
@@ -392,6 +408,7 @@ void UYRWorldSubsystem::Release(int32 R)
 	if (!Regions.RemoveAndCopyValue(R, A) || !A) return;
 	A->SetActorHiddenInGame(true);
 	A->SetActorEnableCollision(false);
+	A->Park();
 	Pool.Add(A);
 }
 
@@ -542,7 +559,9 @@ bool UYRWorldSubsystem::LoadFromSlot(const FString& Slot)
 	if (!S) return false;
 	yr::World Loaded;
 	if (!Loaded.Deserialize(TCHAR_TO_UTF8(*S->WorldBlob))) return false;
-	World = Loaded;
+	// the director holds references into World: drop it before the world is replaced
+	Director.Reset();
+	World = MoveTemp(Loaded);
 	Seed = static_cast<int32>(S->Seed);
 	MakeDirector(static_cast<uint32>(S->Seed) ^ 0xA5A5u);
 	TArray<int32> All;
@@ -560,6 +579,11 @@ bool UYRWorldSubsystem::LoadFromSlot(const FString& Slot)
 	PrepareArea(S->PlayerLocation);
 	if (APawn* P = Player())
 	{
+		if (ACharacter* Ch = Cast<ACharacter>(P))
+		{
+			Ch->UnCrouch();
+			if (Ch->GetCharacterMovement()) Ch->GetCharacterMovement()->StopMovementImmediately();
+		}
 		P->SetActorLocation(S->PlayerLocation, false, nullptr, ETeleportType::TeleportPhysics);
 		if (AController* C = P->GetController()) C->SetControlRotation(S->PlayerRotation);
 		LastPlayerPos = S->PlayerLocation;

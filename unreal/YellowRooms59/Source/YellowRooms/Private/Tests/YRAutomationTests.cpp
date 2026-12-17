@@ -47,7 +47,7 @@ namespace
 		return W;
 	}
 
-	bool Trace(UWorld* World, const FVector& A, const FVector& B, FHitResult& Hit)
+	bool TraceHit(UWorld* World, const FVector& A, const FVector& B, FHitResult& Hit)
 	{
 		FCollisionQueryParams Q(SCENE_QUERY_STAT(YRAutomation), true);
 		return World->LineTraceSingleByChannel(Hit, A, B, ECC_Visibility, Q);
@@ -109,9 +109,9 @@ bool FYRCollisionImmediateTest::RunTest(const FString& Parameters)
 	A->Build(W, Region, Library(TW.World));
 	FHitResult Hit;
 	const FVector Over = YRConv::ToUE(S.x, S.z, 1.0);
-	TestTrue(TEXT("floor under the start blocks"), Trace(TW.World, Over, Over - FVector(0, 0, 200), Hit));
+	TestTrue(TEXT("floor under the start blocks"), TraceHit(TW.World, Over, Over - FVector(0, 0, 200), Hit));
 	TestTrue(TEXT("floor hit at z = 0"), FMath::Abs(Hit.ImpactPoint.Z) < 1.0);
-	TestTrue(TEXT("ceiling above the start blocks"), Trace(TW.World, Over, Over + FVector(0, 0, 300), Hit));
+	TestTrue(TEXT("ceiling above the start blocks"), TraceHit(TW.World, Over, Over + FVector(0, 0, 300), Hit));
 	bool bTried = false;
 	for (const yr::Wall& Wl : W.Region(Region).content.walls)
 	{
@@ -120,7 +120,7 @@ bool FYRCollisionImmediateTest::RunTest(const FString& Parameters)
 		const double Mx = (Wl.x0 + Wl.x1) / 2, Mz = (Wl.z0 + Wl.z1) / 2;
 		const FVector P0 = Hx ? YRConv::ToUE(Mx, Mz - 0.5, 1.2) : YRConv::ToUE(Mx - 0.5, Mz, 1.2);
 		const FVector P1 = Hx ? YRConv::ToUE(Mx, Mz + 0.5, 1.2) : YRConv::ToUE(Mx + 0.5, Mz, 1.2);
-		TestTrue(TEXT("a wall blocks"), Trace(TW.World, P0, P1, Hit));
+		TestTrue(TEXT("a wall blocks"), TraceHit(TW.World, P0, P1, Hit));
 		bTried = true;
 		break;
 	}
@@ -153,9 +153,9 @@ bool FYREdgeStandInTest::RunTest(const FString& Parameters)
 	const FVector P0 = YRConv::ToUE(Probe.x0 - 0.5, Mz, 1.2), P1 = YRConv::ToUE(Probe.x0 + 0.5, Mz, 1.2);
 	FHitResult Hit;
 	A->SetEdgeActive(0, true);
-	TestTrue(TEXT("active stand-in blocks"), Trace(TW.World, P0, P1, Hit));
+	TestTrue(TEXT("active stand-in blocks"), TraceHit(TW.World, P0, P1, Hit));
 	A->SetEdgeActive(0, false);
-	TestFalse(TEXT("inactive stand-in does not block"), Trace(TW.World, P0, P1, Hit));
+	TestFalse(TEXT("inactive stand-in does not block"), TraceHit(TW.World, P0, P1, Hit));
 	A->Destroy();
 	return true;
 }

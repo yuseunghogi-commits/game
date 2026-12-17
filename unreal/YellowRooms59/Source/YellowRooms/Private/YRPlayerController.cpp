@@ -1,5 +1,6 @@
 #include "YRPlayerController.h"
 
+#include "Engine/World.h"
 #include "Engine/LocalPlayer.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
@@ -63,7 +64,21 @@ void AYRPlayerController::CreateActions()
 		S->Scalar = FVector(UYRSettings::Get().MouseSensitivity);
 		M.Modifiers.Add(S);
 	}
-	C->MapKey(A.Look, EKeys::Gamepad_Right2D);
+	{
+		// right stick: a rate, not a delta. Dead zone, up looks up, scaled by frame time so the turn
+		// speed (about 150 deg/s at full tilt with the legacy x2.5 input scale) does not depend on fps
+		FEnhancedActionKeyMapping& M = C->MapKey(A.Look, EKeys::Gamepad_Right2D);
+		UInputModifierDeadZone* D = NewObject<UInputModifierDeadZone>(C);
+		D->LowerThreshold = 0.18f;
+		M.Modifiers.Add(D);
+		UInputModifierNegate* N = NewObject<UInputModifierNegate>(C);
+		N->bX = false; N->bY = true; N->bZ = false;
+		M.Modifiers.Add(N);
+		UInputModifierScalar* S = NewObject<UInputModifierScalar>(C);
+		S->Scalar = FVector(60.0);
+		M.Modifiers.Add(S);
+		M.Modifiers.Add(NewObject<UInputModifierScaleByDeltaTime>(C));
+	}
 	C->MapKey(A.Run, EKeys::LeftShift);
 	C->MapKey(A.Run, EKeys::Gamepad_LeftThumbstick);
 	C->MapKey(A.Crouch, EKeys::C);

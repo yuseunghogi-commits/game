@@ -17,12 +17,13 @@ prototype (`src/yellowrooms/`) are unchanged.
 YellowRooms59/
   YellowRooms.uproject            EngineAssociation 5.9; plugins: ProceduralMeshComponent, EnhancedInput, Python (editor)
   Source/
-    YRSpatial/                    spatial core, C++17, no Unreal types (byte-identical copy of the 5.4 project's)
-    YRMeshing/                    geometry + collision from the core, C++17, no Unreal types (new)
-    YellowRooms/                  the Unreal game layer (new, UE 5.9)
+    YellowRooms/                  the one game module
+      Spatial/                    spatial core, C++17, no Unreal types (byte-identical copy of the 5.4 project's YRSpatial)
+      Meshing/                    geometry + collision from the core, C++17, no Unreal types (new)
+      Public/, Private/           the Unreal game layer (new, UE 5.9)
   Tests/Core/                     standalone CMake build: core tests (24, unchanged), mesher tests, asset tests
   Tools/AssetGen/                 generator of the textures (PNG) and sounds (WAV), C++17
-  Tools/check_core_sync.sh        checks YRSpatial is still identical to the 5.4 baseline
+  Tools/check_core_sync.sh        checks Spatial/ is still identical to the 5.4 baseline
   Content/SourceArt/              generated textures and sounds (inputs of the editor import)
   Content/Python/yr_setup.py      editor script: imports SourceArt, builds the materials
   Config/                         engine, game and input settings

@@ -77,6 +77,42 @@ reached from this environment, so these are judged against UE 5.4–5.7.
 7. **`yr_setup.py`:** names of material expression properties and texture/sound properties in the
    5.9 Python API.
 8. **`EAutomationTestFlags`** used as a constexpr flag set; this type changed in 5.5.
+9. **Single game module.** The core and the mesher are compiled inside `YellowRooms` with
+   `bUseUnity = false`. If UBT in 5.9 still merges them, or a core file collides with an engine
+   macro, the error shows up in a `Spatial/` or `Meshing/` file. Fix it in the build settings, not
+   in the core, which must stay identical to the baseline.
+
+## Source review fixes applied before release
+
+An independent source-level review of the Unreal layer (it did not compile either) found these
+issues. All are fixed in this version.
+
+| Issue | Fix |
+|---|---|
+| **Link blocker:** `YRSpatial` and `YRMeshing` as separate modules with no `*_API` exports. In the modular editor build they are separate DLLs, so the game module could not link against them. | Both are compiled into the game module (`Docs/ARCHITECTURE.md`). The core files are unchanged. |
+| A local `Owner` shadowed `AActor::Owner` (a -Wshadow error in UBT). | Renamed to `OwnerRegion`. |
+| The macro texture is imported as masks, but was sampled as linear colour. | `SAMPLERTYPE_MASKS`. |
+| Missing includes (`Engine/World.h`, `Camera/PlayerCameraManager.h`). | Added. |
+| The director judged visibility from the viewpoint before a seam or fall-recovery teleport. | The viewpoint is read after both. |
+| Pooled region actors kept their hidden Lumen proxies and collision boxes. | `AYRRegionActor::Park()` clears both on release. |
+| Rect light yaw was swapped, so the long side lay across the troffer. | `bAlongX ? 90 : 0`. |
+| The gamepad look stick had no dead zone, inverted pitch and frame-rate-dependent speed. | Dead zone, negate Y, scalar, scale by delta time. |
+| The crouched camera stayed at the standing offset. | Camera Z follows `BaseEyeHeight` on crouch and uncrouch; crouched eye 1.05 m. |
+| Load replaced the world while the director still referenced it, and kept velocity and crouch. | Director reset first; crouch and velocity cleared. |
+| Spawn-name outer was the world, not the level the actors spawn into. | `PersistentLevel`. |
+| Lens custom data used `MarkRenderStateDirty` (rebuilds the whole render state). | Last `SetCustomDataValue` marks dirty. |
+| Tick prerequisites were never removed. | `UnhookPawn` on pawn change and on deinitialize. |
+| An empty collision set still handed physics a body setup. | `GetBodySetup` returns null with no boxes. |
+| Mouse pitch relies on the legacy input scales. | `bEnableLegacyInputScales=True` stated in `DefaultInput.ini`. |
+
+**Known issue in the untouched UE 5.4 project:** it has the same module link problem. Its
+`YRSpatial` is a separate module without exports, so its modular editor build is expected to fail
+at link time. It was not changed, as required. If that project is to be used, the same fix applies.
+
+**Fallback materials:** if `yr_setup.py` has not been run, each surface gets a flat-colour dynamic
+instance of the engine's basic shape material. Walls, floors and ceilings still show, but with no
+texture, and the lenses glow only through the rect lights. Run the setup script before judging
+the look.
 
 ## First run checklist (UE 5.9)
 

@@ -37,8 +37,9 @@ void AYRLightRig::SetLight(int32 K, bool bOn, const FVector& Where, float Radius
 	if (!Lights.IsValidIndex(K)) return;
 	URectLightComponent* L = Lights[K];
 	if (!bOn) { if (L->IsVisible()) L->SetVisibility(false); return; }
-	// a rect light emits along its +X: point it down, long side along the troffer's
-	L->SetWorldLocationAndRotation(Where, FRotator(-90.f, bAlongX ? 0.f : 90.f, 0.f));
+	// a rect light emits along its +X: pitch -90 points it down. Its width (the long side) lies along
+	// local Y, which yaw 0 leaves on world Y and yaw 90 turns onto world X.
+	L->SetWorldLocationAndRotation(Where, FRotator(-90.f, bAlongX ? 90.f : 0.f, 0.f));
 	L->SetAttenuationRadius(RadiusCm);
 	L->SetIntensity(Lumens);
 	L->SetLightColor(Colour);

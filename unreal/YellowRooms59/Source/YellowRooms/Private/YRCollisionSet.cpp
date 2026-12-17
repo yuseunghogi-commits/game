@@ -31,7 +31,6 @@ void UYRCollisionSet::SetBoxes(const std::vector<yr::mesh::Box>& Boxes)
 		Setup->AggGeom.BoxElems.Add(E);
 		LocalBounds += FBox(FVector(C[0] - H[0], C[1] - H[1], C[2] - H[2]), FVector(C[0] + H[0], C[1] + H[1], C[2] + H[2]));
 	}
-	BodyInstance.BodySetup = Setup;
 	UpdateBounds();
 	if (IsRegistered()) RecreatePhysicsState();
 }
@@ -46,7 +45,8 @@ void UYRCollisionSet::SetSolid(bool bSolid)
 	if (GetCollisionEnabled() != Want) SetCollisionEnabled(Want);
 }
 
-UBodySetup* UYRCollisionSet::GetBodySetup() { return Setup; }
+// no shapes, no body: the physics scene gets nothing rather than an empty actor
+UBodySetup* UYRCollisionSet::GetBodySetup() { return Setup && Setup->AggGeom.BoxElems.Num() ? Setup.Get() : nullptr; }
 
 FBoxSphereBounds UYRCollisionSet::CalcBounds(const FTransform& LocalToWorld) const
 {

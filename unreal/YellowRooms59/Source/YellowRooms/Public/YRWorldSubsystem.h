@@ -81,6 +81,7 @@ private:
 	void MakeDirector(uint32 DirectorSeed);
 	void SetupPostProcess();
 	void HookPawn(APawn* Pawn);
+	void UnhookPawn();
 	TArray<float> FixtureBrightness(int32 Region) const;
 	APawn* Player() const;
 
