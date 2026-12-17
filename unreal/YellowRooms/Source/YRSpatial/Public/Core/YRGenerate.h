@@ -1,0 +1,103 @@
+// Procedural region generation for one transaction (a set of regions rebuilt together).
+//
+// Each attempt: interiors by archetype -> service passages (fixed once placed; the interior gives
+// way) -> owned boundary lines (west / north) cut back where foreign solids come close -> repair
+// loop on the joint/clearance rule -> sealed-pocket check -> fixtures. Up to five attempts with
+// derived seeds. The work is a state machine (Step()) so the game can spread it over frames.
+#pragma once
+
+#include "YRRng.h"
+#include "YRWorld.h"
+
+#include <map>
+#include <memory>
+
+namespace yr {
+
+struct Recipe {
+  std::string archetype = "office"; // office, dense, hall, islands, hypostyle, colonnade, arcade, arcade2, nave, echo
+  std::map<std::string, double> params; // shared by the transaction: sp, lp (pillar spacing, phase), ax (0 = x, 1 = z)
+  std::vector<std::string> mods;        // dim, bright, keep-interior, thin, dense, holes
+  std::string passage;                  // "keep", "new", "none", or "" (keep whatever the region has)
+  std::string passageId;
+  // echo: a copy of another region's content, translated into this one
+  bool hasSource = false;
+  RegionContent source;
+  Rect sourceRect;
+  bool Has(const char* mod) const;
+  double P(const char* k, double d) const { auto it = params.find(k); return it == params.end() ? d : it->second; }
+};
+
+/** Parameters shared by every region of a transaction (pillar module, axis), from one stream. */
+std::map<std::string, double> SharedParams(Rng& r);
+
+constexpr int kMaxPassages = 16;
+
+struct GenResult {
+  std::map<int, RegionContent> contents;
+  int attempts = 0;
+  int repairs = 0;
+};
+
+class Generation {
+public:
+  Generation(const World& world, std::map<int, Recipe> recipes, uint32_t seed, bool keepInterior = false);
+  ~Generation();
+  /** Do one slice of work. Returns true when finished (then see Ok() / Result()). */
+  bool Step();
+  /** Run to completion. */
+  bool Run() { while (!Step()) {} return ok_; }
+  bool Ok() const { return ok_; }
+  const GenResult& Result() const { return result_; }
+  int Steps() const { return steps_; }
+  /** Why the last failed attempt failed (diagnostics). */
+  const std::string& LastFailure() const { return failure_; }
+
+private:
+  struct Attempt;
+  const World& world_;
+  std::map<int, Recipe> recipes_;
+  uint32_t seed_;
+  bool keepInterior_;
+  int attempt_ = 0;
+  int steps_ = 0;
+  bool done_ = false, ok_ = false;
+  std::unique_ptr<Attempt> cur_;
+  GenResult result_;
+  std::string failure_;
+};
+
+/** Convenience: generate and return true on success. */
+bool GenerateTx(const World& world, const std::map<int, Recipe>& recipes, uint32_t seed, GenResult& out, bool keepInterior = false);
+
+/**
+ * Build the starting world: every region generated (in small batches, each against the ones
+ * already built), the opening view composed around the start region, passages seeded into
+ * non-Euclidean cycles, and a limited unlit section.
+ */
+struct StartInfo { double x, z, yaw; int region; };
+bool BuildStartingWorld(World& world, uint32_t seed, StartInfo& start);
+
+/**
+ * Data that makes a level: what it is built from and how it connects to other levels. Level 0 is
+ * the only one implemented; others are added as profiles (and new archetypes where needed), not
+ * as new code paths. A level may carry several classes (composite classification), and its exits
+ * name other levels in the hybrid level network (not used until a second level exists).
+ */
+struct LevelProfile {
+  std::string id = "level0";
+  std::vector<std::string> classes = {"office-fabric", "variations:arcade,pillars,holes,unlit"};
+  std::vector<std::pair<std::string, double>> archetypes = {
+      {"office", 5.0}, {"dense", 1.6}, {"hall", 1.6}, {"islands", 1.0}, {"hypostyle", 0.45},
+      {"colonnade", 0.35}, {"arcade", 0.3}, {"arcade2", 0.15}, {"nave", 0.2}};
+  int passages = 9;            // seeded service passages (non-Euclidean links)
+  int blackoutRegions = 2;     // the limited unlit section
+  bool allowJump = false;      // Level 0: no jumping
+  std::vector<std::string> exits; // hybrid level network (empty until other levels exist)
+};
+const LevelProfile& Level0();
+
+/** Archetype chosen for an ordinary reconstruction of a region (context-weighted). */
+std::string PickArchetype(Rng& r, const RegionState& reg, const LevelProfile& level = Level0());
+
+} // namespace yr
