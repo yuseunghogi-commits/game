@@ -72,6 +72,11 @@ Observed in the editor and in Play In Editor. These are the user's screenshots, 
     light under the troffer (`BounceFraction` 0.3, `BounceHeightCm` 90). Its reach over the ceiling
     is held to the troffer's leak-free radius. **Not yet seen in UE.**
   - EV100 6.5 is the new default.
+- Second run, with the bounce lights: the ceiling is now lit (tiles, grid and lens frames visible).
+  Two faults showed: a horizontal line across the walls at the bounce light's height (90 cm), and
+  hard edges from the barn doors, which were set to angle 0 (that collimates a rect light).
+  Fixed: bounce height 10 cm, barn doors fully open. **Not yet seen in UE.**
+- `LOAD_NoWarning` does not exist in UE 5.9 (build error). Only `LOAD_Quiet` is used now.
 - Still to look at: the distance falls to black beyond the light pool, because troffers without a pool
   light show only their lens. Raising `LightBudget` is the first thing to try.
 

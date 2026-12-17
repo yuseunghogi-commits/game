@@ -42,8 +42,12 @@ public:
 	 * UE 5.9 run it did not, and the ceiling was black). 0 turns the companions off.
 	 */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "0", ClampMax = "1")) float BounceFraction = 0.3f;
-	/** Height of the bounce light above the floor (cm). It emits upward only. */
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting") float BounceHeightCm = 90.f;
+	/**
+	 * Height of the bounce light above the floor (cm). It emits upward only, so walls below it get
+	 * none of its light: at 90 cm that drew a visible line across the walls (second UE 5.9 run).
+	 * Kept just above the carpet, where the real bounce comes from.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting") float BounceHeightCm = 10.f;
 
 	/** Movement speeds (cm/s). */
 	UPROPERTY(Config, EditAnywhere, Category = "Player") float WalkSpeed = 150.f;

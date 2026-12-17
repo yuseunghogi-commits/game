@@ -30,15 +30,17 @@ void AYRLightRig::CreatePool(int32 Count, int32 Shadowed, float RadiusCm)
 		L->RegisterComponent();
 		Lights.Add(L);
 
-		// the floor bounce: a broad, soft, unshadowed patch facing up. No barn doors, so it spreads
-		// like a lit carpet does; its radius is held to the troffer's leak-free reach (UpdateLights).
+		// the floor bounce: a broad, soft, unshadowed patch facing up. Barn doors fully open (angle 90,
+		// length 0): at angle 0 they would collimate it into a beam with a hard edge on the walls.
+		// Its radius is held to the troffer's leak-free reach (UpdateLights).
 		URectLightComponent* B = NewObject<URectLightComponent>(this);
 		B->SetupAttachment(RootComponent);
 		B->SetMobility(EComponentMobility::Movable);
 		B->SetIntensityUnits(ELightUnits::Lumens);
 		B->SetSourceWidth(240.f);
 		B->SetSourceHeight(160.f);
-		B->SetBarnDoorAngle(0.f);
+		B->SetBarnDoorAngle(90.f);
+		B->SetBarnDoorLength(0.f);
 		B->SetAttenuationRadius(RadiusCm);
 		B->SetCastShadows(false);
 		B->SetSpecularScale(0.f);
