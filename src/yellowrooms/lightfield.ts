@@ -145,10 +145,22 @@ export class LightField {
   B = new Float32Array(BN * BN);
   D = new Float32Array(MAP_N * MAP_N).fill(1);
   view: LightView;
-  /** current and previous light maps (cross-faded by the shaders), flicker map */
+  /** the view before the latest change (what texels still fading toward `view` started from) */
+  prevView: LightView;
+  /** current and previous light maps, flicker map */
   texture: THREE.DataTexture;
   prev: THREE.DataTexture;
   flickTexture: THREE.DataTexture;
+  /**
+   * Per texel: when its latest change started and how long its cross-fade lasts (s). Every change
+   * fades only where it changed, on its own clock, so changes never wait for one another and two
+   * of them overlapping in place and time continue from what was on screen, not from a snapshot.
+   */
+  fadeTexture: THREE.DataTexture;
+  /** time the last texel fade ends */
+  fadeEnd = 0;
+  /** bounce iterations used by the last patch (performance figures) */
+  lastIters = 0;
 
   constructor(solids: Rect[], fixtures: Fixture[]) {
     const mk = (filter: THREE.MagnificationTextureFilter) => {
@@ -161,11 +173,44 @@ export class LightField {
     this.texture = mk(THREE.LinearFilter);
     this.prev = mk(THREE.LinearFilter);
     this.flickTexture = mk(THREE.NearestFilter);
+    this.fadeTexture = new THREE.DataTexture(new Float32Array(MAP_N * MAP_N * 2), MAP_N, MAP_N, THREE.RGFormat, THREE.FloatType);
+    this.fadeTexture.magFilter = this.fadeTexture.minFilter = THREE.NearestFilter;
+    this.fadeTexture.needsUpdate = true;
     this.view = makeView([], this.vis);
+    this.prevView = this.view;
     const it = this.patch(solids, fixtures, null);
     let s = it.next();
     while (!s.done) s = it.next();
-    this.apply(s.value, false);
+    this.apply(s.value, 0, 0);
+  }
+
+  /** Fade progress (eased, 0..1) of the texel under (x, z) at time `now`. */
+  fadeAt(x: number, z: number, now: number): number {
+    const i = Math.min(MAP_N - 1, Math.max(0, Math.floor((x + HALF) / MAP_RES))), j = Math.min(MAP_N - 1, Math.max(0, Math.floor((z + HALF) / MAP_RES)));
+    const f = this.fadeTexture.image.data as unknown as Float32Array;
+    const t0 = f[(j * MAP_N + i) * 2], dur = f[(j * MAP_N + i) * 2 + 1];
+    if (dur <= 0) return 1;
+    const u = Math.min(1, Math.max(0, (now - t0) / dur));
+    return u * u * (3 - 2 * u);
+  }
+
+  /** The light as it is on screen at `now` (between the previous and the current view where fading). */
+  displayed(now: number): LightView {
+    if (now >= this.fadeEnd) return this.view;
+    const prev = this.prevView, cur = this.view;
+    const last = { warm: 0.5, flick: 0, slot: -1 };
+    return {
+      last,
+      direct: (px, py, pz, nx, ny, nz) => {
+        const k = this.fadeAt(px, pz, now);
+        const b = cur.direct(px, py, pz, nx, ny, nz);
+        Object.assign(last, cur.last);
+        if (k >= 1) return b;
+        const a = prev.direct(px, py, pz, nx, ny, nz);
+        last.warm = prev.last.warm + (last.warm - prev.last.warm) * k;
+        return a + (b - a) * k;
+      },
+    };
   }
 
   /**
@@ -242,7 +287,11 @@ export class LightField {
         if (!full && (i === 0 || j === 0 || i === bww - 1 || j === bwh - 1) && gi > 0 && gj > 0 && gi < BN - 1 && gj < BN - 1) fixed[id] = 1;
       }
     const iters = full ? 260 : 140;
+    // warm-started from the current solution, a local change usually settles well before the cap
+    let delta = 0;
     for (let it = 0; it < iters; it++) {
+      const check = !full && it >= 30 && it % 10 === 9;
+      if (check) delta = 0;
       for (let j = 0; j < bwh; j++)
         for (let i = 0; i < bww; i++) {
           const id = j * bww + i;
@@ -254,8 +303,11 @@ export class LightField {
           if (j > 0 && !blk[id - bww]) { s += B[id - bww]; c++; }
           if (j < bwh - 1 && !blk[id + bww]) { s += B[id + bww]; c++; }
           B2[id] = src[id] * (1 - BOUNCE_K) + (c ? (BOUNCE_K * s) / c : 0);
+          if (check) delta = Math.max(delta, Math.abs(B2[id] - B[id]));
         }
       [B, B2] = [B2, B];
+      if (check && delta < 2e-5) { this.lastIters = it + 1; break; }
+      this.lastIters = it + 1;
       if (it % 20 === 19) yield;
     }
     dilate(B, blk, bww, bwh, fixed);
@@ -289,11 +341,15 @@ export class LightField {
     return { occ, fixtures, vis, view, area, w, R, W, FL, FS, SOL, bw, B, dw, D, full };
   }
 
-  /** Make a patch current. With `fade`, the previous light map is kept for a cross-fade. */
-  apply(p: LightPatch, fade = true) {
+  /**
+   * Make a patch current, cross-fading the texels it changes over `dur` seconds from `now`
+   * (0 = at once). Each changed texel fades from what it shows at `now`.
+   */
+  apply(p: LightPatch, dur: number, now: number) {
     this.occ = p.occ;
     this.fixtures = p.fixtures;
     this.vis = p.vis;
+    this.prevView = this.view;
     this.view = p.view;
     const ww = p.w.i1 - p.w.i0 + 1;
     for (let j = p.w.j0; j <= p.w.j1; j++)
@@ -305,32 +361,35 @@ export class LightField {
     for (let j = p.bw.j0; j <= p.bw.j1; j++) for (let i = p.bw.i0; i <= p.bw.i1; i++) this.B[j * BN + i] = p.B[(j - p.bw.j0) * bww + (i - p.bw.i0)];
     const dww = p.dw.i1 - p.dw.i0 + 1;
     for (let j = p.dw.j0; j <= p.dw.j1; j++) for (let i = p.dw.i0; i <= p.dw.i1; i++) this.D[j * MAP_N + i] = p.D[(j - p.dw.j0) * dww + (i - p.dw.i0)];
-    // textures: previous <- current, then write the changed area (bounce window is the largest)
+    // textures, over the changed area (the bounce window is the largest): previous := what is on
+    // screen now, current := the new light, and the texel's fade restarts
     const cur = this.texture.image.data as unknown as Uint16Array;
-    (this.prev.image.data as unknown as Uint16Array).set(cur);
-    this.prev.needsUpdate = true;
-    const toH = THREE.DataUtils.toHalfFloat;
+    const prv = this.prev.image.data as unknown as Uint16Array;
+    const fade = this.fadeTexture.image.data as unknown as Float32Array;
+    const toH = THREE.DataUtils.toHalfFloat, fromH = THREE.DataUtils.fromHalfFloat;
     const fd = this.flickTexture.image.data as unknown as Uint16Array;
     const tw = p.full ? { i0: 0, j0: 0, i1: MAP_N - 1, j1: MAP_N - 1 } : { i0: Math.max(0, p.bw.i0 * 2), j0: Math.max(0, p.bw.j0 * 2), i1: Math.min(MAP_N - 1, p.bw.i1 * 2 + 1), j1: Math.min(MAP_N - 1, p.bw.j1 * 2 + 1) };
     for (let j = tw.j0; j <= tw.j1; j++)
       for (let i = tw.i0; i <= tw.i1; i++) {
         const id = j * MAP_N + i;
+        const t0 = fade[id * 2], fd0 = fade[id * 2 + 1];
+        let k = fd0 <= 0 ? 1 : Math.min(1, Math.max(0, (now - t0) / fd0));
+        k = k * k * (3 - 2 * k);
+        for (let c = 0; c < 4; c++) { const a = fromH(prv[id * 4 + c]), b = fromH(cur[id * 4 + c]); prv[id * 4 + c] = toH(a + (b - a) * k); }
         cur[id * 4] = toH(this.R[id]);
         cur[id * 4 + 1] = toH(sampleBilinear(this.B, BN, (i + 0.5) / 2 - 0.5, (j + 0.5) / 2 - 0.5));
         cur[id * 4 + 2] = toH(this.D[id]);
         cur[id * 4 + 3] = toH(this.W[id]);
+        if (dur <= 0) for (let c = 0; c < 4; c++) prv[id * 4 + c] = cur[id * 4 + c];
+        fade[id * 2] = now; fade[id * 2 + 1] = dur;
         fd[id * 4] = toH(this.FL[id]);
         fd[id * 4 + 1] = toH(this.FS[id]);
       }
     this.texture.needsUpdate = true;
-    this.flickTexture.needsUpdate = true;
-    if (!fade) { (this.prev.image.data as unknown as Uint16Array).set(cur); }
-  }
-
-  /** End of a cross-fade: previous := current. */
-  settle() {
-    (this.prev.image.data as unknown as Uint16Array).set(this.texture.image.data as unknown as Uint16Array);
     this.prev.needsUpdate = true;
+    this.flickTexture.needsUpdate = true;
+    this.fadeTexture.needsUpdate = true;
+    if (dur > 0) this.fadeEnd = Math.max(this.fadeEnd, now + dur);
   }
 }
 

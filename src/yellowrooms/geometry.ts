@@ -64,13 +64,16 @@ class Builder {
   tag: MoveTag = null;
   /** where to evaluate the previous light for the current element (creeping wall: its start position) */
   map0: ((p: V3) => V3) | null = null;
+  /** where to evaluate the current light (creeping wall: where it will stand when it stops) */
+  map1: ((p: V3) => V3) | null = null;
   constructor(private lv: LightView, private lv0: LightView | null, private solids: SolidIndex) {}
 
   vert(p: V3, n: V3) {
     this.pos.push(p[0], p[1], p[2]);
     this.nor.push(n[0], n[1], n[2]);
     const py = Math.min(CEIL - 0.03, Math.max(0.02, p[1]));
-    const e = this.lv.direct(p[0] + n[0] * 0.05, py, p[2] + n[2] * 0.05, n[0], n[1], n[2]);
+    const p1 = this.map1 ? this.map1(p) : p;
+    const e = this.lv.direct(p1[0] + n[0] * 0.05, py, p1[2] + n[2] * 0.05, n[0], n[1], n[2]);
     this.light.push(e);
     this.warm.push(this.lv.last.warm);
     // flicker: occluded contribution and its slot (slot + 1, 0 = none)
@@ -201,7 +204,7 @@ function endInfo(si: SolidIndex, w: Wall, self: Rect, end: 0 | 1): { ext: number
 
 /** What a region renders: its walls, arch walls and pillars. */
 export interface WallSet { walls: Wall[]; archWalls: ArchWall[]; pillars: Pillar[] }
-export interface Moving { wall: number; tag: MoveTag; map0: ((p: V3) => V3) | null }
+export interface Moving { wall: number; tag: MoveTag; map0: ((p: V3) => V3) | null; map1?: ((p: V3) => V3) | null }
 
 export function buildWalls(L: WallSet, light: LightView, light0: LightView | null, si: SolidIndex, moving: Moving | null = null) {
   const walls = new Builder(light, light0, si);
@@ -224,11 +227,13 @@ export function buildWalls(L: WallSet, light: LightView, light0: LightView | nul
     const mv = moving && moving.wall === k ? moving : null;
     walls.tag = base.tag = mv ? mv.tag : null;
     walls.map0 = base.map0 = mv ? mv.map0 : null;
+    walls.map1 = base.map1 = mv ? mv.map1 ?? null : null;
     boxSides(walls, si, x0, z0, x1, z1, 0, CEIL, WALL_ROWS, skip);
     addBase(x0, z0, x1, z1, skip);
   });
   walls.tag = base.tag = null;
   walls.map0 = base.map0 = null;
+  walls.map1 = base.map1 = null;
 
   for (const p of L.pillars) {
     const s = p.s / 2;

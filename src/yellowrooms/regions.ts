@@ -8,15 +8,18 @@ import { Moving, SolidIndex, buildFloor, buildHousings, buildPits, buildTroffers
 import { SharedUniforms, Textures, wallMaterial } from './materials';
 import { Adapter, Job, movedWall } from './world/director';
 import { blockRects, grow, rectsOverlap } from './world/geom';
-import { contentBounds, World } from './world/world';
+import { allFixtures, contentBounds, World } from './world/world';
+import type { PassageKit } from './passages';
 import type { Motion, RegionContent } from './world/types';
 
 interface Group {
   group: THREE.Group;
   move: { value: THREE.Vector4 };
   motion: Motion | null;
-  /** built with old != new light (needs settling after the fade) */
-  fading: boolean;
+  /** this group's own cross-fade from its previous to its current light (vertex light, tubes) */
+  mix: { value: number };
+  fadeStart: number;
+  fadeDur: number;
 }
 
 interface Prepared {
@@ -39,15 +42,17 @@ const baseColor = new THREE.Color('#b9a57c');
 
 export class RegionRenderer {
   groups = new Map<number, Group>();
-  private fadeT = 1;
-  private fadeDur = 1;
+  /** renderer clock (s): drives every light cross-fade */
+  time = 0;
   root = new THREE.Group();
   stats = { prepares: 0, lastPrepareMs: 0, rebuilt: 0 };
 
-  constructor(private world: World, private field: LightField, private U: SharedUniforms, private tex: Textures, private m: SharedMaterials) {}
+  constructor(private world: World, private field: LightField, private U: SharedUniforms, private tex: Textures, private m: SharedMaterials, private kit: PassageKit | null = null) {}
+
+  private passagesChanged() { this.kit?.setCuts([...this.world.passages().values()].map((v) => v.p)); }
 
   private contentOf(idx: number, replace?: Map<number, RegionContent>): RegionContent {
-    if (idx === SHELL) return { walls: this.world.shell, archWalls: [], pillars: [], holes: [], fixtures: [], rooms: [] };
+    if (idx === SHELL) return { walls: this.world.shell, archWalls: [], pillars: [], holes: [], passages: [], fixtures: [], rooms: [] };
     return replace?.get(idx) ?? this.world.regions[idx].content;
   }
 
@@ -67,21 +72,27 @@ export class RegionRenderer {
 
   private buildGroup(idx: number, content: RegionContent, lv: LightView, lv0: LightView | null, si: SolidIndex, motion: Motion | null, moving: Moving | null, before: Fixture[] | null): Group {
     const move = { value: new THREE.Vector4() };
+    const mix = { value: lv0 ? 0 : 1 };
     const group = new THREE.Group();
     const { walls, baseboards } = buildWalls(content, lv, lv0, si, moving);
-    const wm = new THREE.Mesh(walls, wallMaterial(this.U, this.tex, null, move));
-    const bm = new THREE.Mesh(baseboards, wallMaterial(this.U, this.tex, baseColor, move));
+    const own = (m: THREE.ShaderMaterial) => { m.uniforms.uLightMix = mix; return m; };
+    const wm = new THREE.Mesh(walls, own(wallMaterial(this.U, this.tex, null, move)));
+    const bm = new THREE.Mesh(baseboards, own(wallMaterial(this.U, this.tex, baseColor, move)));
     group.add(wm, bm);
     if (content.fixtures.length) {
       group.add(buildHousings(content.fixtures, this.m.housing));
-      group.add(buildTroffers(content.fixtures, this.m.troffer, before));
+      const t = this.m.troffer as THREE.ShaderMaterial;
+      const tm = new THREE.ShaderMaterial({ uniforms: { ...t.uniforms, uLightMix: mix }, vertexShader: t.vertexShader, fragmentShader: t.fragmentShader });
+      tm.userData.own = true;
+      group.add(buildTroffers(content.fixtures, tm, before));
     }
     if (content.holes.length) {
       const pm = new THREE.Mesh(buildPits(content), this.m.pit);
       group.add(pm);
     }
+    if (this.kit) for (const p of content.passages) group.add(this.kit.build(p, lv, lv0, mix));
     group.userData.region = idx;
-    return { group, move, motion, fading: !!lv0 };
+    return { group, move, motion, mix, fadeStart: 0, fadeDur: 0 };
   }
 
   /** Initial build of every region (and the shell) from the current state. */
@@ -93,6 +104,7 @@ export class RegionRenderer {
       this.groups.set(idx, g);
       this.root.add(g.group);
     }
+    this.passagesChanged();
   }
 
   // ------------------------------------------------------------------ transaction adapter
@@ -100,27 +112,54 @@ export class RegionRenderer {
     return {
       prepare: (job) => this.prepare(job),
       commit: (job, p) => this.commit(job, p as Prepared),
-      busy: () => this.fadeT < 1,
+      // fades run per texel and per group, on their own clocks: nothing has to wait for one
+      busy: () => false,
     };
   }
 
   private *prepare(job: Job): Generator<void, Prepared> {
     const t0 = performance.now();
+    // where seams lead is not geometry: nothing to build
+    if (job.kind === 'topology') return { patch: null, groups: new Map(), mask: null, floor: null };
     const replace = new Map<number, RegionContent>();
     for (const [i, p] of job.props) replace.set(i, p.content);
     const solids = this.world.solids(replace).flatMap(blockRects);
     const si = new SolidIndex(solids);
+    // the light already shows creeping walls where they will stop (see motion-start below)
+    const lightReplace = new Map(replace);
+    for (const r of this.world.regions) {
+      const m = r.index === job.regions[0] && job.kind === 'motion-start' ? job.motion! : r.motion;
+      if (!m || (job.kind === 'motion-end' && job.regions.includes(r.index))) continue;
+      const c = lightReplace.get(r.index) ?? r.content;
+      const walls = c.walls.slice();
+      walls[m.wall] = movedWall(walls[m.wall], m);
+      lightReplace.set(r.index, { ...c, walls });
+    }
+    const lightSolids = this.world.solids(lightReplace).flatMap(blockRects);
     let patch: LightPatch | null = null;
     let lv = this.field.view;
-    if (job.kind !== 'motion-start') {
+    // what is on screen now: the starting point of every cross-fade this job begins
+    const shown = this.field.displayed(this.time);
+    if (job.kind === 'motion-start') {
+      // a creeping wall's light (its shadow on the floor, the light it blocks) is solved once for
+      // where it will stop, then fades in over the whole motion, eased exactly like the motion
+      const r = this.world.regions[job.regions[0]];
+      const m = job.motion!;
+      const w0 = r.content.walls[m.wall], w1 = movedWall(w0, m);
+      const swept = grow({ x0: Math.min(w0.x0, w1.x0), z0: Math.min(w0.z0, w1.z0), x1: Math.max(w0.x1, w1.x1), z1: Math.max(w0.z1, w1.z1) }, 0.3);
+      const fixtures: Fixture[] = [];
+      for (const g of this.world.regions) fixtures.push(...allFixtures(g.content));
+      patch = yield* this.field.patch(lightSolids, fixtures, [swept], true);
+      lv = patch.view;
+    } else if (job.kind !== 'motion-end') {
       const dirty = job.regions.map((i) => {
         const r = this.world.regions[i];
         const b = contentBounds(replace.get(i) ?? r.content, r.rect);
         return grow({ x0: Math.min(b.x0, r.bounds.x0), z0: Math.min(b.z0, r.bounds.z0), x1: Math.max(b.x1, r.bounds.x1), z1: Math.max(b.z1, r.bounds.z1) }, 0.2);
       });
       const fixtures: Fixture[] = [];
-      for (const r of this.world.regions) fixtures.push(...(replace.get(r.index) ?? r.content).fixtures);
-      patch = yield* this.field.patch(solids, fixtures, dirty, job.kind !== 'light');
+      for (const r of this.world.regions) fixtures.push(...allFixtures(replace.get(r.index) ?? r.content));
+      patch = yield* this.field.patch(lightSolids, fixtures, dirty, job.kind !== 'light');
       lv = patch.view;
     }
     // regions to rebuild: the changed ones, and every one whose light changed
@@ -135,28 +174,30 @@ export class RegionRenderer {
       const content = this.contentOf(idx, replace);
       const reg = idx === SHELL ? null : this.world.regions[idx];
       // instant changes happen out of sight: no fade for the changed regions themselves
-      const lv0 = inJob && !job.gradual ? null : this.field.view;
+      let lv0: LightView | null = inJob && !job.gradual ? null : shown;
+      if (job.kind === 'motion-end') lv0 = null; // the light got there while the wall moved
       let motion = reg?.motion ?? null;
       let moving = this.moving(content, motion);
-      if (job.kind === 'motion-start' && inJob) { motion = job.motion!; moving = this.moving(content, motion); }
+      if (job.kind === 'motion-start' && inJob) {
+        motion = job.motion!;
+        moving = this.moving(content, motion);
+        // the moving wall's vertices fade from the light where it starts to the light where it stops
+        const m = motion;
+        const w = content.walls[m.wall];
+        const L0 = w.x1 - w.x0 + (w.z1 - w.z0), horiz = w.z0 === w.z1;
+        if (moving) moving.map1 = m.kind === 'slide'
+          ? (p) => [p[0] + m.dx, p[1], p[2] + m.dz]
+          : (p) => {
+            const s = horiz ? p[0] : p[2];
+            const s1 = m.anchor + (s - m.anchor) * ((L0 + m.ext) / Math.max(0.01, L0));
+            return horiz ? [s1, p[1], p[2]] : [p[0], p[1], s1];
+          };
+      }
       if (job.kind === 'motion-end' && inJob) {
         // the wall now stands where it crept to; its previous light is what it showed while moving
-        const m = job.motion!;
-        const start = reg!.content.walls[m.wall];
-        const end = movedWall(start, m);
+        // the wall now stands where it crept to, already lit for that place
         motion = null;
-        const horiz = start.z0 === start.z1;
-        const L0 = start.x1 - start.x0 + (start.z1 - start.z0), L1 = end.x1 - end.x0 + (end.z1 - end.z0);
-        moving = {
-          wall: m.wall, tag: null,
-          map0: m.kind === 'slide'
-            ? (p) => [p[0] - m.dx, p[1], p[2] - m.dz]
-            : (p) => {
-              const s = horiz ? p[0] : p[2];
-              const s0 = m.anchor + (s - m.anchor) * (L0 / Math.max(0.01, L1));
-              return horiz ? [s0, p[1], p[2]] : [p[0], p[1], s0];
-            },
-        };
+        moving = null;
       }
       const before = lv0 ? (reg?.content.fixtures ?? null) : null;
       groups.set(idx, this.buildGroup(idx, content, lv, lv0, si, motion, moving, before));
@@ -177,13 +218,10 @@ export class RegionRenderer {
   }
 
   private commit(job: Job, p: Prepared) {
-    if (p.patch) {
-      this.field.apply(p.patch, true);
-      this.fadeDur = Math.max(0.1, job.fade);
-      this.fadeT = 0;
-      this.U.uLightMix.value = 0;
-    }
+    const dur = job.kind === 'motion-start' ? job.motion!.duration : job.fade;
+    if (p.patch) this.field.apply(p.patch, dur, this.time);
     for (const [idx, g] of p.groups) {
+      if (g.mix.value < 1) { g.fadeStart = this.time; g.fadeDur = Math.max(0.1, dur); }
       const old = this.groups.get(idx);
       if (old) {
         // carry the creeping offset over so the swap is seamless
@@ -197,15 +235,17 @@ export class RegionRenderer {
     if (job.kind === 'motion-end') for (const i of job.regions) this.groups.get(i)!.move.value.set(0, 0, 0, 0);
     if (p.mask) { (this.m.ceilingMask.image.data as unknown as Uint8Array).set(p.mask); this.m.ceilingMask.needsUpdate = true; }
     if (p.floor) { this.m.floor.geometry.dispose(); this.m.floor.geometry = p.floor; }
+    if (job.kind === 'rebuild') this.passagesChanged();
   }
 
-  /** Per frame: light cross-fade and creeping-wall offsets. */
+  /** Per frame: light cross-fades and creeping-wall offsets. */
   update(dt: number) {
-    if (this.fadeT < 1) {
-      this.fadeT = Math.min(1, this.fadeT + dt / this.fadeDur);
-      const u = this.fadeT;
-      this.U.uLightMix.value = u * u * (3 - 2 * u);
-      if (this.fadeT >= 1) this.settle();
+    this.time += dt;
+    this.U.uTime.value = this.time;
+    for (const g of this.groups.values()) {
+      if (g.mix.value >= 1) continue;
+      const u = Math.min(1, Math.max(0, (this.time - g.fadeStart) / g.fadeDur));
+      g.mix.value = u * u * (3 - 2 * u);
     }
     for (const r of this.world.regions) {
       const g = this.groups.get(r.index);
@@ -217,25 +257,7 @@ export class RegionRenderer {
     }
   }
 
-  /** End of a fade: previous light := current, everywhere. */
-  private settle() {
-    this.field.settle();
-    for (const g of this.groups.values()) {
-      if (!g.fading) continue;
-      g.group.traverse((o) => {
-        const geo = (o as THREE.Mesh).geometry as THREE.BufferGeometry | undefined;
-        if (!geo) return;
-        const a = geo.getAttribute('aLight'), a0 = geo.getAttribute('aLight0');
-        if (a && a0) { (a0.array as Float32Array).set(a.array as Float32Array); a0.needsUpdate = true; }
-        const i = geo.getAttribute('aIntensity'), i0 = geo.getAttribute('aIntensity0');
-        if (i && i0) { (i0.array as Float32Array).set(i.array as Float32Array); i0.needsUpdate = true; }
-      });
-      g.fading = false;
-    }
-    this.U.uLightMix.value = 1;
-  }
-
-  fading() { return this.fadeT < 1; }
+  fading() { return this.time < this.field.fadeEnd || [...this.groups.values()].some((g) => g.mix.value < 1); }
 }
 
 function dispose(g: THREE.Object3D) {
@@ -243,6 +265,7 @@ function dispose(g: THREE.Object3D) {
     const m = o as THREE.Mesh;
     if (m.geometry) m.geometry.dispose();
     // wall/baseboard materials are per region; the shared ones are not disposed
-    if (m.material && (m.material as THREE.ShaderMaterial).uniforms?.uMove) (m.material as THREE.Material).dispose();
+    const mat = m.material as THREE.ShaderMaterial | undefined;
+    if (mat && (mat.uniforms?.uMove || mat.userData.own) && !mat.userData.shared) mat.dispose();
   });
 }

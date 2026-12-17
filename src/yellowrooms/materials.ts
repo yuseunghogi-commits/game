@@ -19,6 +19,10 @@ export interface SharedUniforms {
   uLight: { value: THREE.Texture };
   /** light before the latest change, cross-faded into uLight by uLightMix */
   uLightPrev: { value: THREE.Texture };
+  /** per-texel fade (start, duration) of the light map, and the clock it runs on */
+  uFade: { value: THREE.Texture };
+  uTime: { value: number };
+  /** vertex light / tube intensity cross-fade; each region group has its own */
   uLightMix: { value: number };
   uFlickTex: { value: THREE.Texture };
   uMacro: { value: THREE.Texture };
@@ -31,12 +35,21 @@ export interface SharedUniforms {
   uKW: { value: number };
   uCool: { value: THREE.Color };
   uWarm: { value: THREE.Color };
+  /** light of the canonical (closed, at the origin) service passage, in its local frame */
+  uCanon: { value: THREE.Texture };
+  /** floor/ceiling rectangles taken over by service passages (x0, z0, x1, z1) */
+  uCut: { value: THREE.Vector4[] };
+  uCutN: { value: number };
 }
 
-export function sharedUniforms(t: Textures & { lightPrev?: THREE.Texture }): SharedUniforms {
+export const MAX_CUTS = 16;
+
+export function sharedUniforms(t: Textures & { lightPrev?: THREE.Texture; fade?: THREE.Texture }): SharedUniforms {
   return {
     uLight: { value: t.light },
     uLightPrev: { value: t.lightPrev ?? t.light },
+    uFade: { value: t.fade ?? t.light },
+    uTime: { value: 0 },
     uLightMix: { value: 1 },
     uFlickTex: { value: t.flick },
     uMacro: { value: t.macro },
@@ -49,13 +62,17 @@ export function sharedUniforms(t: Textures & { lightPrev?: THREE.Texture }): Sha
     // old tubes: between a faintly green-white and a yellowed, warmer white
     uCool: { value: new THREE.Color(0.97, 0.96, 0.84) },
     uWarm: { value: new THREE.Color(1.0, 0.88, 0.66) },
+    uCanon: { value: t.light },
+    uCut: { value: Array.from({ length: MAX_CUTS }, () => new THREE.Vector4()) },
+    uCutN: { value: 0 },
   };
 }
 
 const COMMON = /* glsl */ `
 uniform sampler2D uLight;
 uniform sampler2D uLightPrev;
-uniform float uLightMix;
+uniform sampler2D uFade;
+uniform float uTime;
 uniform sampler2D uFlickTex;
 uniform sampler2D uMacro;
 uniform float uFlickD[${FLICKER_SLOTS}];
@@ -70,7 +87,39 @@ varying vec3 vWorld;
 const float CEIL = ${CEIL.toFixed(3)};
 const float HALFW = ${HALF.toFixed(1)};
 vec2 muv(vec2 xz) { return (xz + HALFW) / (2.0 * HALFW); }
-vec4 lmap(vec2 xz) { vec2 u = muv(xz); return mix(texture2D(uLightPrev, u), texture2D(uLight, u), uLightMix); }
+vec4 lmapW(vec2 xz) {
+  vec2 u = muv(xz);
+  vec2 f = texture2D(uFade, u).rg;
+  float k = f.g <= 0.0 ? 1.0 : clamp((uTime - f.r) / f.g, 0.0, 1.0);
+  return mix(texture2D(uLightPrev, u), texture2D(uLight, u), k * k * (3.0 - 2.0 * k));
+}
+#ifdef CANON
+// Service passage, shaded in its own frame: vWorld is the local position (u, y, v), vReal the
+// world position, vAxes the world directions of local u and v. Light is the passage's canonical
+// light wherever the seam can be seen from, blending into the world's light toward the mouths.
+uniform sampler2D uCanon;
+varying vec3 vReal;
+varying vec4 vAxes;
+vec2 toW(vec2 d) { return d.x * vAxes.xy + d.y * vAxes.zw; }
+vec2 wxz(vec2 xz) { return vReal.xz + toW(xz - vWorld.xz); }
+float canonW(vec2 q) {
+  if (abs(q.y) < ${(0.5 * 1.8).toFixed(2)}) return 1.0;
+  if (q.y > 0.0) return q.x < 0.0 ? 1.0 : 1.0 - smoothstep(0.0, 2.6, q.x);
+  return q.x > ${(4.8).toFixed(2)} ? 1.0 : smoothstep(${(4.8 - 2.6).toFixed(2)}, ${(4.8).toFixed(2)}, q.x);
+}
+vec4 lmap(vec2 xz) {
+  float k = canonW(xz);
+  vec4 c = texture2D(uCanon, muv(xz));
+  if (k >= 1.0) return c;
+  return mix(lmapW(wxz(xz)), c, k);
+}
+vec3 camPos() { vec3 d = cameraPosition - vReal; return vWorld + vec3(dot(d.xz, vAxes.xy), d.y, dot(d.xz, vAxes.zw)); }
+#define FOGPOS vReal
+#else
+vec4 lmap(vec2 xz) { return lmapW(xz); }
+vec3 camPos() { return cameraPosition; }
+#define FOGPOS vWorld
+#endif
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 vec3 tint(float w) { return mix(uCool, uWarm, clamp(w, 0.0, 1.0)); }
 float slotDelta(float slot1) {
@@ -79,12 +128,47 @@ float slotDelta(float slot1) {
   return d;
 }
 // baked, wall-occluded flicker term for a floor-level point
+#ifdef CANON
+float flickFloor(vec2 xz) { float k = canonW(xz); if (k >= 1.0) return 0.0; vec2 f = texture2D(uFlickTex, muv(wxz(xz))).rg; return (1.0 - k) * f.r * slotDelta(f.g); }
+#else
 float flickFloor(vec2 xz) { vec2 f = texture2D(uFlickTex, muv(xz)).rg; return f.r * slotDelta(f.g); }
+#endif
+uniform vec4 uCut[${MAX_CUTS}];
+uniform float uCutN;
+// the shared floor and ceiling leave the service passages to their own surfaces
+void cutPassages(vec2 xz) {
+#ifndef CANON
+  for (int i = 0; i < ${MAX_CUTS}; i++) {
+    if (float(i) >= uCutN) break;
+    vec4 r = uCut[i];
+    if (xz.x > r.x && xz.x < r.z && xz.y > r.y && xz.y < r.w) discard;
+  }
+#endif
+}
 vec3 fog(vec3 col) {
-  float d = length(vWorld - cameraPosition);
+  float d = length(FOGPOS - cameraPosition);
   float f = 1.0 - exp(-pow(d * uFogDensity, 2.0));
   return mix(col, uFogColor, f);
 }
+`;
+
+// world position, or for a service passage the local frame plus the world position and axes
+const CANON_DECL = /* glsl */ `
+#ifdef CANON
+varying vec3 vReal;
+varying vec4 vAxes;
+#endif
+`;
+const CANON_SET = /* glsl */ `
+#ifdef CANON
+  vReal = wp.xyz;
+  vAxes = vec4(modelMatrix[0].x, modelMatrix[0].z, modelMatrix[2].x, modelMatrix[2].z);
+  vWorld = transpose(mat3(modelMatrix)) * (wp.xyz - modelMatrix[3].xyz);
+  vNormal = normalize(transpose(mat3(modelMatrix)) * (mat3(modelMatrix) * normal));
+#else
+  vWorld = wp.xyz;
+  vNormal = normalize(mat3(modelMatrix) * normal);
+#endif
 `;
 
 const VERT = /* glsl */ `
@@ -103,12 +187,12 @@ varying float vDirect;
 varying float vAO;
 varying float vWarm;
 varying vec2 vFlick;
+CANON_DECL
 void main() {
   vec3 pos = position;
   if (aMove.x > 0.5) pos += vec3(uMove.x, 0.0, uMove.y) + vec3(uMove.z, 0.0, uMove.w) * aMove.y;
   vec4 wp = modelMatrix * vec4(pos, 1.0);
-  vWorld = wp.xyz;
-  vNormal = normalize(mat3(modelMatrix) * normal);
+  CANON_VARYINGS
   vDirect = mix(aLight0, aLight, uLightMix);
   vAO = aAO;
   vWarm = aWarm;
@@ -120,10 +204,10 @@ void main() {
 const PLAIN_VERT = /* glsl */ `
 varying vec3 vWorld;
 varying vec3 vNormal;
+CANON_DECL
 void main() {
   vec4 wp = modelMatrix * vec4(position, 1.0);
-  vWorld = wp.xyz;
-  vNormal = normalize(mat3(modelMatrix) * normal);
+  CANON_VARYINGS
   gl_Position = projectionMatrix * viewMatrix * wp;
 }
 `;
@@ -134,8 +218,18 @@ const OUT = /* glsl */ `
   #include <colorspace_fragment>
 `;
 
+const expand = (v: string) => v.replace('CANON_DECL', CANON_DECL).replace('CANON_VARYINGS', CANON_SET);
+
 function mat(u: Record<string, THREE.IUniform>, frag: string, vert = VERT): THREE.ShaderMaterial {
-  return new THREE.ShaderMaterial({ uniforms: u, vertexShader: vert, fragmentShader: frag });
+  return new THREE.ShaderMaterial({ uniforms: u, vertexShader: expand(vert), fragmentShader: frag });
+}
+
+/**
+ * The same material, shaded in a service passage's local frame (see world/passage.ts). Uniform
+ * objects are shared with the original, so global state (light, flicker, fades) still applies.
+ */
+export function canonical(m: THREE.ShaderMaterial, extra: Record<string, THREE.IUniform> = {}): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({ uniforms: { ...m.uniforms, ...extra }, vertexShader: m.vertexShader, fragmentShader: m.fragmentShader, defines: { CANON: '' } });
 }
 
 // ------------------------------------------------------------------ carpet
@@ -148,6 +242,7 @@ uniform sampler2D uMap;
 varying vec3 vNormal;
 void main() {
   vec3 p = vWorld;
+  cutPassages(p.xz);
   vec4 L = lmap(p.xz);
   // loop pile at three scales so neither the 0.4 m tile nor one noise reads as a pattern
   vec3 c = texture2D(uMap, p.xz / 0.4).rgb;
@@ -157,10 +252,15 @@ void main() {
   c *= 0.93 + 0.14 * fine / max(0.25, dot(c, vec3(0.333)));
   // broadloom laid in 3.66 m strips; neighbouring strips run with opposite pile direction,
   // so they shade differently with the viewing angle, with a faint seam between them
+#ifdef CANON
+  // a passage's carpet is laid with a strip centred on lane B (not a seam down its middle)
+  float sz = (p.z + 1.83) / 3.66;
+#else
   float sz = p.z / 3.66;
+#endif
   float strip = floor(sz);
   float dir = mod(strip, 2.0) < 1.0 ? 1.0 : -1.0;
-  vec2 view = normalize(cameraPosition.xz - p.xz + 1e-4);
+  vec2 view = normalize(camPos().xz - p.xz + 1e-4);
   c *= 1.0 + 0.035 * dir * view.x + 0.03 * (hash12(vec2(strip, 3.0)) - 0.5);
   float sd = min(fract(sz), 1.0 - fract(sz)) * 3.66;
   c *= 1.0 - 0.07 * (1.0 - smoothstep(0.0, 0.008, sd));
@@ -259,7 +359,13 @@ uniform sampler2D uMask;
 varying vec3 vNormal;
 void main() {
   vec3 p = vWorld;
+  cutPassages(p.xz);
+#ifdef CANON
+  // a passage's grid is laid from its lane centrelines, so its troffers sit between the bars
+  vec2 uv = (p.xz + vec2(0.0, 0.3)) / 0.6;
+#else
   vec2 uv = p.xz / 0.6;
+#endif
   vec2 id = floor(uv);
   // tiles replaced by a recessed troffer are open (the T-bar edge stays)
   vec2 fr = fract(uv);
@@ -320,9 +426,19 @@ varying vec2 vUv;
 varying float vI;
 varying float vSlot;
 varying float vTW;
+#ifdef CANON
+varying vec3 vReal;
+varying vec4 vAxes;
+#endif
 void main() {
   vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
+#ifdef CANON
+  vReal = wp.xyz;
+  vAxes = vec4(modelMatrix[0].x, modelMatrix[0].z, modelMatrix[2].x, modelMatrix[2].z);
+  vWorld = transpose(mat3(modelMatrix)) * (wp.xyz - modelMatrix[3].xyz);
+#else
   vWorld = wp.xyz;
+#endif
   vUv = uv;
   vI = mix(aIntensity0, aIntensity, uLightMix);
   vSlot = aSlot;

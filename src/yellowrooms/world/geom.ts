@@ -5,6 +5,7 @@
 import { ArchWall, HALF, Pillar, Rect, WALL_T, Wall } from '../layout';
 import { archSolids } from '../lighting';
 import type { RegionContent } from './types';
+import { passageSolids } from './passage';
 
 export interface Solid {
   x0: number; z0: number; x1: number; z1: number; // centreline
@@ -27,8 +28,11 @@ export const archSolid = (aw: ArchWall, owner: number): Solid =>
     : { x0: aw.at, z0: aw.a, x1: aw.at, z1: aw.b, t: aw.t, kind: 'arch', owner, piers: archSolids(aw) };
 export const pillarSolid = (p: Pillar, owner: number): Solid => ({ x0: p.x, z0: p.z, x1: p.x, z1: p.z, t: p.s, kind: 'pillar', owner });
 
-export function contentSolids(c: RegionContent, owner: number): Solid[] {
-  return [...c.walls.map((w) => wallSolid(w, owner)), ...c.archWalls.map((a) => archSolid(a, owner)), ...c.pillars.map((p) => pillarSolid(p, owner))];
+export function contentSolids(c: Partial<RegionContent> & Pick<RegionContent, 'walls' | 'archWalls' | 'pillars'>, owner: number): Solid[] {
+  return [
+    ...c.walls.map((w) => wallSolid(w, owner)), ...c.archWalls.map((a) => archSolid(a, owner)), ...c.pillars.map((p) => pillarSolid(p, owner)),
+    ...(c.passages ?? []).flatMap((p) => passageSolids(p, owner)),
+  ];
 }
 
 export const rectOf = (s: Solid): Rect => ({ x0: s.x0 - s.t / 2, z0: s.z0 - s.t / 2, x1: s.x1 + s.t / 2, z1: s.z1 + s.t / 2 });

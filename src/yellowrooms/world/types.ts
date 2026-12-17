@@ -12,8 +12,27 @@ export type Persistence =
   | 'transient' // reconstructed once the player has left its zone
   | 'permanent'; // never changes again
 
+/**
+ * A folded service passage: mouth A -> lane A -> U-turn -> lane B -> U-turn -> lane C -> mouth C.
+ * Every passage has the same interior, so the middle of lane B (the seam) can lead into another
+ * passage's lane B without anything visible changing; where it leads is topology, not geometry.
+ */
+export interface Passage {
+  id: string;
+  /** world position of the local origin (lane B starts at u = 0) */
+  x: number;
+  z: number;
+  /** quarter turns: local (u, v) -> world */
+  rot: 0 | 1 | 2 | 3;
+  /** where each mouth opens: at the end of its lane, or in the long side wall */
+  mouthA: 'end' | 'side';
+  mouthC: 'end' | 'side';
+}
+
 export interface RegionContent {
   walls: Wall[];
+  /** service passages (their walls are part of the region's solids) */
+  passages: Passage[];
   archWalls: ArchWall[];
   pillars: Pillar[];
   holes: Hole[];
@@ -76,6 +95,6 @@ export interface RegionState {
 
 export interface WorldEvent {
   t: number;
-  type: 'commit' | 'warning' | 'phenomenon' | 'motion-start' | 'motion-end' | 'zone-exit' | 'abort';
+  type: 'commit' | 'warning' | 'phenomenon' | 'motion-start' | 'motion-end' | 'zone-exit' | 'abort' | 'topology' | 'teleport';
   detail: Record<string, unknown>;
 }

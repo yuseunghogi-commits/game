@@ -9,9 +9,15 @@ import { buildLayout } from './layout';
 import { placeFixtures, solidRects } from './lighting';
 import { LightField } from './lightfield';
 import { RegionRenderer } from './regions';
-import { World } from './world/world';
+import { World, allFixtures } from './world/world';
 import { Director } from './world/director';
 import { blockRects } from './world/geom';
+import { avoidIndices, buildWorld } from './world/setup';
+import { Collider } from './world/collide';
+import { SEAM, footprint, toWorld } from './world/passage';
+import { crossSeam } from './world/traverse';
+import { visibleRegions } from './world/visibility';
+import { PassageKit } from './passages';
 import { Ambience } from './audio';
 import { carpetTexture, ceilingTexture, macroNoiseTexture, trofferTexture, wallpaperTexture } from './textures';
 import { FLICKER_SLOTS, carpetMaterial, ceilingMaterial, housingMaterial, pitMaterial, sharedUniforms, trofferMaterial } from './materials';
@@ -42,9 +48,12 @@ async function main() {
 
   // --- environment: the initial layout, imported as the starting state of the region system
   const layout = buildLayout();
-  const fixtures = placeFixtures(layout, solidRects(layout));
-  const world = World.fromLayout(layout, fixtures);
-  const field = new LightField(world.solids().flatMap(blockRects), fixtures);
+  const seed = params.has('seed') ? Number(params.get('seed')) : 20190513;
+  // the authored layout, repaired to the joint/clearance rule, with service passages and their
+  // initial topology (the regions the opening view looks into are left as authored)
+  const { world, repair } = buildWorld(layout, placeFixtures(layout, solidRects(layout)), seed, avoidIndices(World.fromLayout(layout, [])));
+  const fixtures = world.regions.flatMap((r) => r.content.fixtures);
+  const field = new LightField(world.solids().flatMap(blockRects), world.regions.flatMap((r) => allFixtures(r.content)));
   const tex = {
     wall: wallpaperTexture(),
     carpet: carpetTexture(),
@@ -53,6 +62,7 @@ async function main() {
     macro: macroNoiseTexture(),
     light: field.texture,
     lightPrev: field.prev,
+    fade: field.fadeTexture,
     flick: field.flickTexture,
   };
   for (const t of [tex.wall, tex.carpet, tex.ceiling]) t.anisotropy = Math.min(16, maxAniso);
@@ -66,13 +76,13 @@ async function main() {
   const ceiling = new THREE.Mesh(buildCeiling(), ceilingMaterial(U, tex, mask));
   scene.add(ceiling);
   const troffer = trofferMaterial(U, tex);
-  const regions = new RegionRenderer(world, field, U, tex, { troffer: troffer.material, housing: housingMaterial(U), pit: pitMat, ceilingMask: mask, floor });
+  const kit = new PassageKit(U, tex, new THREE.Color('#b9a57c'));
+  const regions = new RegionRenderer(world, field, U, tex, { troffer: troffer.material, housing: housingMaterial(U), pit: pitMat, ceilingMask: mask, floor }, kit);
   regions.buildAll();
   scene.add(regions.root);
   scene.traverse((o) => (o.frustumCulled = false));
 
   // --- spatial reconstruction
-  const seed = params.has('seed') ? Number(params.get('seed')) : 20190513;
   const rate = params.has('fast') ? Number(params.get('fast') || 8) : 1;
   const hfov = () => 2 * Math.atan(Math.tan((camera.fov * Math.PI) / 360) * camera.aspect);
   const director = new Director(world, regions.adapter(), { seed, rate, hfov: hfov(), enabled: !params.has('still') });
@@ -123,6 +133,60 @@ async function main() {
     spec.set(x, z, yaw, pitch ?? 0);
   }
 
+  // walls are walls (the passages depend on it); ?noclip for free inspection
+  const collider = new Collider(world);
+  if (!params.has('noclip')) spec.mover = (x, z, dx, dz) => collider.move(x, z, dx, dz);
+
+  /**
+   * After a move from (ax, az): if it crossed a passage's seam, continue in the passage the seam
+   * leads to. Same local position and heading there, so the picture does not change.
+   */
+  let crossings = 0;
+  const seam = (ax: number, az: number) => {
+    const c = camera.position;
+    const x = crossSeam(world, ax, az, { x: c.x, z: c.z, yaw: spec.yaw });
+    if (!x) return;
+    spec.carry(x.pose.x, x.pose.z, x.pose.yaw);
+    director.teleport(x.from, x.to, x.pose);
+    crossings++;
+    cull(true);
+  };
+
+  // --- streaming: region groups outside everything the camera could see within the next moment
+  // are hidden (and after a while their GPU buffers are released; logical state is untouched)
+  const shown = new Map<number, number>(); // region -> last time it was needed
+  const released = new Set<number>();
+  let cullAcc = 0;
+  const cullOn = !params.has('nocull');
+  const cull = (force = false) => {
+    if (!cullOn) return;
+    if (!force && (cullAcc += 1 / 60) < 0.1) return;
+    cullAcc = 0;
+    const c = camera.position;
+    const need = visibleRegions(world.occ, director.cells, { x: c.x, z: c.z, yaw: spec.yaw, hfov: Math.PI * 2 }, world.regions.length, 0);
+    const here = world.regionAt(c.x, c.z);
+    for (const n of [here, ...world.neighbours(here)]) need[n.index] = 1;
+    // the plan camera sees the whole floor
+    if (renderPass.camera === top) need.fill(1);
+    // a seam can put the camera elsewhere: what is past it is preloaded
+    if (director.inPassage) for (const q of [world.topo.next(director.inPassage), world.topo.prev(director.inPassage)]) {
+      const r = world.passage(q)?.region;
+      if (r !== undefined) { need[r] = 1; for (const n of world.neighbours(world.regions[r])) need[n.index] = 1; }
+    }
+    for (const [idx, g] of regions.groups) {
+      if (idx < 0) continue;
+      if (need[idx] || director.visible[idx]) shown.set(idx, time);
+      const on = time - (shown.get(idx) ?? -1e9) < 0.5;
+      g.group.visible = on;
+      if (on) released.delete(idx);
+      else if (time - (shown.get(idx) ?? 0) > 30 && !released.has(idx)) {
+        g.group.traverse((o) => { const m = o as THREE.Mesh; if (m.geometry) m.geometry.dispose(); });
+        released.add(idx);
+      }
+    }
+  };
+  let time = 0;
+
   director.update(0, { x: camera.position.x, z: camera.position.z, yaw: spec.yaw }, 0);
 
   // hooks for automated screenshots and checks
@@ -142,7 +206,37 @@ async function main() {
     world,
     director,
     events: () => director.events,
-    trigger: (id: string, regionIds?: string[]) => director.trigger(id, { regions: regionIds?.map((x) => world.region(x).index) })?.uid ?? null,
+    trigger: (id: string, regionIds?: string[], passageIds?: string[]) => director.trigger(id, { regions: regionIds?.map((x) => world.region(x).index), passages: passageIds })?.uid ?? null,
+    repair,
+    passages: () => [...world.passages().values()].map(({ p, region }) => ({ ...p, region: world.regions[region].id, next: world.topo.next(p.id), prev: world.topo.prev(p.id) })),
+    topology: () => ({ links: world.topo.links(), log: world.topo.log, version: world.topo.version }),
+    /** stand in passage `id` at local (u, v) facing local heading `a` (0 = +u) */
+    inPassage: (id: string, u = SEAM, v = 0, a = 0, pitch = 0) => {
+      const p = world.passage(id)!.p;
+      const [x, z] = toWorld(p, u, v);
+      // local heading a -> world forward
+      const [fx, fz] = toWorld({ ...p, x: 0, z: 0 }, Math.cos(a), Math.sin(a));
+      spec.set(x, z, Math.atan2(-fx, -fz), pitch);
+      director.teleport(id, id, { x, z, yaw: spec.yaw });
+      cull(true);
+    },
+    /** walk: one movement step exactly as a frame does it (collision, then seam) */
+    move: (dx: number, dz: number) => {
+      const c = camera.position;
+      const ax = c.x, az = c.z;
+      const [x, z] = params.has('noclip') ? [ax + dx, az + dz] : collider.move(ax, az, dx, dz);
+      c.x = x; c.z = z;
+      seam(ax, az);
+      cull(true);
+    },
+    crossings: () => crossings,
+    /** turn without moving */
+    look: (yaw: number, pitch = 0) => { spec.yaw = yaw; spec.pitch = pitch; camera.rotation.set(pitch, yaw, 0, 'YXZ'); },
+    toWorld: (id: string, u: number, v: number) => toWorld(world.passage(id)!.p, u, v),
+    /** plan overlay for the top view: passages, where their seams lead, and an optional path */
+    plan: (on: boolean, path: [number, number][] = [], marks: { x: number; z: number; label: string }[] = []) => planOverlay(on, world, path, marks),
+    cull: () => cull(true),
+    pose: () => ({ x: camera.position.x, z: camera.position.z, yaw: spec.yaw, region: world.regionAt(camera.position.x, camera.position.z).id, inPassage: director.inPassage }),
     /** advance the simulation (and renderer work) without waiting for frames */
     step: (dt = 1 / 30, n = 1) => {
       for (let k = 0; k < n; k++) {
@@ -152,19 +246,21 @@ async function main() {
     },
     fading: () => regions.fading(),
     /** switch to the plan view and back (same running state) */
-    topView: (on: boolean) => { renderPass.camera = on ? top : camera; ceiling.visible = !on; },
+    topView: (on: boolean) => { renderPass.camera = on ? top : camera; ceiling.visible = !on; cull(true); },
   };
 
   status.textContent = '';
-  console.info(`[yellowrooms] built in ${(performance.now() - t0).toFixed(0)} ms: ${world.regions.length} regions, ${fixtures.length} fixtures`);
+  console.info(`[yellowrooms] built in ${(performance.now() - t0).toFixed(0)} ms: ${world.regions.length} regions, ${fixtures.length} fixtures, ${world.passages().size} passages; layout repair ${repair.before} -> ${repair.after} defects`);
 
   const clock = new THREE.Clock();
-  let time = 0;
   renderer.setAnimationLoop(() => {
     const f0 = performance.now();
     const dt = Math.min(0.05, clock.getDelta());
     time += dt;
+    const ax = camera.position.x, az = camera.position.z;
     spec.update(dt);
+    seam(ax, az);
+    cull();
     const c = camera.position;
     director.update(dt, { x: c.x, z: c.z, yaw: spec.yaw }, deterministic ? 0 : 7, () => performance.now());
     regions.update(dt);
@@ -205,6 +301,47 @@ main().catch((e) => {
   console.error(e);
 });
 
+let planCanvas: HTMLCanvasElement | null = null;
+/** Drawn over the orthographic plan camera (same mapping: 104 m across the height, z downward). */
+function planOverlay(on: boolean, world: World, path: [number, number][], marks: { x: number; z: number; label: string }[]) {
+  if (!planCanvas) {
+    planCanvas = document.createElement('canvas');
+    Object.assign(planCanvas.style, { position: 'fixed', left: '0', top: '0', pointerEvents: 'none' });
+    document.body.appendChild(planCanvas);
+  }
+  const cv = planCanvas;
+  cv.style.display = on ? 'block' : 'none';
+  if (!on) return;
+  cv.width = window.innerWidth; cv.height = window.innerHeight;
+  const g = cv.getContext('2d')!;
+  const k = cv.height / 104, X = (x: number) => cv.width / 2 + x * k, Z = (z: number) => cv.height / 2 + z * k;
+  const ps = world.passages();
+  g.lineWidth = 2;
+  for (const [a, b] of world.topo.links()) {
+    const pa = ps.get(a)!.p, pb = ps.get(b)!.p;
+    // a curved arrow a -> b (both directions of a 2-cycle stay apart)
+    const mx = (pa.x + pb.x) / 2, mz = (pa.z + pb.z) / 2, nx = -(pb.z - pa.z) * 0.12, nz = (pb.x - pa.x) * 0.12;
+    g.strokeStyle = 'rgba(20,150,255,0.85)';
+    g.beginPath(); g.moveTo(X(pa.x), Z(pa.z)); g.quadraticCurveTo(X(mx + nx), Z(mz + nz), X(pb.x), Z(pb.z)); g.stroke();
+    const t = 0.9, qx = (1 - t) ** 2 * pa.x + 2 * (1 - t) * t * (mx + nx) + t * t * pb.x, qz = (1 - t) ** 2 * pa.z + 2 * (1 - t) * t * (mz + nz) + t * t * pb.z;
+    g.fillStyle = 'rgba(20,150,255,0.95)'; g.beginPath(); g.arc(X(qx), Z(qz), 4, 0, 7); g.fill();
+  }
+  g.font = 'bold 13px sans-serif';
+  for (const { p } of ps.values()) {
+    const fp = footprint(p);
+    g.fillStyle = world.topo.next(p.id) === p.id ? 'rgba(255,255,255,0.9)' : 'rgba(20,150,255,0.9)';
+    g.fillRect(X(fp.x0), Z(fp.z0), (fp.x1 - fp.x0) * k, (fp.z1 - fp.z0) * k);
+    g.fillStyle = '#000'; g.fillText(p.id.length > 4 ? '+' : p.id, X(fp.x1) + 2, Z(fp.z0) + 10);
+  }
+  if (path.length > 1) {
+    g.strokeStyle = 'rgba(230,30,30,0.95)'; g.lineWidth = 3;
+    g.beginPath();
+    path.forEach(([x, z], i) => { if (i && Math.hypot(x - path[i - 1][0], z - path[i - 1][1]) > 2) g.moveTo(X(x), Z(z)); else if (i) g.lineTo(X(x), Z(z)); else g.moveTo(X(x), Z(z)); });
+    g.stroke();
+  }
+  for (const m of marks) { g.fillStyle = 'rgba(230,30,30,1)'; g.beginPath(); g.arc(X(m.x), Z(m.z), 6, 0, 7); g.fill(); g.fillStyle = '#000'; g.font = 'bold 15px sans-serif'; g.fillText(m.label, X(m.x) + 8, Z(m.z) - 6); }
+}
+
 const ARCH_COLORS: Record<string, string> = {
   office: '#9c8f5c', hall: '#c9b56a', gallery: '#6f8fb0', 'gallery-cells': '#5f7ea0', cells: '#a0705a', colonnade: '#8a6fb0',
   hypostyle: '#7a68a0', nave: '#6a5a9a', arcade: '#b07a9a', 'arcade-gallery': '#a06a8a', screens: '#c08aa0', islands: '#b0a060',
@@ -234,6 +371,16 @@ function debugOverlay() {
     g.strokeStyle = '#fff';
     g.lineWidth = 1.5;
     for (const i of d.zones.player?.regions ?? []) { const r = world.regions[i].rect; g.strokeRect((r.x0 + 50) * S, (r.z0 + 50) * S, 12.5 * S, 12.5 * S); }
+    // service passages and where their seams lead
+    const ps = world.passages();
+    for (const { p } of ps.values()) { g.fillStyle = '#3cf'; g.fillRect((p.x + 50) * S - 2, (p.z + 50) * S - 2, 4, 4); }
+    g.strokeStyle = 'rgba(60,200,255,0.8)';
+    g.lineWidth = 1;
+    for (const [a, b] of world.topo.links()) {
+      const pa = ps.get(a)?.p, pb = ps.get(b)?.p;
+      if (!pa || !pb) continue;
+      g.beginPath(); g.moveTo((pa.x + 50) * S, (pa.z + 50) * S); g.lineTo((pb.x + 50) * S, (pb.z + 50) * S); g.stroke();
+    }
     g.fillStyle = '#f33';
     g.beginPath(); g.arc((x + 50) * S, (z + 50) * S, 3, 0, 7); g.fill();
     g.strokeStyle = '#f33';

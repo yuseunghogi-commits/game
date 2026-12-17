@@ -25,6 +25,14 @@ export interface SelectionContext {
   movableWalls: number;
   permanentCount: number;
   playerArchetype: string;
+  /** passages whose links could change now (they and everything they lead to are out of reach) */
+  freePassages: number;
+  /** of those, how many are not ordinary corridors */
+  freeLinked: number;
+  /** cycles of length >= 3 among them */
+  freeLoops: number;
+  /** all passages */
+  passages: number;
 }
 
 export interface PhenomenonDef {
@@ -74,6 +82,39 @@ export const PHENOMENA: PhenomenonDef[] = [
   { id: 'fade', scale: 'special', presentation: 'gradual', tag: 'fade', warn: 0.5,
     weight: (c) => (c.nearVisible > 0 ? 0.6 : 0) * cool(c, 'fade', 70),
     persistence: (r) => (r() < 0.5 ? 'transient' : 'ordinary') },
+  // ---- topology: where seams lead. No geometry changes; never in or through the player's zone.
+  { id: 'relink', scale: 'special', presentation: 'instant', tag: 'topology', warn: 0.3,
+    weight: (c) => (c.freePassages >= 2 ? 1.0 : 0) * cool(c, 'relink', 25),
+    persistence: () => 'ordinary' },
+  { id: 'loop', scale: 'special', presentation: 'instant', tag: 'topology', warn: 0.3,
+    weight: (c) => (c.freePassages >= 3 ? 0.7 : 0) * cool(c, 'loop', 50),
+    persistence: () => 'ordinary' },
+  { id: 'reverse', scale: 'special', presentation: 'instant', tag: 'topology', warn: 0.2,
+    weight: (c) => (c.freeLoops > 0 ? 0.6 : 0) * cool(c, 'reverse', 50),
+    persistence: () => 'ordinary' },
+  { id: 'straighten', scale: 'special', presentation: 'instant', tag: 'topology', warn: 0.1,
+    // ordinary corridors keep the strange ones meaningful: undo some links now and then
+    weight: (c) => (c.freeLinked >= 2 && c.freeLinked > c.freePassages * 0.6 ? 0.8 : c.freeLinked > 0 ? 0.25 : 0) * cool(c, 'straighten', 40),
+    persistence: () => 'ordinary' },
+  // ---- passages appear: geometry and topology together
+  { id: 'bore', scale: 'special', presentation: 'instant', tag: 'bore', warn: 0.35,
+    weight: (c) => (c.hiddenCandidates >= 1 && c.passages < 14 ? 0.8 : 0) * cool(c, 'bore', 45),
+    persistence: (r) => (r() < 0.4 ? 'overwritable' : 'ordinary') },
+  { id: 'duplicate', scale: 'special', presentation: 'instant', tag: 'echo', warn: 0.2,
+    // the same room again somewhere else, its passage leading somewhere else
+    weight: (c) => (c.hiddenCandidates >= 1 && c.passages >= 2 && c.passages < 15 ? 0.6 : 0) * cool(c, 'duplicate', 60),
+    persistence: (r) => (r() < 0.5 ? 'transient' : 'overwritable') },
+  { id: 'expand', scale: 'special', presentation: 'instant', tag: 'hollow', warn: 0.35,
+    // a narrow service passage out of a small room opens on a large hall
+    weight: (c) => (c.hiddenCandidates >= 2 && c.passages < 15 && c.freePassages >= 1 ? 0.6 : 0) * cool(c, 'expand', 60),
+    persistence: (r) => (r() < 0.5 ? 'overwritable' : 'ordinary') },
+  { id: 'compress', scale: 'special', presentation: 'instant', tag: 'subdivide', warn: 0.35,
+    // the same passage, from a hall, ends in a cramped warren
+    weight: (c) => (c.hiddenCandidates >= 2 && c.passages < 15 && c.freePassages >= 1 ? 0.5 : 0) * cool(c, 'compress', 60),
+    persistence: (r) => (r() < 0.5 ? 'overwritable' : 'ordinary') },
+  { id: 'tangle', scale: 'large', presentation: 'mixed', tag: 'topology', warn: 0.7,
+    weight: () => 1,
+    persistence: () => 'ordinary' },
   { id: 'restructure', scale: 'large', presentation: 'mixed', tag: 'restructure', warn: 0.8,
     weight: () => 1,
     persistence: (r) => { const k = r(); return k < 0.7 ? 'overwritable' : k < 0.9 ? 'ordinary' : 'transient'; } },
@@ -106,16 +147,20 @@ const STATE_TAG: Record<string, string> = { gallery: 'elongate', hall: 'hollow',
 
 export interface Composition { recipe: Recipe; tags: string[]; persistence: Persistence; consumed: string[]; linesOnly: boolean }
 
+/** Topology-bearing phenomena borrow a shape tag for the architecture they ask for. */
+const SHAPE_OF: Record<string, string> = { expand: 'hollow', compress: 'subdivide' };
+
 export function compose(region: RegionState, intents: Intent[], shared: Record<string, number | string>, history: Snapshot[], r: Rng): Composition {
-  const defs = intents.map((i) => i.def);
+  const defs = intents.map((i) => SHAPE_OF[i.def] ?? (i.def === 'duplicate' ? 'echo' : i.def));
   const shape = [...new Set(defs.filter((d) => d in BASE && d !== 'reshuffle'))];
   const mods: string[] = [];
   if (defs.includes('dim')) mods.push('dim');
   let archetype = 'office';
   let source: Snapshot | undefined;
   const findPair = (a: string, b: string) => PAIRS.find(([p, q]) => (p === a && q === b) || (p === b && q === a))?.[2];
+  const dup = intents.find((i) => i.def === 'duplicate')?.params.copyOf;
   if (defs.includes('echo')) {
-    const src = history.filter((h) => h.from !== region.index && Math.abs((h.from % 8) - region.i) + Math.abs(Math.floor(h.from / 8) - region.j) > 1);
+    const src = dup !== undefined ? history.filter((h) => h.from === Number(dup)).slice(-1) : history.filter((h) => h.from !== region.index && Math.abs((h.from % 8) - region.i) + Math.abs(Math.floor(h.from / 8) - region.j) > 1);
     source = src.length ? pick(r, src) : undefined;
     archetype = source ? 'echo' : 'office';
     mods.push('mirror');
@@ -143,9 +188,15 @@ export function compose(region: RegionState, intents: Intent[], shared: Record<s
   const rank: Record<Persistence, number> = { ordinary: 0, transient: 1, overwritable: 2, permanent: 3 };
   let persistence: Persistence = 'ordinary';
   for (const i of intents) if (rank[i.persistence] > rank[persistence]) persistence = i.persistence;
-  const params = { ...shared };
+  const params: Record<string, number | string> = { ...shared };
   for (const i of intents) Object.assign(params, i.params);
-  const tags = [...new Set(defs)];
+  // ordinary reconstruction also re-routes: a region's passage may be relinked when it is rebuilt,
+  // and now and then a passage is cut into a region that had none (linked somewhere unrelated)
+  if (params.passage === undefined && !keepInterior && !linesOnly) {
+    if (region.content.passages.length) { if (r() < 0.35) params.relink = 1; }
+    else if (defs.every((d) => d === 'reshuffle') && r() < 0.08) { params.passage = 'new'; params.link = 'auto'; }
+  }
+  const tags = [...new Set(intents.map((i) => i.def))];
   return { recipe: { archetype, params, mods, source }, tags, persistence, consumed: [...new Set(intents.map((i) => i.phId))], linesOnly: linesOnly || keepInterior };
 }
 

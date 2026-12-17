@@ -1,5 +1,6 @@
-// Free first-person spectator: WASD + mouse look, fixed eye height, no collision,
-// no head-bob, no sprint, no jump. Esc releases the pointer (browser default).
+// First-person spectator: WASD + mouse look, fixed eye height, no head-bob, no sprint, no jump.
+// Esc releases the pointer (browser default). Movement goes through an optional `mover` that keeps
+// the camera out of walls (the service passages need walls to be walls); ?noclip leaves it free.
 import * as THREE from 'three';
 
 export const EYE = 1.62;
@@ -12,6 +13,8 @@ export class Spectator {
   locked = false;
   private keys = new Set<string>();
   private vel = new THREE.Vector3();
+  /** resolves a step (collision); null = free flight */
+  mover: ((x: number, z: number, dx: number, dz: number) => [number, number]) | null = null;
 
   constructor(private cam: THREE.PerspectiveCamera, dom: HTMLElement, onLock: (locked: boolean) => void) {
     dom.addEventListener('click', () => {
@@ -49,8 +52,27 @@ export class Spectator {
     const target = new THREE.Vector3(-sy * f + cy * s, 0, -cy * f - sy * s);
     if (target.lengthSq() > 0) target.normalize().multiplyScalar(SPEED);
     this.vel.lerp(target, 1 - Math.exp(-dt * 14));
-    this.cam.position.addScaledVector(this.vel, dt);
+    const dx = this.vel.x * dt, dz = this.vel.z * dt;
+    if (this.mover) {
+      const [x, z] = this.mover(this.cam.position.x, this.cam.position.z, dx, dz);
+      // sliding along a wall: keep only the velocity that was actually used
+      if (dt > 0) { this.vel.x = (x - this.cam.position.x) / dt; this.vel.z = (z - this.cam.position.z) / dt; }
+      this.cam.position.x = x; this.cam.position.z = z;
+    } else { this.cam.position.x += dx; this.cam.position.z += dz; }
     this.cam.position.y = EYE;
+    this.apply();
+  }
+
+  /** Carried through a passage seam: new place and heading, same motion relative to the view. */
+  carry(x: number, z: number, yaw: number) {
+    const d = yaw - this.yaw;
+    const c = Math.cos(d), s = Math.sin(d);
+    // yaw turns counter-clockwise seen from above; rotate the velocity with the view
+    const vx = this.vel.x, vz = this.vel.z;
+    this.vel.x = c * vx + s * vz;
+    this.vel.z = -s * vx + c * vz;
+    this.cam.position.x = x; this.cam.position.z = z;
+    this.yaw = yaw;
     this.apply();
   }
 

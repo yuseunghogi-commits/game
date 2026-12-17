@@ -30,6 +30,26 @@ export function regionGraph(world: World): Map<number, number>[] {
   return g;
 }
 
+/** Weight of a passage link edge: preferred over any physical boundary when zones are grown. */
+export const LINK_W = 100;
+
+/**
+ * Logical connectivity: physical openness between neighbouring regions, plus an edge for every
+ * passage seam (a passage's region to the region of the passage its seam leads to, both ways).
+ * This is what "connected" means for zones and distances, not grid adjacency.
+ */
+export function logicalGraph(world: World): Map<number, number>[] {
+  const g = regionGraph(world);
+  const ps = world.passages();
+  for (const [a, b] of world.topo.links()) {
+    const ra = ps.get(a)?.region, rb = ps.get(b)?.region;
+    if (ra === undefined || rb === undefined || ra === rb) continue;
+    g[ra].set(rb, LINK_W);
+    g[rb].set(ra, LINK_W);
+  }
+  return g;
+}
+
 export function graphDistances(g: Map<number, number>[], from: number): Int32Array {
   const d = new Int32Array(g.length).fill(99);
   d[from] = 0;
@@ -51,7 +71,7 @@ export class Zones {
 
   /** Group regions into connected zones of 2-4 regions; the player's zone is kept as it is. */
   recluster(world: World, r: Rng) {
-    const g = regionGraph(world);
+    const g = logicalGraph(world);
     const keep = this.player;
     this.zones = keep ? [keep] : [];
     const taken = new Uint8Array(RN * RN);
@@ -86,6 +106,8 @@ export class Zones {
     const here = world.regionAt(x, z).index;
     if (!this.player) { this.player = this.zoneOfRegion(here); return null; }
     if (this.player.regions.includes(here)) return null;
+    // A passage seam can carry the player into another zone without crossing any boundary: then
+    // the old zone is left at once (they are nowhere near it any more), same as walking out.
     const p = { x0: x, z0: z, x1: x, z1: z };
     const clear = this.player.regions.every((i) => rectGap(world.regions[i].rect, p) >= margin);
     if (!clear) return null;

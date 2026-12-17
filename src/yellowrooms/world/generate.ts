@@ -6,7 +6,8 @@ import { ArchWall, Arch as ArchOpening, HALF, Hole, Pillar, Rect, WALL_T, Wall }
 import { Fixture, placeRoomFixtures } from '../lighting';
 import { Rng, hash2, mulberry32, pick, range } from '../rng';
 import { CLEAR, EPS, Solid, blockRects, contentSolids, findDefects, grow, rectGap, rectOf, sealedPockets, wallSolid } from './geom';
-import type { RegionContent } from './types';
+import type { Passage, RegionContent } from './types';
+import { approaches, clearZone, fitPassage, footprint, passageFits, passageSolids } from './passage';
 import { RN, RS, Snapshot, World, cloneContent, contentBounds } from './world';
 
 /** Resolved recipe for one region of a transaction. */
@@ -14,7 +15,11 @@ export interface Recipe {
   archetype: string;
   /** shared by every region of the transaction */
   params: Record<string, number | string>;
-  /** modifiers from combined phenomena: thin, dense, mirror, dim, bright, keep-interior */
+  /**
+   * modifiers from combined phenomena: thin, dense, mirror, dim, bright, keep-interior.
+   * params.passage: 'keep' (keep params.passageId where it is if it still fits, else re-place it),
+   * 'new' (add a passage), 'none' (no passage); absent = keep whatever the region has.
+   */
   mods: string[];
   source?: Snapshot; // echo
 }
@@ -70,8 +75,8 @@ function carve(r: Rng, a: number, b: number, narrowBias = 0): Iv[] {
 const along = (axis: 'x' | 'z', line: number, [p, q]: Iv): Wall => (axis === 'x' ? { x0: p, z0: line, x1: q, z1: line } : { x0: line, z0: p, x1: line, z1: q });
 
 // ------------------------------------------------------------------ interiors
-interface Interior { walls: Wall[]; archWalls: ArchWall[]; pillars: Pillar[]; rooms: Rect[]; holes: Hole[]; fixtures?: Fixture[] }
-const blank = (): Interior => ({ walls: [], archWalls: [], pillars: [], rooms: [], holes: [] });
+interface Interior { walls: Wall[]; archWalls: ArchWall[]; pillars: Pillar[]; rooms: Rect[]; holes: Hole[]; fixtures?: Fixture[]; passages: Passage[]; hint?: Passage }
+const blank = (): Interior => ({ walls: [], archWalls: [], pillars: [], rooms: [], holes: [], passages: [] });
 
 function office(R: Rect, r: Rng, dense: boolean): Interior {
   const out = blank();
@@ -289,7 +294,10 @@ function nave(R: Rect, r: Rng, P: Record<string, number | string>): Interior {
 function echo(R: Rect, src: Snapshot, srcRect: Rect, r: Rng, mods: string[]): Interior {
   const c = cloneContent(src.content);
   const dx = R.x0 - srcRect.x0, dz = R.z0 - srcRect.z0;
-  const mx = mods.includes('mirror') && r() < 0.5, mz = mods.includes('mirror') && !mx;
+  // a copied service passage has to be the same shape and stand the same way, so a room that
+  // had one is copied unmirrored
+  const keepPassage = c.passages.length > 0;
+  const mx = !keepPassage && mods.includes('mirror') && r() < 0.5, mz = !keepPassage && mods.includes('mirror') && !mx;
   const tx = (x: number) => (mx ? R.x0 + R.x1 - (x + dx) : x + dx);
   const tz = (z: number) => (mz ? R.z0 + R.z1 - (z + dz) : z + dz);
   const tw = (w: Wall): Wall => {
@@ -311,6 +319,7 @@ function echo(R: Rect, src: Snapshot, srcRect: Rect, r: Rng, mods: string[]): In
   // the same light pattern, a little off
   out.fixtures = c.fixtures.map((f) => ({ ...f, x: tx(f.x), z: tz(f.z), intensity: f.intensity * range(r, 0.94, 1.04), flicker: -1 }))
     .filter((f) => f.x > R.x0 + 0.7 && f.x < R.x1 - 0.7 && f.z > R.z0 + 0.7 && f.z < R.z1 - 0.7);
+  if (keepPassage) { const q = c.passages[0]; out.hint = { ...q, x: q.x + dx, z: q.z + dz }; }
   // not quite the same room: one partition missing or one moved
   if (out.walls.length && r() < 0.7) {
     const k = Math.floor(r() * out.walls.length);
@@ -438,21 +447,52 @@ export function generateTx(world: World, recipes: Map<number, Recipe>, seed: num
 function tryGenerate(world: World, recipes: Map<number, Recipe>, seed: number, keepInterior: boolean): { contents: Map<number, RegionContent>; repairs: number } | null {
   const ids = [...recipes.keys()];
   const inTx = new Set(ids);
+  // keep the interior of a region (only its boundary lines are re-cut): asked for by the whole
+  // transaction, or per region by a recipe modifier (light-only and rewire phenomena)
+  const keeps = (idx: number) => keepInterior || recipes.get(idx)!.mods.includes('keep-interior');
   const interiors = new Map<number, Interior>();
   const lineWalls = new Map<number, Wall[]>();
   for (const idx of ids) {
     const reg = world.regions[idx];
     const r = mulberry32(seed ^ Math.imul(idx + 1, 0x9e3779b1));
-    if (keepInterior) {
+    if (keeps(idx)) {
       const own = ownedLines(reg.i, reg.j);
       const c = cloneContent(reg.content);
       const isLine = (w: Wall) => (own.west && w.x0 === w.x1 && Math.abs(w.x0 - reg.rect.x0) < EPS) || (own.north && w.z0 === w.z1 && Math.abs(w.z0 - reg.rect.z0) < EPS);
-      interiors.set(idx, { walls: c.walls.filter((w) => !isLine(w)), archWalls: c.archWalls, pillars: c.pillars, rooms: c.rooms, holes: c.holes, fixtures: c.fixtures });
+      interiors.set(idx, { walls: c.walls.filter((w) => !isLine(w)), archWalls: c.archWalls, pillars: c.pillars, rooms: c.rooms, holes: c.holes, fixtures: c.fixtures, passages: c.passages });
     } else interiors.set(idx, interior(reg.rect, recipes.get(idx)!, r, world));
   }
   // neighbours outside the transaction are fixed obstacles
   const foreign: Solid[] = world.shellSolids();
   for (const reg of world.regions) if (!inTx.has(reg.index)) foreign.push(...contentSolids(reg.content, reg.index));
+  // service passages: kept where they are if they still fit, placed anew, or dropped. The passage
+  // is fixed once placed; the generated interior gives way to it.
+  let total = 0;
+  for (const reg of world.regions) if (!inTx.has(reg.index)) total += reg.content.passages.length;
+  for (const idx of ids) {
+    const reg = world.regions[idx];
+    const rc = recipes.get(idx)!;
+    const inn = interiors.get(idx)!;
+    if (keeps(idx)) { foreign.push(...inn.passages.flatMap((p) => passageSolids(p, idx))); total += inn.passages.length; continue; }
+    const want = (rc.params.passage as string | undefined) ?? (reg.content.passages.length ? 'keep' : inn.hint ? 'new' : 'none');
+    const r = mulberry32((seed ^ Math.imul(idx + 5, 0x2545f491)) >>> 0);
+    const opts = { solids: foreign, avoid: [...inn.holes.map(holeRect)], margin: 1.0, tries: 80 };
+    let p: Passage | null = null;
+    if (want === 'keep' && reg.content.passages.length) {
+      const old = reg.content.passages.find((q) => q.id === rc.params.passageId) ?? reg.content.passages[0];
+      p = passageFits(old, reg.rect, opts) ? { ...old } : fitPassage(old.id, reg.rect, r, opts);
+    } else if (want === 'new' && total < MAX_PASSAGES) {
+      const id = `p${idx}-${(seed >>> 0).toString(36)}`;
+      // a copied room gets its passage where the original had it (same look, another identity)
+      p = inn.hint && passageFits(inn.hint, reg.rect, opts) ? { ...inn.hint, id } : fitPassage(id, reg.rect, r, opts);
+    }
+    inn.passages = p ? [p] : [];
+    if (p) {
+      carveFor(inn, p);
+      foreign.push(...passageSolids(p, idx));
+      total++;
+    }
+  }
   const interiorSolids = (): Solid[] => {
     const out: Solid[] = [];
     for (const [idx, it] of interiors) out.push(...it.walls.map((w) => wallSolid(w, idx)), ...contentSolids({ ...emptyish(), archWalls: it.archWalls, pillars: it.pillars }, idx).filter((s) => s.kind !== 'wall'));
@@ -542,7 +582,7 @@ function tryGenerate(world: World, recipes: Map<number, Recipe>, seed: number, k
   for (const idx of ids) {
     const reg = world.regions[idx];
     const inn = interiors.get(idx)!;
-    const c: RegionContent = { walls: [...lineWalls.get(idx)!, ...inn.walls], archWalls: inn.archWalls, pillars: inn.pillars, holes: inn.holes, fixtures: [], rooms: inn.rooms.length ? inn.rooms : [reg.rect] };
+    const c: RegionContent = { walls: [...lineWalls.get(idx)!, ...inn.walls], passages: inn.passages, archWalls: inn.archWalls, pillars: inn.pillars, holes: inn.holes, fixtures: [], rooms: inn.rooms.length ? inn.rooms : [reg.rect] };
     contents.set(idx, c);
   }
   const all = world.solids(contents);
@@ -556,7 +596,8 @@ function tryGenerate(world: World, recipes: Map<number, Recipe>, seed: number, k
   }
   if (win && sealedPockets(occ, win).some((a) => a > 1.0)) return null;
   // fixtures
-  const blockers = all.flatMap(blockRects);
+  // no room troffer inside a passage (its lighting is its own)
+  const blockers = [...all.flatMap(blockRects), ...ids.flatMap((i) => contents.get(i)!.passages.map((p) => grow(footprint(p), 0.2)))];
   const placed: Fixture[] = [];
   for (const reg of world.regions) if (!inTx.has(reg.index)) placed.push(...reg.content.fixtures);
   for (const idx of ids) {
@@ -567,9 +608,9 @@ function tryGenerate(world: World, recipes: Map<number, Recipe>, seed: number, k
     const r = mulberry32((seed ^ Math.imul(idx + 31, 0xc2b2ae35)) >>> 0);
     const gain = rc.mods.includes('dim') ? 0.55 : rc.mods.includes('bright') ? 1.12 : 1;
     const dead = rc.mods.includes('dim') ? 0.3 : 0;
-    if (inn.fixtures && (rc.archetype === 'echo' || keepInterior)) {
+    if (inn.fixtures && (rc.archetype === 'echo' || keeps(idx))) {
       const ok = inn.fixtures.filter((f) => !blockers.some((s) => f.x + 0.72 > s.x0 && f.x - 0.72 < s.x1 && f.z + 0.72 > s.z0 && f.z - 0.72 < s.z1));
-      c.fixtures = keepInterior ? ok.map((f) => ({ ...f })) : ok;
+      c.fixtures = keeps(idx) ? ok.map((f) => ({ ...f })) : ok;
     } else c.fixtures = placeRoomFixtures(c.rooms, reg.rect, blockers, placed, r, world.blackout, hash2(idx, seed & 0xffff, 3) * 1e6);
     if (gain !== 1 || dead) for (const f of c.fixtures) { f.intensity *= gain; if (r() < dead) f.off = true; }
     placed.push(...c.fixtures);
@@ -577,7 +618,36 @@ function tryGenerate(world: World, recipes: Map<number, Recipe>, seed: number, k
   return { contents, repairs };
 }
 
-const emptyish = (): RegionContent => ({ walls: [], archWalls: [], pillars: [], holes: [], fixtures: [], rooms: [] });
+const emptyish = (): RegionContent => ({ walls: [], passages: [], archWalls: [], pillars: [], holes: [], fixtures: [], rooms: [] });
+
+export const MAX_PASSAGES = 16;
+const holeRect = (h: Hole): Rect => {
+  const xs = h.pts.map((p) => p[0]), zs = h.pts.map((p) => p[1]);
+  return { x0: Math.min(...xs), z0: Math.min(...zs), x1: Math.max(...xs), z1: Math.max(...zs) };
+};
+
+/** Make room for a passage: interior walls are cut back from it (or dropped), anything else in the way goes. */
+export function carveFor(inn: { walls: Wall[]; archWalls: ArchWall[]; pillars: Pillar[]; holes: Hole[] }, p: Passage) {
+  const zones = clearZone(p);
+  const fp = footprint(p);
+  const ap = approaches(p);
+  const hits = (r: Rect) => zones.some((z) => r.x0 < z.x1 && r.x1 > z.x0 && r.z0 < z.z1 && r.z1 > z.z0);
+  const out: Wall[] = [];
+  for (const w of inn.walls) {
+    if (!hits(rectOf(wallSolid(w, 0)))) { out.push(w); continue; }
+    let t: Wall | null = w;
+    for (let k = 0; k < 3 && t && hits(rectOf(wallSolid(t, 0))); k++) {
+      const z = [fp, ...ap].find((q) => { const r = rectOf(wallSolid(t!, 0)); return r.x0 < q.x1 + CLEAR && r.x1 > q.x0 - CLEAR && r.z0 < q.z1 + CLEAR && r.z1 > q.z0 - CLEAR; }) ?? fp;
+      t = trimAway(t, z);
+      if (t && (t.x1 - t.x0 + (t.z1 - t.z0) < 0.9 || t.x1 < t.x0 || t.z1 < t.z0)) t = null;
+    }
+    if (t && !hits(rectOf(wallSolid(t, 0)))) out.push(t);
+  }
+  inn.walls = out;
+  inn.archWalls = inn.archWalls.filter((a) => !hits(rectOf(contentSolids({ walls: [], archWalls: [a], pillars: [] }, 0)[0])));
+  inn.pillars = inn.pillars.filter((q) => !hits({ x0: q.x - q.s / 2, z0: q.z - q.s / 2, x1: q.x + q.s / 2, z1: q.z + q.s / 2 }));
+  inn.holes = inn.holes.filter((h) => rectGap(holeRect(h), fp) > 1.2 && ap.every((a) => rectGap(holeRect(h), a) > 0.3));
+}
 
 /** Shorten a wall away from an obstacle: drop the end nearest to it back by enough to clear it. */
 function trimAway(w: Wall, o: Rect): Wall | null {

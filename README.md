@@ -107,7 +107,7 @@ npm run dev    # open http://localhost:5173/yellowrooms.html
 | Control | Action |
 |---|---|
 | Click | Capture the mouse |
-| W A S D | Move (fixed eye height, no collision) |
+| W A S D | Move (fixed eye height; walls block you, `?noclip` to pass through) |
 | Mouse | Look around |
 | Esc | Release the mouse |
 
@@ -153,3 +153,26 @@ The map is divided into 8×8 regions of 12.5 m. Each region holds its own walls,
 - **Console hooks:** `__yr.trigger('hollow', ['r2-3'])`, `__yr.step(dt, n)`, `__yr.events()`, `__yr.topView(true)`.
 - **Tests:** `tests/yellowrooms/reconstruction.test.ts`.
 - **Screenshots:** `docs/yellowrooms/reconstruction/`.
+
+### Spatial topology (non-Euclidean connections)
+
+Where an opening leads is no longer decided by the geometry around it. Scattered through the map are about 9 (at most 16) **service passages**: short folded corridors with three lanes. The middle lane (B) can only be seen from inside the passage. Halfway along lane B is an invisible seam. Crossing it forward puts you in passage σ(p), and crossing it backward puts you in σ⁻¹(p), at the same local position, heading and velocity. Lane B and the two turns look and are lit identically in every passage (they use a shared light template, `PassageKit`). Because of that, the jump is pixel-identical: the measured difference is 0, and between two different passages at the same pose it is at most 25/255 on ≤ 0.03 % of the pixels, along a baseboard edge. There is no fade, no loading and no portal rendering.
+
+- `world/topology.ts`: the permutation σ over passage ids, with the operations `swap`, `cycle`, `reverse`, `straighten` and `shuffle`. It is always a valid permutation. A passage that disappears is spliced out of its cycle.
+- `world/passage.ts`: passage geometry in local coordinates, fitting, the seam test and `carry` (local pose transfer). `world/traverse.ts` handles crossing the seam while moving, and `world/collide.ts` handles collision (a 0.25 m circle).
+- `world/setup.ts`: `repairLayout` (the 37 spacing defects of the starting layout → 0) and `seedPassages`, which places them outside the opening view, with a 3-cycle and two 2-cycles.
+- Connected zones (`world/zones.ts` `logicalGraph`) include the passage links. Walking through a seam is not leaving the zone. The occupied zone, and every passage whose seam is close, is never relinked.
+- A topology change can be applied on its own (`World.applyTopology`, with no geometry rebuild and no light patch) or with a region change. The phenomena are:
+  - `relink`, `loop`, `reverse` and `straighten` (pure topology);
+  - `bore` (cuts a new passage);
+  - `duplicate` (a copy of a room including its passage pose, with a different identity);
+  - `expand`/`compress` (a small mouth into a large hall, or the reverse);
+  - `tangle` (large: several timed waves of reshuffles and new bores).
+
+  Ordinary reshuffles also relink sometimes.
+- Rendering:
+  - The light fade is per texel. Every light change starts a fade from what is displayed now, so overlapping changes don't jump.
+  - A drifting wall carries its floor shadow with it.
+  - Distant regions are hidden after 0.5 s, and their GPU buffers are released after 30 s. Logical state stays. Disable this with `?nocull`. The destinations of the passage you are in are preloaded.
+- Hooks: `__yr.passages()`, `__yr.inPassage(id, u, v, yaw, pitch)`, `__yr.toWorld(id, u, v)`, `__yr.move(dx, dz)`, `__yr.crossings()`, `__yr.plan(true, path, marks)` (plan overlay with links), `__yr.trigger('relink', [], ['p0','p3'])`.
+- Tests: `tests/yellowrooms/topology.test.ts`. Screenshots: `docs/yellowrooms/topology/`.

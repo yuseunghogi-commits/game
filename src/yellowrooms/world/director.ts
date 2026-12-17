@@ -10,11 +10,13 @@ import { Recipe, generateTx, sharedParams } from './generate';
 import { HIDE_TIME, ObserverState, gradualEligible, instantEligible, ordinaryChance } from './eligibility';
 import { DEF, PhenomenonDef, SelectionContext, compose, restructurePlan, selectPhenomenon } from './phenomena';
 import { CellRegions, visibleRegions } from './visibility';
-import { Zones, graphDistances, regionGraph } from './zones';
+import { Zones, graphDistances, logicalGraph } from './zones';
+import { insideFootprint } from './passage';
+import type { TopoOp } from './topology';
 import { Proposal, RN, World, cloneContent } from './world';
 import type { Intent, Motion, WorldEvent } from './types';
 
-export type JobKind = 'rebuild' | 'light' | 'motion-start' | 'motion-end';
+export type JobKind = 'rebuild' | 'light' | 'motion-start' | 'motion-end' | 'topology';
 
 export interface Job {
   id: string;
@@ -28,6 +30,10 @@ export interface Job {
   label: string;
   created: number;
   motion?: Motion;
+  /** topology operations committed with this job (a 'topology' job has nothing else) */
+  ops: TopoOp[];
+  /** not started before this time (waves of a large topology change) */
+  notBefore?: number;
   state: 'new' | 'preparing' | 'prepared';
   it?: Generator<void, unknown>;
   prepared?: unknown;
@@ -96,6 +102,8 @@ export class Director {
   private hfov: number;
   readonly seed: number;
   commits = 0;
+  /** the passage the player stands in, if any */
+  inPassage: string | null = null;
 
   constructor(world: World, adapter: Adapter, o: DirectorOptions) {
     this.world = world;
@@ -107,7 +115,7 @@ export class Director {
     this.enabled = o.enabled ?? true;
     this.visible = new Uint8Array(world.regions.length);
     this.cells = new CellRegions(world.regions);
-    this.graph = regionGraph(world);
+    this.graph = logicalGraph(world);
     this.dist = new Int32Array(world.regions.length).fill(99);
     this.zones.recluster(world, this.rng);
     this.nextSpecial = range(this.rng, 45, 100) / this.rate;
@@ -151,6 +159,17 @@ export class Director {
   observe() {
     const prev = this.visible;
     this.visible = visibleRegions(this.world.occ, this.cells, { x: this.px, z: this.pz, yaw: this.yaw, hfov: this.hfov }, this.world.regions.length);
+    // Inside a service passage, the places its seam leads to are as good as in view: the next step
+    // can put the player there. They are protected (and preloaded) like visible regions.
+    this.inPassage = null;
+    for (const [id, { p }] of this.world.passages()) {
+      if (!insideFootprint(p, this.px, this.pz)) continue;
+      this.inPassage = id;
+      for (const q of [this.world.topo.next(id), this.world.topo.prev(id)]) {
+        const reg = this.world.passage(q)?.region;
+        if (reg !== undefined) this.visible[reg] = 1;
+      }
+    }
     const fx = -Math.sin(this.yaw), fz = -Math.cos(this.yaw);
     for (const r of this.world.regions) {
       if (this.visible[r.index]) { r.lastSeen = this.t; r.seenEver = true; r.travelSinceSeen = 0; continue; }
@@ -192,7 +211,11 @@ export class Director {
       if (this.visible[r.index] && r.index !== o.playerRegion && gradualEligible(r, o)) near++;
     }
     movable = this.findDrift(true) ? 1 : 0;
+    const free = this.freePassages(o);
+    const loops = new Set(free.filter((p) => this.world.topo.cycle(p).length >= 3).map((p) => this.world.topo.cycle(p).sort()[0]));
     return {
+      freePassages: free.length, freeLinked: free.filter((p) => this.world.topo.next(p) !== p).length, freeLoops: loops.size,
+      passages: this.world.topo.ids().length,
       t: this.t, hiddenCandidates: hidden, nearVisible: near, archetypeCounts: counts, lastFired: this.lastFired,
       active: this.instances.filter((i) => !i.done).length, historyAvailable: this.world.history.length,
       movableWalls: movable, permanentCount: perm, playerArchetype: this.world.regions[o.playerRegion].archetype,
@@ -222,7 +245,8 @@ export class Director {
     }
     if (this.moveTime >= this.nextLarge) {
       this.nextLarge = this.moveTime + range(this.rng, 240, 420) / this.rate;
-      this.trigger('restructure');
+      // the large change is either architectural (with passages re-placed) or topological
+      if (!(this.rng() < 0.4 && this.trigger('tangle'))) this.trigger('restructure');
     }
     if (this.moveTime >= this.nextFalseAlarm) {
       this.nextFalseAlarm = this.moveTime + range(this.rng, 70, 180) / this.rate;
@@ -255,11 +279,109 @@ export class Director {
   }
 
   private newJob(kind: JobKind, regions: number[], label: string, phIds: string[], extra: Partial<Job> = {}): Job {
-    return { id: `job-${this.seq++}`, kind, regions, props: new Map(), deps: new Map(), gradual: false, fade: 1.2, phIds, label, created: this.t, state: 'new', failures: 0, ...extra };
+    return { id: `job-${this.seq++}`, kind, regions, props: new Map(), deps: new Map(), ops: [], gradual: false, fade: 1.2, phIds, label, created: this.t, state: 'new', failures: 0, ...extra };
+  }
+
+  // ---------------------------------------------------------------- topology
+  /** Passages whose region could change unseen now. */
+  freePassages(o: ObserverState = this.observer(), jobId: string | null = null): string[] {
+    const out: string[] = [];
+    for (const [id, { region }] of this.world.passages()) if (instantEligible(this.world.regions[region], o, jobId) && this.inPassage !== id) out.push(id);
+    return out.sort();
+  }
+
+  /**
+   * May this op land now? Every passage whose crossing it changes (and the ones they lead to) has to
+   * be somewhere the player is not, cannot see and cannot reach in one step.
+   */
+  opAllowed(op: TopoOp, o: ObserverState, jobId: string | null = null): boolean {
+    const ps = this.world.passages();
+    for (const id of this.world.topo.involved(op)) {
+      if (id === this.inPassage) return false;
+      const reg = ps.get(id)?.region;
+      if (reg === undefined) continue;
+      if (!instantEligible(this.world.regions[reg], o, jobId)) return false;
+    }
+    return true;
+  }
+
+  regionsOf(ids: string[]): number[] {
+    const ps = this.world.passages();
+    return [...new Set(ids.map((id) => ps.get(id)?.region).filter((x): x is number => x !== undefined))];
+  }
+
+  /** The player has been carried through a seam: their position jumped, but they did not travel. */
+  teleport(from: string, to: string, pose: { x: number; z: number; yaw: number }) {
+    this.px = pose.x; this.pz = pose.z; this.yaw = pose.yaw;
+    this.emit('teleport', { from, to, region: this.world.regionAt(pose.x, pose.z).id });
+    this.observe();
+  }
+
+  private topoJob(uid: string, ops: TopoOp[], at = this.t): Job | null {
+    const ids = [...new Set(ops.flatMap((op) => this.world.topo.involved(op)))];
+    if (!ids.length) return null;
+    const job = this.newJob('topology', this.regionsOf(ids), uid, [uid], { ops, notBefore: at });
+    this.jobs.push(job);
+    return job;
+  }
+
+  /** Topology phenomena: build the operation from the passages that may change now. */
+  private triggerTopology(id: string, uid: string, force?: string[]): number[] {
+    const r = this.rng;
+    const free = force ?? this.freePassages();
+    const topo = this.world.topo;
+    const take = (n: number, pool = free) => { const a = [...pool]; const out: string[] = []; while (out.length < n && a.length) out.push(a.splice(Math.floor(r() * a.length), 1)[0]); return out; };
+    let ops: TopoOp[] = [];
+    switch (id) {
+      case 'relink': {
+        if (free.length < 2) return [];
+        const [a, b] = take(2);
+        ops = [{ kind: 'swap', a, b }];
+        break;
+      }
+      case 'loop': {
+        if (free.length < 3) return [];
+        ops = [{ kind: 'cycle', ids: take(Math.min(free.length, 3 + Math.floor(r() * 2))) }];
+        break;
+      }
+      case 'reverse': {
+        const c = free.filter((p) => topo.cycle(p).length >= 3 && topo.cycle(p).every((q) => free.includes(q)));
+        if (!c.length) return [];
+        ops = [{ kind: 'reverse', a: pick(r, c) }];
+        break;
+      }
+      case 'straighten': {
+        const c = free.filter((p) => topo.next(p) !== p);
+        if (!c.length) return [];
+        ops = take(Math.min(c.length, 1 + Math.floor(r() * 2)), c).map((a) => ({ kind: 'straighten', a }));
+        break;
+      }
+      case 'tangle': {
+        // large-scale: the whole free network is re-dealt in waves (sequential), each wave in one
+        // commit (simultaneous), plus a separately timed knot elsewhere (independent)
+        if (free.length < 3) return [];
+        const order = take(free.length);
+        const half = Math.ceil(order.length / 2);
+        const w1 = order.slice(0, half), w2 = order.slice(Math.max(0, half - 1));
+        this.topoJob(uid, [{ kind: 'shuffle', ids: w1, seed: (r() * 1e9) | 0 }]);
+        this.topoJob(`${uid}.1`, [{ kind: 'shuffle', ids: w2, seed: (r() * 1e9) | 0 }, ...(r() < 0.5 ? [{ kind: 'reverse', a: w2[0] } as TopoOp] : [])], this.t + range(r, 3, 9) / Math.max(1, this.rate / 4));
+        if (order.length >= 4) this.topoJob(`${uid}.2`, [{ kind: 'straighten', a: order[order.length - 1] }], this.t + range(r, 6, 16) / Math.max(1, this.rate / 4));
+        // and a couple of new passages, cut where nobody is looking
+        const pool = this.world.regions.filter((g) => !g.content.passages.length && instantEligible(g, this.observer()) && g.persistence !== 'permanent');
+        for (let k = 0; k < 2 && pool.length; k++) {
+          const g = pool.splice(Math.floor(r() * pool.length), 1)[0];
+          this.post([g.index], { phId: `${uid}.b${k}`, def: 'bore', params: { passage: 'new', link: 'auto' }, persistence: 'ordinary', at: this.t + range(r, 1, 12) });
+        }
+        return this.regionsOf(order);
+      }
+    }
+    if (!ops.length) return [];
+    const job = this.topoJob(uid, ops);
+    return job ? job.regions : [];
   }
 
   /** Start a phenomenon by definition id (also the debug entry point). */
-  trigger(id: string, opts: { regions?: number[] } = {}): Instance | null {
+  trigger(id: string, opts: { regions?: number[]; passages?: string[] } = {}): Instance | null {
     const def = DEF[id];
     if (!def) return null;
     const r = this.rng;
@@ -295,6 +417,32 @@ export class Director {
       this.jobs.push(this.newJob('light', zone, uid, [uid], { gradual: true, fade: range(r, 9, 16), props }));
     } else if (id === 'restructure') {
       regions = this.planRestructure(uid, def, opts.regions);
+    } else if (def.tag === 'topology') {
+      regions = this.triggerTopology(id, uid, opts.passages);
+      if (!regions.length) return null;
+    } else if (id === 'bore' || id === 'expand' || id === 'compress' || id === 'duplicate') {
+      // a passage is cut into a hidden region and linked into the network. expand: the region
+      // becomes a hall reached from a passage in a small room; compress: cramped cells reached
+      // from a hall; duplicate: a copy of a room that has a passage, its copy leading elsewhere.
+      const o2 = this.observer();
+      const ok = (g: { index: number; content: { passages: unknown[] }; persistence: string; lock: string | null }) => !g.content.passages.length && g.persistence !== 'permanent' && !g.lock && instantEligible(this.world.regions[g.index], o2);
+      const pool = opts.regions ?? this.world.regions.filter(ok).map((g) => g.index);
+      if (!pool.length) return null;
+      const free = this.freePassages(o2);
+      const big = (p: string) => ['hall', 'hypostyle', 'islands', 'colonnade'].includes(this.world.regions[this.world.passage(p)!.region].archetype);
+      let link: string = 'auto';
+      if (id === 'expand') link = free.find((p) => !big(p)) ?? (free.length ? pick(r, free) : 'auto');
+      if (id === 'compress') link = free.find((p) => big(p)) ?? (free.length ? pick(r, free) : 'auto');
+      const params: Record<string, number | string> = { ...sharedParams(r), passage: 'new', link };
+      if (id === 'duplicate') {
+        const srcs = [...this.world.passages().values()].map((v) => v.region).filter((i) => !pool.includes(i));
+        if (!srcs.length) return null;
+        const src = pick(r, srcs);
+        this.world.remember(this.world.regions[src], this.t);
+        params.copyOf = src;
+      }
+      regions = [pick(r, pool)];
+      this.post(regions, { phId: uid, def: id, params, persistence: persist(), at: this.t });
     } else {
       const want = id === 'echo' || id === 'arcade' || id === 'colonnade' ? [1, 2] : id === 'rewire' ? [4, 7] : [2, 4];
       if (id === 'rewire') {
@@ -462,6 +610,11 @@ export class Director {
 
   // ---------------------------------------------------------------- transactions
   private generate(job: Job): boolean {
+    if (job.kind === 'topology') {
+      // the passages may have gone (rebuilt away) since the op was planned: keep what still applies
+      job.regions = this.regionsOf([...new Set(job.ops.flatMap((op) => this.world.topo.involved(op)))]);
+      return job.regions.length > 0;
+    }
     if (job.kind !== 'rebuild') return true;
     const live = job.regions.filter((i) => !this.world.regions[i].lock || this.world.regions[i].lock === job.id);
     if (!live.length) return false;
@@ -494,12 +647,42 @@ export class Director {
     } else {
       const res = generateTx(this.world, recipes, (this.seed ^ Math.imul(this.seq + 11, 0x165667b1)) >>> 0);
       if (!res) return false;
+      job.ops = this.linkOps(job, comps, res.contents, r);
       for (const i of job.regions) {
         const cc = comps.get(i)!;
         job.props.set(i, { content: res.contents.get(i)!, archetype: cc.recipe.archetype === 'echo' && cc.recipe.source ? `echo:${this.world.regions[cc.recipe.source.from].id}` : cc.recipe.archetype, tags: cc.tags, persistence: cc.persistence, consumed: cc.consumed });
       }
     }
     return true;
+  }
+
+  /**
+   * Topology that rides on a rebuild: a new passage is spliced into the network (into a chosen
+   * passage's loop, or any free one's), and a kept passage may be relinked by ordinary turnover.
+   * Only passages that are free now are used; at commit any op that is no longer free is dropped
+   * (the new passage then simply stays an ordinary corridor).
+   */
+  private linkOps(job: Job, comps: Map<number, ReturnType<typeof compose>>, contents: Map<number, import('./types').RegionContent>, r: Rng): TopoOp[] {
+    const ops: TopoOp[] = [];
+    const o = this.observer();
+    const inTx = new Set(job.regions);
+    const free = this.freePassages(o, job.id).filter((p) => !inTx.has(this.world.passage(p)!.region));
+    const used = new Set<string>();
+    const pickFree = () => { const c = free.filter((p) => !used.has(p)); if (!c.length) return null; const p = pick(r, c); used.add(p); return p; };
+    for (const i of job.regions) {
+      const params = comps.get(i)!.recipe.params;
+      const before = new Set(this.world.regions[i].content.passages.map((p) => p.id));
+      for (const p of contents.get(i)!.passages) {
+        if (!before.has(p.id) && params.link !== undefined) {
+          const t = params.link === 'auto' ? pickFree() : free.includes(params.link as string) ? (used.add(params.link as string), params.link as string) : pickFree();
+          if (t) ops.push({ kind: 'swap', a: p.id, b: t });
+        } else if (before.has(p.id) && params.relink) {
+          const t = pickFree();
+          if (t) ops.push(r() < 0.3 ? { kind: 'straighten', a: p.id } : { kind: 'swap', a: p.id, b: t });
+        }
+      }
+    }
+    return ops;
   }
 
   private snapshotDeps(job: Job) {
@@ -511,6 +694,7 @@ export class Director {
   private depsValid(job: Job) { for (const [i, v] of job.deps) if (this.world.regions[i].version !== v) return false; return true; }
 
   private canCommit(job: Job, o: ObserverState): boolean {
+    if (job.kind === 'topology') return job.ops.every((op) => this.opAllowed(op, o, job.id));
     if (this.adapter.busy()) return false;
     if (job.gradual) return job.regions.every((i) => gradualEligible(this.world.regions[i], o, job.id) || job.kind === 'motion-end' || job.kind === 'light');
     return job.regions.every((i) => instantEligible(this.world.regions[i], o, job.id));
@@ -531,7 +715,7 @@ export class Director {
     let active = this.jobs.find((j) => j.state !== 'new');
     if (!active) {
       // next job whose regions may change now (gradual ones may wait in view)
-      active = this.jobs.find((j) => j.kind === 'motion-end' || j.kind === 'light' || j.kind === 'motion-start' || j.regions.some((i) => instantEligible(this.world.regions[i], o)));
+      active = this.jobs.find((j) => (j.notBefore ?? 0) <= this.t && (j.kind === 'motion-end' || j.kind === 'light' || j.kind === 'motion-start' || (j.kind === 'topology' ? j.ops.every((op) => this.opAllowed(op, o)) : j.regions.some((i) => instantEligible(this.world.regions[i], o)))));
       if (!active) return;
       if (active.kind === 'rebuild') active.regions = active.regions.filter((i) => instantEligible(this.world.regions[i], o));
       if (!active.regions.length || !this.generate(active)) {
@@ -576,6 +760,16 @@ export class Director {
 
   private commit(job: Job) {
     const o = this.observer();
+    if (job.kind === 'topology') {
+      const changed = this.world.applyTopology(job.ops, this.t);
+      this.afterTopology();
+      this.emit('topology', { job: job.id, label: job.label, ops: job.ops.map((x) => x.kind), changed, regions: job.regions.map((i) => this.world.regions[i].id) });
+      this.commits++;
+      this.release(job);
+      this.jobs.splice(this.jobs.indexOf(job), 1);
+      this.finishInstances(job);
+      return;
+    }
     if (job.kind === 'motion-start') {
       const g = this.world.regions[job.regions[0]];
       this.adapter.commit(job, job.prepared);
@@ -584,29 +778,44 @@ export class Director {
     } else {
       // record which of the committed regions were visible: instant changes must never be
       if (!job.gradual) for (const i of job.regions) if (this.visible[i] || this.t - this.world.regions[i].lastSeen < HIDE_TIME) throw new Error(`visible commit ${this.world.regions[i].id}`);
-      this.world.apply(job.props, this.t);
+      // ops that would now touch something in reach are dropped; the rest land with the geometry
+      const ops = job.ops.filter((op) => this.opAllowed(op, o, job.id));
+      this.world.apply(job.props, this.t, ops);
       for (const i of job.regions) { if (job.kind === 'motion-end') this.world.regions[i].motion = null; }
       this.adapter.commit(job, job.prepared);
       this.cells = new CellRegions(this.world.regions);
-      this.graph = regionGraph(this.world);
-      this.dist = graphDistances(this.graph, o.playerRegion);
+      this.afterTopology();
+      if (ops.length) this.emit('topology', { job: job.id, label: job.label, ops: ops.map((x) => x.kind), with: 'geometry', regions: job.regions.map((i) => this.world.regions[i].id) });
       this.commits++;
       this.emit(job.kind === 'motion-end' ? 'motion-end' : 'commit', {
         job: job.id, label: job.label, kind: job.kind, regions: job.regions.map((i) => this.world.regions[i].id),
         archetypes: job.regions.map((i) => this.world.regions[i].archetype), tags: job.regions.map((i) => this.world.regions[i].tags.join('+')),
         visible: job.regions.filter((i) => this.visible[i]).length,
       });
-      // a large restructure that has fully landed re-groups the zones
-      for (const ph of job.phIds) {
-        const inst = this.instances.find((x) => x.uid === ph || ph.startsWith(x.uid + '.'));
-        if (inst && !this.world.regions.some((g) => g.pending.some((p) => p.phId === inst.uid || p.phId.startsWith(inst.uid + '.')))) {
-          inst.done = true;
-          if (inst.def.scale === 'large') this.zones.recluster(this.world, this.rng);
-        }
-      }
+      this.finishInstances(job);
     }
     this.release(job);
-    this.jobs.splice(this.jobs.indexOf(job), 1);
+    const k = this.jobs.indexOf(job);
+    if (k >= 0) this.jobs.splice(k, 1);
+  }
+
+  private afterTopology() {
+    this.graph = logicalGraph(this.world);
+    this.dist = graphDistances(this.graph, this.world.regionAt(this.px, this.pz).index);
+  }
+
+  /** A large change that has fully landed re-groups the zones (by the new logical connectivity). */
+  private finishInstances(job: Job) {
+    for (const ph of job.phIds) {
+      const inst = this.instances.find((x) => x.uid === ph || ph.startsWith(x.uid + '.'));
+      if (!inst) continue;
+      const open = this.world.regions.some((g) => g.pending.some((p) => p.phId === inst.uid || p.phId.startsWith(inst.uid + '.')))
+        || this.jobs.some((j) => j !== job && j.phIds.some((x) => x === inst.uid || x.startsWith(inst.uid + '.')));
+      if (!open) {
+        inst.done = true;
+        if (inst.def.scale === 'large') this.zones.recluster(this.world, this.rng);
+      }
+    }
   }
 
   /** Pending work summary (debug overlay, tests). */
@@ -616,6 +825,8 @@ export class Director {
       pending: this.world.regions.filter((g) => g.pending.length).map((g) => `${g.id}:${g.pending.map((p) => p.def).join('+')}`),
       playerZone: this.zones.player?.regions.map((i) => this.world.regions[i].id),
       motions: this.world.regions.filter((g) => g.motion).map((g) => g.id),
+      topology: this.world.topo.links().map(([a, b]) => `${a}>${b}`),
+      inPassage: this.inPassage,
     };
   }
 }
