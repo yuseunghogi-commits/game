@@ -18,7 +18,7 @@ YellowRooms59/
   YellowRooms.uproject            EngineAssociation 5.9; plugins: ProceduralMeshComponent, EnhancedInput, Python (editor)
   Source/
     YellowRooms/                  the one game module
-      Spatial/                    spatial core, C++17, no Unreal types (byte-identical copy of the 5.4 project's YRSpatial)
+      Spatial/                    spatial core, C++17, no Unreal types (copy of the 5.4 project's YRSpatial; only the generator differs, on purpose)
       Meshing/                    geometry + collision from the core, C++17, no Unreal types (new)
       Public/, Private/           the Unreal game layer (new, UE 5.9)
   Tests/Core/                     standalone CMake build: core tests (24, unchanged), mesher tests, asset tests

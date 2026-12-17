@@ -77,6 +77,16 @@ Observed in the editor and in Play In Editor. These are the user's screenshots, 
   hard edges from the barn doors, which were set to angle 0 (that collimates a rect light).
   Fixed: bounce height 10 cm, barn doors fully open. **Not yet seen in UE.**
 - `LOAD_NoWarning` does not exist in UE 5.9 (build error). Only `LOAD_Quiet` is used now.
+- **Layout too open** (user's review: "the walls are far apart, it does not feel like the place").
+  The generator now partitions more tightly: smaller office leaves (3.0–5.2 m, dense 2.6–4.0 m),
+  fewer skipped or stubbed walls, fewer very wide gaps, more free partitions in large rooms, at
+  least two in every hall. Archetype weights moved from hall to dense. The start's north neighbour
+  is `islands` instead of `hall`. This is the first intended change to the core: `YRGenerate.*`
+  no longer matches the 5.4 baseline, and `check_core_sync.sh` excludes it. All 24 core tests
+  still pass. **Not yet seen in UE.**
+- **Distance going to black:** `AmbientLux` (default 8) adds four unshadowed directional lights
+  (down, up, two across), a faint even fill so rooms beyond the light pool stay readable.
+  **Not yet seen in UE.** (A low-end graphics mode was drafted and then reverted at the user's request.)
 - Still to look at: the distance falls to black beyond the light pool, because troffers without a pool
   light show only their lens. Raising `LightBudget` is the first thing to try.
 

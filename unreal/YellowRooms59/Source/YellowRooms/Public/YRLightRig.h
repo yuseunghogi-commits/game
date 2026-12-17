@@ -9,6 +9,7 @@
 #include "YRLightRig.generated.h"
 
 class URectLightComponent;
+class UDirectionalLightComponent;
 
 UCLASS(NotPlaceable)
 class YELLOWROOMS_API AYRLightRig : public AActor
@@ -22,6 +23,8 @@ public:
 	int32 NumShadowed() const { return ShadowedCount; }
 	/** Place light `K` on a troffer (centre, cm), or switch it off when `bOn` is false. */
 	void SetLight(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, bool bAlongX);
+	/** Even fill from four unshadowed directional lights (created once; Lux 0 creates none). */
+	void CreateAmbient(float Lux);
 	/** Place the floor-bounce companion of light `K` (an upward rect light at `Where`), or switch it off. */
 	void SetBounce(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, bool bAlongX);
 	int32 NumOn() const;
@@ -29,5 +32,6 @@ public:
 private:
 	UPROPERTY() TArray<TObjectPtr<URectLightComponent>> Lights;
 	UPROPERTY() TArray<TObjectPtr<URectLightComponent>> Bounce;
+	UPROPERTY() TArray<TObjectPtr<UDirectionalLightComponent>> Ambient;
 	int32 ShadowedCount = 0;
 };

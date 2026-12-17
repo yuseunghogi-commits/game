@@ -49,7 +49,7 @@ Wall Along(bool alongX, double line, const Iv& iv) { return alongX ? Wall{iv.fir
 /** Openings along [a, b] for an ordinary partition: a mix of doorways, wide gaps and half walls. */
 std::vector<Iv> Carve(Rng& r, double a, double b, double narrowBias = 0) {
   const double L = b - a;
-  if (r() < 0.14 && L > 4.5) {
+  if (r() < 0.10 && L > 4.5) {
     const double keep = L * r.Range(0.3, 0.6);
     return r() < 0.5 ? std::vector<Iv>{{a, Snap(a + keep)}} : std::vector<Iv>{{Snap(b - keep), b}};
   }
@@ -57,7 +57,7 @@ std::vector<Iv> Carve(Rng& r, double a, double b, double narrowBias = 0) {
   const int n = std::max(1, static_cast<int>(std::round(L / r.Range(5, 9))));
   for (int i = 0; i < n; ++i) {
     const double k = r();
-    const double w = k < 0.18 - narrowBias ? r.Range(3, 5.5) : k < 0.32 + narrowBias ? r.Range(0.85, 1.0) : r.Range(1.1, 2.0);
+    const double w = k < 0.10 - narrowBias * 0.5 ? r.Range(3, 5.5) : k < 0.32 + narrowBias ? r.Range(0.85, 1.0) : r.Range(1.1, 2.0);
     const double c = r.Range(a + 0.4 + w / 2, b - 0.4 - w / 2);
     gaps.emplace_back(Snap(c - w / 2), Snap(c + w / 2));
   }
@@ -116,15 +116,15 @@ Interior Office(const Rect& R, Rng& r, bool dense) {
     Interior& out; Rng& r; bool dense;
     void Split(const Rect& rc, int depth) {
       const double w = rc.W(), d = rc.D(), big = std::max(w, d);
-      const double leaf = dense ? r.Range(3.2, 5.2) : r.Range(4.4, 8.2);
-      if (big < leaf || (depth >= 1 && r() < 0.12)) { out.rooms.push_back(rc); return; }
+      const double leaf = dense ? r.Range(2.6, 4.0) : r.Range(3.0, 5.2); // tighter than the baseline (3.2-5.2 / 4.4-8.2): rooms read as partitioned, not open
+      if (big < leaf || (depth >= 1 && r() < 0.05)) { out.rooms.push_back(rc); return; }
       bool vertical = w > d;
       if (std::abs(w - d) < 2 && r() < 0.4) vertical = !vertical;
       const double lo = vertical ? rc.x0 : rc.z0, len = vertical ? w : d;
       double pos = Snap(lo + len * r.Range(0.32, 0.68));
       pos = std::max(lo + 2.1, std::min(lo + len - 2.1, pos));
       if (len < 4.4) { out.rooms.push_back(rc); return; }
-      if (!(depth >= 1 && r() < 0.18)) {
+      if (!(depth >= 1 && r() < 0.08)) {
         if (vertical) for (const Iv& iv : Carve(r, rc.z0, rc.z1, dense ? 0.1 : 0)) out.walls.push_back(Along(false, pos, iv));
         else for (const Iv& iv : Carve(r, rc.x0, rc.x1, dense ? 0.1 : 0)) out.walls.push_back(Along(true, pos, iv));
       }
@@ -136,14 +136,14 @@ Interior Office(const Rect& R, Rng& r, bool dense) {
   } s{out, r, dense};
   s.Split(R, 0);
   const std::vector<Rect> rooms = out.rooms;
-  for (const Rect& rm : rooms) if (rm.W() * rm.D() > 36 && r() < 0.3) FreePartition(out, rm, r);
+  for (const Rect& rm : rooms) if (rm.W() * rm.D() > 22 && r() < 0.55) FreePartition(out, rm, r);
   return out;
 }
 
 Interior Hall(const Rect& R, Rng& r, int islands) {
   Interior out;
   out.rooms.push_back(R);
-  const int n = r.Int(3);
+  const int n = 2 + r.Int(3); // a hall is still the largest space, but never an empty one
   for (int k = 0; k < n; ++k) FreePartition(out, R, r);
   for (int k = 0; k < islands; ++k) EnclosedRoom(out, R, r);
   return out;
@@ -669,7 +669,7 @@ bool BuildStartingWorld(World& world, uint32_t seed, StartInfo& start) {
     Rng pr(Hash(seed, static_cast<uint32_t>(idx), 11));
     rc.params = SharedParams(pr);
     if (idx == startIdx) rc.archetype = "opening";
-    else if (std::abs(reg.i - startI) + std::abs(reg.j - startJ) == 1) rc.archetype = (reg.j == startJ - 1) ? "hall" : "office";
+    else if (std::abs(reg.i - startI) + std::abs(reg.j - startJ) == 1) rc.archetype = (reg.j == startJ - 1) ? "islands" : "office";
     else if (idx == 2 * kRN + 1) rc.archetype = "arcade";
     else if (idx == 5 * kRN + 6) rc.archetype = "hypostyle";
     else if (idx == 6 * kRN + 2) rc.archetype = "nave";

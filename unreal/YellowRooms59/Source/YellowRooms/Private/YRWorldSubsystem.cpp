@@ -113,6 +113,7 @@ void UYRWorldSubsystem::Begin()
 	P.Name = MakeUniqueObjectName(W->PersistentLevel, AYRLightRig::StaticClass(), TEXT("YRLightRig"));
 	Rig = W->SpawnActor<AYRLightRig>(AYRLightRig::StaticClass(), FTransform::Identity, P);
 	if (Rig) Rig->CreatePool(Cfg.LightBudget, Cfg.ShadowedLights, Cfg.LightRadiusCm);
+	if (Rig) Rig->CreateAmbient(Cfg.AmbientLux);
 
 	SetupPostProcess();
 	if (USoundBase* Loop = Library->HumLoop())

@@ -1,23 +1,19 @@
 # Yellow Rooms UE 5.9 - standalone test results (2026-12-17, g++ 13, Release)
-# sources: Source/YellowRooms/Spatial, Source/YellowRooms/Meshing, Tools/AssetGen
 
 == yr_core_tests
-    25 points: 942 lights on (342 unshadowed, 337 of them cut short), 0 leaking, 0 moved on a repeat pass
-[  OK  ] light_pool_never_leaks (50 ms)
+[  OK  ] light_pool_never_leaks (21 ms)
 
-24 tests, 3897 checks, 0 failed checks, 0 failed tests
+24 tests, 3898 checks, 0 failed checks, 0 failed tests
 
 == yr_mesh_tests
-    6 rebuilt regions checked (6 commits)
-[  OK  ] meshes_follow_reconstruction (548 ms)
+[  OK  ] meshes_follow_reconstruction (376 ms)
 
-15 tests, 9072 checks, 0 failed checks, 0 failed tests
+15 tests, 7710 checks, 0 failed checks, 0 failed tests
 
 == yr_asset_tests
-[ RUN  ] repeats_match_mesher
 [  OK  ] repeats_match_mesher
 
 6 tests, 40 checks, 0 failed checks, 0 failed tests
 
 == core sync
-spatial core and core tests are identical to the 5.4 baseline
+spatial core (except the generator, changed on purpose) and core tests are identical to the 5.4 baseline

@@ -88,7 +88,7 @@ struct LevelProfile {
   std::string id = "level0";
   std::vector<std::string> classes = {"office-fabric", "variations:arcade,pillars,holes,unlit"};
   std::vector<std::pair<std::string, double>> archetypes = {
-      {"office", 5.0}, {"dense", 1.6}, {"hall", 1.6}, {"islands", 1.0}, {"hypostyle", 0.45},
+      {"office", 5.0}, {"dense", 3.0}, {"hall", 0.8}, {"islands", 1.2}, {"hypostyle", 0.45},
       {"colonnade", 0.35}, {"arcade", 0.3}, {"arcade2", 0.15}, {"nave", 0.2}};
   int passages = 9;            // seeded service passages (non-Euclidean links)
   int blackoutRegions = 2;     // the limited unlit section

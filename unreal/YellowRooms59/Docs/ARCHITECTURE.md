@@ -29,7 +29,7 @@ the others, Meshing includes only Spatial, and the standalone CMake build compil
 The UE 5.4 project has the same link problem (separate `YRSpatial` module, no exports). It is
 recorded in `Docs/STATUS.md` and left untouched, as required.
 
-- **Spatial/** is the validated core of the 5.4 project, copied byte-for-byte. `Tools/check_core_sync.sh`
+- **Spatial/** is the validated core of the 5.4 project, copied byte-for-byte except the generator (`YRGenerate.*`), which now partitions more densely (see STATUS). `Tools/check_core_sync.sh`
   checks this. Its 24 tests (3,897 checks) are kept unchanged as `Tests/Core/CoreTests.cpp`.
 - **Meshing/** is new. It contains what the 5.4 layer did inside its region actor (wall boxes,
   arch spandrels, floor-hole subtraction), moved out of Unreal so it can be tested. It adds:
