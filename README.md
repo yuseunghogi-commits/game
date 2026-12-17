@@ -98,7 +98,7 @@ npm run build      # 타입 검사 + 배포용 빌드 (dist/)
 
 ## Yellow Rooms (3D interior prototype)
 
-A separate page, independent of the game above: an empty, irregularly partitioned office interior with faded striped wallpaper, damp loop-pile carpet, a suspended acoustic ceiling and old fluorescent troffers. You explore it with a free spectator camera. The environment is static, and all of its geometry and textures are generated in code.
+A separate page, independent of the game above: an empty, irregularly partitioned office interior with faded striped wallpaper, damp loop-pile carpet, a suspended acoustic ceiling and old fluorescent troffers. You explore it with a free spectator camera. All of its geometry and textures are generated in code. It is an original liminal space inspired by the general mood of Backrooms Level 0, not a reconstruction of the original. While you explore, the building rearranges itself out of sight (see *Spatial reconstruction* below).
 
 ```bash
 npm run dev    # open http://localhost:5173/yellowrooms.html
@@ -118,3 +118,38 @@ npm run dev    # open http://localhost:5173/yellowrooms.html
 - Fixtures are recessed 6 cm into steel housings behind real openings in the ceiling grid.
 - `docs/yellowrooms/before/` holds the same viewpoints as of commit `98e6e6d`, for comparison.
 - Screenshots: `docs/yellowrooms/`, one per fixed viewpoint, plus `corner.png` (corner shading close-up), `fixture.png` (recessed fixtures), `floor-hole.png` and `unlit-edge.png`.
+
+### Spatial reconstruction
+
+The map is divided into 8×8 regions of 12.5 m. Each region holds its own walls, arches, pillars, floor holes and fixtures, and changes as a unit. The logical state (`src/yellowrooms/world/`) is kept separate from the meshes (`regions.ts`).
+
+| Module | Role |
+|---|---|
+| `world/world.ts` | Regions, stable ids (`r{i}-{j}`), versions, persistence, history |
+| `world/geom.ts` | Solid rule (walls joined or ≥ 0.9 m apart), occupancy grid, sealed-pocket check |
+| `world/visibility.ts` | What the camera can see: rays across the view cone against the occupancy grid |
+| `world/zones.ts` | Region connectivity graph, connected zones, zone-exit detection |
+| `world/eligibility.ts` | When a region may change: out of sight ≥ 1.2 s, ≥ 2.5 m away, outside the player's zone, unlocked |
+| `world/phenomena.ts` | Phenomenon definitions, context-aware selection, composition of overlapping phenomena |
+| `world/generate.ts` | Procedural region generators and the repair loop that keeps every change rule-abiding |
+| `world/director.ts` | Scheduling, waves, transactions (generate → prepare → commit), warnings |
+| `lightfield.ts`, `regions.ts` | Incremental light patch, per-region mesh rebuilds, light cross-fades, wall motion in the shader |
+
+- **Ordinary reconstruction:** a region you have seen and then lost sight of through movement or occlusion may be reshuffled. Coming back does not guarantee the same rooms.
+- **Special phenomena:** these happen occasionally and are chosen among the ones that fit the moment:
+  - `elongate`, `hollow`, `subdivide`, `colonnade`, `arcade`, `echo` (a copy of a room you've been in), `rewire` (re-cuts the connections between distant regions), and `dim`, all applied instantly while out of sight;
+  - `drift` (a wall creeps in view) and `fade` (a slow light change), which are gradual.
+
+  Overlapping phenomena combine: elongate + colonnade becomes a nave, hollow + subdivide becomes islands, and so on.
+- **Large restructure:** this is rare. One architectural logic spreads over a large patch in waves, plus independent distant clusters. The player's zone waits until the player has left it entirely.
+- **Persistence:** some results are permanent, some are reshuffled once you leave, some can be overwritten by later phenomena.
+- **Warnings:** a light sag, a flicker, or an electrical sound that sometimes comes from the wrong side. They are unreliable, and some are false alarms.
+- **URL options:**
+  - `?seed=N` sets the seed (default 20190513);
+  - `?fast=N` speeds up events;
+  - `?still` disables spontaneous changes;
+  - `?deterministic` does all work in the same frame (used by tests and screenshots);
+  - `?debug` shows a region overlay.
+- **Console hooks:** `__yr.trigger('hollow', ['r2-3'])`, `__yr.step(dt, n)`, `__yr.events()`, `__yr.topView(true)`.
+- **Tests:** `tests/yellowrooms/reconstruction.test.ts`.
+- **Screenshots:** `docs/yellowrooms/reconstruction/`.

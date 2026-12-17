@@ -122,6 +122,58 @@ export function placeFixtures(L: Layout, solids: Rect[]): Fixture[] {
   return fixtures;
 }
 
+/**
+ * Fixtures for regenerated rooms (same character rules as placeFixtures): per-room mood,
+ * tube batch warmth, an irregular pattern, the odd rotated or missing tube.
+ * Fixtures stay fully inside `bound` and keep clear of every blocker and placed fixture.
+ */
+export function placeRoomFixtures(rooms: Rect[], bound: Rect, blockers: Rect[], placed: Fixture[], r0: () => number, blackout: Rect, salt: number): Fixture[] {
+  const out: Fixture[] = [];
+  const blocked = (x: number, z: number, alongX: boolean) => {
+    const hx = (alongX ? 0.6 : 0.3) + 0.12, hz = (alongX ? 0.3 : 0.6) + 0.12;
+    return blockers.some((s) => x + hx > s.x0 && x - hx < s.x1 && z + hz > s.z0 && z - hz < s.z1);
+  };
+  for (const room of rooms) {
+    const r = mulberry32((Math.round(room.x0 * 7 + room.z0 * 131 + room.x1 * 17 + room.z1 * 3 + salt) ^ Math.floor(r0() * 1e9)) >>> 0);
+    const w = room.x1 - room.x0, d = room.z1 - room.z0;
+    if (w < 1.3 || d < 1.3) continue;
+    const mood = r();
+    const roomGain = mood < 0.2 ? range(r, 0.6, 0.75) : mood > 0.9 ? range(r, 1.05, 1.15) : range(r, 0.88, 1.0);
+    const skip = mood < 0.2 ? 0.18 : 0.07;
+    const roomWarm = r();
+    const alongX = r() < (w > d ? 0.35 : 0.65);
+    const sL = [4, 4, 5, 6][Math.floor(r() * 4)];
+    const sW = [4, 5, 5, 6][Math.floor(r() * 4)];
+    const stepX = (alongX ? sL : sW) * TILE, stepZ = (alongX ? sW : sL) * TILE;
+    // small rooms still get one fixture near their middle
+    const small = w < 3.6 || d < 3.6;
+    const ox = small ? room.x0 + w / 2 : Math.ceil((room.x0 + 0.9) / TILE) * TILE + Math.floor(r() * 3) * TILE;
+    const oz = small ? room.z0 + d / 2 : Math.ceil((room.z0 + 0.9) / TILE) * TILE + Math.floor(r() * 3) * TILE;
+    for (let z = oz; z < (small ? oz + 0.01 : room.z1 - 0.9); z += stepZ) {
+      for (let x = ox; x < (small ? ox + 0.01 : room.x1 - 0.9); x += stepX) {
+        if (r() < skip) continue;
+        let fx = x, fz = z;
+        if (!small && r() < 0.1) (r() < 0.5 ? (fx += TILE) : (fz += TILE));
+        const ax = r() < 0.06 ? !alongX : alongX;
+        const cx = ax ? Math.round(fx / TILE) * TILE : (Math.floor(fx / TILE) + 0.5) * TILE;
+        const cz = ax ? (Math.floor(fz / TILE) + 0.5) * TILE : Math.round(fz / TILE) * TILE;
+        const hx = ax ? 0.6 : 0.3, hz = ax ? 0.3 : 0.6;
+        if (cx - hx < bound.x0 + 0.05 || cx + hx > bound.x1 - 0.05 || cz - hz < bound.z0 + 0.05 || cz + hz > bound.z1 - 0.05) continue;
+        if (blocked(cx, cz, ax)) continue;
+        if (out.some((f) => Math.abs(f.x - cx) < 1.3 && Math.abs(f.z - cz) < 1.3) || placed.some((f) => Math.abs(f.x - cx) < 1.3 && Math.abs(f.z - cz) < 1.3)) continue;
+        const aged = r() < 0.12;
+        out.push({
+          x: cx, z: cz, alongX: ax,
+          intensity: roomGain * (aged ? range(r, 0.68, 0.82) : range(r, 0.9, 1.05)),
+          off: inside(blackout, cx, cz), flicker: -1,
+          warmth: Math.min(1, Math.max(0, roomWarm * 0.6 + r() * 0.4 + (aged ? 0.25 : 0))),
+        });
+      }
+    }
+  }
+  return out;
+}
+
 // --------------------------------------------------------------------------- bake
 export interface Bake {
   texture: THREE.DataTexture; // R direct floor, G bounce, B wall distance (m), A tube warmth

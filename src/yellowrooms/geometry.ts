@@ -1,15 +1,18 @@
 // Mesh construction: partitions, baseboards, arcade walls, pillars, carpet with floor holes,
-// suspended ceiling and troffer lenses. Walls carry per-vertex baked direct light (aLight).
+// suspended ceiling and troffer lenses. Walls carry per-vertex baked direct light (aLight) and the
+// light before the latest change (aLight0), so a relit area cross-fades instead of popping, plus a
+// motion tag (aMove) for walls that are creeping.
 import * as THREE from 'three';
-import { ArchWall, CEIL, HALF, Layout, Rect, WALL_T } from './layout';
-import { Bake, Fixture } from './lighting';
+import { ArchWall, CEIL, HALF, Hole, Pillar, Rect, WALL_T, Wall } from './layout';
+import { Fixture } from './lighting';
+import type { LightView } from './lightfield';
 
 type V3 = [number, number, number];
 const BASE_H = 0.085; // baseboard height (vinyl/painted, low)
 const BASE_T = 0.01; // baseboard projection from the wall face
 
 /** Spatial index of solid footprints, used for corner occlusion and junction detection. */
-class SolidIndex {
+export class SolidIndex {
   private cell = 2;
   private n = Math.ceil((2 * HALF + 4) / 2);
   private b: number[][];
@@ -21,6 +24,15 @@ class SolidIndex {
   }
   private ci(v: number) { return Math.max(0, Math.min(this.n - 1, Math.floor((v + HALF + 2) / this.cell))); }
   near(x: number, z: number) { return this.b[this.ci(z) * this.n + this.ci(x)]; }
+  /** Index of a solid (other than `self`) containing the point, or -1. */
+  containing(x: number, z: number, self: Rect | null): number {
+    for (const i of this.near(x, z)) {
+      const r = this.rects[i];
+      if (self && Math.abs(r.x0 - self.x0) < 1e-6 && Math.abs(r.z0 - self.z0) < 1e-6 && Math.abs(r.x1 - self.x1) < 1e-6 && Math.abs(r.z1 - self.z1) < 1e-6) continue;
+      if (x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1) return i;
+    }
+    return -1;
+  }
   /** Distance from (x,z) to the nearest solid in front of a face with normal (nx,nz), ignoring the face's own solid at (ox,oz). */
   clearance(x: number, z: number, ox: number, oz: number, nx: number, nz: number) {
     let best = 1;
@@ -35,24 +47,40 @@ class SolidIndex {
   }
 }
 
+/** Per-vertex motion tag for a creeping wall: [1, t along the wall] or [0, 0]. */
+export type MoveTag = ((p: V3) => [number, number]) | null;
+
 class Builder {
   pos: number[] = [];
   nor: number[] = [];
   light: number[] = [];
+  light0: number[] = [];
   ao: number[] = [];
   warm: number[] = [];
   flick: number[] = [];
+  move: number[] = [];
   idx: number[] = [];
-  constructor(private bake: Bake, private solids: SolidIndex) {}
+  /** set while building a creeping wall */
+  tag: MoveTag = null;
+  /** where to evaluate the previous light for the current element (creeping wall: its start position) */
+  map0: ((p: V3) => V3) | null = null;
+  constructor(private lv: LightView, private lv0: LightView | null, private solids: SolidIndex) {}
 
   vert(p: V3, n: V3) {
     this.pos.push(p[0], p[1], p[2]);
     this.nor.push(n[0], n[1], n[2]);
     const py = Math.min(CEIL - 0.03, Math.max(0.02, p[1]));
-    this.light.push(this.bake.direct(p[0] + n[0] * 0.05, py, p[2] + n[2] * 0.05, n[0], n[1], n[2]));
-    this.warm.push(this.bake.last.warm);
+    const e = this.lv.direct(p[0] + n[0] * 0.05, py, p[2] + n[2] * 0.05, n[0], n[1], n[2]);
+    this.light.push(e);
+    this.warm.push(this.lv.last.warm);
     // flicker: occluded contribution and its slot (slot + 1, 0 = none)
-    this.flick.push(this.bake.last.flick, this.bake.last.slot + 1);
+    this.flick.push(this.lv.last.flick, this.lv.last.slot + 1);
+    if (this.lv0) {
+      const q = this.map0 ? this.map0(p) : p;
+      this.light0.push(this.lv0.direct(q[0] + n[0] * 0.05, py, q[2] + n[2] * 0.05, n[0], n[1], n[2]));
+    } else this.light0.push(e);
+    const m = this.tag ? this.tag(p) : [0, 0];
+    this.move.push(m[0], m[1]);
     // inside corners and T-junctions: distance from just in front of the face to any other solid
     const horiz = Math.abs(n[1]) < 0.5;
     const d = horiz ? this.solids.clearance(p[0] + n[0] * 0.03, p[2] + n[2] * 0.03, p[0] - n[0] * 0.04, p[2] - n[2] * 0.04, n[0], n[2]) : 1;
@@ -96,6 +124,8 @@ class Builder {
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute('normal', new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute('aLight', new THREE.Float32BufferAttribute(this.light, 1));
+    g.setAttribute('aLight0', new THREE.Float32BufferAttribute(this.light0, 1));
+    g.setAttribute('aMove', new THREE.Float32BufferAttribute(this.move, 2));
     g.setAttribute('aAO', new THREE.Float32BufferAttribute(this.ao, 1));
     g.setAttribute('aWarm', new THREE.Float32BufferAttribute(this.warm, 1));
     g.setAttribute('aFlick', new THREE.Float32BufferAttribute(this.flick, 2));
@@ -137,35 +167,68 @@ function junctions(si: SolidIndex, axis: 'x' | 'z', line: number, a: number, b: 
   return out;
 }
 
-/** Axis-aligned box sides (no top/bottom). */
-function boxSides(b: Builder, si: SolidIndex | null, x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, rows: number[]) {
+interface Skip { nx?: boolean; px?: boolean; nz?: boolean; pz?: boolean }
+/** Axis-aligned box sides (no top/bottom). Faces buried in another solid can be skipped. */
+function boxSides(b: Builder, si: SolidIndex | null, x0: number, z0: number, x1: number, z1: number, y0: number, y1: number, rows: number[], skip: Skip = {}) {
   const h = y1 - y0;
   const lx = x1 - x0, lz = z1 - z0;
   const jx = (z: number) => (si ? junctions(si, 'x', z, x0, x1) : []);
   const jz = (x: number) => (si ? junctions(si, 'z', x, z0, z1) : []);
-  b.grid([x0, y0, z1], [1, 0, 0], [0, 1, 0], samples(lx, jx(z1)), h, [0, 0, 1], rows);
-  b.grid([x0, y0, z0], [1, 0, 0], [0, 1, 0], samples(lx, jx(z0)), h, [0, 0, -1], rows);
-  b.grid([x0, y0, z0], [0, 0, 1], [0, 1, 0], samples(lz, jz(x0)), h, [-1, 0, 0], rows);
-  b.grid([x1, y0, z0], [0, 0, 1], [0, 1, 0], samples(lz, jz(x1)), h, [1, 0, 0], rows);
+  if (!skip.pz) b.grid([x0, y0, z1], [1, 0, 0], [0, 1, 0], samples(lx, jx(z1)), h, [0, 0, 1], rows);
+  if (!skip.nz) b.grid([x0, y0, z0], [1, 0, 0], [0, 1, 0], samples(lx, jx(z0)), h, [0, 0, -1], rows);
+  if (!skip.nx) b.grid([x0, y0, z0], [0, 0, 1], [0, 1, 0], samples(lz, jz(x0)), h, [-1, 0, 0], rows);
+  if (!skip.px) b.grid([x1, y0, z0], [0, 0, 1], [0, 1, 0], samples(lz, jz(x1)), h, [1, 0, 0], rows);
 }
 
-export function buildWalls(L: Layout, bake: Bake, solidList: Rect[]) {
-  const si = new SolidIndex(solidList);
-  const walls = new Builder(bake, si);
-  const base = new Builder(bake, si);
+/**
+ * How a wall end meets its surroundings: a free end gets a cap and the usual half-thickness
+ * overrun; an end buried in another solid gets no cap (it would only z-fight); an end that
+ * continues collinearly into another wall stops exactly at the shared point.
+ */
+function endInfo(si: SolidIndex, w: Wall, self: Rect, end: 0 | 1): { ext: number; cap: boolean } {
   const h = WALL_T / 2;
-  const addBase = (x0: number, z0: number, x1: number, z1: number) => {
+  const horiz = w.z0 === w.z1;
+  const dir = end ? 1 : -1;
+  const ex = end ? w.x1 : w.x0, ez = end ? w.z1 : w.z0;
+  const k = si.containing(horiz ? ex + dir * 0.02 : ex, horiz ? ez : ez + dir * 0.02, self);
+  if (k < 0) return { ext: h, cap: true };
+  const r = si.rects[k];
+  const collinear = horiz
+    ? Math.abs(r.z0 - (ez - h)) < 0.005 && Math.abs(r.z1 - (ez + h)) < 0.005 && r.x1 - r.x0 > r.z1 - r.z0
+    : Math.abs(r.x0 - (ex - h)) < 0.005 && Math.abs(r.x1 - (ex + h)) < 0.005 && r.z1 - r.z0 > r.x1 - r.x0;
+  return { ext: collinear ? 0 : h, cap: false };
+}
+
+/** What a region renders: its walls, arch walls and pillars. */
+export interface WallSet { walls: Wall[]; archWalls: ArchWall[]; pillars: Pillar[] }
+export interface Moving { wall: number; tag: MoveTag; map0: ((p: V3) => V3) | null }
+
+export function buildWalls(L: WallSet, light: LightView, light0: LightView | null, si: SolidIndex, moving: Moving | null = null) {
+  const walls = new Builder(light, light0, si);
+  const base = new Builder(light, light0, si);
+  const h = WALL_T / 2;
+  const addBase = (x0: number, z0: number, x1: number, z1: number, skip: Skip = {}) => {
     const t = BASE_T;
-    boxSides(base, si, x0 - t, z0 - t, x1 + t, z1 + t, 0, BASE_H, [0, 1]);
+    boxSides(base, si, x0 - (skip.nx ? 0 : t), z0 - (skip.nz ? 0 : t), x1 + (skip.px ? 0 : t), z1 + (skip.pz ? 0 : t), 0, BASE_H, [0, 1], skip);
     // slim top edge (rounded-over in reality; a narrow strip here)
     base.grid([x0 - t, BASE_H, z0 - t], [1, 0, 0], [0, 0, 1], samples(x1 - x0 + 2 * t), z1 - z0 + 2 * t, [0, 1, 0], [0, 1]);
   };
 
-  for (const w of L.walls) {
-    const x0 = w.x0 - h, x1 = w.x1 + h, z0 = w.z0 - h, z1 = w.z1 + h;
-    boxSides(walls, si, x0, z0, x1, z1, 0, CEIL, WALL_ROWS);
-    addBase(x0, z0, x1, z1);
-  }
+  L.walls.forEach((w, k) => {
+    const self = { x0: w.x0 - h, z0: w.z0 - h, x1: w.x1 + h, z1: w.z1 + h };
+    const e0 = endInfo(si, w, self, 0), e1 = endInfo(si, w, self, 1);
+    const horiz = w.z0 === w.z1;
+    const x0 = horiz ? w.x0 - e0.ext : w.x0 - h, x1 = horiz ? w.x1 + e1.ext : w.x1 + h;
+    const z0 = horiz ? w.z0 - h : w.z0 - e0.ext, z1 = horiz ? w.z1 + h : w.z1 + e1.ext;
+    const skip: Skip = horiz ? { nx: !e0.cap, px: !e1.cap } : { nz: !e0.cap, pz: !e1.cap };
+    const mv = moving && moving.wall === k ? moving : null;
+    walls.tag = base.tag = mv ? mv.tag : null;
+    walls.map0 = base.map0 = mv ? mv.map0 : null;
+    boxSides(walls, si, x0, z0, x1, z1, 0, CEIL, WALL_ROWS, skip);
+    addBase(x0, z0, x1, z1, skip);
+  });
+  walls.tag = base.tag = null;
+  walls.map0 = base.map0 = null;
 
   for (const p of L.pillars) {
     const s = p.s / 2;
@@ -173,17 +236,28 @@ export function buildWalls(L: Layout, bake: Bake, solidList: Rect[]) {
     addBase(p.x - s, p.z - s, p.x + s, p.z + s);
   }
 
-  for (const aw of L.archWalls) buildArchWall(walls, aw, (s0, s1) => {
+  for (const aw of L.archWalls) {
     const ht = aw.t / 2;
-    if (aw.axis === 'x') addBase(s0, aw.at - ht, s1, aw.at + ht);
-    else addBase(aw.at - ht, s0, aw.at + ht, s1);
-  });
+    // free ends of an arch screen get an end face (ends buried in a wall do not)
+    const probe = (s: number, d: number) => (aw.axis === 'x' ? si.containing(s + d * 0.03, aw.at, null) : si.containing(aw.at, s + d * 0.03, null));
+    const ownRect = aw.axis === 'x' ? { x0: aw.a, z0: aw.at - ht, x1: aw.b, z1: aw.at + ht } : { x0: aw.at - ht, z0: aw.a, x1: aw.at + ht, z1: aw.b };
+    const buried = (s: number, d: number) => {
+      const k = probe(s, d);
+      if (k < 0) return false;
+      const r = si.rects[k];
+      return !(r.x0 >= ownRect.x0 - 1e-6 && r.x1 <= ownRect.x1 + 1e-6 && r.z0 >= ownRect.z0 - 1e-6 && r.z1 <= ownRect.z1 + 1e-6);
+    };
+    buildArchWall(walls, aw, (s0, s1) => {
+      if (aw.axis === 'x') addBase(s0, aw.at - ht, s1, aw.at + ht);
+      else addBase(aw.at - ht, s0, aw.at + ht, s1);
+    }, [!buried(aw.a, -1), !buried(aw.b, 1)]);
+  }
 
   return { walls: walls.geometry(), baseboards: base.geometry() };
 }
 
 /** Wall with round-headed openings. Built in (s along wall, y, t across wall) then mapped to world. */
-function buildArchWall(b: Builder, aw: ArchWall, addBase: (s0: number, s1: number) => void) {
+function buildArchWall(b: Builder, aw: ArchWall, addBase: (s0: number, s1: number) => void, caps: [boolean, boolean] = [false, false]) {
   const h = aw.t / 2;
   const map = (s: number, y: number, t: number): V3 => (aw.axis === 'x' ? [s, y, aw.at + t] : [aw.at + t, y, s]);
   const mapN = (ns: number, ny: number, nt: number): V3 => (aw.axis === 'x' ? [ns, ny, nt] : [nt, ny, ns]);
@@ -243,9 +317,19 @@ function buildArchWall(b: Builder, aw: ArchWall, addBase: (s0: number, s1: numbe
   const ss = Array.from({ length: nseg + 1 }, (_, i) => cur + ((aw.b - cur) * i) / nseg);
   faceStrip(ss, ss.map(() => 0));
   addBase(cur, aw.b);
+  // end faces of a free-standing arch screen
+  for (const [s, dir, on] of [[aw.a, -1, caps[0]], [aw.b, 1, caps[1]]] as const) {
+    if (!on) continue;
+    const n = mapN(dir, 0, 0);
+    const rows = [0, 0.12, 0.4, 0.84, 0.985, 1].map((f) => f * CEIL);
+    for (let k = 0; k < rows.length - 1; k++) {
+      const q: V3[] = [map(s, rows[k], -h), map(s, rows[k], h), map(s, rows[k + 1], h), map(s, rows[k + 1], -h)];
+      b.quad(q, [n, n, n, n]);
+    }
+  }
 }
 
-export function buildFloor(L: Layout) {
+export function buildFloor(L: { holes: Hole[] }) {
   const shape = new THREE.Shape();
   const E = HALF + 0.2;
   shape.moveTo(-E, E);
@@ -264,7 +348,7 @@ export function buildFloor(L: Layout) {
   return g;
 }
 
-export function buildPits(L: Layout) {
+export function buildPits(L: { holes: Hole[] }) {
   const pos: number[] = [], nor: number[] = [];
   const DEPTH = 3.5;
   for (const hole of L.holes) {
@@ -305,6 +389,12 @@ export const RECESS = 0.06; // troffer housing depth above the ceiling plane
 export const MASK_N = 168;
 const MASK_OFF = 84; // tile index offset: tile i covers [ (i-84)*0.6, (i-83)*0.6 )
 export function ceilingMask(fixtures: Fixture[]) {
+  const t = new THREE.DataTexture(maskData(fixtures), MASK_N, MASK_N, THREE.RedFormat, THREE.UnsignedByteType);
+  t.magFilter = t.minFilter = THREE.NearestFilter;
+  t.needsUpdate = true;
+  return t;
+}
+export function maskData(fixtures: Fixture[]) {
   const d = new Uint8Array(MASK_N * MASK_N);
   for (const f of fixtures) {
     const hx = f.alongX ? 0.6 : 0.3, hz = f.alongX ? 0.3 : 0.6;
@@ -314,10 +404,7 @@ export function ceilingMask(fixtures: Fixture[]) {
         if (i >= 0 && j >= 0 && i < MASK_N && j < MASK_N) d[j * MASK_N + i] = 255;
       }
   }
-  const t = new THREE.DataTexture(d, MASK_N, MASK_N, THREE.RedFormat, THREE.UnsignedByteType);
-  t.magFilter = t.minFilter = THREE.NearestFilter;
-  t.needsUpdate = true;
-  return t;
+  return d;
 }
 
 /** Open steel housings (four inner sides) for the recessed troffers. */
@@ -343,11 +430,13 @@ export function buildHousings(fixtures: Fixture[], material: THREE.Material) {
   return m;
 }
 
-export function buildTroffers(fixtures: Fixture[], material: THREE.Material) {
+export function buildTroffers(fixtures: Fixture[], material: THREE.Material, before: Fixture[] | null = null) {
   const g = new THREE.PlaneGeometry(0.6, 1.2);
   g.rotateX(Math.PI / 2); // face down; local v along +Z
   const n = fixtures.length;
-  const intensity = new Float32Array(n), slot = new Float32Array(n), warm = new Float32Array(n);
+  const intensity = new Float32Array(n), intensity0 = new Float32Array(n), slot = new Float32Array(n), warm = new Float32Array(n);
+  const key = (f: Fixture) => `${f.x.toFixed(3)},${f.z.toFixed(3)},${f.alongX}`;
+  const prev = new Map((before ?? []).map((f) => [key(f), f.off ? 0 : f.intensity]));
   const mesh = new THREE.InstancedMesh(g, material, n);
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -357,10 +446,12 @@ export function buildTroffers(fixtures: Fixture[], material: THREE.Material) {
     m.compose(new THREE.Vector3(f.x, CEIL + RECESS - 0.002, f.z), q, new THREE.Vector3(1, 1, 1));
     mesh.setMatrixAt(i, m);
     intensity[i] = f.off ? 0 : f.intensity;
+    intensity0[i] = before ? prev.get(key(f)) ?? intensity[i] : intensity[i];
     slot[i] = f.flicker;
     warm[i] = f.warmth;
   });
   g.setAttribute('aIntensity', new THREE.InstancedBufferAttribute(intensity, 1));
+  g.setAttribute('aIntensity0', new THREE.InstancedBufferAttribute(intensity0, 1));
   g.setAttribute('aSlot', new THREE.InstancedBufferAttribute(slot, 1));
   g.setAttribute('aTubeWarm', new THREE.InstancedBufferAttribute(warm, 1));
   mesh.frustumCulled = false;

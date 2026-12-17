@@ -17,6 +17,9 @@ export interface Textures {
 
 export interface SharedUniforms {
   uLight: { value: THREE.Texture };
+  /** light before the latest change, cross-faded into uLight by uLightMix */
+  uLightPrev: { value: THREE.Texture };
+  uLightMix: { value: number };
   uFlickTex: { value: THREE.Texture };
   uMacro: { value: THREE.Texture };
   /** Per flicker slot: gain - 1 (0 when steady). Applied to the baked, wall-occluded contribution. */
@@ -30,9 +33,11 @@ export interface SharedUniforms {
   uWarm: { value: THREE.Color };
 }
 
-export function sharedUniforms(t: Textures): SharedUniforms {
+export function sharedUniforms(t: Textures & { lightPrev?: THREE.Texture }): SharedUniforms {
   return {
     uLight: { value: t.light },
+    uLightPrev: { value: t.lightPrev ?? t.light },
+    uLightMix: { value: 1 },
     uFlickTex: { value: t.flick },
     uMacro: { value: t.macro },
     uFlickD: { value: new Float32Array(FLICKER_SLOTS) },
@@ -49,6 +54,8 @@ export function sharedUniforms(t: Textures): SharedUniforms {
 
 const COMMON = /* glsl */ `
 uniform sampler2D uLight;
+uniform sampler2D uLightPrev;
+uniform float uLightMix;
 uniform sampler2D uFlickTex;
 uniform sampler2D uMacro;
 uniform float uFlickD[${FLICKER_SLOTS}];
@@ -63,7 +70,7 @@ varying vec3 vWorld;
 const float CEIL = ${CEIL.toFixed(3)};
 const float HALFW = ${HALF.toFixed(1)};
 vec2 muv(vec2 xz) { return (xz + HALFW) / (2.0 * HALFW); }
-vec4 lmap(vec2 xz) { return texture2D(uLight, muv(xz)); }
+vec4 lmap(vec2 xz) { vec2 u = muv(xz); return mix(texture2D(uLightPrev, u), texture2D(uLight, u), uLightMix); }
 float hash12(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
 vec3 tint(float w) { return mix(uCool, uWarm, clamp(w, 0.0, 1.0)); }
 float slotDelta(float slot1) {
@@ -82,9 +89,14 @@ vec3 fog(vec3 col) {
 
 const VERT = /* glsl */ `
 attribute float aLight;
+attribute float aLight0;
 attribute float aAO;
 attribute float aWarm;
 attribute vec2 aFlick;
+attribute vec2 aMove;
+uniform float uLightMix;
+// creeping wall: (slide x, slide z, extension x, extension z) at the current progress
+uniform vec4 uMove;
 varying vec3 vWorld;
 varying vec3 vNormal;
 varying float vDirect;
@@ -92,10 +104,12 @@ varying float vAO;
 varying float vWarm;
 varying vec2 vFlick;
 void main() {
-  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vec3 pos = position;
+  if (aMove.x > 0.5) pos += vec3(uMove.x, 0.0, uMove.y) + vec3(uMove.z, 0.0, uMove.w) * aMove.y;
+  vec4 wp = modelMatrix * vec4(pos, 1.0);
   vWorld = wp.xyz;
   vNormal = normalize(mat3(modelMatrix) * normal);
-  vDirect = aLight;
+  vDirect = mix(aLight0, aLight, uLightMix);
   vAO = aAO;
   vWarm = aWarm;
   vFlick = aFlick;
@@ -169,9 +183,9 @@ ${OUT}
 }
 
 // ------------------------------------------------------------------ wallpaper / baseboard / pillar
-export function wallMaterial(s: SharedUniforms, t: Textures, flat: THREE.Color | null = null) {
+export function wallMaterial(s: SharedUniforms, t: Textures, flat: THREE.Color | null = null, move: { value: THREE.Vector4 } = { value: new THREE.Vector4() }) {
   return mat(
-    { ...s, uMap: { value: t.wall }, uFlat: { value: flat ?? new THREE.Color(0, 0, 0) }, uUseFlat: { value: flat ? 1 : 0 } },
+    { ...s, uMap: { value: t.wall }, uFlat: { value: flat ?? new THREE.Color(0, 0, 0) }, uUseFlat: { value: flat ? 1 : 0 }, uMove: move },
     /* glsl */ `
 ${COMMON}
 uniform sampler2D uMap;
@@ -297,6 +311,8 @@ export function trofferMaterial(s: SharedUniforms, t: Textures) {
     uniforms: { ...s, uMap: { value: t.troffer }, uEmit: { value: 4.3 }, uGain: flickGain },
     vertexShader: /* glsl */ `
 attribute float aIntensity;
+attribute float aIntensity0;
+uniform float uLightMix;
 attribute float aSlot;
 attribute float aTubeWarm;
 varying vec3 vWorld;
@@ -308,7 +324,7 @@ void main() {
   vec4 wp = modelMatrix * instanceMatrix * vec4(position, 1.0);
   vWorld = wp.xyz;
   vUv = uv;
-  vI = aIntensity;
+  vI = mix(aIntensity0, aIntensity, uLightMix);
   vSlot = aSlot;
   vTW = aTubeWarm;
   gl_Position = projectionMatrix * viewMatrix * wp;
