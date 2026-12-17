@@ -77,6 +77,14 @@ Observed in the editor and in Play In Editor. These are the user's screenshots, 
   hard edges from the barn doors, which were set to angle 0 (that collimates a rect light).
   Fixed: bounce height 10 cm, barn doors fully open. **Not yet seen in UE.**
 - `LOAD_NoWarning` does not exist in UE 5.9 (build error). Only `LOAD_Quiet` is used now.
+- Third run: bounce height 10 cm removed the wall line (set live in Project Settings).
+- **Performance on the user's laptop (integrated GPU, 3.4 GB shared VRAM, 7.6 GB RAM):** `stat unit`
+  showed GPU 104-120 ms (about 9 fps) with Game 11 ms. Console Lumen/VSM toggles changed little,
+  because the post-process volume forced Lumen on. `scalability 1` gave GPU 55 ms with almost the same
+  picture, which showed that Lumen was cost without benefit.
+  - Changed: `bUseLumen` setting, off by default, which drops the forced Lumen and the hidden proxies
+    (reflections fall back to screen space). Defaults are now `LightBudget` 24 and `ShadowedLights` 6.
+    **Not yet measured in UE.**
 - Still to look at: the distance falls to black beyond the light pool, because troffers without a pool
   light show only their lens. Raising `LightBudget` is the first thing to try.
 

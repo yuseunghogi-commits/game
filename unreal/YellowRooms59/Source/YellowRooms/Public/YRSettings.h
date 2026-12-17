@@ -21,10 +21,21 @@ public:
 	/** Regions this close to a spawn or load point are built before the player arrives (m). */
 	UPROPERTY(Config, EditAnywhere, Category = "World") float PrepareRadiusM = 8.f;
 
-	/** Rect lights given to the nearest lit troffers (the rest are emissive + Lumen only). */
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "0", ClampMax = "128")) int32 LightBudget = 40;
-	/** Of those, how many cast shadows; only a shadowed light may reach past a wall. */
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "0", ClampMax = "128")) int32 ShadowedLights = 24;
+	/**
+	 * Rect lights given to the nearest lit troffers (the rest show only their emissive lens). Each
+	 * also gets a floor-bounce companion, so the light count on screen is up to twice this. 24 keeps
+	 * an integrated GPU near 30 fps (first UE 5.9 runs); a discrete GPU can take 40 or more.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "0", ClampMax = "128")) int32 LightBudget = 24;
+	/** Of those, how many cast shadows; only a shadowed light may reach past a wall. Shadows are the dearest part. */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "0", ClampMax = "128")) int32 ShadowedLights = 6;
+	/**
+	 * Use Lumen for indirect light and reflections. Off by default: in the first UE 5.9 runs it gave the
+	 * procedural meshes no indirect light at all (the ceiling stayed black until the bounce lights)
+	 * while costing about half the GPU frame on an integrated GPU. Off also skips the hidden Lumen
+	 * proxies. Takes effect on the next Play.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting") bool bUseLumen = false;
 	/** Attenuation radius of a pool light (cm). */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting") float LightRadiusCm = 700.f;
 	/** An unshadowed light cut shorter than this would not reach the floor and is not used (cm). */

@@ -60,6 +60,8 @@ void UYRWorldSubsystem::Begin()
 	UWorld* W = GetWorld();
 	const UYRSettings& Cfg = UYRSettings::Get();
 	Seed = Cfg.Seed;
+	// the hidden cube proxies only serve Lumen
+	AYRRegionActor::bUseLumenProxies = Cfg.bUseLumen;
 	const double T0 = FPlatformTime::Seconds();
 	Level = yr::Level0();
 	if (!yr::BuildStartingWorld(World, static_cast<uint32>(Seed), Start))
@@ -156,8 +158,13 @@ void UYRWorldSubsystem::SetupPostProcess()
 	S.bOverride_VignetteIntensity = true; S.VignetteIntensity = 0.f;
 	S.bOverride_SceneFringeIntensity = true; S.SceneFringeIntensity = 0.f;
 	S.bOverride_MotionBlurAmount = true; S.MotionBlurAmount = 0.f;
-	S.bOverride_DynamicGlobalIlluminationMethod = true; S.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::Lumen;
-	S.bOverride_ReflectionMethod = true; S.ReflectionMethod = EReflectionMethod::Lumen;
+	// Lumen only when asked for (UYRSettings::bUseLumen): this override wins over the console and
+	// the project's renderer settings, so it must not force Lumen on a machine that cannot afford it
+	const bool bLumen = UYRSettings::Get().bUseLumen;
+	S.bOverride_DynamicGlobalIlluminationMethod = true;
+	S.DynamicGlobalIlluminationMethod = bLumen ? EDynamicGlobalIlluminationMethod::Lumen : EDynamicGlobalIlluminationMethod::None;
+	S.bOverride_ReflectionMethod = true;
+	S.ReflectionMethod = bLumen ? EReflectionMethod::Lumen : EReflectionMethod::ScreenSpace;
 	S.bOverride_WhiteTemp = true; S.WhiteTemp = 5400.f; // keeps the troffers slightly warm on camera
 }
 
