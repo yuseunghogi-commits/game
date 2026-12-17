@@ -589,7 +589,7 @@ export class LightField {
     const cur = this.texture.image.data as unknown as Uint16Array;
     const prv = this.prev.image.data as unknown as Uint16Array;
     const fade = this.fadeTexture.image.data as unknown as Float32Array;
-    const toH = THREE.DataUtils.toHalfFloat, fromH = THREE.DataUtils.fromHalfFloat;
+    const toH = THREE.DataUtils.toHalfFloat;
     const fd = this.flickTexture.image.data as unknown as Uint16Array;
     const tw = p.tw, tww = tw.i1 - tw.i0 + 1;
     const pc = p.texCur, pf = p.texFl;
@@ -603,7 +603,7 @@ export class LightField {
           // a finished fade (k = 1) needs no arithmetic: for finite half floats a + (b - a) * 1 is
           // b bit for bit, except that -0 comes out as +0
           if (k === 1) for (let c = 0; c < 4; c++) { const b = cur[id * 4 + c]; prv[id * 4 + c] = b === 0x8000 ? 0 : b; }
-          else for (let c = 0; c < 4; c++) { const a = fromH(prv[id * 4 + c]), b = fromH(cur[id * 4 + c]); prv[id * 4 + c] = toH(a + (b - a) * k); }
+          else for (let c = 0; c < 4; c++) { const a = HALF_VALUE[prv[id * 4 + c]], b = HALF_VALUE[cur[id * 4 + c]]; prv[id * 4 + c] = toH(a + (b - a) * k); }
         }
         if (pre) {
           const o = (j - tw.j0) * tww + (i - tw.i0);
@@ -743,6 +743,10 @@ function distRows(D: Float32Array, dw: Win, j0: number, j1: number, near: Rect[]
     }
   }
 }
+
+/** value of every half float (exact in float32: fromHalfFloat, as a table lookup) */
+const HALF_VALUE = new Float32Array(65536);
+for (let h = 0; h < 65536; h++) HALF_VALUE[h] = THREE.DataUtils.fromHalfFloat(h);
 
 interface PatchMaps { w: Win; R: Float32Array; W: Float32Array; FL: Float32Array; FS: Float32Array; bw: Win; B: Float32Array; dw: Win; D: Float32Array }
 interface FieldMaps { R: Float32Array; W: Float32Array; FL: Float32Array; FS: Float32Array; B: Float32Array; D: Float32Array }

@@ -203,7 +203,11 @@ What changed:
   - The light's ray casting skips free space using an exact distance field.
   - The visibility test decides most cases without `atan2`/`hypot`, and the tube falloff `pow` is cached by exact arguments.
   - The sealed-pocket check runs on wall runs instead of cells.
-- **While exploring:** rebuilding a region after a change is spread over frames in small steps under a 7 ms per-frame budget. That covers the light patch (rays, floor texels, bounce, distances, even the texels the commit will write) and the meshes (wall by wall, vertex light in slices). The commit then only swaps meshes and copies prepared data.
+- **While exploring:** a region change is spread over frames in small steps under a 7 ms per-frame budget.
+  - The steps cover generating the new layout (stage by stage, attempt by attempt), the light patch (rays, floor texels, bounce, distances, even the texels the commit will write) and the meshes (wall by wall, vertex light in slices).
+  - The commit then only swaps meshes and copies prepared data.
+  - The visibility cell index is updated only under the changed regions.
+  - Fading texels are decoded through an exact lookup table.
 - **Measuring:**
   - `?prof` records per-frame CPU laps, read with `__yr.prof()`.
   - `__yr.startup` holds the startup phases (ms), and `__yr.programs()` gives the shader program counts.

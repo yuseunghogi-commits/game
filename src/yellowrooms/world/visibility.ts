@@ -4,20 +4,39 @@
 import { ON, OCC, OccGrid, cellOf } from './geom';
 import type { RegionState } from './types';
 import { HALF } from '../layout';
+import type { Rect } from '../layout';
 
 export interface Camera2D { x: number; z: number; yaw: number; hfov: number }
 
 /** Map from grid cell to the regions whose bounds cover it (rebuilt when bounds change). */
 export class CellRegions {
   data: Int16Array;
-  constructor(regions: RegionState[], margin = 0.8) {
+  constructor(regions: RegionState[], private readonly margin = 0.8) {
     this.data = new Int16Array(ON * ON * 4).fill(-1);
     for (const r of regions) this.add(r, margin);
   }
-  private add(r: RegionState, margin: number) {
-    const b = r.bounds;
-    const i0 = Math.max(0, cellOf(b.x0 - margin)), i1 = Math.min(ON - 1, cellOf(b.x1 + margin));
-    const j0 = Math.max(0, cellOf(b.z0 - margin)), j1 = Math.min(ON - 1, cellOf(b.z1 + margin));
+  private range(b: Rect, margin: number) {
+    return { i0: Math.max(0, cellOf(b.x0 - margin)), i1: Math.min(ON - 1, cellOf(b.x1 + margin)), j0: Math.max(0, cellOf(b.z0 - margin)), j1: Math.min(ON - 1, cellOf(b.z1 + margin)) };
+  }
+  /**
+   * Bring the index up to date after the bounds of some regions changed (`areas`: their bounds
+   * before and after). Only the cells under those areas are redone, from all regions in the same
+   * order as the constructor, so the result is exactly what a new index would hold.
+   */
+  update(regions: RegionState[], areas: Rect[]) {
+    const m = this.margin;
+    for (const a of areas) {
+      const w = this.range(a, m);
+      for (let j = w.j0; j <= w.j1; j++) this.data.fill(-1, (j * ON + w.i0) * 4, (j * ON + w.i1 + 1) * 4);
+      for (const r of regions) {
+        const c = this.range(r.bounds, m);
+        this.add(r, m, Math.max(c.i0, w.i0), Math.min(c.i1, w.i1), Math.max(c.j0, w.j0), Math.min(c.j1, w.j1));
+      }
+    }
+  }
+  private add(r: RegionState, margin: number, ...clip: number[]) {
+    let { i0, i1, j0, j1 } = this.range(r.bounds, margin);
+    if (clip.length) [i0, i1, j0, j1] = clip;
     for (let j = j0; j <= j1; j++)
       for (let i = i0; i <= i1; i++) {
         const base = (j * ON + i) * 4;

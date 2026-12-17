@@ -6,7 +6,7 @@
 import { Rect, WALL_T, Wall } from '../layout';
 import { Rng, hash2, mulberry32, pick, range } from '../rng';
 import { CLEAR, contentSolids, findDefects, grow, rectGap, rectOf, wallSolid } from './geom';
-import { Recipe, generateTx, sharedParams } from './generate';
+import { Recipe, generateTxSteps, sharedParams } from './generate';
 import { HIDE_TIME, ObserverState, gradualEligible, instantEligible, ordinaryChance } from './eligibility';
 import { DEF, PhenomenonDef, SelectionContext, compose, restructurePlan, selectPhenomenon } from './phenomena';
 import { CellRegions, visibleRegions } from './visibility';
@@ -34,8 +34,10 @@ export interface Job {
   ops: TopoOp[];
   /** not started before this time (waves of a large topology change) */
   notBefore?: number;
-  state: 'new' | 'preparing' | 'prepared';
+  state: 'new' | 'generating' | 'preparing' | 'prepared';
   it?: Generator<void, unknown>;
+  /** logical generation in progress (spread over frames like the preparation) */
+  gen?: Generator<void, boolean>;
   prepared?: unknown;
   preparedEpoch?: number;
   waitingSince?: number;
@@ -609,7 +611,7 @@ export class Director {
   }
 
   // ---------------------------------------------------------------- transactions
-  private generate(job: Job): boolean {
+  private *generate(job: Job): Generator<void, boolean> {
     if (job.kind === 'topology') {
       // the passages may have gone (rebuilt away) since the op was planned: keep what still applies
       job.regions = this.regionsOf([...new Set(job.ops.flatMap((op) => this.world.topo.involved(op)))]);
@@ -620,6 +622,8 @@ export class Director {
     if (!live.length) return false;
     job.regions = live;
     const r = mulberry32((this.seed ^ Math.imul(this.seq + 1, 0x27d4eb2d)) >>> 0);
+    // (taken now: phenomena triggered while this runs over several frames must not change it)
+    const txSeed = (this.seed ^ Math.imul(this.seq + 11, 0x165667b1)) >>> 0;
     const shared = sharedParams(r);
     const recipes = new Map<number, Recipe>();
     const comps = new Map<number, ReturnType<typeof compose>>();
@@ -645,7 +649,7 @@ export class Director {
         job.props.set(i, { content: c, archetype: g.archetype, tags: [...new Set([...g.tags, ...cc.tags])], persistence: cc.persistence, consumed: cc.consumed });
       }
     } else {
-      const res = generateTx(this.world, recipes, (this.seed ^ Math.imul(this.seq + 11, 0x165667b1)) >>> 0);
+      const res = yield* generateTxSteps(this.world, recipes, txSeed);
       if (!res) return false;
       job.ops = this.linkOps(job, comps, res.contents, r);
       for (const i of job.regions) {
@@ -703,7 +707,7 @@ export class Director {
   private release(job: Job) { for (const i of job.regions) if (this.world.regions[i].lock === job.id) this.world.regions[i].lock = null; }
 
   private reset(job: Job) {
-    job.state = 'new'; job.it = undefined; job.prepared = undefined; job.waitingSince = undefined;
+    job.state = 'new'; job.it = undefined; job.gen = undefined; job.prepared = undefined; job.waitingSince = undefined;
     if (job.kind === 'rebuild') job.props.clear();
     this.release(job);
   }
@@ -718,7 +722,19 @@ export class Director {
       active = this.jobs.find((j) => (j.notBefore ?? 0) <= this.t && (j.kind === 'motion-end' || j.kind === 'light' || j.kind === 'motion-start' || (j.kind === 'topology' ? j.ops.every((op) => this.opAllowed(op, o)) : j.regions.some((i) => instantEligible(this.world.regions[i], o)))));
       if (!active) return;
       if (active.kind === 'rebuild') active.regions = active.regions.filter((i) => instantEligible(this.world.regions[i], o));
-      if (!active.regions.length || !this.generate(active)) {
+      active.state = 'generating';
+      active.gen = active.regions.length ? this.generate(active) : undefined;
+    }
+    if (active.state === 'generating') {
+      let ok = false;
+      if (active.gen)
+        for (;;) {
+          const s = active.gen.next();
+          if (s.done) { ok = s.value; break; }
+          if (budgetMs > 0 && now() - start > budgetMs) return;
+        }
+      active.gen = undefined;
+      if (!ok) {
         active.failures++;
         this.emit('abort', { job: active.id, label: active.label, reason: 'generation' });
         this.jobs.splice(this.jobs.indexOf(active), 1);
@@ -780,10 +796,13 @@ export class Director {
       if (!job.gradual) for (const i of job.regions) if (this.visible[i] || this.t - this.world.regions[i].lastSeen < HIDE_TIME) throw new Error(`visible commit ${this.world.regions[i].id}`);
       // ops that would now touch something in reach are dropped; the rest land with the geometry
       const ops = job.ops.filter((op) => this.opAllowed(op, o, job.id));
+      const moved = [...job.props.keys()].map((i) => this.world.regions[i].bounds);
       this.world.apply(job.props, this.t, ops);
+      for (const i of job.props.keys()) moved.push(this.world.regions[i].bounds);
       for (const i of job.regions) { if (job.kind === 'motion-end') this.world.regions[i].motion = null; }
       this.adapter.commit(job, job.prepared);
-      this.cells = new CellRegions(this.world.regions);
+      // (only the cells under the changed regions' old and new bounds are redone)
+      this.cells.update(this.world.regions, moved);
       this.afterTopology();
       if (ops.length) this.emit('topology', { job: job.id, label: job.label, ops: ops.map((x) => x.kind), with: 'geometry', regions: job.regions.map((i) => this.world.regions[i].id) });
       this.commits++;

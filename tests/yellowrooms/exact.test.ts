@@ -8,6 +8,7 @@ import { LightField, LightPatch, LightView, freeField } from '../../src/yellowro
 import { World, allFixtures } from '../../src/yellowrooms/world/world';
 import { ON, OccGrid, blockRects, sealedPockets } from '../../src/yellowrooms/world/geom';
 import { avoidIndices, buildWorld } from '../../src/yellowrooms/world/setup';
+import { CellRegions } from '../../src/yellowrooms/world/visibility';
 import { mulberry32 } from '../../src/yellowrooms/rng';
 import type { Rect } from '../../src/yellowrooms/layout';
 
@@ -265,6 +266,33 @@ describe('light commits are exact', () => {
       a.apply(pa, dur, now);
       b.apply({ ...pb, texVersion: -1 }, dur, now);
       same(`step ${k}`);
+    }
+  });
+});
+
+describe('incremental visibility index is exact', () => {
+  it('matches a freshly built index after region bounds change', () => {
+    const regs = world.regions.map((r) => ({ ...r }));
+    const cells = new CellRegions(regs);
+    const rnd = mulberry32(23);
+    for (let step = 0; step < 40; step++) {
+      // a commit of one to three regions: their bounds grow, shrink or move a little
+      const changed = new Set<number>();
+      const n = 1 + Math.floor(rnd() * 3);
+      while (changed.size < n) changed.add(Math.floor(rnd() * regs.length));
+      const areas: Rect[] = [];
+      for (const i of changed) {
+        const r = regs[i], b = r.bounds;
+        areas.push(b);
+        const d = () => (rnd() - 0.5) * 3;
+        r.bounds = { x0: Math.max(-HALF, b.x0 + d()), z0: Math.max(-HALF, b.z0 + d()), x1: Math.min(HALF, b.x1 + d()), z1: Math.min(HALF, b.z1 + d()) };
+        if (r.bounds.x1 < r.bounds.x0) r.bounds.x1 = r.bounds.x0 + 1;
+        if (r.bounds.z1 < r.bounds.z0) r.bounds.z1 = r.bounds.z0 + 1;
+        areas.push(r.bounds);
+      }
+      cells.update(regs, areas);
+      const fresh = new CellRegions(regs).data;
+      for (let k = 0; k < fresh.length; k++) if (cells.data[k] !== fresh[k]) throw new Error(`step ${step}: entry ${k}: ${cells.data[k]} vs ${fresh[k]}`);
     }
   });
 });

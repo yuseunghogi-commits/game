@@ -437,14 +437,27 @@ function lineIntervals(style: string, a: number, b: number, rc: Recipe, r: Rng, 
 export interface GenResult { contents: Map<number, RegionContent>; attempts: number; repairs: number }
 
 export function generateTx(world: World, recipes: Map<number, Recipe>, seed: number, keepInterior = false): GenResult | null {
+  const it = generateTxSteps(world, recipes, seed, keepInterior);
+  let s = it.next();
+  while (!s.done) s = it.next();
+  return s.value;
+}
+
+/**
+ * generateTx in steps (a yield between the stages of each attempt), for spreading a transaction
+ * over frames. The world must not change until it is done (the director holds it: only the job
+ * being generated may commit, after it).
+ */
+export function* generateTxSteps(world: World, recipes: Map<number, Recipe>, seed: number, keepInterior = false): Generator<void, GenResult | null> {
   for (let attempt = 0; attempt < 5; attempt++) {
-    const res = tryGenerate(world, recipes, (seed + attempt * 7919) >>> 0, keepInterior);
+    const res = yield* tryGenerate(world, recipes, (seed + attempt * 7919) >>> 0, keepInterior);
     if (res) return { ...res, attempts: attempt + 1 };
+    yield;
   }
   return null;
 }
 
-function tryGenerate(world: World, recipes: Map<number, Recipe>, seed: number, keepInterior: boolean): { contents: Map<number, RegionContent>; repairs: number } | null {
+function* tryGenerate(world: World, recipes: Map<number, Recipe>, seed: number, keepInterior: boolean): Generator<void, { contents: Map<number, RegionContent>; repairs: number } | null> {
   const ids = [...recipes.keys()];
   const inTx = new Set(ids);
   // keep the interior of a region (only its boundary lines are re-cut): asked for by the whole
@@ -461,6 +474,7 @@ function tryGenerate(world: World, recipes: Map<number, Recipe>, seed: number, k
       const isLine = (w: Wall) => (own.west && w.x0 === w.x1 && Math.abs(w.x0 - reg.rect.x0) < EPS) || (own.north && w.z0 === w.z1 && Math.abs(w.z0 - reg.rect.z0) < EPS);
       interiors.set(idx, { walls: c.walls.filter((w) => !isLine(w)), archWalls: c.archWalls, pillars: c.pillars, rooms: c.rooms, holes: c.holes, fixtures: c.fixtures, passages: c.passages });
     } else interiors.set(idx, interior(reg.rect, recipes.get(idx)!, r, world));
+    yield;
   }
   // neighbours outside the transaction are fixed obstacles
   const foreign: Solid[] = world.shellSolids();
@@ -544,6 +558,7 @@ function tryGenerate(world: World, recipes: Map<number, Recipe>, seed: number, k
     }
     lineWalls.set(idx, walls);
   }
+  yield;
   // repair: shorten or drop whatever breaks the joint/clearance rules
   let repairs = 0;
   for (let it = 0; it < 60; it++) {
@@ -576,7 +591,9 @@ function tryGenerate(world: World, recipes: Map<number, Recipe>, seed: number, k
     else if (target.kind === 'aw') inn.archWalls.splice(target.k, 1);
     else inn.pillars.splice(target.k, 1);
     if (it === 59) return null;
+    if (it % 4 === 3) yield;
   }
+  yield;
   // assemble, place fixtures, and check for sealed-off pockets
   const contents = new Map<number, RegionContent>();
   for (const idx of ids) {
@@ -595,6 +612,7 @@ function tryGenerate(world: World, recipes: Map<number, Recipe>, seed: number, k
     win = win ? { x0: Math.min(win.x0, b.x0), z0: Math.min(win.z0, b.z0), x1: Math.max(win.x1, b.x1), z1: Math.max(win.z1, b.z1) } : b;
   }
   if (win && sealedPockets(occ, win).some((a) => a > 1.0)) return null;
+  yield;
   // fixtures
   // no room troffer inside a passage (its lighting is its own)
   const blockers = [...all.flatMap(blockRects), ...ids.flatMap((i) => contents.get(i)!.passages.map((p) => grow(footprint(p), 0.2)))];
