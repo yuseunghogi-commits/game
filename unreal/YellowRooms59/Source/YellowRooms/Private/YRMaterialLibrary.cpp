@@ -41,7 +41,7 @@ void UYRMaterialLibrary::Load()
 		const yr::mesh::Surface S = static_cast<yr::mesh::Surface>(K);
 		const FString Name = MaterialName(S);
 		const FString Path = FString::Printf(TEXT("%s/Materials/%s.%s"), *Root, *Name, *Name);
-		UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_NoWarning | LOAD_Quiet);
+		UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_Quiet);
 		if (!M)
 		{
 			bComplete = false;
@@ -57,8 +57,8 @@ void UYRMaterialLibrary::Load()
 	}
 	if (!bComplete)
 		UE_LOG(LogYRMaterials, Warning, TEXT("Yellow Rooms materials not found under %s/Materials: using flat stand-ins. Run Content/Python/yr_setup.py in the editor (see README)."), *Root);
-	Hum = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("%s/Audio/S_YRHumLoop.S_YRHumLoop"), *Root), nullptr, LOAD_NoWarning | LOAD_Quiet);
-	FlickerSound = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("%s/Audio/S_YRFlicker.S_YRFlicker"), *Root), nullptr, LOAD_NoWarning | LOAD_Quiet);
+	Hum = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("%s/Audio/S_YRHumLoop.S_YRHumLoop"), *Root), nullptr, LOAD_Quiet);
+	FlickerSound = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("%s/Audio/S_YRFlicker.S_YRFlicker"), *Root), nullptr, LOAD_Quiet);
 	if (!Hum) UE_LOG(LogYRMaterials, Warning, TEXT("Hum loop not found under %s/Audio: the world will be silent."), *Root);
 }
 
