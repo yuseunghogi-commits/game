@@ -86,8 +86,8 @@ recorded in `Docs/STATUS.md` and left untouched, as required.
 - **Core:** metres, plan (x, z), y up; yaw 0 faces −z.
 - **Unreal:** cm, X = x, Y = z, Z = y.
 - **Faces:** a triangle's front is where (B−A)×(C−A) points along its normal, in both frames (tested).
-  `UYRSettings::bFlipWinding` exists in case the engine's culling convention turns out to be the
-  opposite (see STATUS).
+  The engine culls the other way, so `UYRSettings::bFlipWinding` is on by default (settled in the
+  first UE 5.9 run, see STATUS).
 - **Texture repeats** must match between the mesher and the generator (tested):
   - wallpaper 1.0 m;
   - carpet 0.8 m;

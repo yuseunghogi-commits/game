@@ -535,9 +535,24 @@ void UYRWorldSubsystem::UpdateLights(const FVector& Eye, float DeltaSeconds)
 		const yr::LightSlot& S = Slots[static_cast<size_t>(K)];
 		SlotFixture[K] = S.key;
 		const FInfo* I = S.key == yr::kNoFixture ? nullptr : Info.Find(S.key);
-		if (!I) { Rig->SetLight(K, false, FVector::ZeroVector, 0, 0, FLinearColor::White, true); continue; }
+		if (!I)
+		{
+			Rig->SetLight(K, false, FVector::ZeroVector, 0, 0, FLinearColor::White, true);
+			Rig->SetBounce(K, false, FVector::ZeroVector, 0, 0, FLinearColor::White, true);
+			continue;
+		}
 		const FLinearColor Colour = FLinearColor::LerpUsingHSV(FLinearColor(1.f, 0.97f, 0.88f), FLinearColor(1.f, 0.90f, 0.72f), I->Warmth);
 		Rig->SetLight(K, true, I->Where, static_cast<float>(S.radius * YRConv::M), Cfg.TrofferLumens * I->Bright, Colour, I->bAlongX);
+
+		// floor bounce: unshadowed, so its reach across the ceiling is held to the leak-free radius
+		// even when the troffer's own light is a shadowed one allowed past walls
+		const float* Known = LeakCache.Find(S.key);
+		const double PlanM = FMath::Min(S.radius, Known ? static_cast<double>(*Known) : Cfg.MinUnshadowedRadiusCm / YRConv::M);
+		const double RiseM = yr::kCeil - Cfg.BounceHeightCm / YRConv::M;
+		const double ReachCm = FMath::Sqrt(PlanM * PlanM + RiseM * RiseM) * YRConv::M;
+		const FVector Low(I->Where.X, I->Where.Y, Cfg.BounceHeightCm);
+		const FLinearColor Carpet = Colour * FLinearColor(1.f, 0.86f, 0.66f);
+		Rig->SetBounce(K, Cfg.BounceFraction > 0.f, Low, static_cast<float>(ReachCm), Cfg.TrofferLumens * I->Bright * Cfg.BounceFraction, Carpet, I->bAlongX);
 	}
 	if (Hum) Hum->SetVolumeMultiplier(FMath::Clamp(NearLit / 10.f, 0.15f, 1.f) * 0.5f);
 }

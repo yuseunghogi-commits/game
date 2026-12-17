@@ -29,6 +29,22 @@ void AYRLightRig::CreatePool(int32 Count, int32 Shadowed, float RadiusCm)
 		L->SetVisibility(false);
 		L->RegisterComponent();
 		Lights.Add(L);
+
+		// the floor bounce: a broad, soft, unshadowed patch facing up. No barn doors, so it spreads
+		// like a lit carpet does; its radius is held to the troffer's leak-free reach (UpdateLights).
+		URectLightComponent* B = NewObject<URectLightComponent>(this);
+		B->SetupAttachment(RootComponent);
+		B->SetMobility(EComponentMobility::Movable);
+		B->SetIntensityUnits(ELightUnits::Lumens);
+		B->SetSourceWidth(240.f);
+		B->SetSourceHeight(160.f);
+		B->SetBarnDoorAngle(0.f);
+		B->SetAttenuationRadius(RadiusCm);
+		B->SetCastShadows(false);
+		B->SetSpecularScale(0.f);
+		B->SetVisibility(false);
+		B->RegisterComponent();
+		Bounce.Add(B);
 	}
 }
 
@@ -40,6 +56,19 @@ void AYRLightRig::SetLight(int32 K, bool bOn, const FVector& Where, float Radius
 	// a rect light emits along its +X: pitch -90 points it down. Its width (the long side) lies along
 	// local Y, which yaw 0 leaves on world Y and yaw 90 turns onto world X.
 	L->SetWorldLocationAndRotation(Where, FRotator(-90.f, bAlongX ? 90.f : 0.f, 0.f));
+	L->SetAttenuationRadius(RadiusCm);
+	L->SetIntensity(Lumens);
+	L->SetLightColor(Colour);
+	if (!L->IsVisible()) L->SetVisibility(true);
+}
+
+void AYRLightRig::SetBounce(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, bool bAlongX)
+{
+	if (!Bounce.IsValidIndex(K)) return;
+	URectLightComponent* L = Bounce[K];
+	if (!bOn || Lumens <= 0.f) { if (L->IsVisible()) L->SetVisibility(false); return; }
+	// pitch +90 points +X up; the long side follows the troffer as in SetLight
+	L->SetWorldLocationAndRotation(Where, FRotator(90.f, bAlongX ? 90.f : 0.f, 0.f));
 	L->SetAttenuationRadius(RadiusCm);
 	L->SetIntensity(Lumens);
 	L->SetLightColor(Colour);

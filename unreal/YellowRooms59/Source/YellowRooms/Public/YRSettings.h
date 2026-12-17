@@ -33,8 +33,17 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "1", ClampMax = "64")) int32 LeakChecksPerFrame = 6;
 	/** Luminous flux of a full-brightness troffer light (lm). A 2 x 4 ft troffer is about 3000-4500 lm. */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting") float TrofferLumens = 3200.f;
-	/** Fixed exposure (EV100): no eye adaptation, an ordinary office interior is around 7-8. */
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting") float ExposureEV100 = 7.5f;
+	/** Fixed exposure (EV100): no eye adaptation. 6.5 was chosen on screen in UE 5.9 (7.5 read too dark). */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting") float ExposureEV100 = 6.5f;
+	/**
+	 * Light the carpet sends back up, as a fraction of the troffer's flux. Each pool light gets a
+	 * companion: an unshadowed rect light under the troffer facing up, standing in for the floor
+	 * bounce. It lights the ceiling whether or not Lumen sees the procedural meshes (in the first
+	 * UE 5.9 run it did not, and the ceiling was black). 0 turns the companions off.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "0", ClampMax = "1")) float BounceFraction = 0.3f;
+	/** Height of the bounce light above the floor (cm). It emits upward only. */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting") float BounceHeightCm = 90.f;
 
 	/** Movement speeds (cm/s). */
 	UPROPERTY(Config, EditAnywhere, Category = "Player") float WalkSpeed = 150.f;
@@ -43,11 +52,11 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Player") float MouseSensitivity = 0.35f;
 
 	/**
-	 * Reverse every triangle when uploading meshes. Off by default: yr::mesh produces Unreal-frame
-	 * triangles whose (B-A)x(C-A) points along the normal. Only if the first build shows surfaces
-	 * from behind (walls invisible from inside rooms) is the engine's convention the other one.
+	 * Reverse every triangle when uploading meshes. On: the first UE 5.9 run showed that the engine
+	 * draws the opposite face to the one yr::mesh treats as front ((B-A)x(C-A) along the normal in
+	 * the Unreal frame). With it off, floors, ceilings and lenses vanish and walls show their far face.
 	 */
-	UPROPERTY(Config, EditAnywhere, Category = "Rendering") bool bFlipWinding = false;
+	UPROPERTY(Config, EditAnywhere, Category = "Rendering") bool bFlipWinding = true;
 
 	/** Assets made by Content/Python/yr_setup.py; missing ones fall back to engine materials. */
 	UPROPERTY(Config, EditAnywhere, Category = "Assets") FString AssetRoot = TEXT("/Game/YellowRooms");

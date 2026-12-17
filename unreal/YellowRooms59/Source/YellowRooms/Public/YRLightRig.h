@@ -22,9 +22,12 @@ public:
 	int32 NumShadowed() const { return ShadowedCount; }
 	/** Place light `K` on a troffer (centre, cm), or switch it off when `bOn` is false. */
 	void SetLight(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, bool bAlongX);
+	/** Place the floor-bounce companion of light `K` (an upward rect light at `Where`), or switch it off. */
+	void SetBounce(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, bool bAlongX);
 	int32 NumOn() const;
 
 private:
 	UPROPERTY() TArray<TObjectPtr<URectLightComponent>> Lights;
+	UPROPERTY() TArray<TObjectPtr<URectLightComponent>> Bounce;
 	int32 ShadowedCount = 0;
 };

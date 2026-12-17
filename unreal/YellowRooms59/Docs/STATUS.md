@@ -52,6 +52,29 @@ See `Docs/test-results.log`.
   with the generated textures and simple stand-in lights. It is not an Unreal render and says
   nothing about Lumen, exposure or the final materials.
 
+## First UE 5.9 run (on the user's PC, 2026-12-18)
+
+Observed in the editor and in Play In Editor. These are the user's screenshots, not renders made here.
+
+- The C++ build succeeded. `yr_setup.run()` created `/Game/YellowRooms/{Textures,Materials,Audio}`
+  with no errors or warnings in the Output Log.
+- Play generated Level 0. F3 showed 36 regions built, 29 pool lights on, `fall recoveries 0`,
+  `seams 0`, reconstruction commits and phenomena firing, director 0.38 ms, lights 0.43 ms.
+- Walking, mouse look, running and crouching worked.
+- **Winding was reversed.** Floors, ceilings and lenses were invisible and walls showed their far
+  face. Turning on *Flip Winding* fixed every mesh. It is now on by default (`YRSettings.h`,
+  `DefaultGame.ini`).
+- **The ceiling was black.** `viewmode unlit` showed the ceiling tiles, grid and lenses present,
+  so they were not lit at all. Raising the exposure (EV100 7.5 → 6.5) brightened walls and floor
+  but not the ceiling. `sg.GlobalIlluminationQuality 3` did not change it either, so Lumen is giving
+  these procedural meshes no indirect light. The hidden cube proxies are not working as intended.
+  - Fix in this version: each pool light gets a floor-bounce companion, an unshadowed upward rect
+    light under the troffer (`BounceFraction` 0.3, `BounceHeightCm` 90). Its reach over the ceiling
+    is held to the troffer's leak-free radius. **Not yet seen in UE.**
+  - EV100 6.5 is the new default.
+- Still to look at: the distance falls to black beyond the light pool, because troffers without a pool
+  light show only their lens. Raising `LightBudget` is the first thing to try.
+
 ## Unverified, and what could break first
 
 The highest-risk API uses, as checked at source level. The UE 5.9 API documentation could not be
@@ -63,8 +86,7 @@ reached from this environment, so these are judged against UE 5.4–5.7.
    - Check: with F3, compare the lit look with `AYRRegionActor::bUseLumenProxies` on and off.
 2. **Face winding convention.** The mesher emits faces whose (B−A)×(C−A) points along the normal in
    Unreal's frame (the same convention the 5.4 layer used).
-   - Check: if walls are invisible from inside rooms, set Project Settings → Yellow Rooms →
-     *Flip Winding*. One switch fixes every mesh.
+   - Settled in the first run: the engine needs the reverse, so *Flip Winding* is on by default.
 3. **`UYRCollisionSet`**: a primitive component with its own `UBodySetup` of box elements, and no
    render proxy. Collision profile, `RecreatePhysicsState` and the body setup's lifetime need
    confirming.
