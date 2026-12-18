@@ -88,8 +88,8 @@ struct LevelProfile {
   std::string id = "level0";
   std::vector<std::string> classes = {"office-fabric", "variations:arcade,pillars,holes,unlit"};
   std::vector<std::pair<std::string, double>> archetypes = {
-      {"office", 5.0}, {"dense", 3.0}, {"hall", 0.8}, {"islands", 1.2}, {"hypostyle", 0.45},
-      {"colonnade", 0.35}, {"arcade", 0.3}, {"arcade2", 0.15}, {"nave", 0.2}};
+      {"office", 5.0}, {"dense", 4.0}, {"hall", 0.3}, {"islands", 0.6}, {"hypostyle", 0.08},
+      {"colonnade", 0.04}, {"arcade", 0.06}, {"arcade2", 0.03}, {"nave", 0.04}};
   int passages = 9;            // seeded service passages (non-Euclidean links)
   int blackoutRegions = 2;     // the limited unlit section
   bool allowJump = false;      // Level 0: no jumping

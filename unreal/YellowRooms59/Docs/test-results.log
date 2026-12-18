@@ -1,14 +1,14 @@
-# Yellow Rooms UE 5.9 - standalone test results (2026-12-17, g++ 13, Release)
+# Yellow Rooms UE 5.9 - standalone test results (2026-12-18, g++ 13, Release)
 
 == yr_core_tests
-[  OK  ] light_pool_never_leaks (21 ms)
+[  OK  ] light_pool_never_leaks (19 ms)
 
-24 tests, 3898 checks, 0 failed checks, 0 failed tests
+24 tests, 3891 checks, 0 failed checks, 0 failed tests
 
 == yr_mesh_tests
-[  OK  ] meshes_follow_reconstruction (376 ms)
+[  OK  ] meshes_follow_reconstruction (397 ms)
 
-15 tests, 7710 checks, 0 failed checks, 0 failed tests
+15 tests, 7149 checks, 0 failed checks, 0 failed tests
 
 == yr_asset_tests
 [  OK  ] repeats_match_mesher

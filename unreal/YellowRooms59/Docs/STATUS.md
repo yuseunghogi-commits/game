@@ -84,6 +84,18 @@ Observed in the editor and in Play In Editor. These are the user's screenshots, 
   is `islands` instead of `hall`. This is the first intended change to the core: `YRGenerate.*`
   no longer matches the 5.4 baseline, and `check_core_sync.sh` excludes it. All 24 core tests
   still pass. **Not yet seen in UE.**
+- **Second layout review** (user: lone stub "pillars" and empty space, not walls; answers: pillar
+  and arcade zones very rare, door-sized openings, narrow corridors with small rooms):
+  - openings are mostly 0.9–1.2 m doors (a few 1.2–1.6 m, rare 2–3 m), with at least 1.2 m of wall
+    on each side; wall pieces shorter than 1.2 m are dropped instead of left standing;
+  - office rooms are about 4–6 m, and long splits become 2–2.9 m corridors walled on both sides;
+  - borders between regions always stand (with doors, a wide opening or a partial wall), except
+    around the rare pillar halls and the start opening;
+  - pillar hall, colonnade, arcade and nave weights are now 0.03–0.08 (from 0.15–0.45); the start
+    world keeps one arcade and one pillar hall as the documented variations;
+  - fewer free-standing partitions inside rooms.
+  - Starting world: 457 walls, 13 pillars, 8 archetypes. Core 24/3891, mesh 15/7149, assets 6/40,
+    all pass. **Not yet seen in UE.**
 - **Distance going to black:** `AmbientLux` (default 8) adds four unshadowed directional lights
   (down, up, two across), a faint even fill so rooms beyond the light pool stay readable.
   **Not yet seen in UE.** (A low-end graphics mode was drafted and then reverted at the user's request.)

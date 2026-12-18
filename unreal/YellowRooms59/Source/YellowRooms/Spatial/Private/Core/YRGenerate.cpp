@@ -49,19 +49,22 @@ Wall Along(bool alongX, double line, const Iv& iv) { return alongX ? Wall{iv.fir
 /** Openings along [a, b] for an ordinary partition: a mix of doorways, wide gaps and half walls. */
 std::vector<Iv> Carve(Rng& r, double a, double b, double narrowBias = 0) {
   const double L = b - a;
-  if (r() < 0.10 && L > 4.5) {
-    const double keep = L * r.Range(0.3, 0.6);
+  // Level 0 review (UE 5.9): walls with door-sized openings, not stubs standing in open space
+  if (r() < 0.06 && L > 4.5) {
+    const double keep = L * r.Range(0.5, 0.8);
     return r() < 0.5 ? std::vector<Iv>{{a, Snap(a + keep)}} : std::vector<Iv>{{Snap(b - keep), b}};
   }
   std::vector<Iv> gaps;
   const int n = std::max(1, static_cast<int>(std::round(L / r.Range(5, 9))));
   for (int i = 0; i < n; ++i) {
     const double k = r();
-    const double w = k < 0.10 - narrowBias * 0.5 ? r.Range(3, 5.5) : k < 0.32 + narrowBias ? r.Range(0.85, 1.0) : r.Range(1.1, 2.0);
-    const double c = r.Range(a + 0.4 + w / 2, b - 0.4 - w / 2);
+    const double w = k < 0.08 - narrowBias * 0.5 ? r.Range(2.0, 3.0) : k < 0.78 + narrowBias ? r.Range(0.9, 1.2) : r.Range(1.2, 1.6);
+    if (b - a < w + 2.4) continue; // no room for an opening with a real wall on both sides
+    const double c = r.Range(a + 1.2 + w / 2, b - 1.2 - w / 2);
     gaps.emplace_back(Snap(c - w / 2), Snap(c + w / 2));
   }
-  return MinLen(Subtract({{a, b}}, gaps));
+  // pieces shorter than 1.2 m read as stray pillars, not walls: drop them (the opening widens)
+  return MinLen(Subtract({{a, b}}, gaps), 1.2);
 }
 
 // ------------------------------------------------------------------ interiors
@@ -116,7 +119,7 @@ Interior Office(const Rect& R, Rng& r, bool dense) {
     Interior& out; Rng& r; bool dense;
     void Split(const Rect& rc, int depth) {
       const double w = rc.W(), d = rc.D(), big = std::max(w, d);
-      const double leaf = dense ? r.Range(2.6, 4.0) : r.Range(3.0, 5.2); // tighter than the baseline (3.2-5.2 / 4.4-8.2): rooms read as partitioned, not open
+      const double leaf = dense ? r.Range(4.0, 5.2) : r.Range(4.8, 6.4); // rooms about 4-6 m
       if (big < leaf || (depth >= 1 && r() < 0.05)) { out.rooms.push_back(rc); return; }
       bool vertical = w > d;
       if (std::abs(w - d) < 2 && r() < 0.4) vertical = !vertical;
@@ -124,6 +127,21 @@ Interior Office(const Rect& R, Rng& r, bool dense) {
       double pos = Snap(lo + len * r.Range(0.32, 0.68));
       pos = std::max(lo + 2.1, std::min(lo + len - 2.1, pos));
       if (len < 4.4) { out.rooms.push_back(rc); return; }
+      // sometimes the split is a corridor: two parallel walls 2-3 m apart, each with doors
+      if (len > 10.5 && r() < (dense ? 0.45 : 0.35)) {
+        const double cw = Snap(r.Range(2.0, 2.9));
+        const double p0 = Snap(std::max(lo + 4.0, std::min(lo + len - 4.0 - cw, pos - cw / 2))), p1 = Snap(p0 + cw);
+        for (double p : {p0, p1}) {
+          if (vertical) for (const Iv& iv : Carve(r, rc.z0, rc.z1, 0.1)) out.walls.push_back(Along(false, p, iv));
+          else for (const Iv& iv : Carve(r, rc.x0, rc.x1, 0.1)) out.walls.push_back(Along(true, p, iv));
+        }
+        Rect a = rc, c = rc, b = rc;
+        if (vertical) { a.x1 = p0; c.x0 = p0; c.x1 = p1; b.x0 = p1; } else { a.z1 = p0; c.z0 = p0; c.z1 = p1; b.z0 = p1; }
+        out.rooms.push_back(c);
+        Split(a, depth + 1);
+        Split(b, depth + 1);
+        return;
+      }
       if (!(depth >= 1 && r() < 0.08)) {
         if (vertical) for (const Iv& iv : Carve(r, rc.z0, rc.z1, dense ? 0.1 : 0)) out.walls.push_back(Along(false, pos, iv));
         else for (const Iv& iv : Carve(r, rc.x0, rc.x1, dense ? 0.1 : 0)) out.walls.push_back(Along(true, pos, iv));
@@ -136,7 +154,7 @@ Interior Office(const Rect& R, Rng& r, bool dense) {
   } s{out, r, dense};
   s.Split(R, 0);
   const std::vector<Rect> rooms = out.rooms;
-  for (const Rect& rm : rooms) if (rm.W() * rm.D() > 22 && r() < 0.55) FreePartition(out, rm, r);
+  for (const Rect& rm : rooms) if (rm.W() * rm.D() > 30 && r() < 0.3) FreePartition(out, rm, r);
   return out;
 }
 
@@ -272,17 +290,19 @@ Interior MakeInterior(const Rect& R, const Recipe& rc, Rng& r) {
 const char* LineStyle(const Recipe& rc, bool lineAlongX, Rng& r) {
   const std::string& a = rc.archetype;
   auto pick = [&](std::initializer_list<const char*> l) { const int k = r.Int(static_cast<int>(l.size())); return *(l.begin() + k); };
-  if (rc.Has("keep-interior")) return pick({"wide", "open", "doors", "partial"});
+  // borders between regions always stand (with openings): fully open borders made wide empty spans
+  if (rc.Has("keep-interior")) return pick({"doors", "doors", "wide", "partial"});
   if (a == "nave" || a == "arcade" || a == "arcade2") return (lineAlongX == (rc.P("ax", 0) < 0.5)) ? "doors" : "wide";
-  if (a == "hall" || a == "islands" || a == "hypostyle" || a == "colonnade" || a == "opening") return pick({"open", "open", "wide", "partial", "doors"});
-  return pick({"doors", "doors", "doors", "wide", "partial", "open"});
+  if (a == "hypostyle" || a == "colonnade" || a == "opening") return pick({"open", "wide", "partial", "doors"});
+  if (a == "hall" || a == "islands") return pick({"doors", "doors", "wide", "partial"});
+  return pick({"doors", "doors", "doors", "doors", "wide", "partial"});
 }
 
 std::vector<Iv> LineIntervals(const char* style, double a, double b, Rng& r) {
   const std::string s = style;
   if (s == "open") return {};
-  if (s == "partial") { const double k = (b - a) * r.Range(0.3, 0.6); return r() < 0.5 ? std::vector<Iv>{{a, Snap(a + k)}} : std::vector<Iv>{{Snap(b - k), b}}; }
-  if (s == "wide") { const double w = r.Range(4, 7.5), c = r.Range(a + 1 + w / 2, b - 1 - w / 2); return Subtract({{a, b}}, {{Snap(c - w / 2), Snap(c + w / 2)}}); }
+  if (s == "partial") { const double k = (b - a) * r.Range(0.5, 0.8); return r() < 0.5 ? std::vector<Iv>{{a, Snap(a + k)}} : std::vector<Iv>{{Snap(b - k), b}}; }
+  if (s == "wide") { const double w = r.Range(2.0, 3.2), c = r.Range(a + 1 + w / 2, b - 1 - w / 2); return Subtract({{a, b}}, {{Snap(c - w / 2), Snap(c + w / 2)}}); }
   std::vector<Iv> c = Carve(r, a, b);
   return c.empty() ? std::vector<Iv>{{a, b}} : c;
 }
@@ -672,8 +692,8 @@ bool BuildStartingWorld(World& world, uint32_t seed, StartInfo& start) {
     else if (std::abs(reg.i - startI) + std::abs(reg.j - startJ) == 1) rc.archetype = (reg.j == startJ - 1) ? "islands" : "office";
     else if (idx == 2 * kRN + 1) rc.archetype = "arcade";
     else if (idx == 5 * kRN + 6) rc.archetype = "hypostyle";
-    else if (idx == 6 * kRN + 2) rc.archetype = "nave";
-    else if (idx == 1 * kRN + 3) rc.archetype = "colonnade";
+    else if (idx == 6 * kRN + 2) rc.archetype = "dense";
+    else if (idx == 1 * kRN + 3) rc.archetype = "office";
     else if (idx == 3 * kRN + 6) { rc.archetype = "hall"; rc.mods.push_back("holes"); }
     else rc.archetype = PickArchetype(r, reg);
     if (std::find(passageRegions.begin(), passageRegions.end(), idx) != passageRegions.end()) { rc.passage = "new"; rc.passageId = "p" + std::to_string(idx); }
