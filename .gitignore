@@ -5,3 +5,6 @@ dist/
 
 /src-tauri/target/
 /release/
+
+# design-sense 작업 파일(시안·렌더링)
+.design-sense/
