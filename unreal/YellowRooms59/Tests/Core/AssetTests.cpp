@@ -178,6 +178,16 @@ TEST(sounds_valid_and_seamless) {
   peak = 0;
   for (int16_t s : drip.samples) peak = std::max(peak, std::abs(static_cast<int>(s)));
   CHECK(!drip.loop && drip.samples.back() == 0 && peak > 3000 && peak < 32767, "drop ends on silence, unclipped (%d)", peak);
+  const struct { const char* name; Sound s; double least, most; } lock[] = {{"dial", ExitDial(), 0.1, 0.5}, {"locked", ExitLocked(), 0.8, 2}, {"open", ExitOpen(), 2, 4}};
+  for (const auto& q : lock) {
+    int top = 0;
+    double mean = 0, first = 0;
+    for (size_t i = 0; i < q.s.samples.size(); ++i) { const int v = std::abs(static_cast<int>(q.s.samples[i])); top = std::max(top, v); mean += q.s.samples[i]; if (i < static_cast<size_t>(q.s.rate / 20)) first = std::max(first, static_cast<double>(v)); }
+    const double len = static_cast<double>(q.s.samples.size()) / q.s.rate;
+    std::printf("    %s: %.1f s, peak %d\n", q.name, len, top);
+    CHECK(!q.s.loop && q.s.samples.back() == 0 && top > 6000 && top < 32767 && len > q.least && len < q.most, "%s: ends on silence, unclipped (%d), %.2f s", q.name, top, len);
+    CHECK(first > 0.3 * top && std::abs(mean / static_cast<double>(q.s.samples.size())) < 100, "%s: answers at once, no offset", q.name);
+  }
   const std::vector<uint8_t> wav = EncodeWav(hum);
   CHECK(wav.size() == 44 + hum.samples.size() * 2 && std::memcmp(wav.data(), "RIFF", 4) == 0 && std::memcmp(&wav[8], "WAVE", 4) == 0, "wav header");
 }
@@ -185,6 +195,7 @@ TEST(sounds_valid_and_seamless) {
 TEST(deterministic) {
   CHECK(Wallpaper().px == Wallpaper().px && Carpet().px == Carpet().px && HumLoop().samples == HumLoop().samples, "same bytes every run");
   CHECK(ConcreteWall().px == ConcreteWall().px && Timber().px == Timber().px && ColumnMarks().px == ColumnMarks().px && GarageLoop().samples == GarageLoop().samples && Drip().samples == Drip().samples, "Level 1's too");
+  CHECK(ExitDial().samples == ExitDial().samples && ExitLocked().samples == ExitLocked().samples && ExitOpen().samples == ExitOpen().samples, "and its lock's");
 }
 
 TEST(repeats_match_mesher) {
@@ -198,6 +209,15 @@ TEST(repeats_match_mesher) {
   CHECK(RepeatMetres(Surface::Metal) == kMetalRepeat && RepeatMetres(Surface::Timber) == kTimberRepeat, "metal and timber repeat");
   CHECK(kWetRepeat / 4.0 == 6.25, "the puddle map's tiling in yr_setup.py is 4 / 25");
   CHECK(yr::mesh::kMacroRepeat == kMacroRepeat, "macro repeat");
+  { // yr_setup.py's flaking (MacroTex.G at UV1 x 3.1, from 0.36 to 0.47) leaves the lock's dials alone
+    const Image m = Macro();
+    int least = 255;
+    for (int dy = -4; dy <= 4; ++dy) for (int dx = -4; dx <= 4; ++dx) {
+      const int x = static_cast<int>(yr::mesh::kWholePaintU * 3.1 * m.w) + dx, y = static_cast<int>(yr::mesh::kWholePaintV * 3.1 * m.h) + dy;
+      least = std::min(least, static_cast<int>(m.px[(static_cast<size_t>((y + m.h) % m.h) * static_cast<size_t>(m.w) + static_cast<size_t>((x + m.w) % m.w)) * static_cast<size_t>(m.px.size() / static_cast<size_t>(m.w * m.h)) + 1]));
+    }
+    CHECK(least > 130, "whole paint: %d", least);
+  }
   // texel density: 0.5 to 1.5 mm per texel on the big surfaces
   CHECK(kWallpaperRepeat / 1024 < 0.0015 && kCarpetRepeat / 1024 < 0.0015, "texel density");
 }

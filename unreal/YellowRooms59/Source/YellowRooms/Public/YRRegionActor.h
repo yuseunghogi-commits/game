@@ -6,6 +6,7 @@
 //   - Moving:   the wall of a gradual phenomenon, offset as the core advances it;
 //   - Edge[2]:  stand-ins for the east/south boundary walls that the neighbours own, shown only
 //               while that neighbour is not built (no gaps in long views, no double walls);
+//   - Door:     the leaf of Level 1's way out in the region that has it; it turns on its hinge;
 //   - collision: box sets (UYRCollisionSet) from the core's solids: immediate, no cooking;
 //   - Lumen proxies: hidden instanced cubes standing in for walls, floor, ceiling and lenses in the
 //               global illumination (procedural meshes have no distance fields / surface cards).
@@ -40,6 +41,10 @@ public:
 	/** Lens brightness per fixture (AllFixtures order), 0..1; updates vertex colours and proxies. */
 	void SetFixtureBrightness(const TArray<float>& Brightness);
 
+	/** Level 1's way out, in the region that has it: what its dials show, and how far it stands open (0 to 1). */
+	void ShowDoor(const yr::World& World, yr::ColumnNo Shown);
+	void SwingDoor(double Open);
+
 	/** Return to the pool: drop the Lumen proxies and collision so a hidden actor costs nothing. */
 	void Park();
 
@@ -68,10 +73,12 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> Moving;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> EdgeEast;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> EdgeSouth;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> Door;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UYRCollisionSet> Collision;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UYRCollisionSet> MovingCollision;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UYRCollisionSet> EdgeEastCollision;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UYRCollisionSet> EdgeSouthCollision;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UYRCollisionSet> DoorCollision;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> ProxyWalls;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> ProxyFloor;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> ProxyCeiling;
@@ -87,6 +94,7 @@ private:
 	int32 EdgeOwnerIndex[2] = {-1, -1};
 	uint32 EdgeVersion[2] = {0, 0};
 	bool bEdgeActive[2] = {false, false};
+	double DoorTurn = 0; // degrees when it stands open
 
 	/** The lens section as uploaded (engine frame), kept to update its colours alone. */
 	yr::mesh::Surface LensSurface = yr::mesh::Surface::TrofferLens;

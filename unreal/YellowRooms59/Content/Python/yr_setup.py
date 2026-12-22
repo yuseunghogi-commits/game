@@ -11,6 +11,7 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Textures/T_YR*         imported PNGs (sRGB except the masks: macro variation, puddles, column numbers)
     Audio/S_YRHumLoop      looping ballast hum; Audio/S_YRFlicker one-shot buzz
     Audio/S_YRGarageLoop   Level 1's looping ventilation; Audio/S_YRDrip one-shot drop
+    Audio/S_YRExit*        the lock and hinges of Level 1's way out
     Materials/M_YRSurface  master: BaseTex * Tint * vertex colour * macro variation (UV1)
     Materials/M_YRLens     master: lens texture, emissive scaled by vertex colour red and
                            per-instance custom data 0 (brightness, driven at runtime)
@@ -82,8 +83,8 @@ def import_sounds():
         loop = import_file(name, ROOT + "/Audio")
         loop.set_editor_property("looping", True)
         EAL.save_loaded_asset(loop)
-    import_file("S_YRFlicker.wav", ROOT + "/Audio")
-    import_file("S_YRDrip.wav", ROOT + "/Audio")
+    for name in ("S_YRFlicker.wav", "S_YRDrip.wav", "S_YRExitDial.wav", "S_YRExitLocked.wav", "S_YRExitOpen.wav"):
+        import_file(name, ROOT + "/Audio")
 
 
 # ------------------------------------------------------------------------------------- materials

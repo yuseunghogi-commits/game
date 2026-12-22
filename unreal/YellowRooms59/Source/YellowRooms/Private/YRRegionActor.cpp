@@ -8,6 +8,7 @@
 #include "YRConvert.h"
 #include "YRMaterialLibrary.h"
 #include "YRSettings.h"
+#include "Core/YRExit.h"
 #include "Engine/CollisionProfile.h"
 
 bool AYRRegionActor::bUseLumenProxies = true;
@@ -102,10 +103,12 @@ AYRRegionActor::AYRRegionActor()
 	Moving = MakeMesh(this, TEXT("Moving"), Root);
 	EdgeEast = MakeMesh(this, TEXT("EdgeEast"), Root);
 	EdgeSouth = MakeMesh(this, TEXT("EdgeSouth"), Root);
+	Door = MakeMesh(this, TEXT("Door"), Root);
 	Collision = MakeCollision(this, TEXT("Collision"), Root);
 	MovingCollision = MakeCollision(this, TEXT("MovingCollision"), Moving);
 	EdgeEastCollision = MakeCollision(this, TEXT("EdgeEastCollision"), Root);
 	EdgeSouthCollision = MakeCollision(this, TEXT("EdgeSouthCollision"), Root);
+	DoorCollision = MakeCollision(this, TEXT("DoorCollision"), Root);
 	ProxyWalls = MakeProxy(this, TEXT("LumenWalls"), Root);
 	ProxyFloor = MakeProxy(this, TEXT("LumenFloor"), Root);
 	ProxyCeiling = MakeProxy(this, TEXT("LumenCeiling"), Root);
@@ -168,6 +171,14 @@ void AYRRegionActor::Build(const yr::World& World, int32 InRegion, UYRMaterialLi
 
 	BuildProxies(World, B, Library);
 
+	Door->ClearAllMeshSections();
+	DoorCollision->ClearBoxes();
+	if (yr::HasExit(World) && World.exit.region == Region)
+	{
+		ShowDoor(World, World.exit.dials);
+		SwingDoor(World.exit.open ? 1.0 : 0.0);
+	}
+
 	// stand-ins are rebuilt against the neighbours' current walls; the manager decides visibility
 	for (int32 Side = 0; Side < 2; ++Side)
 	{
@@ -212,6 +223,22 @@ void AYRRegionActor::UpdateMotion(const yr::RegionState& Reg)
 {
 	if (!Reg.hasMotion) return;
 	Moving->SetRelativeLocation(FVector(Reg.motion.dx * Reg.motion.progress * YRConv::M, Reg.motion.dz * Reg.motion.progress * YRConv::M, 0));
+}
+
+void AYRRegionActor::ShowDoor(const yr::World& World, yr::ColumnNo Shown)
+{
+	const yr::mesh::ExitLeaf Leaf = yr::mesh::BuildExitLeaf(World, Shown);
+	Upload(Door, Leaf.piece, Lib, false);
+	Door->SetRelativeLocation(YRConv::ToUE(Leaf.x, Leaf.z));
+	DoorTurn = Leaf.swing * yr::mesh::kExitSwingDeg; // from +x towards +z is from X towards Y: a positive yaw
+	if (DoorCollision->NumBoxes() == 0) DoorCollision->SetBoxes({Leaf.shut});
+}
+
+void AYRRegionActor::SwingDoor(double Open)
+{
+	Door->SetRelativeRotation(FRotator(0.0, DoorTurn * Open, 0.0));
+	// it cannot be walked through while it is still in the way
+	DoorCollision->SetSolid(Open < 0.7);
 }
 
 void AYRRegionActor::SetFixtureBrightness(const TArray<float>& Brightness)
@@ -267,8 +294,9 @@ void AYRRegionActor::Park()
 	// actor must hold none. Collision goes too, so a stale shape can never block the player.
 	for (UInstancedStaticMeshComponent* P : {ProxyWalls.Get(), ProxyFloor.Get(), ProxyCeiling.Get(), ProxyLenses.Get()})
 		if (P) P->ClearInstances();
-	for (UYRCollisionSet* C : {Collision.Get(), MovingCollision.Get(), EdgeEastCollision.Get(), EdgeSouthCollision.Get()})
+	for (UYRCollisionSet* C : {Collision.Get(), MovingCollision.Get(), EdgeEastCollision.Get(), EdgeSouthCollision.Get(), DoorCollision.Get()})
 		if (C) C->ClearBoxes();
+	if (Door) Door->ClearAllMeshSections();
 	BuiltVersion = 0;
 	Region = -1;
 }

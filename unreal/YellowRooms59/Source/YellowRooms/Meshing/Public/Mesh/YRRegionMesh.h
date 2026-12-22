@@ -56,6 +56,8 @@ bool Used(Surface s, Layout layout);
 /** The surface that glows in that kind of level (its colours follow the lights). */
 Surface LensSurface(Layout layout);
 /** Characters on the ColumnMark sheet: A-L, then 0-9, then blank paint. */
+/** Where in the macro map (its UV1) no column paint flakes off: the lock's dials are painted from there. */
+constexpr double kWholePaintU = 0.2123, kWholePaintV = 0.1153;
 constexpr int kMarkCols = 8, kMarkRows = 4, kMarkDigits = 12, kMarkBlank = 22;
 
 struct Buffer {
@@ -100,6 +102,15 @@ RegionBuild BuildRegion(const World& w, int region);
  * shown by the game only while that neighbour is not built.
  */
 Piece BuildEdge(const World& w, int region, int side);
+/**
+ * The leaf of Level 1's way out, with its lever and its dials showing `shown`: apart from the region, so
+ * that the game can turn the dials and swing it. Its x and z count from the hinge, which stands at
+ * (x, z). `swing`: the way it opens, into the wall, as a turn from +x towards +z (1) or back (-1).
+ * `shut`: the doorway it fills until then, for collision (in the level, not from the hinge).
+ */
+struct ExitLeaf { Piece piece; double x = 0, z = 0, swing = 0; Box shut; };
+constexpr double kExitSwingDeg = 85;
+ExitLeaf BuildExitLeaf(const World& w, ColumnNo shown);
 /** The outer shell on the map edge (four walls, owner -1): built once, never rebuilt. */
 Piece BuildShell(const World& w);
 /** Vertical dimensions (m) shared with the game and the tests. */

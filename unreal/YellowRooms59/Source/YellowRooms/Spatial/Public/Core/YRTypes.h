@@ -91,6 +91,17 @@ struct RegionContent {
   std::vector<Crate> crates;
 };
 
+/** A column's number: its line (A-L as 0-11) and its row (from 1). */
+struct ColumnNo { int letter = 0, number = 1; };
+/** Level 1's way out (YRExit.h): which closed room it leads through, and how its lock stands. */
+struct ExitLock {
+  int region = -1; // -1: this level has none
+  int side = 1;    // of the corridor: -1 west, 1 east
+  ColumnNo dials;
+  int tries = 0;   // wrong ones
+  bool open = false;
+};
+
 enum class Persistence : uint8_t {
   Ordinary,     // ordinary reconstruction may replace it
   Overwritable, // kept until a later special phenomenon targets it

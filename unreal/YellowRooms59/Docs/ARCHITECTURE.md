@@ -130,6 +130,19 @@ aisle down the middle, a row of two 0.8 m columns, stalls on both sides.
 - `LevelProfile::restBetweenJobs` keeps the pace near Level 0's: a bay is worked out in 2 slices, a Level 0 region
   in about 9, so without a rest Level 1 changed about three times as often.
 
+## Level 1's way out (`YRExit`)
+
+- **State** is `World::exit` (`ExitLock`): which corridor bay and side, what the dials show, tries, open or not. It is saved
+  with the world. Everything else follows from it and from the bay: where the door is, its number, its colour.
+- **`YRExit` has all the rules**: the columns' numbers (`ColumnNumber`), where the door can be (`ChooseExit`), what one is
+  looking at (`ExitAim`), turning, trying, and how it moves over time (`ExitSpin`, `ExitSwing`). The game layer only
+  passes the view and the clicks in and shows the result.
+- **The logical world does not change when it opens.** The closed room stays a solid block for generation, sight and
+  light; only `BuildRegion` carves a doorway into it, for the eye and for collision.
+- **The leaf** (`BuildExitLeaf`) is a mesh of its own in the region's actor, about its hinge, so the dials can turn and
+  the door can swing without rebuilding the region. It keeps blocking until it is most of the way open.
+- **`UYRWorldSubsystem::EnterWorld()`** replaces the world and places the player: for a loaded save and for the way out.
+
 ## Level 1's shapes, light and sound
 
 - **Shapes** are in `YRBayMesh.cpp`, behind the same three functions as Level 0's (`BuildRegion`, `BuildEdge`,
@@ -138,7 +151,7 @@ aisle down the middle, a row of two 0.8 m columns, stalls on both sides.
 - **Every opening has a closed head.** An area's border is solid above its doors, and the neighbour's stand-in
   contains that head too, so nothing shows through while the owner is not built.
 - **Column numbers.** A column's letter and number follow from its place, its colour from the block of 4 x 4 columns
-  it stands in. About one in eighteen is wrong, always the same ones for a seed.
+  it stands in. About one in eighteen is wrong, always the same ones, and never one the way out's could be read from.
 - **Passages** are meshed in their own frame, texture coordinates included, so both ends look alike and a
   crossing does not show.
 - **Puddles** are in the material: a wet map tiled every 25 m, with the vertex alpha holding water back from walls and

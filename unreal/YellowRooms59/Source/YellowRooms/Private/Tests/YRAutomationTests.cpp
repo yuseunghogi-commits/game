@@ -12,6 +12,7 @@
 #include "YRConvert.h"
 #include "YRMaterialLibrary.h"
 #include "YRRegionActor.h"
+#include "Core/YRExit.h"
 #include "Core/YRGenerate.h"
 #include "Mesh/YRRegionMesh.h"
 
@@ -168,6 +169,45 @@ bool FYRLevelOneRegionTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("floor under the start blocks"), TraceHit(TW.World, Over, Over - FVector(0, 0, 200), Hit));
 	TestTrue(TEXT("slab above the start blocks"), TraceHit(TW.World, Over, Over + FVector(0, 0, 400), Hit));
 	TestTrue(TEXT("slab at the level's height"), FMath::Abs(Hit.ImpactPoint.Z - yr::LevelOf(W).height * YRConv::M) < 1.0);
+	A->Destroy();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRWayOutTest, "YellowRooms.Region.WayOut", kFlags)
+bool FYRWayOutTest::RunTest(const FString& Parameters)
+{
+	// Level 1's way out: solid while shut and while its leaf still fills the doorway, then open as far
+	// as the dark behind it; an actor used for another region afterwards keeps nothing of it.
+	FYRTestWorld TW;
+	yr::World W;
+	yr::StartInfo S;
+	if (!TestTrue(TEXT("Level 1 builds"), yr::BuildStartingWorld(W, 20190513, S, yr::Level1()) && yr::HasExit(W))) return false;
+	UYRMaterialLibrary* Lib = Library(TW.World, yr::Layout::Bays);
+	AYRRegionActor* A = TW.World->SpawnActor<AYRRegionActor>();
+	const yr::ExitDoor E = yr::ExitDoorOf(W);
+	const FVector Before = YRConv::ToUE(E.x + E.nx * 0.8, E.z, 1.2), Behind = YRConv::ToUE(E.x - E.nx * 1.8, E.z, 1.2);
+	FHitResult Hit;
+	const auto Depth = [&]() { return (E.x * YRConv::M - Hit.ImpactPoint.X) * E.nx; };
+	A->Build(W, W.exit.region, Lib);
+	TestTrue(TEXT("shut: blocks"), TraceHit(TW.World, Before, Behind, Hit));
+	TestTrue(TEXT("shut: at the wall"), FMath::Abs(Depth()) < 1.0);
+	W.exit.dials = yr::ExitCode(W);
+	TestTrue(TEXT("the number opens it"), yr::TryExit(W));
+	A->Build(W, W.exit.region, Lib);
+	A->SwingDoor(0.0);
+	TestTrue(TEXT("leaf in the doorway: blocks"), TraceHit(TW.World, Before, Behind, Hit));
+	TestTrue(TEXT("leaf in the doorway: at the wall"), FMath::Abs(Depth()) < 1.0);
+	A->SwingDoor(1.0);
+	TestTrue(TEXT("open: the back of the dark"), TraceHit(TW.World, Before, Behind, Hit));
+	TestTrue(TEXT("open: as deep as built"), FMath::Abs(Depth() - yr::exitdoor::kDepth * YRConv::M) < 1.0);
+	UProceduralMeshComponent* Leaf = nullptr;
+	TInlineComponentArray<UProceduralMeshComponent*> Meshes(A);
+	for (UProceduralMeshComponent* M : Meshes) if (M->GetName() == TEXT("Door")) Leaf = M;
+	if (!TestNotNull(TEXT("door mesh"), Leaf)) return false;
+	const int32 Steel = static_cast<int32>(yr::mesh::Surface::Metal);
+	TestTrue(TEXT("the leaf is there"), Leaf->GetProcMeshSection(Steel) && Leaf->GetProcMeshSection(Steel)->ProcVertexBuffer.Num() > 0);
+	A->Build(W, W.exit.region == 0 ? 1 : 0, Lib);
+	TestTrue(TEXT("and gone from another region"), !Leaf->GetProcMeshSection(Steel) || Leaf->GetProcMeshSection(Steel)->ProcVertexBuffer.Num() == 0);
 	A->Destroy();
 	return true;
 }

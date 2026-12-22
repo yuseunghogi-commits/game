@@ -1,4 +1,5 @@
 #include "Core/YRWorld.h"
+#include "Core/YRExit.h"
 #include "Core/YRPassage.h"
 
 #include <algorithm>
@@ -220,6 +221,7 @@ std::string World::Serialize() const {
     WriteContent(o, r.content);
   }
   o << topology.Serialize() << '#';
+  if (exit.region >= 0) o << exit.region << ',' << exit.side << ',' << exit.dials.letter << ',' << exit.dials.number << ',' << exit.tries << ',' << exit.open << ',';
   return o.str();
 }
 
@@ -258,7 +260,12 @@ bool World::Deserialize(const std::string& s) {
   RebuildOcc();
   topology.Deserialize(topo);
   topology.Sync(PassageIds());
-  return true;
+  if (rd.pos == s.size()) { ChooseExit(*this, 0); return true; } // no way out in this level, or saved before there was one
+  exit = ExitLock();
+  exit.region = static_cast<int>(rd.I()); exit.side = static_cast<int>(rd.I());
+  exit.dials.letter = static_cast<int>(rd.I()); exit.dials.number = static_cast<int>(rd.I());
+  exit.tries = static_cast<int>(rd.I()); exit.open = rd.I() != 0;
+  return rd.ok && exit.region >= 0 && exit.region < grid.Count();
 }
 
 namespace {

@@ -1,4 +1,5 @@
 #include "Core/YRBays.h"
+#include "Core/YRExit.h"
 #include "Core/YRPassage.h"
 
 #include <algorithm>
@@ -331,7 +332,16 @@ RegionContent BuildBay(const World& w, int region, const Recipe& rc, uint32_t se
     if (dead) f.off = true;
     if (f.off) f.flicker = -1;
   }
+  LightExit(w, region, c);
   return c;
+}
+
+void LightExit(const World& w, int region, RegionContent& c) {
+  if (region != w.exit.region || c.fixtures.empty()) return;
+  Fixture& f = c.fixtures[0]; // the corridor's own tube
+  f.off = false;
+  f.flicker = -1;
+  f.intensity = std::max(f.intensity, 0.45);
 }
 
 const char* BayDefect(const World& w, const std::map<int, RegionContent>& contents) {
@@ -395,6 +405,7 @@ bool BuildBayWorld(World& world, uint32_t seed, StartInfo& start, const LevelPro
   op.ids = world.PassageIds();
   if (op.ids.size() > 1) world.topology.Apply(op, 0);
   world.topology.log.clear();
+  ChooseExit(world, 0); // the game picks again for every new visit
   const RegionState& s = world.Region(first);
   start = {s.rect.Cx(), s.rect.z1 - 2.0, 0.0, first}; // at the end of an aisle, looking down it
   return true;

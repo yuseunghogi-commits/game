@@ -56,6 +56,9 @@ Sound HumLoop();     // 4 s seamless loop: ballast hum and tube buzz
 Sound FlickerBuzz(); // short one-shot: a tube stuttering
 Sound GarageLoop();  // 8 s seamless loop: far-off ventilation in a large hall
 Sound Drip();        // one drop into a puddle, with the hall answering
+Sound ExitDial();    // a dial of the way out, one notch on
+Sound ExitLocked();  // its lever against the bolt, and the dials running off
+Sound ExitOpen();    // the bolt, then old hinges
 
 std::vector<uint8_t> EncodePng(const Image& img);
 std::vector<uint8_t> EncodeWav(const Sound& s);

@@ -5,6 +5,7 @@
 // are lit come from the region's content. The heads over openings are worked out from the walls:
 // wherever a wall line between two areas is interrupted there is a doorway or a gate.
 #include "Core/YRBays.h"
+#include "Core/YRExit.h"
 #include "YRMeshParts.h"
 
 #include <utility>
@@ -249,15 +250,29 @@ void Beams(Piece& p, const Rect& R, const std::vector<Rect>& solid) {
 }
 
 // ------------------------------------------------------------------ columns
-/** "C11": the column's line along the building (A-L) and its row. Now and then it is wrong. */
-std::vector<int> ColumnLabel(const World& w, const RegionState& reg, int s) {
-  int letter = 2 * reg.i + (s > 0 ? 1 : 0), number = reg.j + 1;
-  const uint32_t h = Hash(w.seed, static_cast<uint32_t>(reg.index * 2 + (s > 0 ? 1 : 0)) + 977u * reg.version, 92);
-  if (h % 18 == 0) { letter = static_cast<int>((h >> 8) % 12); number = static_cast<int>((h >> 16) % 12) + 1; }
-  std::vector<int> out{letter};
+/** "C11" as cells of the ColumnMark sheet: the column's line along the building (A-L) and its row. */
+std::vector<int> Digits(int number) {
+  std::vector<int> out;
   if (number > 9) out.push_back(kMarkDigits + number / 10);
   out.push_back(kMarkDigits + number % 10);
   return out;
+}
+
+/** The paint of a column's band: by blocks of four columns by four rows, whatever the number says. */
+void BandPaint(Writer& m, const RegionState& reg) {
+  static const float band[4][3] = {{0.15f, 0.26f, 0.32f}, {0.42f, 0.32f, 0.12f}, {0.36f, 0.15f, 0.12f}, {0.19f, 0.28f, 0.19f}};
+  const float* k = band[(reg.i / 2 + reg.j / 4 * 2) % 4];
+  m.r = k[0]; m.g = k[1]; m.bl = k[2];
+}
+
+/** One cell of the ColumnMark sheet on an upright face, from a to b along it; v0..v1 of the cell's height, from its top. */
+void MarkQuad(Writer& m, int cell, V3 a, V3 b, double y0, double y1, V3 n, double v0 = 0, double v1 = 1) {
+  m.Quad({a.x, y0, a.z}, {b.x, y0, b.z}, {b.x, y1, b.z}, {a.x, y1, a.z}, n);
+  // UV0 is the character's cell; UV1 stays in metres, for the flaking
+  float* uv = &m.b.uv0[(m.b.Verts() - 4) * 2];
+  const double cu = cell % kMarkCols, cv = cell / kMarkCols;
+  const double us[4] = {cu, cu + 1, cu + 1, cu}, vs[4] = {cv + v1, cv + v1, cv + v0, cv + v0};
+  for (int i = 0; i < 4; ++i) { uv[i * 2] = static_cast<float>(us[i] / kMarkCols); uv[i * 2 + 1] = static_cast<float>(vs[i] / kMarkRows); }
 }
 
 void ColumnPiece(Piece& p, const World& w, const RegionState& reg, const Pillar& pl) {
@@ -267,12 +282,11 @@ void ColumnPiece(Piece& p, const World& w, const RegionState& reg, const Pillar&
   Sides(c, r, 0, kBandLow);
   Sides(c, r, kBandHigh, kHeight);
   Collide(p, r, 0, kHeight);
-  // the colour goes by blocks of four columns by four rows, whatever the number says
-  static const float band[4][3] = {{0.15f, 0.26f, 0.32f}, {0.42f, 0.32f, 0.12f}, {0.36f, 0.15f, 0.12f}, {0.19f, 0.28f, 0.19f}};
-  const float* k = band[(reg.i / 2 + reg.j / 4 * 2) % 4];
   Writer m = W(p, Surface::ColumnMark);
-  m.r = k[0]; m.g = k[1]; m.bl = k[2];
-  const std::vector<int> label = ColumnLabel(w, reg, pl.x > reg.rect.Cx() ? 1 : -1);
+  BandPaint(m, reg);
+  const ColumnNo no = ColumnNumber(w, reg.index, pl.x > reg.rect.Cx() ? 1 : -1);
+  std::vector<int> label = Digits(no.number);
+  label.insert(label.begin(), no.letter);
   const double margin = (r.W() - kCharW * static_cast<double>(label.size())) / 2;
   // each side: blank paint, the characters, blank paint, from left to right as one reads it
   const V3 normals[4] = {{0, 0, 1}, {0, 0, -1}, {1, 0, 0}, {-1, 0, 0}};
@@ -283,14 +297,8 @@ void ColumnPiece(Piece& p, const World& w, const RegionState& reg, const Pillar&
     for (int q = -1; q <= static_cast<int>(label.size()); ++q) {
       const bool edge = q < 0 || q == static_cast<int>(label.size());
       const int cell = edge ? kMarkBlank : label[static_cast<size_t>(q)];
-      const double wide = edge ? margin : kCharW, u0 = cell % kMarkCols, v0 = cell / kMarkCols;
-      const V3 a{mid.x + right.x * at, kBandLow, mid.z + right.z * at}, b{mid.x + right.x * (at + wide), kBandLow, mid.z + right.z * (at + wide)};
-      const V3 c1{b.x, kBandHigh, b.z}, d{a.x, kBandHigh, a.z};
-      m.Quad(a, b, c1, d, n);
-      // UV0 is the character's cell; UV1 stays in metres, for the flaking
-      float* uv = &m.b.uv0[(m.b.Verts() - 4) * 2];
-      const double us[4] = {u0, u0 + 1, u0 + 1, u0}, vs[4] = {v0 + 1, v0 + 1, v0, v0};
-      for (int i = 0; i < 4; ++i) { uv[i * 2] = static_cast<float>(us[i] / kMarkCols); uv[i * 2 + 1] = static_cast<float>(vs[i] / kMarkRows); }
+      const double wide = edge ? margin : kCharW;
+      MarkQuad(m, cell, {mid.x + right.x * at, 0, mid.z + right.z * at}, {mid.x + right.x * (at + wide), 0, mid.z + right.z * (at + wide)}, kBandLow, kBandHigh, n);
       at += wide;
     }
   }
@@ -358,35 +366,78 @@ void CratePiece(Piece& p, const Crate& k) {
   }
 }
 
+/** Boxes on a door, placed as one faces it: along it from its middle, up, and out of the wall. (x, z): its foot; n: out of the wall. */
+struct DoorBox {
+  Writer m;
+  double x, z;
+  V3 n;
+  void Paint(float r, float g, float b) { m.r = r; m.g = g; m.bl = b; }
+  V3 At(double a, double d) const { return {x + n.z * a + n.x * d, 0, z - n.x * a + n.z * d}; }
+  void Box(double a, double b, double y0, double y1, double d0, double d1, bool under) {
+    const V3 p = At(a, d0), q = At(b, d1);
+    m.BoxFaces(std::min(p.x, q.x), y0, std::min(p.z, q.z), std::max(p.x, q.x), y1, std::max(p.z, q.z), true, under);
+  }
+};
+
+void DoorFrame(DoorBox& d) {
+  d.Paint(0.50f, 0.54f, 0.53f);
+  d.Box(-0.57, -0.50, 0, 2.17, -0.01, 0.03, false);
+  d.Box(0.50, 0.57, 0, 2.17, -0.01, 0.03, false);
+  d.Box(-0.50, 0.50, 2.10, 2.17, -0.01, 0.03, true);
+}
+
 /** A steel door that does not open, on a face of a closed room. (x, z): its middle; n: out of the wall. */
 void FakeDoor(Piece& p, double x, double z, V3 n) {
-  Writer m = W(p, Surface::Metal);
-  const V3 right{n.z, 0, -n.x};
-  auto box = [&](double a, double b, double y0, double y1, double d0, double d1, bool under) {
-    const double xa = x + right.x * a + n.x * d0, xb = x + right.x * b + n.x * d1, za = z + right.z * a + n.z * d0, zb = z + right.z * b + n.z * d1;
-    m.BoxFaces(std::min(xa, xb), y0, std::min(za, zb), std::max(xa, xb), y1, std::max(za, zb), true, under);
-  };
-  m.r = 0.50f; m.g = 0.54f; m.bl = 0.53f;
-  box(-0.57, -0.50, 0, 2.17, -0.01, 0.03, false);
-  box(0.50, 0.57, 0, 2.17, -0.01, 0.03, false);
-  box(-0.50, 0.50, 2.10, 2.17, -0.01, 0.03, true);
+  DoorBox d{W(p, Surface::Metal), x, z, n};
+  DoorFrame(d);
   const float v = static_cast<float>(0.9 + 0.2 * Hash01(x, z, 31u));
-  m.r = 0.44f * v; m.g = 0.53f * v; m.bl = 0.53f * v;
-  box(-0.50, 0.50, 0, 2.10, -0.01, 0.012, false);
-  m.r = m.g = m.bl = 0.85f;
-  box(0.36, 0.43, 0.96, 1.14, 0.0, 0.022, true); // lock plate
-  box(0.31, 0.43, 1.05, 1.075, 0.022, 0.06, true); // lever
+  d.Paint(0.44f * v, 0.53f * v, 0.53f * v);
+  d.Box(-0.50, 0.50, 0, 2.10, -0.01, 0.012, false);
+  d.Paint(0.85f, 0.85f, 0.85f);
+  d.Box(0.36, 0.43, 0.96, 1.14, 0.0, 0.022, true); // lock plate
+  d.Box(0.31, 0.43, 1.05, 1.075, 0.022, 0.06, true); // lever
+}
+
+/** The closed room behind the way out once it stands open: a dark hole in the corridor's wall. */
+void OpenRoom(Piece& p, const Rect& b, const ExitDoor& e) {
+  using namespace exitdoor;
+  const double face = e.x, back = e.x - e.nx * kDepth, z0 = e.z - kLeafHalf, z1 = e.z + kLeafHalf;
+  const Rect hole{std::min(face, back), z0, std::max(face, back), z1};
+  for (const Rect& r : FloorPieces(b, {hole})) Collide(p, r, 0, kHeight);
+  Collide(p, hole, kLeafTop, kHeight);
+  Writer w = W(p, Surface::ConcreteWall);
+  Pour(w, b);
+  Face(w, b.x0, b.z0, b.x1, b.z0, 0, kHeight, {0, 0, -1});
+  Face(w, b.x0, b.z1, b.x1, b.z1, 0, kHeight, {0, 0, 1});
+  const double other = e.nx > 0 ? b.x0 : b.x1;
+  Face(w, other, b.z0, other, b.z1, 0, kHeight, {-e.nx, 0, 0});
+  Face(w, face, b.z0, face, z0, 0, kHeight, {e.nx, 0, 0});
+  Face(w, face, z1, face, b.z1, 0, kHeight, {e.nx, 0, 0});
+  Face(w, face, z0, face, z1, kLeafTop, kHeight, {e.nx, 0, 0});
+  Writer k = W(p, Surface::HoleDark);
+  k.Quad({face, 0, z0}, {back, 0, z0}, {back, kLeafTop, z0}, {face, kLeafTop, z0}, {0, 0, 1});
+  k.Quad({face, 0, z1}, {back, 0, z1}, {back, kLeafTop, z1}, {face, kLeafTop, z1}, {0, 0, -1});
+  k.Quad({back, 0, z0}, {back, 0, z1}, {back, kLeafTop, z1}, {back, kLeafTop, z0}, {e.nx, 0, 0});
+  k.Up(hole.x0, z0, hole.x1, z1, 0);
+  k.Down(hole.x0, z0, hole.x1, z1, kLeafTop);
 }
 
 /** Closed rooms along the service corridors: solid from floor to slab, some with a door. */
 void ClosedRooms(Piece& p, const World& w, const RegionState& reg) {
   const double c = reg.rect.Cx();
+  const bool leadsOut = reg.index == w.exit.region;
+  const ExitDoor e = ExitDoorOf(w);
   for (const Rect& b : reg.content.blocks) {
-    ConcreteSolid(p, b);
+    const bool way = leadsOut && Grow(b, 0.01).Contains(e.x - e.nx * 0.1, e.z);
+    if (way && w.exit.open) OpenRoom(p, b, e);
+    else ConcreteSolid(p, b);
     if (std::abs(std::abs(b.Cx() - c) - (kCorridor + b.W()) / 2) > 0.01) continue; // behind a passage
     const uint32_t h = Hash(w.seed, static_cast<uint32_t>(std::lround((b.x0 + 60) * 8) * 4096 + std::lround((b.z0 + 60) * 8)), 94);
     const double s = b.Cx() < c ? 1 : -1; // towards the corridor
-    if (b.D() > 3 && h % 10 < 7) FakeDoor(p, s > 0 ? b.x1 : b.x0, b.Cz() + ((h >> 8) % 100) * 0.018 - 0.9, {s, 0, 0});
+    if (way) { // its leaf hangs apart: BuildExitLeaf
+      DoorBox d{W(p, Surface::Metal), e.x, e.z, {e.nx, 0, 0}};
+      DoorFrame(d);
+    } else if (b.D() > 3 && h % 10 < 7) FakeDoor(p, s > 0 ? b.x1 : b.x0, b.Cz() + ((h >> 8) % 100) * 0.018 - 0.9, {s, 0, 0});
     const bool north = b.z0 < reg.rect.z0 + 0.01; // its south face is on the cross corridor
     if ((h >> 4) % 10 < 5) FakeDoor(p, b.Cx() + (static_cast<double>((h >> 16) % 100) - 50) * 0.04, north ? b.z1 : b.z0, {0, 0, north ? 1.0 : -1.0});
   }
@@ -447,6 +498,62 @@ void LinePiece(Piece& p, const World& w, int region, int side) {
 }
 
 } // namespace
+
+ExitLeaf BuildExitLeaf(const World& w, ColumnNo shown) {
+  using namespace exitdoor;
+  ExitLeaf out;
+  if (!HasExit(w)) return out;
+  const ExitDoor e = ExitDoorOf(w);
+  const V3 n{e.nx, 0, 0};
+  // it hangs on the left as one faces it, the lever on the right, and opens into the dark
+  out.x = e.x;
+  out.z = e.z + e.nx * kLeafHalf;
+  out.swing = -1;
+  out.shut = {std::min(e.x, e.x - e.nx * 0.03), 0, e.z - kLeafHalf, std::max(e.x, e.x - e.nx * 0.03), kLeafTop, e.z + kLeafHalf};
+  DoorBox d{W(out.piece, Surface::Metal), 0, -e.nx * kLeafHalf, n};
+  d.Paint(0.44f, 0.53f, 0.53f);
+  d.Box(-kLeafHalf, kLeafHalf, 0, kLeafTop, -0.03, 0.012, true);
+  d.Paint(0.85f, 0.85f, 0.85f);
+  d.Box(0.36, 0.43, 0.92, 1.10, 0.012, 0.024, true);  // lock plate
+  d.Box(0.27, 0.43, 1.005, 1.035, 0.024, 0.065, true); // lever
+  // the band of the columns hereabouts, on steel
+  BandPaint(d.m, w.Region(w.exit.region));
+  d.Box(-kLeafHalf, kLeafHalf, kPaintLow, kPaintHigh, 0.012, 0.0135, true);
+  d.Paint(0.85f, 0.85f, 0.85f);
+  Writer m = W(out.piece, Surface::ColumnMark);
+  BandPaint(m, w.Region(w.exit.region));
+  const auto mark = [&](int cell, double a, double b, double y0, double y1, double off, double v0, double v1) { MarkQuad(m, cell, d.At(a, off), d.At(b, off), y0, y1, n, v0, v1); };
+  // a dial shows one character whole and a little of the ones before and after it
+  constexpr double wide = 0.13, full = 0.30, part = 0.12, mid = (kPaintLow + kPaintHigh) / 2, crop = 0.12, frame = 0.018;
+  const auto dial = [&](double at, double half, const std::vector<int>& before, const std::vector<int>& now, const std::vector<int>& after) {
+    const float r = m.r, g = m.g, bl = m.bl;
+    const auto row = [&](const std::vector<int>& cells, double y0, double y1, double v0, double v1, float tone) {
+      m.r = r * tone; m.g = g * tone; m.bl = bl * tone;
+      const double from = at - wide * static_cast<double>(cells.size()) / 2;
+      mark(kMarkBlank, at - half, from, y0, y1, 0.018, 0, 1);
+      mark(kMarkBlank, at + (at - from), at + half, y0, y1, 0.018, 0, 1);
+      for (size_t i = 0; i < cells.size(); ++i) mark(cells[i], from + wide * static_cast<double>(i), from + wide * static_cast<double>(i + 1), y0, y1, 0.018, v0, v1);
+    };
+    const double cut = (1 - 2 * crop) * part / full;
+    row(before, mid + full / 2, mid + full / 2 + part, 1 - crop - cut, 1 - crop, 0.45f);
+    row(now, mid - full / 2, mid + full / 2, crop, 1 - crop, 1.f);
+    row(after, mid - full / 2 - part, mid - full / 2, crop, crop + cut, 0.45f);
+    m.r = r; m.g = g; m.bl = bl;
+    const double low = mid - full / 2 - part, high = mid + full / 2 + part;
+    d.Box(at - half - frame, at - half, low - frame, high + frame, 0.012, 0.034, true);
+    d.Box(at + half, at + half + frame, low - frame, high + frame, 0.012, 0.034, true);
+    d.Box(at - half, at + half, low - frame, low, 0.012, 0.034, true);
+    d.Box(at - half, at + half, high, high + frame, 0.012, 0.034, true);
+  };
+  const int letters = 2 * w.grid.cols, numbers = w.grid.rows;
+  const auto letter = [&](int k) { return std::vector<int>{(shown.letter + k + letters) % letters}; };
+  const auto number = [&](int k) { return Digits((shown.number - 1 + k + numbers) % numbers + 1); };
+  dial(kLetterAt, kLetterHalf, letter(-1), letter(0), letter(1));
+  dial(kNumberAt, kNumberHalf, number(-1), number(0), number(1));
+  std::vector<float>& wear = m.b.uv1; // worn, but never past reading
+  for (size_t v = 0; v + 1 < wear.size(); v += 2) { wear[v] = static_cast<float>(kWholePaintU); wear[v + 1] = static_cast<float>(kWholePaintV); }
+  return out;
+}
 
 RegionBuild BuildBayRegion(const World& w, int region) {
   RegionBuild out;

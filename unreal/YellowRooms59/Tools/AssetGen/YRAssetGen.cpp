@@ -489,6 +489,88 @@ Sound Drip() {
   return s;
 }
 
+namespace {
+/** One knock on steel: a click, a few ringing partials and a dull body, added at `at` seconds. */
+void Knock(std::vector<double>& v, int rate, double at, double gain, double pitch, double ring, double body, uint32_t seed) {
+  const double partial[] = {1.0, 1.83, 2.94, 4.31}, share[] = {0.42, 0.30, 0.20, 0.12};
+  uint32_t st = seed * 2654435761u + 12345u;
+  double lp = 0;
+  for (size_t i = static_cast<size_t>(at * rate), j = 0; i < v.size(); ++i, ++j) {
+    const double t = static_cast<double>(j) / rate;
+    if (t > 1.2) break;
+    st = st * 1664525u + 1013904223u;
+    const double w = (st >> 8) / 16777216.0 - 0.5;
+    lp += 0.35 * (w - lp);
+    double x = 1.6 * lp * std::exp(-t * 420);
+    for (int k = 0; k < 4; ++k) x += share[k] * std::sin(2 * kPi * pitch * partial[k] * t + k) * std::exp(-t * (1 + 0.6 * k) / ring);
+    x += body * std::sin(2 * kPi * 92 * t) * std::exp(-t * 26);
+    v[i] += gain * x * std::min(1.0, static_cast<double>(j) / 24);
+  }
+}
+/** The same sounds again out of the hall, duller each time; then to samples, ending on silence. */
+Sound InHall(std::vector<double> v, int rate, double wet, double level) {
+  const std::vector<double> dry = v;
+  const double at[] = {0.079, 0.167, 0.281, 0.43}, gain[] = {0.5, 0.36, 0.22, 0.12};
+  for (int e = 0; e < 4; ++e) {
+    double lp = 0;
+    const size_t off = static_cast<size_t>(at[e] * rate);
+    for (size_t i = off; i < v.size(); ++i) { lp += 0.32 / (1 + e) * (dry[i - off] - lp); v[i] += wet * gain[e] * lp; }
+  }
+  Sound s;
+  s.rate = rate;
+  const size_t n = v.size(), tail = 960;
+  s.samples.resize(n);
+  for (size_t i = 0; i < n; ++i) {
+    const double out = i + tail > n ? static_cast<double>(n - 1 - i) / tail : 1;
+    s.samples[i] = static_cast<int16_t>(std::lround(std::max(-1.0, std::min(1.0, v[i] * out * level)) * 32767));
+  }
+  return s;
+}
+} // namespace
+
+Sound ExitDial() {
+  const int rate = Sound().rate;
+  std::vector<double> v(static_cast<size_t>(rate * 3 / 10), 0.0);
+  Knock(v, rate, 0, 0.35, 2100, 0.010, 0.1, 3); // over the ridge
+  Knock(v, rate, 0.026, 0.9, 1450, 0.016, 0.5, 4); // and home
+  return InHall(v, rate, 0.25, 0.42);
+}
+
+Sound ExitLocked() {
+  const int rate = Sound().rate;
+  std::vector<double> v(static_cast<size_t>(rate * 14 / 10), 0.0);
+  Knock(v, rate, 0, 1.0, 310, 0.055, 1.3, 11);
+  Knock(v, rate, 0.105, 0.45, 340, 0.040, 0.6, 12);
+  // the dials run off: ticks that come slower and slower
+  double at = 0.20;
+  for (uint32_t k = 0; k < 14; ++k) { Knock(v, rate, at, 0.34 - 0.012 * k, 1450 + 130 * (k % 3), 0.012, 0.15, 20 + k); at += 0.022 + 0.0036 * k; }
+  return InHall(v, rate, 0.6, 0.40);
+}
+
+Sound ExitOpen() {
+  const int rate = Sound().rate;
+  std::vector<double> v(static_cast<size_t>(rate * 3), 0.0);
+  Knock(v, rate, 0, 1.0, 260, 0.075, 1.5, 41); // the bolt goes back
+  Knock(v, rate, 0.14, 0.7, 205, 0.090, 1.2, 42);
+  // hinges that have not moved for years: sticking and slipping, slower towards the end
+  double phase = 0, a = 0, b = 0;
+  uint32_t st = 4711;
+  for (size_t i = static_cast<size_t>(0.42 * rate); i < v.size(); ++i) {
+    const double t = static_cast<double>(i) / rate - 0.42;
+    if (t > 1.7) break;
+    st = st * 1664525u + 1013904223u;
+    const double w = (st >> 8) / 16777216.0 - 0.5, swell = std::sin(kPi * std::min(1.0, t / 1.7)), rough = 1 + 0.5 * std::sin(2 * kPi * 3.1 * t) + 0.3 * std::sin(2 * kPi * 7.3 * t + 1);
+    phase += (58 - 22 * t / 1.7) * rough / rate;
+    const double saw = 2 * (phase - std::floor(phase)) - 1;
+    // two resonances of the leaf
+    const double x = saw * 0.5 + w * 0.5;
+    a += 2 * kPi * 520 / rate * (x - a - b); b += 2 * kPi * 520 / rate * a;
+    v[i] += 0.34 * swell * a;
+  }
+  Knock(v, rate, 2.08, 0.5, 170, 0.060, 1.6, 43); // against the wall
+  return InHall(v, rate, 0.8, 0.40);
+}
+
 // ------------------------------------------------------------------ encoders
 uint32_t Crc32(const uint8_t* p, size_t n, uint32_t crc) {
   static uint32_t table[256];

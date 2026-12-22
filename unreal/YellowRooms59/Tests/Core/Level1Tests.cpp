@@ -1,7 +1,9 @@
 // Tests for Level 1's layout: the building is whole, everywhere is within reach on foot (crates
-// included), the structure never moves, and all of that stays true while the level changes.
+// included), the structure never moves, and all of that stays true while the level changes. The way
+// out can be reached and its number worked out from what is painted on the columns, and only so.
 #include "Core/YRBays.h"
 #include "Core/YRDirector.h"
+#include "Core/YRExit.h"
 
 #include <algorithm>
 #include <chrono>
@@ -69,9 +71,47 @@ struct Floor {
   bool Reach(double x, double z) const { return main >= 0 && part[static_cast<size_t>(CellOf(z)) * kON + CellOf(x)] == main; }
 };
 
+/**
+ * What a visitor can know: where the columns stand and what is painted on them, and where the door is.
+ * The number of the place behind the door, read from the columns in line with it; empty when those are
+ * missing or do not agree.
+ */
+static std::string WorkOutExit(const World& w) {
+  const ExitDoor e = ExitDoorOf(w);
+  const double x = e.x - e.nx * 2.75, z = e.z; // a column would stand as far behind this wall as others from the aisle's middle
+  std::set<int> letters, numbers;
+  for (const RegionState& r : w.regions)
+    for (const Pillar& p : r.content.pillars) {
+      const ColumnNo n = ColumnNumber(w, r.index, p.x > r.rect.Cx() ? 1 : -1);
+      if (std::abs(p.x - x) < 0.01) letters.insert(n.letter);
+      if (std::abs(p.z - z) < 0.01) numbers.insert(n.number);
+    }
+  return letters.size() == 1 && numbers.size() == 1 ? ColumnText({*letters.begin(), *numbers.begin()}) : std::string();
+}
+
+/** Rules of the way out, whatever the level has turned into meanwhile. */
+static void CheckExit(const World& w, const Floor& floor, const char* when) {
+  CHECK(HasExit(w) && w.Region(w.exit.region).home == "service" && !HoldsPassage(w, w.exit.region), "%s, seed %u: a way out in a corridor", when, w.seed);
+  if (!HasExit(w)) return;
+  const ExitDoor e = ExitDoorOf(w);
+  CHECK(floor.Reach(e.x + e.nx * 0.6, e.z), "%s, seed %u: the way out cannot be walked up to", when, w.seed);
+  bool closed = false;
+  for (const Rect& b : w.Region(w.exit.region).content.blocks) closed = closed || (b.Contains(e.x - e.nx * exitdoor::kDepth, e.z - 0.55) && b.Contains(e.x - e.nx * exitdoor::kDepth, e.z + 0.55) && !b.Contains(e.x + e.nx * 0.01, e.z));
+  CHECK(closed, "%s, seed %u: no closed room behind the way out", when, w.seed);
+  bool lit = false;
+  for (const Fixture& f : w.Region(w.exit.region).content.fixtures) lit = lit || (!f.off && f.flicker < 0 && f.intensity > 0.4 && std::hypot(f.x - e.x, f.z - e.z) < 2.5);
+  CHECK(lit, "%s, seed %u: no light by the way out", when, w.seed);
+  const std::string code = ColumnText(ExitCode(w));
+  CHECK(WorkOutExit(w) == code, "%s, seed %u: the columns say '%s', the lock wants %s", when, w.seed, WorkOutExit(w).c_str(), code.c_str());
+  int given = 0;
+  for (const RegionState& r : w.regions) for (const Pillar& p : r.content.pillars) given += ColumnText(ColumnNumber(w, r.index, p.x > r.rect.Cx() ? 1 : -1)) == code;
+  CHECK(given == 0, "%s, seed %u: %s stands on a column", when, w.seed, code.c_str());
+}
+
 /** Every rule a Level 1 world keeps at any time. Returns the share of walkable floor behind crates. */
 static double CheckWorld(const World& w, const char* when) {
   const Floor floor(w);
+  CheckExit(w, floor, when);
   int lost = 0, columns = 0, badCrates = 0, badDoors = 0;
   std::vector<Solid> all;
   for (const RegionState& r : w.regions) ContentSolids(r.content, r.index, all);
@@ -323,6 +363,9 @@ static void Play(uint32_t seed) {
   std::printf("    seed %u: %d commits, %d regions rebuilt, %d in view, at most %d not as built, %d with other walls at the end, %zu kinds of phenomena; %d places reached, %d seams crossed\n", seed, d.commits, changed, watched, varied, walls, seen.size(), p.arrived, p.seams);
   CHECK(p.stuck == 0 && p.arrived + p.seams > 10 && p.seams > 0, "a walker gets everywhere: %d places, %d seams, stuck %d times", p.arrived, p.seams, p.stuck);
   CHECK(moved == 0, "%d regions whose structure moved", moved);
+  int repainted = 0;
+  for (const RegionState& r : w.regions) for (int side : {-1, 1}) repainted += ColumnText(ColumnNumber(w, r.index, side)) != ColumnText(ColumnNumber(before, r.index, side));
+  CHECK(repainted == 0 && w.exit.region == before.exit.region && w.exit.side == before.exit.side && !w.exit.open, "%d columns with another number", repainted);
   CHECK(watched == 0, "%d regions changed in view", watched);
   CHECK(d.commits > 100 && d.commits < 500 && walls > 5, "the level changes: %d commits, %d regions with other walls", d.commits, walls);
   CHECK(varied > 0 && varied <= cfg.maxVaried, "%d regions not as built", varied);
@@ -386,6 +429,110 @@ TEST(passages_lead_elsewhere) {
   }
   std::printf("    %d crossings, %d of them turn the player round\n", crossed, turned);
   CHECK(crossed == 8, "%d crossings", crossed);
+}
+
+/** Wherever the game puts it, the number can be worked out. */
+TEST(the_way_out_can_be_worked_out) {
+  std::set<std::string> codes;
+  int places = 0, clear = 0, wrong = 0, columns = 0;
+  for (uint32_t seed : {kGameSeed, 1u, 2u, 3u, 5u, 8u, 77u, 4242u}) {
+    World w = Build(seed);
+    const Floor floor(w);
+    std::set<std::string> here;
+    for (uint32_t pick = 0; pick < 60; ++pick) {
+      ChooseExit(w, pick);
+      const std::string code = ColumnText(ExitCode(w));
+      if (!here.insert(code).second) continue;
+      CheckExit(w, floor, "chosen");
+      const ColumnNo c = ExitCode(w), d = w.exit.dials;
+      clear += c.letter != d.letter && c.number != d.number && d.letter >= 0 && d.letter < 12 && d.number >= 1 && d.number <= 12;
+      ++places;
+    }
+    CHECK(here.size() >= 6, "seed %u: only %zu places", seed, here.size());
+    if (seed == kGameSeed) codes = here;
+    for (const RegionState& r : w.regions) for (const Pillar& p : r.content.pillars) {
+      const int side = p.x > r.rect.Cx() ? 1 : -1;
+      ++columns;
+      wrong += ColumnText(ColumnNumber(w, r.index, side)) != ColumnText(PlaceNumber(w, r.index, side));
+    }
+  }
+  std::printf("    %d places in 8 buildings, %zu of them in the game's own; %d of %d columns numbered wrong\n", places, codes.size(), wrong, columns);
+  CHECK(clear == places, "%d of %d locks start with a dial already right", places - clear, places);
+  CHECK(codes.size() >= 12 && wrong > 0, "%zu numbers", codes.size());
+}
+
+TEST(the_lock) {
+  World w = Build(kGameSeed);
+  const ColumnNo code = ExitCode(w);
+  const ExitDoor e = ExitDoorOf(w);
+  // where one looks: along the wall to the right as one faces the door
+  const auto aim = [&](double a, double y, double off, double away = 0) { const double ex = e.x + e.nx * off, ez = e.z - e.nx * away; return ExitAim(w, ex, 1.45, ez, e.x - ex, y - 1.45, e.z - e.nx * a - ez); };
+  CHECK(aim(exitdoor::kLetterAt, 1.45, 0.8) == ExitPart::Letter && aim(exitdoor::kNumberAt, 1.45, 0.8) == ExitPart::Number && aim(0.35, 1.02, 0.8) == ExitPart::Lever, "each part in front of one");
+  CHECK(aim(exitdoor::kLetterAt, 1.3, 1.2, -0.6) == ExitPart::Letter && aim(exitdoor::kNumberAt, 1.6, 1.2, 0.7) == ExitPart::Number, "and from the side");
+  CHECK(aim(-0.45, 1.45, 0.8) == ExitPart::None && aim(0.35, 0.5, 0.8) == ExitPart::None && aim(0.14, 1.45, 2.4) == ExitPart::None, "not beside them, not from afar");
+  CHECK(ExitAim(w, e.x + e.nx * 0.8, 1.45, e.z, e.nx, 0, 0) == ExitPart::None && ExitAim(w, e.x - e.nx * 0.8, 1.45, e.z, e.nx, 0, 0) == ExitPart::None, "not with one's back to it, not from behind the wall");
+  // a turn round each dial comes back, both ways
+  for (const ExitPart p : {ExitPart::Letter, ExitPart::Number}) for (int step : {1, -1}) {
+    const ColumnNo was = w.exit.dials;
+    std::set<std::string> shown;
+    for (int k = 0; k < 12; ++k) { CHECK(TurnExitDial(w, p, step), "turns"); shown.insert(ColumnText(w.exit.dials)); }
+    CHECK(shown.size() == 12 && ColumnText(was) == ColumnText(w.exit.dials), "%zu of 12 shown", shown.size());
+  }
+  CHECK(!TurnExitDial(w, ExitPart::Lever, 1) && !TurnExitDial(w, ExitPart::None, 1), "nothing else turns");
+  // the wrong number never opens it, and is spun away to another wrong one
+  int opened = 0, near = 0;
+  std::set<std::string> left;
+  for (int k = 0; k < 500; ++k) {
+    const std::string tried = ColumnText(w.exit.dials);
+    opened += TryExit(w);
+    near += w.exit.dials.letter == code.letter || w.exit.dials.number == code.number;
+    left.insert(ColumnText(w.exit.dials));
+  }
+  CHECK(opened == 0 && near == 0 && w.exit.tries == 500 && left.size() > 60, "opened %d times, %d times half right, %zu numbers", opened, near, left.size());
+  CHECK(!PastExit(w, e.x - e.nx * 0.5, e.z), "shut");
+  // it runs from the number tried to the one the lock is left with, a notch at a time
+  {
+    const ColumnNo tried = w.exit.dials;
+    CHECK(!TryExit(w), "still wrong");
+    ColumnNo last = tried;
+    int jumps = 0, turns = 0;
+    CHECK(ColumnText(ExitSpin(w, tried, 0)) == ColumnText(tried) && ColumnText(ExitSpin(w, tried, 0.19)) == ColumnText(tried), "stands still at first");
+    for (double at = 0; at < 1.2; at += 0.005) {
+      const ColumnNo now = ExitSpin(w, tried, at);
+      CHECK(now.letter >= 0 && now.letter < 12 && now.number >= 1 && now.number <= 12, "%d %d", now.letter, now.number);
+      if (ColumnText(now) == ColumnText(last)) continue;
+      ++turns;
+      jumps += turns > 1 && ((now.letter - last.letter + 12) % 12 != 1 || (last.number - now.number + 12) % 12 != 1);
+      last = now;
+    }
+    CHECK(turns == 14 && jumps == 0 && ColumnText(last) == ColumnText(w.exit.dials) && ColumnText(ExitSpin(w, tried, kExitSpinTime)) == ColumnText(w.exit.dials), "%d turns, %d jumps, stops on %s", turns, jumps, ColumnText(last).c_str());
+    double was = 0;
+    for (double at = 0; at < 3; at += 0.01) { const double now = ExitSwing(at); CHECK(now >= was && now <= 1 && now - was < 0.03, "swings evenly"); was = now; }
+    CHECK(ExitSwing(0.4) == 0 && ExitSwing(kExitSwingTo) == 1, "from shut to open");
+  }
+  // one dial right is not enough
+  w.exit.dials = {code.letter, code.number % 12 + 1};
+  CHECK(!TryExit(w), "only the letter");
+  const World shut = w;
+  w.exit.dials = code;
+  CHECK(TryExit(w) && w.exit.open, "%s opens it", ColumnText(code).c_str());
+  CHECK(!TryExit(w) && !TurnExitDial(w, ExitPart::Letter, 1) && aim(0.14, 1.45, 0.8) == ExitPart::None, "and then there is nothing left to do");
+  CHECK(PastExit(w, e.x - e.nx * 0.5, e.z) && !PastExit(w, e.x + e.nx * 0.3, e.z) && !PastExit(w, e.x - e.nx * 0.5, e.z + 0.7), "through the door, not before or beside it");
+  // saved and loaded as it stands
+  for (const World* q : {&shut, static_cast<const World*>(&w)}) {
+    World a;
+    CHECK(a.Deserialize(q->Serialize()) && a.Serialize() == q->Serialize() && a.exit.open == q->exit.open && a.exit.tries == q->exit.tries && ColumnText(ExitCode(a)) == ColumnText(code) && ColumnText(a.exit.dials) == ColumnText(q->exit.dials), "the lock comes back");
+  }
+  // saved before there was a way out
+  World old;
+  const std::string text = w.Serialize();
+  CHECK(old.Deserialize(text.substr(0, text.rfind('#') + 1)) && HasExit(old) && !old.exit.open, "an older save gets one");
+  CHECK(!old.Deserialize(text.substr(0, text.size() - 4)), "a save cut short is refused");
+  World zero;
+  StartInfo s;
+  BuildStartingWorld(zero, 5, s);
+  ChooseExit(zero, 3);
+  CHECK(!HasExit(zero) && !TryExit(zero) && ExitAim(zero, 0, 1.45, 0, 1, 0, 0) == ExitPart::None && !PastExit(zero, 0, 0), "none in Level 0");
 }
 
 TEST(saves_keep_the_level) {

@@ -21,7 +21,9 @@
 | Non-Euclidean seams | core **verified here**; never crossed in UE (`seams 0`) |
 | Level 1: layout, shapes, collision, textures | **verified here** (see "Level 1" below); not seen yet |
 | Level 1: materials, light, sound, *Start Level* setting | written; checked only against stand-ins for the engine (see "Level 1"); not built, not seen |
-| Way from Level 0 to Level 1, Level 1's exit | not made |
+| Level 1's way out: rules, door, dials, sounds | **verified here** (see "Level 1's way out"); not seen yet |
+| Level 1's way out: keys, movement, fade, next place | written; checked only against stand-ins; not built, not seen |
+| Way from Level 0 to Level 1 | not made (put off by the user) |
 | Save/load, sound playback, unlit section, automation tests | not seen yet |
 | Performance on an integrated GPU | **too slow**: see "GPU cost" below |
 
@@ -34,9 +36,9 @@ See `Docs/test-results.log`.
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
 | `yr_mesh_tests` (Level 0) | 15 | 11,433 | 0 |
 | `yr_level_tests` (Level 0) | 8 | 455 | 0 |
-| `yr_level1_tests` (Level 1) | 9 | 78,130 | 0 |
-| `yr_level1_mesh_tests` (Level 1) | 14 | 36,962 | 0 |
-| `yr_asset_tests` | 8 | 394 | 0 |
+| `yr_level1_tests` (Level 1) | 11 | 80,517 | 0 |
+| `yr_level1_mesh_tests` (Level 1) | 16 | 37,649 | 0 |
+| `yr_asset_tests` | 8 | 402 | 0 |
 
 - All six suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
 - The mesher and generator are also clean under `-Wconversion -Wfloat-conversion`.
@@ -236,7 +238,7 @@ Plan at the start and after 20 minutes: `Docs/preview/level1-plan.png`.
 
 ### The game layer: not compiled
 
-There is no Unreal here. The five changed game-layer files pass a compiler's syntax and type check against
+There is no Unreal here. The changed game-layer files (with the way out: eight) pass a compiler's syntax and type check against
 hand-written stand-ins for the engine's classes, and `yr_setup.py` runs against a stand-in for its Python module. That
 finds slips in our own code. **It does not show that UE 5.9 accepts the calls**, since the stand-ins were written
 from memory. New calls to watch in the first build: `USoundAttenuation` (`Attenuation.FalloffDistance`),
@@ -257,7 +259,40 @@ ray tracer (direct light only, like the game without Lumen). It is not an Unreal
 - Speed on the integrated GPU is unknown. Level 1 needs fewer lights than Level 0 (at most 16 at once in the test), but
   its lights reach further and its views are longer.
 
-Next: build and look at it in UE, then the way in from Level 0 and an exit.
+Next: build and look at it in UE, then the way in from Level 0.
+
+## Level 1's way out
+
+One steel door in a service corridor has two dials, painted like the numbers on the columns: a letter and a number. The
+rest of the locked doors have none. It stands right in front of a place where a column is missing, because the closed
+rooms take up its place, and it opens on **the number that column would have**. If the next columns in its line are E6
+and E8 it is E7. Nothing in the level says so. (User's choice, over a card key and over a written trail of numbers.)
+
+- **Dials:** left click or E for the next one, right click or Q for the one before. **Lever:** left click or E.
+- **A wrong number** is held by the bolt, and both dials run off to other values, so trying all 144 is no use.
+- **Right:** the door swings into the dark. Walking in fades the picture out, and since there is no further level yet
+  one is back at Level 0's start, with a line of text. That is a stand-in: the place to change is `TickExit()`.
+- The building is always the seed's, but the door's place is drawn anew for every new game (15 places in the game's
+  own building). The Output Log names it: `The way out: region 38 at (-933, 417), opens on E7`. That is for testing.
+- Saved with F5 as it stands. A save from before gets a door too.
+
+Tested here (`the_way_out_can_be_worked_out`, `the_lock`, `the_way_out_shows_its_dials`, `the_way_out_opens`, and in every
+other check of the level while it changes): in 97 places in 8 buildings the door can be walked up to, has a working lamp
+by it, and its number follows from the painted columns in its row and its line alone, which are never the wrong ones. The
+number itself stands on no column. No column's number changes during a game. (Until now they could: the wrong ones were
+drawn again with each rebuild, and some numbers then showed up twice.) Shut, the door is a wall; open, one gets into the
+dark behind it and nowhere else. Six deliberate faults were planted; each is caught.
+
+`Docs/preview/level1-way-out.jpg` shows it in the small ray tracer used before (not an Unreal render): column E6 beside the
+corridor, the door inside, its dials, and the door open.
+
+A simulated aimless walk (24 games, 1.4 m/s) first had the door in view after 8 minutes in the middle case, after 18 in
+the slowest quarter. How long people take to see through it is not known.
+
+**In UE, look for:** the door in the corridor named in the log; characters that are not mirrored and that turn one at a
+time; a small dot and the keys at the bottom of the screen only while looking at a dial or the lever from close by; the
+leaf swinging inwards on its left side; the fade. New engine calls: `StartCameraFade`, `ClearAllMeshSections`, `DrawRect`,
+`GetTextSize`. In the Session Frontend: `YellowRooms.Region.WayOut`. The three sounds need `yr_setup.run()` once more.
 
 ## GPU cost (integrated GPU laptop)
 
@@ -374,8 +409,8 @@ the look.
 
 ## Not in this milestone
 
-- Light switches and interaction.
-- The way from Level 0 to Level 1, Level 1's exit; other levels.
+- Light switches; any interaction but the lock of Level 1's way out.
+- The way from Level 0 to Level 1; levels after Level 1.
 - Menus.
 - Packaging.
 - Hardware ray tracing settings.

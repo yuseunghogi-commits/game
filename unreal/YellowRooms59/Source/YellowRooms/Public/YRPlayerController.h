@@ -19,6 +19,8 @@ struct FYRInputActions
 	UPROPERTY() TObjectPtr<UInputAction> Run;
 	UPROPERTY() TObjectPtr<UInputAction> Crouch;
 	UPROPERTY() TObjectPtr<UInputAction> Jump;
+	UPROPERTY() TObjectPtr<UInputAction> Use;     // what is looked at from close by: turn on, pull
+	UPROPERTY() TObjectPtr<UInputAction> UseBack; // turn back
 	UPROPERTY() TObjectPtr<UInputAction> ReleaseMouse;
 	UPROPERTY() TObjectPtr<UInputAction> ToggleDebug;
 	UPROPERTY() TObjectPtr<UInputAction> QuickSave;
@@ -34,6 +36,8 @@ public:
 	/** The actions, created on first use (the pawn binds them when possessed). */
 	const FYRInputActions& Actions();
 	bool IsDebugShown() const { return bDebug; }
+	/** A short line at the bottom of the screen. */
+	void Say(const FString& Text, double Seconds = 2.5);
 	double MessageUntil = 0;
 	FString Message;
 
@@ -47,7 +51,9 @@ private:
 	void ToggleDebug(const FInputActionValue&) { bDebug = !bDebug; }
 	void QuickSave(const FInputActionValue&);
 	void QuickLoad(const FInputActionValue&);
-	void Say(const FString& Text);
+	void Use(const FInputActionValue&) { UseExit(false); }
+	void UseBack(const FInputActionValue&) { UseExit(true); }
+	void UseExit(bool bBack);
 
 	UPROPERTY() FYRInputActions A;
 	bool bDebug = false;

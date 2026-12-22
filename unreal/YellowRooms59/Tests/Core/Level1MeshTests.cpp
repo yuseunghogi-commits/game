@@ -4,6 +4,7 @@
 // stand-ins that match their owners - at the start and after the level has changed.
 #include "Core/YRBays.h"
 #include "Core/YRDirector.h"
+#include "Core/YRExit.h"
 #include "Core/YRLightField.h"
 #include "Core/YRLighting.h"
 #include "Core/YRPassage.h"
@@ -127,8 +128,8 @@ TEST(buffers_and_surfaces) {
     CHECK(bad == 0 && badEngine == 0, "%s: %d and %d triangles face away from their normal", q.name.c_str(), bad, badEngine);
     CHECK(tris < 200000 && most < 6000, "%s: triangle budget", q.name.c_str());
   }
-  // no two levels share a surface
-  for (int s = 0; s < kSurfaces; ++s) CHECK(Used(static_cast<Surface>(s), Layout::Bays) != Used(static_cast<Surface>(s), Layout::Partitions), "%s", SurfaceName(static_cast<Surface>(s)));
+  // no two levels share a surface, but for the dark: in Level 0's holes and behind Level 1's way out
+  for (int s = 0; s < kSurfaces; ++s) CHECK((Used(static_cast<Surface>(s), Layout::Bays) != Used(static_cast<Surface>(s), Layout::Partitions)) == (static_cast<Surface>(s) != Surface::HoleDark), "%s", SurfaceName(static_cast<Surface>(s)));
 }
 
 TEST(floor_and_slab_closed) {
@@ -410,6 +411,88 @@ TEST(column_numbers) {
   CHECK(columns > 300 && sidesDiffer == 0, "%d columns read differently from another side", sidesDiffer);
   CHECK(mirrored == 0 && outOfAtlas == 0, "%d mirrored characters, %d off the sheet", mirrored, outOfAtlas);
   CHECK(wrong > columns / 50 && wrong < columns / 8, "%d of %d numbers are wrong: now and then, not often", wrong, columns);
+}
+
+/** The leaf of the way out: what its dials show, where it hangs and how it swings. */
+TEST(the_way_out_shows_its_dials) {
+  int misread = 0, bad = 0, outside = 0, leaves = 0;
+  for (uint32_t pick : {0u, 1u, 2u, 3u, 5u, 9u}) {
+    World w = Samples()[0].w;
+    ChooseExit(w, pick);
+    const ExitDoor e = ExitDoorOf(w);
+    for (int letter = 0; letter < 12; ++letter) for (int number = 1; number <= 12; ++number) {
+      const ExitLeaf leaf = BuildExitLeaf(w, {letter, number});
+      const Buffer& k = Surf(leaf.piece, Surface::ColumnMark);
+      // read as a visitor does: the characters in the middle of each dial, from left to right
+      std::vector<std::pair<double, int>> glyphs;
+      for (size_t v = 0; v + 3 < k.Verts(); v += 4) {
+        const double y0 = k.pos[v * 3 + 1], y1 = k.pos[(v + 2) * 3 + 1], z = leaf.z + (k.pos[v * 3 + 2] + k.pos[(v + 2) * 3 + 2]) / 2;
+        const int cell = static_cast<int>((k.uv0[v * 2 + 1] + k.uv0[(v + 2) * 2 + 1]) / 2 * kMarkRows) * kMarkCols + static_cast<int>((k.uv0[v * 2] + k.uv0[(v + 2) * 2]) / 2 * kMarkCols);
+        if (y1 - y0 > 0.25 && y1 - y0 < 0.4 && cell < kMarkBlank) glyphs.emplace_back((z - e.z) * -e.nx, cell);
+      }
+      std::sort(glyphs.begin(), glyphs.end());
+      std::string text;
+      for (const auto& g : glyphs) text += g.second < kMarkDigits ? static_cast<char>('A' + g.second) : static_cast<char>('0' + g.second - kMarkDigits);
+      misread += text != std::string(1, static_cast<char>('A' + letter)) + std::to_string(number);
+      for (int s = 0; s < kSurfaces; ++s) { const Buffer& f = leaf.piece.surf[s]; bad += !Consistent(f) || BadWinding(f) || BadWinding(EngineFrame(f)) || !(f.Empty() || Used(static_cast<Surface>(s), Layout::Bays)); }
+      bad += !leaf.piece.collision.empty();
+      if (letter || number > 1) continue;
+      ++leaves;
+      // shut it fills the frame, a hand's breadth proud at most; swung in, it stays inside the dark
+      for (const double turn : {0.0, kExitSwingDeg}) {
+        const double t = turn * leaf.swing * 3.14159265358979 / 180, c = std::cos(t), n = std::sin(t);
+        for (const Surface s : {Surface::Metal, Surface::ColumnMark}) for (size_t v = 0; v < Surf(leaf.piece, s).Verts(); ++v) {
+          const float* p = &Surf(leaf.piece, s).pos[v * 3];
+          const double x = leaf.x + p[0] * c - p[2] * n, z = leaf.z + p[0] * n + p[2] * c, in = (e.x - x) * e.nx;
+          outside += std::abs(z - e.z) > exitdoor::kLeafHalf + (turn > 0 ? 0.05 : 1e-6) || in < -0.08 || in > (turn > 0 ? 1.05 : 0.04);
+          if (turn > 0) outside += std::abs(z - (e.z + e.nx * exitdoor::kLeafHalf)) > 0.2; // against the side
+        }
+      }
+    }
+  }
+  CHECK(misread == 0 && bad == 0, "%d of %d leaves misread, %d bad buffers", misread, 6 * 144, bad);
+  CHECK(outside == 0 && leaves == 6, "%d corners out of place", outside);
+}
+
+/** Shut, the way out is a wall like any other; open, one can walk into it and nowhere else. */
+TEST(the_way_out_opens) {
+  for (uint32_t pick : {0u, 1u, 4u, 7u}) {
+    World w = Samples()[0].w;
+    ChooseExit(w, pick);
+    const ExitDoor e = ExitDoorOf(w);
+    const RegionBuild shut = BuildRegion(w, w.exit.region);
+    const auto in = [&](const RegionBuild& b, double deep, double a, double y) { return InAny(b.main.collision, e.x - e.nx * deep, y, e.z + a); };
+    CHECK(in(shut, 0.01, 0, 1) && in(shut, 1, 0.3, 1) && Surf(shut.main, Surface::HoleDark).Empty(), "shut: solid");
+    w.exit.open = true;
+    const RegionBuild open = BuildRegion(w, w.exit.region);
+    const Box shutBox = BuildExitLeaf(w, w.exit.dials).shut;
+    for (double a = -0.49; a < 0.5; a += 0.07) for (double y = 0.05; y < 2.09; y += 0.2) CHECK(InBox(shutBox, e.x - e.nx * 0.01, y, e.z + a) && !InBox(shutBox, e.x + e.nx * 0.01, y, e.z + a), "the leaf fills the doorway");
+    int blocked = 0, leaks = 0, changed = 0;
+    for (double deep = -0.5; deep < exitdoor::kDepth - 0.01; deep += 0.05) for (double a = -0.49; a < 0.5; a += 0.07) for (double y = 0.05; y < 2.09; y += 0.2) blocked += in(open, deep, a, y);
+    for (double a = -0.6; a < 0.61; a += 0.05) for (double y = 0.05; y < 3.3; y += 0.2) {
+      leaks += !in(open, exitdoor::kDepth + 0.02, a, y); // the back
+      if (std::abs(a) > 0.51 || y > 2.11) leaks += !in(open, 0.7, a, y);
+    }
+    const Rect& r = w.Region(w.exit.region).rect;
+    for (double x = r.x0 + 0.05; x < r.x1; x += 0.21) for (double z = r.z0 + 0.05; z < r.z1; z += 0.21) for (double y : {-0.05, 0.4, 1.5, 2.5, 3.31}) {
+      const double deep = (e.x - x) * e.nx;
+      if (deep > 0 && deep < exitdoor::kDepth && std::abs(z - e.z) < exitdoor::kLeafHalf && y > 0 && y < exitdoor::kLeafTop) continue;
+      changed += InAny(open.main.collision, x, y, z) != InAny(shut.main.collision, x, y, z);
+    }
+    CHECK(blocked == 0 && leaks == 0 && changed == 0, "open: %d samples blocked, %d holes, %d changed elsewhere", blocked, leaks, changed);
+    // seen from the corridor, the dark is closed all round, and the wall about it is whole
+    const Buffer& k = Surf(open.main, Surface::HoleDark);
+    double dark = 0;
+    for (size_t t = 0; t + 2 < k.idx.size(); t += 3) {
+      const float *A = &k.pos[k.idx[t] * 3], *B = &k.pos[k.idx[t + 1] * 3], *C = &k.pos[k.idx[t + 2] * 3];
+      const double u[3] = {B[0] - A[0], B[1] - A[1], B[2] - A[2]}, v[3] = {C[0] - A[0], C[1] - A[1], C[2] - A[2]};
+      dark += std::sqrt(std::pow(u[1] * v[2] - u[2] * v[1], 2) + std::pow(u[2] * v[0] - u[0] * v[2], 2) + std::pow(u[0] * v[1] - u[1] * v[0], 2)) / 2;
+    }
+    const double wd = 2 * exitdoor::kLeafHalf, want = 2 * exitdoor::kDepth * exitdoor::kLeafTop + 2 * exitdoor::kDepth * wd + wd * exitdoor::kLeafTop;
+    CHECK(std::abs(dark - want) < 1e-3 && BadWinding(k) == 0 && Consistent(k), "%.2f m2 of dark for %.2f", dark, want);
+    const auto wall = [&](const RegionBuild& b) { const Buffer& f = Surf(b.main, Surface::ConcreteWall); double sum = 0; for (size_t v = 0; v + 3 < f.Verts(); v += 4) if (std::abs(f.pos[v * 3] - e.x) < 1e-4 && std::abs(f.nrm[v * 3]) > 0.9) sum += std::abs((f.pos[(v + 2) * 3 + 2] - f.pos[v * 3 + 2]) * (f.pos[(v + 2) * 3 + 1] - f.pos[v * 3 + 1])); return sum; };
+    CHECK(std::abs(wall(shut) - wall(open) - wd * exitdoor::kLeafTop) < 1e-3, "%.2f m2 of wall gone", wall(shut) - wall(open));
+  }
 }
 
 /** Doors that do not open stand on a closed room, not on open floor or in a passage's way. */

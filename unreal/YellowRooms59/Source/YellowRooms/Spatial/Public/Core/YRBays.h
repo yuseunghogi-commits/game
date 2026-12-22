@@ -47,6 +47,8 @@ bool HoldsPassage(const World& w, int region);
 
 /** Put a region together. `open`: leave every line passable, whatever chance would do. */
 RegionContent BuildBay(const World& w, int region, const Recipe& rc, uint32_t seed, bool open);
+/** The tube by the way out always works. */
+void LightExit(const World& w, int region, RegionContent& c);
 /** nullptr when these contents fit the world around them and cut nothing off, otherwise a short reason. */
 const char* BayDefect(const World& w, const std::map<int, RegionContent>& contents);
 

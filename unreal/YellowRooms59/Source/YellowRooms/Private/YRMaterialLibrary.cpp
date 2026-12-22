@@ -73,6 +73,9 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 	const bool bHall = Layout == yr::Layout::Bays;
 	Room = bHall ? Sound(TEXT("S_YRGarageLoop")) : nullptr;
 	DripSound = bHall ? Sound(TEXT("S_YRDrip")) : nullptr;
+	ExitDialSound = bHall ? Sound(TEXT("S_YRExitDial")) : nullptr;
+	ExitLockedSound = bHall ? Sound(TEXT("S_YRExitLocked")) : nullptr;
+	ExitOpenSound = bHall ? Sound(TEXT("S_YRExitOpen")) : nullptr;
 	if (!Hum) UE_LOG(LogYRMaterials, Warning, TEXT("Hum loop not found under %s/Audio: the world will be silent."), *Root);
 }
 

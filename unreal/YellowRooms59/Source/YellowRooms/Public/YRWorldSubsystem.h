@@ -15,6 +15,7 @@
 #include "Engine/EngineBaseTypes.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "Core/YRDirector.h"
+#include "Core/YRExit.h"
 #include "Core/YRLightField.h"
 #include "YRWorldSubsystem.generated.h"
 
@@ -62,6 +63,11 @@ public:
 	bool LoadFromSlot(const FString& Slot);
 	FString DebugText() const;
 
+	/** The part of Level 1's lock the player is looking at from close by; None while it moves. */
+	yr::ExitPart AimedPart() const;
+	/** Turn the dial (on, or back) or pull the lever the player is looking at. */
+	void UseExit(bool bBack);
+
 	/** Region actors currently built (streamed in), by region index. */
 	const TMap<int32, TObjectPtr<AYRRegionActor>>& BuiltRegions() const { return Regions; }
 	const yr::World& LogicalWorld() const { return World; }
@@ -79,6 +85,12 @@ private:
 	void UpdateEdges();
 	void HandleEvents();
 	void UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds);
+	/** Move the way out along, and carry the player off once through it. */
+	void TickExit(APawn* Pawn, float DeltaSeconds);
+	/** Put the door as it is this moment onto its region's actor. */
+	void PoseExit();
+	/** Replace the world and put the player into it. */
+	void EnterWorld(yr::World&& Next, int32 NextSeed, const FVector& Where, const FRotator& Look);
 	void Rebuild(int32 Region);
 	void Release(int32 Region);
 	void MakeDirector(uint32 DirectorSeed);
@@ -111,6 +123,12 @@ private:
 	UPROPERTY() TObjectPtr<USoundAttenuation> DripRange;
 	UPROPERTY() TObjectPtr<APostProcessVolume> PostProcess;
 	double NextDrip = 0;
+
+	/** What Level 1's way out is doing, and for how long (s). */
+	enum class EExitShow : uint8 { Still, Spinning, Opening, Leaving };
+	EExitShow ExitShow = EExitShow::Still;
+	double ExitTime = 0;
+	yr::ColumnNo Tried, Shown; // the number last tried; what the dials on screen show
 
 	std::vector<yr::Residency> Residency;
 	FVector LastPlayerPos = FVector::ZeroVector;

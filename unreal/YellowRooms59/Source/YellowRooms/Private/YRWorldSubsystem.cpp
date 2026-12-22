@@ -17,6 +17,7 @@
 #include "YRConvert.h"
 #include "YRLightRig.h"
 #include "YRMaterialLibrary.h"
+#include "YRPlayerController.h"
 #include "YRRegionActor.h"
 #include "YRSaveGame.h"
 #include "YRSettings.h"
@@ -40,6 +41,9 @@ namespace
 	 * until seen in UE: if ceilings come out too bright or too dark, change Bounce Fraction.
 	 */
 	constexpr double RectLightGain = 2.6 / 1.25;
+	/** Through the way out: how long the picture takes to go dark, and how long until the next place. */
+	constexpr float kFadeSeconds = 1.2f;
+	constexpr double kLeaveSeconds = 1.8;
 	double Ms(double Since) { return (FPlatformTime::Seconds() - Since) * 1000.0; }
 }
 
@@ -76,6 +80,13 @@ void UYRWorldSubsystem::Begin()
 		UE_LOG(LogYRWorld, Error, TEXT("Starting world failed to build (%s, seed %d)"), UTF8_TO_TCHAR(Chosen.id.c_str()), Seed);
 	WorldBuildMs = static_cast<float>(Ms(T0));
 	UE_LOG(LogYRWorld, Log, TEXT("%s logical world built in %.1f ms (seed %d, %d passages)"), UTF8_TO_TCHAR(Chosen.id.c_str()), WorldBuildMs, Seed, static_cast<int32>(World.PassageIds().size()));
+	if (yr::HasExit(World))
+	{
+		// the building is the seed's, but its way out is somewhere else each time
+		yr::ChooseExit(World, static_cast<uint32>(FMath::RandRange(0, 1 << 20)));
+		const yr::ExitDoor Way = yr::ExitDoorOf(World);
+		UE_LOG(LogYRWorld, Log, TEXT("The way out: region %d at (%.0f, %.0f), opens on %s"), World.exit.region, Way.x * YRConv::M, Way.z * YRConv::M, UTF8_TO_TCHAR(yr::ColumnText(yr::ExitCode(World)).c_str()));
+	}
 	MakeDirector(static_cast<uint32>(Seed) ^ 0xA5A5u);
 	SetupPostProcess();
 	DressLevel();
@@ -280,6 +291,7 @@ void UYRWorldSubsystem::GameTick(float DeltaSeconds)
 	HookPawn(Pawn);
 	HandleSeams(Pawn);
 	GuardFall(Pawn);
+	TickExit(Pawn, DeltaSeconds); // may put the player into another level: before anything looks around
 
 	// the viewpoint is read after any seam or recovery teleport, so the director never judges
 	// visibility from where the player was a moment ago
@@ -459,6 +471,7 @@ void UYRWorldSubsystem::Rebuild(int32 R)
 #endif
 	A->Build(World, R, Library);
 	A->SetFixtureBrightness(FixtureBrightness(R));
+	if (R == World.exit.region && ExitShow != EExitShow::Still) PoseExit(); // rebuilt in the middle of moving
 	++Builds;
 	LastBuildMs = static_cast<float>(Ms(T0));
 }
@@ -642,6 +655,101 @@ void UYRWorldSubsystem::UpdateSound(int32 NearLit)
 	UGameplayStatics::PlaySoundAtLocation(this, Library->Drip(), YRConv::ToUE(X, Z, 0.05), FMath::FRandRange(0.35f, 0.7f), FMath::FRandRange(0.85f, 1.15f), 0.f, DripRange);
 }
 
+yr::ExitPart UYRWorldSubsystem::AimedPart() const
+{
+	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
+	if (!PC || !PC->GetPawn() || ExitShow != EExitShow::Still || !yr::HasExit(World)) return yr::ExitPart::None;
+	FVector Eye;
+	FRotator View;
+	PC->GetPlayerViewPoint(Eye, View);
+	const FVector Dir = View.Vector();
+	// the core has height as y and the plan's second axis as z
+	return yr::ExitAim(World, Eye.X / YRConv::M, Eye.Z / YRConv::M, Eye.Y / YRConv::M, Dir.X, Dir.Z, Dir.Y);
+}
+
+void UYRWorldSubsystem::UseExit(bool bBack)
+{
+	const yr::ExitPart Part = AimedPart();
+	if (Part == yr::ExitPart::None || (Part == yr::ExitPart::Lever && bBack)) return;
+	USoundBase* Sound = nullptr;
+	if (Part == yr::ExitPart::Lever)
+	{
+		Tried = World.exit.dials;
+		ExitTime = 0;
+		if (yr::TryExit(World))
+		{
+			ExitShow = EExitShow::Opening;
+			Sound = Library->ExitOpen();
+			Rebuild(World.exit.region); // the closed room behind it turns into a doorway; the leaf still fills it
+			LightField.Changed(World, {World.exit.region});
+		}
+		else
+		{
+			ExitShow = EExitShow::Spinning;
+			Sound = Library->ExitLocked();
+		}
+	}
+	else if (yr::TurnExitDial(World, Part, bBack ? -1 : 1))
+	{
+		Sound = Library->ExitDial();
+		PoseExit();
+	}
+	const yr::ExitDoor Way = yr::ExitDoorOf(World);
+	if (Sound) UGameplayStatics::PlaySoundAtLocation(this, Sound, YRConv::ToUE(Way.x, Way.z, 1.2), 0.9f, 1.f, 0.f, DripRange);
+}
+
+void UYRWorldSubsystem::PoseExit()
+{
+	Shown = ExitShow == EExitShow::Spinning ? yr::ExitSpin(World, Tried, ExitTime) : World.exit.dials;
+	const TObjectPtr<AYRRegionActor>* Found = Regions.Find(World.exit.region);
+	if (!Found || !*Found) return;
+	(*Found)->ShowDoor(World, Shown);
+	(*Found)->SwingDoor(ExitShow == EExitShow::Opening ? yr::ExitSwing(ExitTime) : World.exit.open ? 1.0 : 0.0);
+}
+
+void UYRWorldSubsystem::TickExit(APawn* Pawn, float DeltaSeconds)
+{
+	if (!yr::HasExit(World)) return;
+	ExitTime += DeltaSeconds;
+	const TObjectPtr<AYRRegionActor>* Found = Regions.Find(World.exit.region);
+	switch (ExitShow)
+	{
+	case EExitShow::Spinning:
+	{
+		const yr::ColumnNo Now = yr::ExitSpin(World, Tried, ExitTime);
+		if (Now.letter != Shown.letter || Now.number != Shown.number) PoseExit();
+		if (ExitTime >= yr::kExitSpinTime) { ExitShow = EExitShow::Still; PoseExit(); }
+		break;
+	}
+	case EExitShow::Opening:
+		if (Found && *Found) (*Found)->SwingDoor(yr::ExitSwing(ExitTime));
+		if (ExitTime >= yr::kExitSwingTo) ExitShow = EExitShow::Still;
+		break;
+	default: break;
+	}
+
+	APlayerController* PC = Cast<APlayerController>(Pawn->GetController());
+	double X, Z;
+	YRConv::FromUE(Pawn->GetActorLocation(), X, Z);
+	if (ExitShow != EExitShow::Leaving)
+	{
+		if (!yr::PastExit(World, X, Z)) return;
+		ExitShow = EExitShow::Leaving;
+		ExitTime = 0;
+		if (PC && PC->PlayerCameraManager) PC->PlayerCameraManager->StartCameraFade(0.f, 1.f, kFadeSeconds, FLinearColor::Black, false, true);
+		return;
+	}
+	if (ExitTime < kLeaveSeconds) return;
+	// There is no level after this one yet, so it leads back to the first. When there is, it goes here.
+	yr::World Next;
+	yr::StartInfo There{};
+	if (!yr::BuildStartingWorld(Next, static_cast<uint32>(Seed), There, yr::Level0()))
+		UE_LOG(LogYRWorld, Error, TEXT("Starting world failed to build after the way out (seed %d)"), Seed);
+	Start = There;
+	EnterWorld(MoveTemp(Next), Seed, StartLocation(), StartRotation());
+	if (AYRPlayerController* YRPC = Cast<AYRPlayerController>(PC)) YRPC->Say(TEXT("You got out of Level 1"), 6.0);
+}
+
 bool UYRWorldSubsystem::SaveToSlot(const FString& Slot)
 {
 	UYRSaveGame* S = Cast<UYRSaveGame>(UGameplayStatics::CreateSaveGameObject(UYRSaveGame::StaticClass()));
@@ -659,18 +767,27 @@ bool UYRWorldSubsystem::LoadFromSlot(const FString& Slot)
 	if (!S) return false;
 	yr::World Loaded;
 	if (!Loaded.Deserialize(TCHAR_TO_UTF8(*S->WorldBlob))) return false;
+	EnterWorld(MoveTemp(Loaded), static_cast<int32>(S->Seed), S->PlayerLocation, S->PlayerRotation);
+	return true;
+}
+
+void UYRWorldSubsystem::EnterWorld(yr::World&& Next, int32 NextSeed, const FVector& Where, const FRotator& Look)
+{
 	// the director holds references into World: drop it before the world is replaced
 	Director.Reset();
-	const bool bOtherLevel = Loaded.level != World.level;
-	World = MoveTemp(Loaded);
-	Seed = static_cast<int32>(S->Seed);
-	MakeDirector(static_cast<uint32>(S->Seed) ^ 0xA5A5u);
+	const bool bOtherLevel = Next.level != World.level;
+	World = MoveTemp(Next);
+	Seed = NextSeed;
+	MakeDirector(static_cast<uint32>(Seed) ^ 0xA5A5u);
 	TArray<int32> All;
 	Regions.GetKeys(All);
 	for (int32 R : All) Release(R);
 	if (bOtherLevel) DressLevel();
 	else NextDrip = World.time + 8.0;
-	// per-world state that must not carry over into the loaded world
+	// per-world state that must not carry over into the next world
+	const bool bDark = ExitShow == EExitShow::Leaving;
+	ExitShow = EExitShow::Still;
+	ExitTime = 0;
 	Sag.Reset();
 	DirtyFixtures.Reset();
 	LightField.Reset();
@@ -679,20 +796,20 @@ bool UYRWorldSubsystem::LoadFromSlot(const FString& Slot)
 	Residency.clear();
 	bHavePos = false;
 	// the player's surroundings, with collision, before the player is moved there
-	PrepareArea(S->PlayerLocation);
-	if (APawn* P = Player())
+	PrepareArea(Where);
+	APawn* P = Player();
+	if (!P) return;
+	if (ACharacter* Ch = Cast<ACharacter>(P))
 	{
-		if (ACharacter* Ch = Cast<ACharacter>(P))
-		{
-			Ch->UnCrouch();
-			if (Ch->GetCharacterMovement()) Ch->GetCharacterMovement()->StopMovementImmediately();
-		}
-		P->SetActorLocation(S->PlayerLocation, false, nullptr, ETeleportType::TeleportPhysics);
-		if (AController* C = P->GetController()) C->SetControlRotation(S->PlayerRotation);
-		LastPlayerPos = S->PlayerLocation;
-		bHavePos = true;
+		Ch->UnCrouch();
+		if (Ch->GetCharacterMovement()) Ch->GetCharacterMovement()->StopMovementImmediately();
 	}
-	return true;
+	P->SetActorLocation(Where, false, nullptr, ETeleportType::TeleportPhysics);
+	if (AController* C = P->GetController()) C->SetControlRotation(Look);
+	LastPlayerPos = Where;
+	bHavePos = true;
+	const APlayerController* PC = Cast<APlayerController>(P->GetController());
+	if (bDark && PC && PC->PlayerCameraManager) PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, kFadeSeconds, FLinearColor::Black);
 }
 
 FString UYRWorldSubsystem::DebugText() const

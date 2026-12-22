@@ -11,8 +11,8 @@ prototype (`src/yellowrooms/`) are unchanged.
 > integrated GPUs, and several systems have not been tried in the engine yet. See `Docs/STATUS.md`.
 >
 > **Level 1** (concrete car park and warehouse) is complete enough to walk through, but it has **not been
-> built or seen in UE yet**. Play starts in Level 0; see "Walking Level 1" below. There is no way from one
-> level to the other yet, and no exit.
+> built or seen in UE yet**. Play starts in Level 0; see "Walking Level 1" below. There is no way from
+> Level 0 to Level 1 yet. Level 1 has a way out (see `Docs/STATUS.md`, which gives the answer away).
 
 ## Layout
 
@@ -87,6 +87,8 @@ calls that were most likely to have changed by 5.9.
 | Mouse | look |
 | Shift (hold) | run |
 | C or Left Ctrl | crouch (toggle) |
+| Left click or E | on a lock, from close by: turn a dial on, pull the lever |
+| Right click or Q | on a lock, from close by: turn a dial back |
 | Esc or Tab | release / recapture the mouse (in the editor, Esc ends Play-In-Editor: use Tab) |
 | F3 | world statistics overlay |
 | F5 / F9 | quick save / quick load |

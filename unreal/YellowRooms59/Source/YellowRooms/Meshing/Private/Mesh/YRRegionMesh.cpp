@@ -280,7 +280,7 @@ double RepeatMetres(Surface s) {
   }
 }
 
-bool Used(Surface s, Layout layout) { return (s >= Surface::ConcreteFloor) == (layout == Layout::Bays); }
+bool Used(Surface s, Layout layout) { return (s >= Surface::ConcreteFloor) == (layout == Layout::Bays) || s == Surface::HoleDark; }
 Surface LensSurface(Layout layout) { return layout == Layout::Bays ? Surface::TubeLens : Surface::TrofferLens; }
 double LampHeight(const World& w, int region) {
   if (LevelOf(w).layout != Layout::Bays) return kCeil;
