@@ -41,9 +41,12 @@ public:
 	/** Lens brightness per fixture (AllFixtures order), 0..1; updates vertex colours and proxies. */
 	void SetFixtureBrightness(const TArray<float>& Brightness);
 
-	/** Level 1's way out, in the region that has it: what its dials show, and how far it stands open (0 to 1). */
-	void ShowDoor(const yr::World& World, yr::ColumnNo Shown);
+	/** Lens brightness of a fixture as it was last shown; 0 before that. */
+	float ShownBrightness(int32 K) const { return LastBrightness.IsValidIndex(K) ? LastBrightness[K] : 0.f; }
+
+	/** Level 1's way out, in the region that has it: how far it stands open (0 to 1), and what its keypad shows. */
 	void SwingDoor(double Open);
+	void ShowPad(const yr::World& World, const yr::mesh::PadLook& Look);
 
 	/** Return to the pool: drop the Lumen proxies and collision so a hidden actor costs nothing. */
 	void Park();
@@ -65,6 +68,7 @@ public:
 	static bool bUseLumenProxies;
 
 private:
+	void ShowDoor(const yr::World& World);
 	void Upload(UProceduralMeshComponent* Mesh, const yr::mesh::Piece& Piece, UYRMaterialLibrary* Library, bool bKeepLens);
 	void BuildProxies(const yr::World& World, const yr::mesh::RegionBuild& B, UYRMaterialLibrary* Library);
 
@@ -74,6 +78,7 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> EdgeEast;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> EdgeSouth;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> Door;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> Pad;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UYRCollisionSet> Collision;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UYRCollisionSet> MovingCollision;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UYRCollisionSet> EdgeEastCollision;

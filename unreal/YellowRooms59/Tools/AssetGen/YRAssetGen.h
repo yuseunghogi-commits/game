@@ -34,6 +34,8 @@ constexpr double kFloorRepeat = 2.0;
 constexpr double kConcreteRepeat = 2.4; // walls and slab: two form panels
 constexpr double kMetalRepeat = 1.5;
 constexpr double kTimberRepeat = 1.12;  // eight boards
+constexpr double kBlockRepeat = 1.6;    // four blocks by eight courses
+constexpr double kDustRepeat = 1.5;
 constexpr double kWetRepeat = 25.0;     // used by the material (yr_setup.py), not the mesher
 
 Image Wallpaper();   // 1024 px per kWallpaperRepeat
@@ -47,18 +49,21 @@ Image ConcreteFloor();   // 1024 px per kFloorRepeat
 Image RoadPaint();       // the same floor under a worn white line
 Image ConcreteWall();    // 1024 px per kConcreteRepeat: form panels, tie holes, streaks
 Image ConcreteCeiling(); // 512 px per kConcreteRepeat: board marks
-Image ColumnMarks();     // 1024 px, linear: 8 x 4 characters (A-L, 0-9, the rest blank); R = paint of the character
+Image ColumnMarks();     // 1024 px, linear: 8 x 4 characters (A-L, 0-9, blank, then the keypad's cross, hook and lamp); R = paint of the character
 Image Metal();           // 256 px per kMetalRepeat
 Image Timber();          // 512 px per kTimberRepeat: boards along u
+Image BlockWall();       // 1024 px per kBlockRepeat: painted blockwork
+Image Stains();          // 1024 px: 4 x 4 marks that multiply what lies behind them (yr::mesh::kStainOil and the others)
+Image CarDust();         // 512 px per kDustRepeat
 Image Wet();             // 512 px per kWetRepeat, linear: where water gathers (R)
 
 Sound HumLoop();     // 4 s seamless loop: ballast hum and tube buzz
 Sound FlickerBuzz(); // short one-shot: a tube stuttering
 Sound GarageLoop();  // 8 s seamless loop: far-off ventilation in a large hall
 Sound Drip();        // one drop into a puddle, with the hall answering
-Sound ExitDial();    // a dial of the way out, one notch on
-Sound ExitLocked();  // its lever against the bolt, and the dials running off
-Sound ExitOpen();    // the bolt, then old hinges
+Sound ExitKey();     // a key of the pad beside the way out
+Sound ExitDenied();  // the wrong number
+Sound ExitOpen();    // the right one: the bolt, then old hinges
 
 std::vector<uint8_t> EncodePng(const Image& img);
 std::vector<uint8_t> EncodeWav(const Sound& s);

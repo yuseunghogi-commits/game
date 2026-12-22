@@ -21,8 +21,9 @@
 | Non-Euclidean seams | core **verified here**; never crossed in UE (`seams 0`) |
 | Level 1: layout, shapes, collision, textures | **verified here** (see "Level 1" below); not seen yet |
 | Level 1: materials, light, sound, *Start Level* setting | written; checked only against stand-ins for the engine (see "Level 1"); not built, not seen |
-| Level 1's way out: rules, door, dials, sounds | **verified here** (see "Level 1's way out"); not seen yet |
+| Level 1's way out: rules, door, keypad, sounds | **verified here** (see "Level 1's way out"); not seen yet |
 | Level 1's way out: keys, movement, fade, next place | written; checked only against stand-ins; not built, not seen |
+| Level 1: tubes going off and on, wear and stains, cars | rules, meshes and textures **verified here**; materials and lights checked only against stand-ins; not built, not seen |
 | Way from Level 0 to Level 1 | not made (put off by the user) |
 | Save/load, sound playback, unlit section, automation tests | not seen yet |
 | Performance on an integrated GPU | **too slow**: see "GPU cost" below |
@@ -34,11 +35,11 @@ See `Docs/test-results.log`.
 | Suite | Tests | Checks | Failures |
 |---|---|---|---|
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
-| `yr_mesh_tests` (Level 0) | 15 | 11,433 | 0 |
+| `yr_mesh_tests` (Level 0) | 15 | 12,201 | 0 |
 | `yr_level_tests` (Level 0) | 8 | 455 | 0 |
-| `yr_level1_tests` (Level 1) | 11 | 80,517 | 0 |
-| `yr_level1_mesh_tests` (Level 1) | 16 | 37,649 | 0 |
-| `yr_asset_tests` | 8 | 402 | 0 |
+| `yr_level1_tests` (Level 1) | 12 | 80,545 | 0 |
+| `yr_level1_mesh_tests` (Level 1) | 20 | 44,866 | 0 |
+| `yr_asset_tests` | 10 | 586 | 0 |
 
 - All six suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
 - The mesher and generator are also clean under `-Wconversion -Wfloat-conversion`.
@@ -228,17 +229,19 @@ Plan at the start and after 20 minutes: `Docs/preview/level1-plan.png`.
 
 ### Shapes, collision, textures: tested here
 
-- About 116,000-120,000 triangles in the whole level, at most 3,572 in a region; 0.12 ms per region on this CPU.
+- About 283,000-406,000 triangles in the whole level, 57-70 % of them cars, at most 18,300 in a region; 0.5 ms per region
+  on this CPU, 2.3 ms at most. Not measured on a GPU.
 - Checked on four worlds, one of them after 220 rebuilds: collision stands exactly where the core says something
   is solid, crates included; floor and slab are closed; every opening has a closed head; nothing drawn in the way
   can be walked through; the neighbours' stand-ins equal the owner's walls; both ends of every passage look alike.
 - Eight deliberate faults were planted in the mesher. Three got past the first version of the tests, which were
   then tightened; now each is caught.
-- Level 0's meshes, layout and textures are byte for byte those of commit `e4ba331`.
+- Level 0's meshes, layout and textures are byte for byte those of commit `31f5dc3`, before the lamps, wear and cars (3 seeds,
+  at the start and after 150 simulated seconds).
 
 ### The game layer: not compiled
 
-There is no Unreal here. The changed game-layer files (with the way out: eight) pass a compiler's syntax and type check against
+There is no Unreal here. The changed game-layer files pass a compiler's syntax and type check against
 hand-written stand-ins for the engine's classes, and `yr_setup.py` runs against a stand-in for its Python module. That
 finds slips in our own code. **It does not show that UE 5.9 accepts the calls**, since the stand-ins were written
 from memory. New calls to watch in the first build: `USoundAttenuation` (`Attenuation.FalloffDistance`),
@@ -251,8 +254,9 @@ the shell, and in `yr_setup.py` the new material nodes.
 ray tracer (direct light only, like the game without Lumen). It is not an Unreal render. (`level1-views.jpg` is the older concept.)
 
 - **Dark on purpose** (user's review of the first pictures: far too bright, everything could be seen). `TubeLumens`
-  went from 8000 to 3500, `TubeAmbientLux` from 140 to 24, `TubeBounceFraction` from 0.45 to 0.3. Now each working tube
-  makes a pool of light and there are only outlines between them. The unlit hall is not quite black: there is no
+  went from 8000 to 3500 and then, after a second review ("still bright under the lamps"), to 2200; `TubeBounceFraction` from
+  0.45 to 0.25; `TubeAmbientLux` from 140 to 32. The lit floor under a tube is less than half as bright as in the first
+  dark version. Each working tube makes a pool of light and there are only outlines between them. The unlit hall is not quite black: there is no
   torch, so columns and walls must still be found. `TubeAmbientLux` decides how much can be made out there.
 
 - Puddles mirror the tubes and nothing else, by choice: no screen or Lumen reflections, to keep the cost down.
@@ -261,38 +265,61 @@ ray tracer (direct light only, like the game without Lumen). It is not an Unreal
 
 Next: build and look at it in UE, then the way in from Level 0.
 
+## Level 1: lamps, wear, cars
+
+After the user's review of the pictures: lamps should go off and on, everything looked too much the same, it was still
+too bright under the lamps, and there were no cars.
+
+- **Lamps.** Every working tube is unsteady, each at its own time. Three habits burn 74, 51 and 33 % of the time with
+  4-9 s of dark at the longest; a fourth only winks (87 %, 1.2 s) and is used where there must be light, by the way out. Never
+  more than three flashes in a second, for people who cannot bear them. A tube that strikes close by can be heard.
+- **Wear.** In the game's own building 15 areas have 13 tones of wall and 15 of floor; 42 of 72 bays have some blockwork;
+  633 stains, at least six kinds in each area. Some columns carry a fire extinguisher or a switch box.
+- **Cars.** About 76 per building (89 in the game's own): saloons, hatchbacks, estates, vans, and some under a cover, in different
+  colours and states of dust. No make in particular. They stand in the painted stalls, block the way, and never shut anything in
+  (at most 0.5 % of the floor is out of reach behind them). They cannot be used.
+- **Tested here** (`tubes_go_off_and_on`, `halls_do_not_look_alike`, `cars_stand_where_they_should`, and the whole-level checks).
+  Eight deliberate faults were planted. One, all lamps of a kind burning in step, got past the first version of its test,
+  which was then tightened; now each is caught. A real fault was found too: folded-over panels at the front corners of cars.
+- **To check in UE:** stains should darken the wall. If they show as black or grey squares, delete `MI_YRStain` in the content
+  browser; the game then leaves them out. Cars cost triangles and draw calls: compare `stat unit` in a hall and in a store.
+
+`Docs/preview/level1-game-views.jpg` shows the new look (small ray tracer, not an Unreal render).
+
 ## Level 1's way out
 
-One steel door in a service corridor has two dials, painted like the numbers on the columns: a letter and a number. The
-rest of the locked doors have none. It stands right in front of a place where a column is missing, because the closed
+One steel door in a service corridor has a small keypad on the wall beside it: the letters A to L, the digits, clear and OK.
+The rest of the locked doors have none. It stands right in front of a place where a column is missing, because the closed
 rooms take up its place, and it opens on **the number that column would have**. If the next columns in its line are E6
-and E8 it is E7. Nothing in the level says so. (User's choice, over a card key and over a written trail of numbers.)
+and E8 it is E7. Nothing in the level says so. (User's choice, over a card key and over a written trail of numbers. The first
+version had two large dials on the door itself; the user asked for a small keypad beside it.)
 
-- **Dials:** left click or E for the next one, right click or Q for the one before. **Lever:** left click or E.
-- **A wrong number** is held by the bolt, and both dials run off to other values, so trying all 144 is no use.
+- **Keys:** look at one from close by and left click or press E; right click or Q clears. The display shows what was typed.
+- **A wrong number** is refused with a buzz and a red light, and the pad then takes no keys for a while, longer after every
+  third, so trying all 144 is no use.
 - **Right:** the door swings into the dark. Walking in fades the picture out, and since there is no further level yet
   one is back at Level 0's start, with a line of text. That is a stand-in: the place to change is `TickExit()`.
 - The building is always the seed's, but the door's place is drawn anew for every new game (15 places in the game's
   own building). The Output Log names it: `The way out: region 38 at (-933, 417), opens on E7`. That is for testing.
 - Saved with F5 as it stands. A save from before gets a door too.
 
-Tested here (`the_way_out_can_be_worked_out`, `the_lock`, `the_way_out_shows_its_dials`, `the_way_out_opens`, and in every
+Tested here (`the_way_out_can_be_worked_out`, `the_lock`, `the_keypad`, `the_way_out_swings`, `the_way_out_opens`, and in every
 other check of the level while it changes): in 97 places in 8 buildings the door can be walked up to, has a working lamp
 by it, and its number follows from the painted columns in its row and its line alone, which are never the wrong ones. The
 number itself stands on no column. No column's number changes during a game. (Until now they could: the wrong ones were
 drawn again with each rebuild, and some numbers then showed up twice.) Shut, the door is a wall; open, one gets into the
 dark behind it and nowhere else. Six deliberate faults were planted; each is caught.
 
-`Docs/preview/level1-way-out.jpg` shows it in the small ray tracer used before (not an Unreal render): column E6 beside the
-corridor, the door inside, its dials, and the door open.
+`Docs/preview/level1-way-out.jpg` shows it in the small ray tracer used before (not an Unreal render): the door with
+its keypad, the keypad from close by, a wrong number, and the door open.
 
 A simulated aimless walk (24 games, 1.4 m/s) first had the door in view after 8 minutes in the middle case, after 18 in
 the slowest quarter. How long people take to see through it is not known.
 
-**In UE, look for:** the door in the corridor named in the log; characters that are not mirrored and that turn one at a
-time; a small dot and the keys at the bottom of the screen only while looking at a dial or the lever from close by; the
+**In UE, look for:** the door in the corridor named in the log; keys whose characters are not mirrored; a small
+dot and the keys at the bottom of the screen only while looking at a key from close by; the key looked at lighting up; the
 leaf swinging inwards on its left side; the fade. New engine calls: `StartCameraFade`, `ClearAllMeshSections`, `DrawRect`,
-`GetTextSize`. In the Session Frontend: `YellowRooms.Region.WayOut`. The three sounds need `yr_setup.run()` once more.
+`GetTextSize`. In the Session Frontend: `YellowRooms.Region.WayOut`. The new sounds, textures and materials need `yr_setup.run()` once more.
 
 ## GPU cost (integrated GPU laptop)
 

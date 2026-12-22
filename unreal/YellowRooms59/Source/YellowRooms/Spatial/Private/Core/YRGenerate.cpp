@@ -540,6 +540,7 @@ bool Generation::StepBays() {
   if (!A.built) {
     // from the third attempt on every line keeps an opening, which cannot cut anything off
     for (const auto& kv : recipes_) A.contents[kv.first] = BuildBay(world_, kv.first, kv.second, seed_ + static_cast<uint32_t>(attempt_) * 7919u, attempt_ >= 2);
+    ShareStalls(world_, A.contents);
     A.built = true;
     return false;
   }

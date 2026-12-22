@@ -1,4 +1,5 @@
 #include "Core/YRSense.h"
+#include "Core/YRBays.h"
 #include "Core/YRPassage.h"
 
 #include <algorithm>
@@ -58,6 +59,14 @@ std::vector<uint8_t> VisibleRegions(const World& w, const Camera2D& cam, double 
       if (r != last) { vis[static_cast<size_t>(r)] = 1; last = r; }
     }
   }
+  // a car on the line between two regions is seen from either
+  for (const RegionState& reg : w.regions)
+    for (const Car& c : reg.content.cars) {
+      const Rect f = CarRect(c);
+      if (f.z1 <= reg.rect.z1) continue;
+      const int over = w.RegionAt(c.x, f.z1);
+      if (over >= 0 && vis[static_cast<size_t>(over)]) vis[static_cast<size_t>(reg.index)] = 1;
+    }
   // inside a passage, what lies beyond the seam is another passage's lane B
   for (const RegionState& reg : w.regions)
     for (const Passage& p : reg.content.passages) {

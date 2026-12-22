@@ -72,17 +72,18 @@ public:
 	 */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting") float BounceHeightCm = 10.f;
 
-	// Level 1: bare tubes far apart under a high slab. These take the place of the values above there;
-	// they were set in the offline preview (Docs/STATUS.md), not yet on screen in UE. The level is dark on
-	// purpose: a pool of light under each working tube, and only outlines between them.
+	// Level 1: bare tubes far apart under a high slab, going out and striking again (Core/YRTube.h). These
+	// take the place of the values above there; they were set in the offline preview (Docs/STATUS.md), not
+	// yet on screen in UE. The level is dark on purpose: a dull patch under each tube while it burns, and
+	// only outlines between them and while it does not.
 	/** Luminous flux of a full-brightness tube (lm). */
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)") float TubeLumens = 3500.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)") float TubeLumens = 2200.f;
 	/** Attenuation radius of a pool light (cm), at most 1100. The tubes hang 8.3 m apart. */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)", meta = (ClampMin = "300", ClampMax = "1100")) float TubeRadiusCm = 1100.f;
 	/** Light the concrete floor sends back up, as a fraction of the tube's flux (see BounceFraction). */
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)", meta = (ClampMin = "0", ClampMax = "1")) float TubeBounceFraction = 0.3f;
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)", meta = (ClampMin = "0", ClampMax = "1")) float TubeBounceFraction = 0.25f;
 	/** Even light everywhere (lux; see AmbientLux). Decides how much can be made out away from the tubes; 0 is black. */
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)", meta = (ClampMin = "0", ClampMax = "400")) float TubeAmbientLux = 24.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)", meta = (ClampMin = "0", ClampMax = "400")) float TubeAmbientLux = 32.f;
 
 	/** Eye height above the floor, standing and crouched (cm). Next Play. */
 	UPROPERTY(Config, EditAnywhere, Category = "Player", meta = (ClampMin = "110", ClampMax = "175")) float EyeHeightCm = 145.f;

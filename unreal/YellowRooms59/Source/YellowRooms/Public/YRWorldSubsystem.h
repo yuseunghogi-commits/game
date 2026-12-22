@@ -17,6 +17,7 @@
 #include "Core/YRDirector.h"
 #include "Core/YRExit.h"
 #include "Core/YRLightField.h"
+#include "Mesh/YRRegionMesh.h"
 #include "YRWorldSubsystem.generated.h"
 
 class AYRRegionActor;
@@ -63,10 +64,10 @@ public:
 	bool LoadFromSlot(const FString& Slot);
 	FString DebugText() const;
 
-	/** The part of Level 1's lock the player is looking at from close by; None while it moves. */
-	yr::ExitPart AimedPart() const;
-	/** Turn the dial (on, or back) or pull the lever the player is looking at. */
-	void UseExit(bool bBack);
+	/** The key of Level 1's keypad the player is looking at from close by; exitpad::kNone away from it and while it takes none. */
+	int32 AimedKey() const;
+	/** Press that key, or clear what has been typed. */
+	void UseExit(bool bClear);
 
 	/** Region actors currently built (streamed in), by region index. */
 	const TMap<int32, TObjectPtr<AYRRegionActor>>& BuiltRegions() const { return Regions; }
@@ -87,8 +88,8 @@ private:
 	void UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds);
 	/** Move the way out along, and carry the player off once through it. */
 	void TickExit(APawn* Pawn, float DeltaSeconds);
-	/** Put the door as it is this moment onto its region's actor. */
-	void PoseExit();
+	/** Put the door and its keypad as they are this moment onto their region's actor. */
+	void PoseExit(bool bRebuilt);
 	/** Replace the world and put the player into it. */
 	void EnterWorld(yr::World&& Next, int32 NextSeed, const FVector& Where, const FRotator& Look);
 	void Rebuild(int32 Region);
@@ -102,7 +103,13 @@ private:
 	bool IsHall() const { return Level.layout == yr::Layout::Bays; }
 	void HookPawn(APawn* Pawn);
 	void UnhookPawn();
+	/** What each fixture of a region gives when it burns: which lamps can light anything. */
+	TArray<float> FullBrightness(int32 Region) const;
+	/** The share of that it gives this moment: failing lamps, and the sag that warns of a change. */
+	float LampShare(int32 Region, int32 Fixture) const;
 	TArray<float> FixtureBrightness(int32 Region) const;
+	/** Lenses and pool lights as the lamps burn this moment, and the sound of a tube striking close by. */
+	void UpdateLamps(const yr::Camera2D& Cam);
 	APawn* Player() const;
 
 	yr::World World;
@@ -122,13 +129,16 @@ private:
 	UPROPERTY() TObjectPtr<UAudioComponent> RoomTone;
 	UPROPERTY() TObjectPtr<USoundAttenuation> DripRange;
 	UPROPERTY() TObjectPtr<APostProcessVolume> PostProcess;
-	double NextDrip = 0;
+	double NextDrip = 0, NextStrike = 0;
 
 	/** What Level 1's way out is doing, and for how long (s). */
-	enum class EExitShow : uint8 { Still, Spinning, Opening, Leaving };
+	enum class EExitShow : uint8 { Still, Refusing, Opening, Leaving };
 	EExitShow ExitShow = EExitShow::Still;
 	double ExitTime = 0;
-	yr::ColumnNo Tried, Shown; // the number last tried; what the dials on screen show
+	std::string Tried;             // the number last tried, on the display while it is refused or lets one out
+	int32 PressedKey = yr::exitpad::kNone;
+	double PressedFor = 0;
+	yr::mesh::PadLook ShownPad;    // what is on screen
 
 	std::vector<yr::Residency> Residency;
 	FVector LastPlayerPos = FVector::ZeroVector;

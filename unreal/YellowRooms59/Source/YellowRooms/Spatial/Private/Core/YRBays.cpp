@@ -191,6 +191,48 @@ void PlaceCrates(const World& w, int region, const Recipe& rc, Rng& r, RegionCon
       }
 }
 
+/** Cars left in the stalls of a parking hall: some halls nearly empty, some half full. */
+void PlaceCars(const World& w, int region, const Recipe& rc, Rng& r, RegionContent& c) {
+  const RegionState& reg = w.Region(region);
+  if (reg.home != "parking" || rc.Has("empty")) return;
+  const Rect& R = reg.rect;
+  const int below = w.Neighbour(region, 0, 1);
+  const bool shared = below >= 0 && AreaOf(w, below) == reg.area; // the stall on the line to the next bay
+  std::vector<Rect> keep = KeepFree(w, region);
+  if (shared) for (const Rect& f : KeepFree(w, below)) keep.push_back(f);
+  for (const Crate& k : c.crates) keep.push_back(Grow(k.r, 0.15));
+  if (shared) for (const Crate& k : w.Region(below).content.crates) keep.push_back(Grow(k.r, 0.15));
+  auto put = [&](const Car& k) {
+    const Rect f = CarRect(k);
+    for (const Rect& q : keep) if (Overlaps(f, q)) return;
+    c.cars.push_back(k);
+  };
+  if (rc.hasSource && !rc.source.pillars.empty()) { // a copy of a hall seen before, down to the cars
+    for (Car k : rc.source.cars) {
+      const bool line = std::abs(k.z - rc.sourceRect.z1) < 0.5;
+      k.x += R.x0 - rc.sourceRect.x0; k.z += R.z0 - rc.sourceRect.z0;
+      if (!line || shared) put(k);
+    }
+    return;
+  }
+  Rng hall(Hash(w.seed, static_cast<uint32_t>(reg.area), 42));
+  const double full = 0.22 + 0.36 * hall();
+  for (int s = -1; s <= 1; s += 2)
+    for (int k = 0; k < 3; ++k) {
+      const double take = r(), kind = r(), in = r(), dx = r(), dz = r.Range(-0.10, 0.10);
+      const uint32_t look = static_cast<uint32_t>(r() * 4294967295.0);
+      if (take >= full || (k == 2 && !shared)) continue;
+      Car car;
+      car.kind = kind < 0.30 ? CarKind::Saloon : kind < 0.56 ? CarKind::Hatchback : kind < 0.72 ? CarKind::Estate : kind < 0.84 ? CarKind::Van : CarKind::Covered;
+      car.nose = in < 0.7 ? s : -s; // most drove straight in
+      car.look = look;
+      const double half = SizeOf(car.kind).length / 2, far = kCarReach - 0.09 - half, near = kCarAisle + 0.09 + half;
+      car.x = R.Cx() + s * std::max(near, far - 0.25 * dx);
+      car.z = (k == 2 ? R.z1 : RowZ(reg) + (k == 0 ? -1 : 1) * kStallMid) + dz;
+      put(car);
+    }
+}
+
 Fixture Tube(double x, double z, bool alongX, double intensity, bool lit, Rng& r) {
   Fixture f;
   f.x = x; f.z = z; f.alongX = alongX;
@@ -199,16 +241,18 @@ Fixture Tube(double x, double z, bool alongX, double intensity, bool lit, Rng& r
   const double k = r();
   const int slot = r.Int(4);
   f.off = !lit;
-  f.flicker = lit && k < 0.05 ? slot : -1;
+  // no tube here burns steadily (YRTube.h): most go out for a moment now and then, some for longer than they are on
+  f.flicker = !lit ? -1 : k < 0.40 ? 0 : k < 0.72 ? 1 : k < 0.88 ? 2 : slot;
   return f;
 }
 
-void FillHall(const World& w, int region, const Recipe& rc, Rng& r, RegionContent& c) {
+void FillHall(const World& w, int region, const Recipe& rc, Rng& r, Rng& cars, RegionContent& c) {
   const RegionState& reg = w.Region(region);
   const Rect& R = reg.rect;
   c.rooms.push_back(R);
   for (int s = -1; s <= 1; s += 2) c.pillars.push_back({R.Cx() + s * kColumnOff, RowZ(reg), kColumn});
   PlaceCrates(w, region, rc, r, c);
+  PlaceCars(w, region, rc, cars, c);
   // one tube in the aisle between every two beams; many are dead
   const bool ends = AreaOf(w, w.Neighbour(region, 0, 1)) != reg.area;
   Rng hall(Hash(w.seed, static_cast<uint32_t>(reg.area), 41));
@@ -257,6 +301,24 @@ void FillService(const World& w, int region, Rng& r, RegionContent& c) {
 }
 
 } // namespace
+
+// ------------------------------------------------------------------ cars
+bays::CarSize bays::SizeOf(CarKind k) {
+  switch (k) {
+    case CarKind::Saloon: return {4.52, 1.84, 1.42};
+    case CarKind::Hatchback: return {3.95, 1.80, 1.46};
+    case CarKind::Estate: return {4.60, 1.86, 1.47};
+    case CarKind::Van: return {4.66, 1.94, 1.94};
+    default: return {4.56, 1.86, 1.45}; // under its cover it could be any
+  }
+}
+double bays::CarTurn(const Car& c) { return (static_cast<double>(c.look >> 24) / 255 - 0.5) * 0.06; }
+
+Rect CarRect(const Car& c) {
+  const CarSize s = SizeOf(c.kind);
+  const double a = std::abs(CarTurn(c)), hx = (s.length * std::cos(a) + s.width * std::sin(a)) / 2, hz = (s.width * std::cos(a) + s.length * std::sin(a)) / 2;
+  return {c.x - hx, c.z - hz, c.x + hx, c.z + hz};
+}
 
 // ------------------------------------------------------------------ the building
 std::vector<Area> bays::PlanAreas(uint32_t seed) {
@@ -319,10 +381,10 @@ bool HoldsPassage(const World& w, int region) { return PassageSide(w, region) !=
 
 RegionContent BuildBay(const World& w, int region, const Recipe& rc, uint32_t seed, bool open) {
   const RegionState& reg = w.Region(region);
-  Rng lines(Hash(seed, static_cast<uint32_t>(region), 71)), inside(Hash(seed, static_cast<uint32_t>(region), 72));
+  Rng lines(Hash(seed, static_cast<uint32_t>(region), 71)), inside(Hash(seed, static_cast<uint32_t>(region), 72)), cars(Hash(seed, static_cast<uint32_t>(region), 73));
   RegionContent c;
   if (rc.Has("keep-interior")) c = reg.content;
-  else if (IsHall(reg)) FillHall(w, region, rc, inside, c);
+  else if (IsHall(reg)) FillHall(w, region, rc, inside, cars, c);
   else FillService(w, region, inside, c);
   c.walls.clear(); // all walls of a bay stand on its lines
   for (int side = 0; side < 2; ++side) LineWalls(w, region, side, lines, open, c.walls);
@@ -340,8 +402,25 @@ void LightExit(const World& w, int region, RegionContent& c) {
   if (region != w.exit.region || c.fixtures.empty()) return;
   Fixture& f = c.fixtures[0]; // the corridor's own tube
   f.off = false;
-  f.flicker = -1;
+  f.flicker = 3; // it only winks
   f.intensity = std::max(f.intensity, 0.45);
+}
+
+void ShareStalls(const World& w, std::map<int, RegionContent>& contents) {
+  for (auto& kv : contents) {
+    const int above = w.Neighbour(kv.first, 0, -1);
+    if (above < 0) continue;
+    const auto fresh = contents.find(above);
+    std::vector<Crate>& crates = kv.second.crates;
+    const auto taken = [](const Car& c, const Crate& k) { return Overlaps(CarRect(c), Grow(k.r, 0.1)); };
+    if (fresh != contents.end()) { // the car has only just been put there: it goes
+      std::vector<Car>& cars = fresh->second.cars;
+      cars.erase(std::remove_if(cars.begin(), cars.end(), [&](const Car& c) { return std::any_of(crates.begin(), crates.end(), [&](const Crate& k) { return taken(c, k); }); }), cars.end());
+    } else {
+      const std::vector<Car>& cars = w.Region(above).content.cars;
+      crates.erase(std::remove_if(crates.begin(), crates.end(), [&](const Crate& k) { return std::any_of(cars.begin(), cars.end(), [&](const Car& c) { return taken(c, k); }); }), crates.end());
+    }
+  }
 }
 
 const char* BayDefect(const World& w, const std::map<int, RegionContent>& contents) {

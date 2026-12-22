@@ -21,6 +21,7 @@
 
 #include <array>
 #include <cstdint>
+#include <string>
 #include <vector>
 
 namespace yr {
@@ -44,6 +45,12 @@ enum class Surface : uint8_t {
   Metal,          // pipes, ducts, doors, tube housings
   Timber,         // crates and pallets
   TubeLens,       // bare fluorescent tubes; vertex colour red = brightness, as TrofferLens
+  BlockWall,      // painted blockwork: walls put in between the columns; tinted like ConcreteWall
+  Stain,          // darkens what lies behind it: oil, cracks, runs of water and rust; UV0 picks from a 4 x 4 sheet, vertex colour red = strength
+  CarPaint,       // bodies, under their dust
+  CarGlass,       // panes and lamps
+  CarTrim,        // tyres, plastic, covers
+  KeyGlow,        // the keypad's keys and display: characters of the ColumnMark sheet that glow in the vertex colour
   Count
 };
 constexpr int kSurfaces = static_cast<int>(Surface::Count);
@@ -55,10 +62,11 @@ constexpr double kMacroRepeat = 4.0;
 bool Used(Surface s, Layout layout);
 /** The surface that glows in that kind of level (its colours follow the lights). */
 Surface LensSurface(Layout layout);
-/** Characters on the ColumnMark sheet: A-L, then 0-9, then blank paint. */
-/** Where in the macro map (its UV1) no column paint flakes off: the lock's dials are painted from there. */
-constexpr double kWholePaintU = 0.2123, kWholePaintV = 0.1153;
-constexpr int kMarkCols = 8, kMarkRows = 4, kMarkDigits = 12, kMarkBlank = 22;
+/** Characters on the ColumnMark sheet: A-L, then 0-9, then blank paint; for the keypad a cross, a hook and a solid cell. */
+constexpr int kMarkCols = 8, kMarkRows = 4, kMarkDigits = 12, kMarkBlank = 22, kMarkCross = 23, kMarkEnter = 24, kMarkSolid = 25;
+/** Cells of the Stain sheet. */
+constexpr int kStainCols = 4, kStainRows = 4;
+constexpr int kStainOil = 0, kStainRust = 3, kStainCrack = 4, kStainTyres = 6, kStainRun = 7, kStainRustRun = 8, kStainSoot = 9, kStainShade = 10, kStainPatch = 11, kStainRing = 12, kStainScuff = 13;
 
 struct Buffer {
   std::vector<float> pos;  // xyz
@@ -103,14 +111,24 @@ RegionBuild BuildRegion(const World& w, int region);
  */
 Piece BuildEdge(const World& w, int region, int side);
 /**
- * The leaf of Level 1's way out, with its lever and its dials showing `shown`: apart from the region, so
- * that the game can turn the dials and swing it. Its x and z count from the hinge, which stands at
- * (x, z). `swing`: the way it opens, into the wall, as a turn from +x towards +z (1) or back (-1).
- * `shut`: the doorway it fills until then, for collision (in the level, not from the hinge).
+ * The leaf of Level 1's way out: apart from the region, so that the game can swing it. Its x and z count
+ * from the hinge, which stands at (x, z). `swing`: the way it opens, into the wall, as a turn from +x
+ * towards +z (1) or back (-1). `shut`: the doorway it fills until then, for collision (in the level,
+ * not from the hinge).
  */
 struct ExitLeaf { Piece piece; double x = 0, z = 0, swing = 0; Box shut; };
 constexpr double kExitSwingDeg = 85;
-ExitLeaf BuildExitLeaf(const World& w, ColumnNo shown);
+ExitLeaf BuildExitLeaf(const World& w);
+/** What the keypad beside it shows. */
+enum class PadLamp : uint8_t { Locked, Wrong, Dead, Open };
+struct PadLook {
+  std::string typed;
+  int pressed = -1;  // the key that is down (exitpad)
+  int aimed = -1;    // the key one looks at: lit up
+  PadLamp lamp = PadLamp::Locked;
+};
+/** The keypad, in the level's own coordinates: rebuilt whenever its look changes. */
+Piece BuildExitPad(const World& w, const PadLook& look);
 /** The outer shell on the map edge (four walls, owner -1): built once, never rebuilt. */
 Piece BuildShell(const World& w);
 /** Vertical dimensions (m) shared with the game and the tests. */

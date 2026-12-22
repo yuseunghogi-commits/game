@@ -263,6 +263,12 @@ const char* SurfaceName(Surface s) {
     case Surface::Metal: return "Metal";
     case Surface::Timber: return "Timber";
     case Surface::TubeLens: return "TubeLens";
+    case Surface::BlockWall: return "BlockWall";
+    case Surface::Stain: return "Stain";
+    case Surface::CarPaint: return "CarPaint";
+    case Surface::CarGlass: return "CarGlass";
+    case Surface::CarTrim: return "CarTrim";
+    case Surface::KeyGlow: return "KeyGlow";
     default: return "?";
   }
 }
@@ -276,6 +282,8 @@ double RepeatMetres(Surface s) {
     case Surface::ConcreteWall: case Surface::ConcreteCeiling: return 2.4;
     case Surface::Metal: return 1.5;
     case Surface::Timber: return 1.12;
+    case Surface::BlockWall: return 1.6;
+    case Surface::CarPaint: return 1.5;
     default: return 1.0;
   }
 }

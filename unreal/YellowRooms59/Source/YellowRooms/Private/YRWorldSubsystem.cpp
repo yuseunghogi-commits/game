@@ -24,6 +24,7 @@
 #include "Core/YRLightField.h"
 #include "Core/YRLighting.h"
 #include "Core/YRPassage.h"
+#include "Core/YRTube.h"
 #include "Mesh/YRRegionMesh.h"
 
 #include <string>
@@ -471,7 +472,7 @@ void UYRWorldSubsystem::Rebuild(int32 R)
 #endif
 	A->Build(World, R, Library);
 	A->SetFixtureBrightness(FixtureBrightness(R));
-	if (R == World.exit.region && ExitShow != EExitShow::Still) PoseExit(); // rebuilt in the middle of moving
+	if (R == World.exit.region) PoseExit(true); // what was typed, or a door in the middle of opening
 	++Builds;
 	LastBuildMs = static_cast<float>(Ms(T0));
 }
@@ -486,26 +487,29 @@ void UYRWorldSubsystem::Release(int32 R)
 	Pool.Add(A);
 }
 
-TArray<float> UYRWorldSubsystem::FixtureBrightness(int32 R) const
+TArray<float> UYRWorldSubsystem::FullBrightness(int32 R) const
 {
 	TArray<float> Out;
 	const std::vector<yr::Fixture> All = yr::AllFixtures(World.Region(R).content);
-	const TPair<float, double>* S = Sag.Find(R);
-	const float SagK = S && World.time < S->Value ? S->Key : 1.f;
 	const size_t OwnFixtures = World.Region(R).content.fixtures.size(); // the rest hang in passages
 	for (const yr::Fixture& F : All)
 	{
 		const double Share = static_cast<size_t>(Out.Num()) < OwnFixtures ? 1.0 : Level.passageLight;
-		float B = F.off ? 0.f : FMath::Min(1.f, static_cast<float>(F.intensity * Share)) * SagK;
-		if (!F.off && F.flicker >= 0)
-		{
-			// restrained, irregular flicker: brief dips, mostly steady
-			const double T = World.time * (3.1 + F.flicker * 0.7) + F.flicker * 17.0;
-			const double Dip = FMath::Sin(T) * FMath::Sin(T * 2.3 + 1.0) * FMath::Sin(T * 0.37);
-			if (Dip > 0.82) B *= 0.15f;
-		}
-		Out.Add(B);
+		Out.Add(F.off ? 0.f : FMath::Min(1.f, static_cast<float>(F.intensity * Share)));
 	}
+	return Out;
+}
+
+float UYRWorldSubsystem::LampShare(int32 R, int32 Fixture) const
+{
+	const TPair<float, double>* S = Sag.Find(R);
+	return static_cast<float>(yr::LampNow(World, R, Fixture, World.time)) * (S && World.time < S->Value ? S->Key : 1.f);
+}
+
+TArray<float> UYRWorldSubsystem::FixtureBrightness(int32 R) const
+{
+	TArray<float> Out = FullBrightness(R);
+	for (int32 K = 0; K < Out.Num(); ++K) if (Out[K] > 0.f) Out[K] *= LampShare(R, K);
 	return Out;
 }
 
@@ -539,21 +543,40 @@ void UYRWorldSubsystem::HandleEvents()
 	}
 }
 
+void UYRWorldSubsystem::UpdateLamps(const yr::Camera2D& Cam)
+{
+	for (auto& KV : Regions)
+	{
+		if (!KV.Value || !(DirtyFixtures.Contains(KV.Key) || Sag.Contains(KV.Key) || yr::LampsVary(World, KV.Key))) continue;
+		const TArray<float> Now = FixtureBrightness(KV.Key); // lens colours are only sent when a value changed
+		if (IsHall() && Library->Flicker() && World.time >= NextStrike)
+		{
+			const std::vector<yr::Fixture> All = yr::AllFixtures(World.Region(KV.Key).content);
+			for (int32 K = 0; K < Now.Num(); ++K)
+			{
+				const yr::Fixture& F = All[static_cast<size_t>(K)];
+				if (Now[K] < 0.05f || KV.Value->ShownBrightness(K) > 0.02f || FMath::Square(F.x - Cam.x) + FMath::Square(F.z - Cam.z) > 11.0 * 11.0) continue;
+				UGameplayStatics::PlaySoundAtLocation(this, Library->Flicker(), YRConv::ToUE(F.x, F.z, yr::mesh::LampHeight(World, KV.Key)), 0.35f, FMath::FRandRange(0.9f, 1.15f), 0.f, DripRange);
+				NextStrike = World.time + 0.5;
+				break;
+			}
+		}
+		KV.Value->SetFixtureBrightness(Now);
+	}
+	DirtyFixtures.Reset();
+	for (auto It = Sag.CreateIterator(); It; ++It) if (World.time > It->Value.Value) { DirtyFixtures.Add(It->Key); It.RemoveCurrent(); }
+	if (!Rig) return;
+	for (int32 K = 0; K < SlotFixture.Num(); ++K)
+		if (SlotFixture[K] != yr::kNoFixture) Rig->SetShare(K, LampShare(yr::TrofferRegion(SlotFixture[K]), yr::TrofferIndex(SlotFixture[K])));
+}
+
 void UYRWorldSubsystem::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds)
 {
 	const UYRSettings& Cfg = UYRSettings::Get();
 	LightTimer += DeltaSeconds;
-	// flickering and sagging troffers are refreshed every frame (lens colours only change when the
-	// values do); the light pool four times a second
-	for (auto& KV : Regions)
-	{
-		if (!KV.Value) continue;
-		bool bAnimated = DirtyFixtures.Contains(KV.Key) || Sag.Contains(KV.Key);
-		if (!bAnimated) for (const yr::Fixture& F : yr::AllFixtures(World.Region(KV.Key).content)) if (F.flicker >= 0 && !F.off) { bAnimated = true; break; }
-		if (bAnimated) KV.Value->SetFixtureBrightness(FixtureBrightness(KV.Key));
-	}
-	DirtyFixtures.Reset();
-	for (auto It = Sag.CreateIterator(); It; ++It) if (World.time > It->Value.Value) { DirtyFixtures.Add(It->Key); It.RemoveCurrent(); }
+	// how the lamps burn is followed every frame; which of them the light pool stands for is chosen four
+	// times a second
+	UpdateLamps(Cam);
 
 	// what each troffer lights, asked for by the last pool refresh: a few per frame (no spike on refresh)
 	for (int32 N = 0; N < Cfg.LeakChecksPerFrame && PendingReach.Num() > 0; ++N)
@@ -582,7 +605,7 @@ void UYRWorldSubsystem::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds
 	for (auto& KV : Regions)
 	{
 		if (!KV.Value) continue;
-		const TArray<float> Bright = FixtureBrightness(KV.Key);
+		const TArray<float> Bright = FullBrightness(KV.Key); // one that is dark for a moment keeps its light
 		const double LampY = yr::mesh::LampHeight(World, KV.Key) - 0.03;
 		const std::vector<yr::Fixture> All = yr::AllFixtures(World.Region(KV.Key).content);
 		for (int32 K = 0; K < static_cast<int32>(All.size()); ++K)
@@ -590,7 +613,7 @@ void UYRWorldSubsystem::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds
 			if (Bright[K] <= 0.01f) continue;
 			const yr::Fixture& F = All[static_cast<size_t>(K)];
 			const double D2 = (F.x - Cam.x) * (F.x - Cam.x) + (F.z - Cam.z) * (F.z - Cam.z);
-			if (D2 < 8.0 * 8.0) ++NearLit;
+			if (D2 < 8.0 * 8.0 && LampShare(KV.Key, K) > 0.1f) ++NearLit; // heard while it burns
 			if (D2 > MaxDist * MaxDist) continue;
 			yr::LightCandidate C;
 			C.key = yr::TrofferKey(KV.Key, K);
@@ -617,6 +640,7 @@ void UYRWorldSubsystem::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds
 	{
 		const yr::LightSlot& S = Slots[static_cast<size_t>(K)];
 		SlotFixture[K] = S.key;
+		if (S.key != yr::kNoFixture) Rig->SetShare(K, LampShare(yr::TrofferRegion(S.key), yr::TrofferIndex(S.key)));
 		const FInfo* I = S.key == yr::kNoFixture ? nullptr : Info.Find(S.key);
 		if (!I)
 		{
@@ -655,10 +679,10 @@ void UYRWorldSubsystem::UpdateSound(int32 NearLit)
 	UGameplayStatics::PlaySoundAtLocation(this, Library->Drip(), YRConv::ToUE(X, Z, 0.05), FMath::FRandRange(0.35f, 0.7f), FMath::FRandRange(0.85f, 1.15f), 0.f, DripRange);
 }
 
-yr::ExitPart UYRWorldSubsystem::AimedPart() const
+int32 UYRWorldSubsystem::AimedKey() const
 {
 	const APlayerController* PC = GetWorld() ? GetWorld()->GetFirstPlayerController() : nullptr;
-	if (!PC || !PC->GetPawn() || ExitShow != EExitShow::Still || !yr::HasExit(World)) return yr::ExitPart::None;
+	if (!PC || !PC->GetPawn() || ExitShow != EExitShow::Still || !yr::HasExit(World) || World.exit.open) return yr::exitpad::kNone;
 	FVector Eye;
 	FRotator View;
 	PC->GetPlayerViewPoint(Eye, View);
@@ -667,43 +691,56 @@ yr::ExitPart UYRWorldSubsystem::AimedPart() const
 	return yr::ExitAim(World, Eye.X / YRConv::M, Eye.Z / YRConv::M, Eye.Y / YRConv::M, Dir.X, Dir.Z, Dir.Y);
 }
 
-void UYRWorldSubsystem::UseExit(bool bBack)
+void UYRWorldSubsystem::UseExit(bool bClear)
 {
-	const yr::ExitPart Part = AimedPart();
-	if (Part == yr::ExitPart::None || (Part == yr::ExitPart::Lever && bBack)) return;
-	USoundBase* Sound = nullptr;
-	if (Part == yr::ExitPart::Lever)
-	{
-		Tried = World.exit.dials;
-		ExitTime = 0;
-		if (yr::TryExit(World))
-		{
-			ExitShow = EExitShow::Opening;
-			Sound = Library->ExitOpen();
-			Rebuild(World.exit.region); // the closed room behind it turns into a doorway; the leaf still fills it
-			LightField.Changed(World, {World.exit.region});
-		}
-		else
-		{
-			ExitShow = EExitShow::Spinning;
-			Sound = Library->ExitLocked();
-		}
-	}
-	else if (yr::TurnExitDial(World, Part, bBack ? -1 : 1))
-	{
-		Sound = Library->ExitDial();
-		PoseExit();
-	}
+	const int32 Aimed = AimedKey();
+	if (Aimed == yr::exitpad::kNone) return;
+	const int32 Key = bClear ? yr::exitpad::kClearKey : Aimed;
+	const std::string Typed = World.exit.typed;
+	const yr::PadReply Reply = yr::PressExitKey(World, Key);
+	PressedKey = Key;
+	PressedFor = 0;
 	const yr::ExitDoor Way = yr::ExitDoorOf(World);
-	if (Sound) UGameplayStatics::PlaySoundAtLocation(this, Sound, YRConv::ToUE(Way.x, Way.z, 1.2), 0.9f, 1.f, 0.f, DripRange);
+	const auto Play = [&](USoundBase* Sound, double Z, float Volume)
+	{ if (Sound) UGameplayStatics::PlaySoundAtLocation(this, Sound, YRConv::ToUE(Way.x, Z, 1.2), Volume, 1.f, 0.f, DripRange); };
+	switch (Reply)
+	{
+	case yr::PadReply::Open:
+		ExitShow = EExitShow::Opening;
+		ExitTime = 0;
+		Tried = Typed;
+		Play(Library->ExitOpen(), Way.z, 0.9f);
+		Rebuild(World.exit.region); // the closed room behind it turns into a doorway; the leaf still fills it
+		LightField.Changed(World, {World.exit.region});
+		break;
+	case yr::PadReply::Wrong:
+		ExitShow = EExitShow::Refusing;
+		ExitTime = 0;
+		Tried = Typed;
+		Play(Library->ExitDenied(), Way.z - yr::exitpad::kOff, 0.7f);
+		break;
+	default:
+		Play(Library->ExitKey(), Way.z - yr::exitpad::kOff, 0.6f);
+		break;
+	}
 }
 
-void UYRWorldSubsystem::PoseExit()
+void UYRWorldSubsystem::PoseExit(bool bRebuilt)
 {
-	Shown = ExitShow == EExitShow::Spinning ? yr::ExitSpin(World, Tried, ExitTime) : World.exit.dials;
 	const TObjectPtr<AYRRegionActor>* Found = Regions.Find(World.exit.region);
 	if (!Found || !*Found) return;
-	(*Found)->ShowDoor(World, Shown);
+	const bool bRefusing = ExitShow == EExitShow::Refusing;
+	const bool bRed = bRefusing && ExitTime < 1.6; // then it stays dead for as long as it takes no keys
+	yr::mesh::PadLook Look;
+	Look.typed = World.exit.open || bRed ? Tried : World.exit.typed;
+	Look.pressed = PressedFor < 0.12 ? PressedKey : yr::exitpad::kNone;
+	Look.aimed = AimedKey();
+	Look.lamp = World.exit.open ? yr::mesh::PadLamp::Open : bRed ? yr::mesh::PadLamp::Wrong : bRefusing ? yr::mesh::PadLamp::Dead : yr::mesh::PadLamp::Locked;
+	if (bRebuilt || Look.typed != ShownPad.typed || Look.pressed != ShownPad.pressed || Look.aimed != ShownPad.aimed || Look.lamp != ShownPad.lamp)
+	{
+		(*Found)->ShowPad(World, Look);
+		ShownPad = Look;
+	}
 	(*Found)->SwingDoor(ExitShow == EExitShow::Opening ? yr::ExitSwing(ExitTime) : World.exit.open ? 1.0 : 0.0);
 }
 
@@ -711,22 +748,10 @@ void UYRWorldSubsystem::TickExit(APawn* Pawn, float DeltaSeconds)
 {
 	if (!yr::HasExit(World)) return;
 	ExitTime += DeltaSeconds;
-	const TObjectPtr<AYRRegionActor>* Found = Regions.Find(World.exit.region);
-	switch (ExitShow)
-	{
-	case EExitShow::Spinning:
-	{
-		const yr::ColumnNo Now = yr::ExitSpin(World, Tried, ExitTime);
-		if (Now.letter != Shown.letter || Now.number != Shown.number) PoseExit();
-		if (ExitTime >= yr::kExitSpinTime) { ExitShow = EExitShow::Still; PoseExit(); }
-		break;
-	}
-	case EExitShow::Opening:
-		if (Found && *Found) (*Found)->SwingDoor(yr::ExitSwing(ExitTime));
-		if (ExitTime >= yr::kExitSwingTo) ExitShow = EExitShow::Still;
-		break;
-	default: break;
-	}
+	PressedFor += DeltaSeconds;
+	if (ExitShow == EExitShow::Refusing && ExitTime >= yr::ExitPause(World)) ExitShow = EExitShow::Still;
+	if (ExitShow == EExitShow::Opening && ExitTime >= yr::kExitSwingTo) ExitShow = EExitShow::Still;
+	PoseExit(false);
 
 	APlayerController* PC = Cast<APlayerController>(Pawn->GetController());
 	double X, Z;
@@ -788,6 +813,10 @@ void UYRWorldSubsystem::EnterWorld(yr::World&& Next, int32 NextSeed, const FVect
 	const bool bDark = ExitShow == EExitShow::Leaving;
 	ExitShow = EExitShow::Still;
 	ExitTime = 0;
+	Tried.clear();
+	PressedKey = yr::exitpad::kNone;
+	ShownPad = yr::mesh::PadLook();
+	NextStrike = 0;
 	Sag.Reset();
 	DirtyFixtures.Reset();
 	LightField.Reset();

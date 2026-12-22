@@ -4,7 +4,7 @@
 // row of two columns across it and stalls on both sides. The bays belong to areas (parking halls,
 // storage, service corridors, one unlit hall), and the areas never change either. What does change
 // when a region is rebuilt is what stands in the structure: walls between bays, openings between
-// areas, crates and which lights work.
+// areas, crates, the cars left in the stalls and which lights work.
 //
 // An aisle runs along z. Where walls and crates may stand is ruled so that every aisle, corridor and
 // possible doorway is clear by construction; BayDefect checks the result all the same.
@@ -24,6 +24,9 @@ constexpr double kGate = 5.5;         // where cars passed, across the line betw
 constexpr double kDoorOff = 1.9;      // doors beside an aisle: this far south of the row of columns
 constexpr double kStrip = 1.8;        // way round a folded passage
 constexpr double kCrateReach = 7.0;   // crates stay this close to the aisle's middle
+constexpr double kStallMid = 1.69;    // middles of the stalls beside a column, off its row; a third lies on the line between two bays
+constexpr double kCarReach = 8.05;    // cars stand between the aisle and here
+constexpr double kCarAisle = 3.2;     // and leave this much on both sides of the aisle's middle
 // heights (m)
 constexpr double kHeight = 3.3;       // floor to slab
 constexpr double kBeam = 2.7;         // underside of the beams across the aisles, on every row of columns
@@ -37,8 +40,15 @@ constexpr double kLampLow = 2.62;     // and in the service corridors
 struct Area { int i = 0, j = 0, w = 1, h = 1; const char* kind = "parking"; bool unlit = false; };
 /** How the building is divided up; covers the 6 x 12 grid. */
 std::vector<Area> PlanAreas(uint32_t seed);
+/** Length, width from mirror to mirror and height of a car (m). */
+struct CarSize { double length = 0, width = 0, height = 0; };
+CarSize SizeOf(CarKind k);
+/** How crooked a car stands: a turn about its middle, from +x towards +z (radians). */
+double CarTurn(const Car& c);
 } // namespace bays
 
+/** The floor a car takes up, however crooked it stands. */
+Rect CarRect(const Car& c);
 /** Openings the building has in the wall line on the west (side 0) or north (side 1) of a region:
  *  intervals along the line. Only where that line lies between two areas. */
 std::vector<std::pair<double, double>> BayOpenings(const World& w, int region, int side);
@@ -49,6 +59,8 @@ bool HoldsPassage(const World& w, int region);
 RegionContent BuildBay(const World& w, int region, const Recipe& rc, uint32_t seed, bool open);
 /** The tube by the way out always works. */
 void LightExit(const World& w, int region, RegionContent& c);
+/** Regions put together one by one may want the stall on the line between them twice: no crate stands where a car does. */
+void ShareStalls(const World& w, std::map<int, RegionContent>& contents);
 /** nullptr when these contents fit the world around them and cut nothing off, otherwise a short reason. */
 const char* BayDefect(const World& w, const std::map<int, RegionContent>& contents);
 

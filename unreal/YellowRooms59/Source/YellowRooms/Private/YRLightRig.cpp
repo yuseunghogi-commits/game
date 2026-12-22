@@ -46,27 +46,50 @@ void AYRLightRig::CreatePool(int32 Count, int32 Shadowed, float RadiusCm, const 
 		B->RegisterComponent();
 		Bounce.Add(B);
 	}
+	Slots.SetNum(Count);
+}
+
+void AYRLightRig::Apply(int32 K)
+{
+	const FSlot& S = Slots[K];
+	const bool bLit = S.Share > 0.004f;
+	URectLightComponent* L = Lights[K];
+	if (S.bLight && bLit) L->SetIntensity(S.Lumens * S.Share);
+	if (L->IsVisible() != (S.bLight && bLit)) L->SetVisibility(S.bLight && bLit);
+	USpotLightComponent* B = Bounce[K];
+	if (S.bBounce && bLit) B->SetIntensity(S.Candela * S.Share);
+	if (B->IsVisible() != (S.bBounce && bLit)) B->SetVisibility(S.bBounce && bLit);
+}
+
+void AYRLightRig::SetShare(int32 K, float Share)
+{
+	if (!Slots.IsValidIndex(K) || Slots[K].Share == Share) return;
+	Slots[K].Share = Share;
+	Apply(K);
 }
 
 void AYRLightRig::SetLight(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, bool bAlongX)
 {
 	if (!Lights.IsValidIndex(K)) return;
 	URectLightComponent* L = Lights[K];
-	if (!bOn) { if (L->IsVisible()) L->SetVisibility(false); return; }
+	Slots[K].bLight = bOn;
+	Slots[K].Lumens = Lumens;
+	if (!bOn) { Apply(K); return; }
 	// a rect light emits along its +X: pitch -90 points it down. Its width (the long side) lies along
 	// local Y, which yaw 0 leaves on world Y and yaw 90 turns onto world X.
 	L->SetWorldLocationAndRotation(Where, FRotator(-90.f, bAlongX ? 90.f : 0.f, 0.f));
 	L->SetAttenuationRadius(RadiusCm);
-	L->SetIntensity(Lumens);
 	L->SetLightColor(Colour);
-	if (!L->IsVisible()) L->SetVisibility(true);
+	Apply(K);
 }
 
 void AYRLightRig::SetBounce(int32 K, bool bOn, const FVector& Where, float InnerDeg, float OuterDeg, float RadiusCm, float Candela, const FLinearColor& Colour)
 {
 	if (!Bounce.IsValidIndex(K)) return;
 	USpotLightComponent* L = Bounce[K];
-	if (!bOn || Candela <= 0.f) { if (L->IsVisible()) L->SetVisibility(false); return; }
+	Slots[K].bBounce = bOn && Candela > 0.f;
+	Slots[K].Candela = Candela;
+	if (!Slots[K].bBounce) { Apply(K); return; }
 	L->SetWorldLocationAndRotation(Where, FRotator(90.f, 0.f, 0.f));
 	if (!FMath::IsNearlyEqual(L->OuterConeAngle, OuterDeg, 0.01f) || !FMath::IsNearlyEqual(L->InnerConeAngle, InnerDeg, 0.01f))
 	{
@@ -75,9 +98,8 @@ void AYRLightRig::SetBounce(int32 K, bool bOn, const FVector& Where, float Inner
 		L->MarkRenderStateDirty();
 	}
 	L->SetAttenuationRadius(RadiusCm);
-	L->SetIntensity(Candela);
 	L->SetLightColor(Colour);
-	if (!L->IsVisible()) L->SetVisibility(true);
+	Apply(K);
 }
 
 void AYRLightRig::CreateAmbient(float Lux, const FLinearColor& Colour)

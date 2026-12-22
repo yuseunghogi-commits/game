@@ -115,7 +115,7 @@ aisle down the middle, a row of two 0.8 m columns, stalls on both sides.
 | Never changes | Changes when a region is rebuilt, out of sight |
 |---|---|
 | which area a bay belongs to (parking, storage, service corridors, one unlit hall) | walls between bays, and which of the openings between areas are open |
-| columns, the locked rooms along service corridors, the passages to elsewhere | crates, and which lights work |
+| columns, the locked rooms along service corridors, the passages to elsewhere | crates, cars, and which lights work |
 
 - **Clear by construction.** Aisles, corridors and the floor before every opening there is *or could be* are kept
   free, so no rebuild depends on what its neighbours did. `BayDefect` still checks each result, and refuses
@@ -125,6 +125,8 @@ aisle down the middle, a row of two 0.8 m columns, stalls on both sides.
 - **Passages** fill one end of a service area. The way round them stays open: they are never the only way.
 - **Crates** (`RegionContent::crates`) block the way but not the view: they are not solids, so what stands behind
   them counts as visible and is never changed there.
+- **Cars** (`RegionContent::cars`) stand in the parking stalls and are treated like crates. A stall on the line between
+  two bays belongs to the bay above; after a rebuild `ShareStalls` makes sure that nothing of the other bay is in it.
 - **What varies goes back.** A phenomenon can empty a storage bay or fill a parking bay. At most
   `DirectorConfig::maxVaried` (8 of 72) bays differ from what they were built as, each for about 4 minutes.
 - `LevelProfile::restBetweenJobs` keeps the pace near Level 0's: a bay is worked out in 2 slices, a Level 0 region
@@ -132,15 +134,16 @@ aisle down the middle, a row of two 0.8 m columns, stalls on both sides.
 
 ## Level 1's way out (`YRExit`)
 
-- **State** is `World::exit` (`ExitLock`): which corridor bay and side, what the dials show, tries, open or not. It is saved
+- **State** is `World::exit` (`ExitLock`): which corridor bay and side, what has been typed, tries, open or not. It is saved
   with the world. Everything else follows from it and from the bay: where the door is, its number, its colour.
-- **`YRExit` has all the rules**: the columns' numbers (`ColumnNumber`), where the door can be (`ChooseExit`), what one is
-  looking at (`ExitAim`), turning, trying, and how it moves over time (`ExitSpin`, `ExitSwing`). The game layer only
-  passes the view and the clicks in and shows the result.
+- **`YRExit` has all the rules**: the columns' numbers (`ColumnNumber`), where the door can be (`ChooseExit`), which key one
+  is looking at (`ExitAim`), pressing it (`PressExitKey`), the pause after wrong numbers and the swing (`ExitSwing`). The
+  game layer only passes the view and the clicks in and shows the result.
 - **The logical world does not change when it opens.** The closed room stays a solid block for generation, sight and
   light; only `BuildRegion` carves a doorway into it, for the eye and for collision.
-- **The leaf** (`BuildExitLeaf`) is a mesh of its own in the region's actor, about its hinge, so the dials can turn and
-  the door can swing without rebuilding the region. It keeps blocking until it is most of the way open.
+- **The leaf** (`BuildExitLeaf`) and **the keypad** (`BuildExitPad`) are meshes of their own in the region's actor, so the
+  door can swing and the display can change without rebuilding the region. The leaf keeps blocking until it is most of
+  the way open.
 - **`UYRWorldSubsystem::EnterWorld()`** replaces the world and places the player: for a loaded save and for the way out.
 
 ## Level 1's shapes, light and sound
@@ -159,4 +162,13 @@ aisle down the middle, a row of two 0.8 m columns, stalls on both sides.
 - **Light.** The same pool and the same rules, with other numbers (`Tube...` in the settings). Tubes hang 8.3 m apart,
   so each reaches 11 m, and the pool looks 40 m down the aisles. At most 16 of its 40 lights were wanted at once
   in 200 random places (`light_pool_covers_the_view`).
+- **Failing tubes** (`YRTube`). How bright a tube is follows from the tube and the world's time alone, so lens, light, bounce
+  and sound cannot disagree and a saved game goes on where it was. Four habits: goes out now and then, half the time, most
+  of the time, only winks. The one by the way out only winks. Passages share one key, so both ends burn alike. The game
+  layer changes two numbers per lamp and frame (`UpdateLamps`); no mesh or light is made anew.
+- **Wear.** Each area (hall, store, corridor) gets a finish from the seed: painted or bare concrete, a painted band or none,
+  its tint, its floor; some walls are blockwork. Stains are quads just off the surface that darken what is under them
+  (`Surface::Stain`): runs, rust, soot, cracks, oil, tyre marks. Without their material they are left out.
+- **Cars** (`YRCarMesh.cpp`) are lofted from a handful of curves per body (saloon, hatchback, estate, van, one under a
+  cover); colour, dust, hub caps and steering come from `Car::look`. About 3,000 triangles each, one collision box.
 - **Sound.** A low room tone everywhere, the hum only near a tube, a drop of water now and then somewhere around.

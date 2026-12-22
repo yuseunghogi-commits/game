@@ -21,11 +21,11 @@ void AYRHUD::DrawHUD()
 	}
 	const UYRWorldSubsystem* W = GetWorld()->GetSubsystem<UYRWorldSubsystem>();
 	if (!W) return;
-	if (const yr::ExitPart Part = W->AimedPart(); Part != yr::ExitPart::None)
+	if (const int32 Key = W->AimedKey(); Key != yr::exitpad::kNone)
 	{
 		const float X = Canvas->ClipX * 0.5f, Y = Canvas->ClipY * 0.5f;
 		DrawRect(FLinearColor(0.9f, 0.9f, 0.85f, 0.8f), X - 2.f, Y - 2.f, 4.f, 4.f);
-		const FString Keys = Part == yr::ExitPart::Lever ? TEXT("Left click / E: pull") : TEXT("Left click / E: next     Right click / Q: back");
+		const FString Keys = FString::Printf(TEXT("Left click / E: press %s     Right click / Q: clear"), UTF8_TO_TCHAR(yr::KeyText(Key).c_str()));
 		float Wide = 0.f, High = 0.f;
 		GetTextSize(Keys, Wide, High, Font);
 		DrawText(Keys, FLinearColor(0.9f, 0.9f, 0.85f, 0.6f), X - Wide * 0.5f, Canvas->ClipY - 70.f, Font);

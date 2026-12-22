@@ -104,6 +104,8 @@ AYRRegionActor::AYRRegionActor()
 	EdgeEast = MakeMesh(this, TEXT("EdgeEast"), Root);
 	EdgeSouth = MakeMesh(this, TEXT("EdgeSouth"), Root);
 	Door = MakeMesh(this, TEXT("Door"), Root);
+	Pad = MakeMesh(this, TEXT("Pad"), Root);
+	Pad->SetCastShadow(false);
 	Collision = MakeCollision(this, TEXT("Collision"), Root);
 	MovingCollision = MakeCollision(this, TEXT("MovingCollision"), Moving);
 	EdgeEastCollision = MakeCollision(this, TEXT("EdgeEastCollision"), Root);
@@ -134,11 +136,12 @@ void AYRRegionActor::Upload(UProceduralMeshComponent* Mesh, const yr::mesh::Piec
 	for (int32 S = 0; S < yr::mesh::kSurfaces; ++S)
 	{
 		const yr::mesh::Buffer& B = Piece.surf[static_cast<size_t>(S)];
-		if (B.Empty()) { Mesh->ClearMeshSection(S); continue; }
+		UMaterialInterface* Material = Library ? Library->Get(static_cast<Surface>(S)) : nullptr;
+		if (B.Empty() || (!Material && static_cast<Surface>(S) == Surface::Stain)) { Mesh->ClearMeshSection(S); continue; }
 		FSection Sec;
 		ToSection(B, Sec);
 		Mesh->CreateMeshSection_LinearColor(S, Sec.V, Sec.I, Sec.N, Sec.UV0, Sec.UV1, TArray<FVector2D>(), TArray<FVector2D>(), Sec.C, TArray<FProcMeshTangent>(), false, false);
-		Mesh->SetMaterial(S, Library ? Library->Get(static_cast<Surface>(S)) : nullptr);
+		Mesh->SetMaterial(S, Material);
 		if (bKeepLens && S == static_cast<int32>(LensSurface))
 		{
 			Lens = B;
@@ -172,11 +175,15 @@ void AYRRegionActor::Build(const yr::World& World, int32 InRegion, UYRMaterialLi
 	BuildProxies(World, B, Library);
 
 	Door->ClearAllMeshSections();
+	Pad->ClearAllMeshSections();
 	DoorCollision->ClearBoxes();
 	if (yr::HasExit(World) && World.exit.region == Region)
 	{
-		ShowDoor(World, World.exit.dials);
+		ShowDoor(World);
 		SwingDoor(World.exit.open ? 1.0 : 0.0);
+		yr::mesh::PadLook Look;
+		if (World.exit.open) Look.lamp = yr::mesh::PadLamp::Open;
+		ShowPad(World, Look);
 	}
 
 	// stand-ins are rebuilt against the neighbours' current walls; the manager decides visibility
@@ -225,13 +232,18 @@ void AYRRegionActor::UpdateMotion(const yr::RegionState& Reg)
 	Moving->SetRelativeLocation(FVector(Reg.motion.dx * Reg.motion.progress * YRConv::M, Reg.motion.dz * Reg.motion.progress * YRConv::M, 0));
 }
 
-void AYRRegionActor::ShowDoor(const yr::World& World, yr::ColumnNo Shown)
+void AYRRegionActor::ShowDoor(const yr::World& World)
 {
-	const yr::mesh::ExitLeaf Leaf = yr::mesh::BuildExitLeaf(World, Shown);
+	const yr::mesh::ExitLeaf Leaf = yr::mesh::BuildExitLeaf(World);
 	Upload(Door, Leaf.piece, Lib, false);
 	Door->SetRelativeLocation(YRConv::ToUE(Leaf.x, Leaf.z));
 	DoorTurn = Leaf.swing * yr::mesh::kExitSwingDeg; // from +x towards +z is from X towards Y: a positive yaw
-	if (DoorCollision->NumBoxes() == 0) DoorCollision->SetBoxes({Leaf.shut});
+	DoorCollision->SetBoxes({Leaf.shut});
+}
+
+void AYRRegionActor::ShowPad(const yr::World& World, const yr::mesh::PadLook& Look)
+{
+	Upload(Pad, yr::mesh::BuildExitPad(World, Look), Lib, false);
 }
 
 void AYRRegionActor::SwingDoor(double Open)
@@ -297,6 +309,7 @@ void AYRRegionActor::Park()
 	for (UYRCollisionSet* C : {Collision.Get(), MovingCollision.Get(), EdgeEastCollision.Get(), EdgeSouthCollision.Get(), DoorCollision.Get()})
 		if (C) C->ClearBoxes();
 	if (Door) Door->ClearAllMeshSections();
+	if (Pad) Pad->ClearAllMeshSections();
 	BuiltVersion = 0;
 	Region = -1;
 }

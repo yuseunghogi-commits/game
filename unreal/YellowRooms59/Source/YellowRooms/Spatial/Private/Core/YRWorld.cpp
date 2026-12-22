@@ -1,4 +1,5 @@
 #include "Core/YRWorld.h"
+#include "Core/YRBays.h"
 #include "Core/YRExit.h"
 #include "Core/YRPassage.h"
 
@@ -28,6 +29,7 @@ Rect ContentBounds(const RegionContent& c, const Rect& rect) {
   std::vector<Solid> s;
   ContentSolids(c, -1, s);
   for (const Solid& x : s) b = Union(b, RectOf(x));
+  for (const Car& k : c.cars) b = Union(b, CarRect(k)); // one may stand on the line between two bays
   return b;
 }
 
@@ -144,6 +146,7 @@ void WriteContent(std::ostringstream& o, const RegionContent& c) {
   // only written where there are any, so Level 0's text (and old saves) stay as they were
   if (!c.blocks.empty()) { o << "B" << c.blocks.size() << ':'; for (const Rect& b : c.blocks) { Num(o, b.x0); Num(o, b.z0); Num(o, b.x1); Num(o, b.z1); } }
   if (!c.crates.empty()) { o << "C" << c.crates.size() << ':'; for (const Crate& k : c.crates) { Num(o, k.r.x0); Num(o, k.r.z0); Num(o, k.r.x1); Num(o, k.r.z1); Num(o, k.h); } }
+  if (!c.cars.empty()) { o << "K" << c.cars.size() << ':'; for (const Car& k : c.cars) { Num(o, k.x); Num(o, k.z); o << k.nose << ',' << static_cast<int>(k.kind) << ',' << k.look << ','; } }
   o << '|';
 }
 
@@ -190,6 +193,14 @@ bool ReadContent(Reader& rd, RegionContent& c) {
   }
   if (rd.Next('B')) for (size_t n = rd.Count('B'); rd.ok && n--;) { Rect b; b.x0 = rd.D(); b.z0 = rd.D(); b.x1 = rd.D(); b.z1 = rd.D(); c.blocks.push_back(b); }
   if (rd.Next('C')) for (size_t n = rd.Count('C'); rd.ok && n--;) { Crate k; k.r.x0 = rd.D(); k.r.z0 = rd.D(); k.r.x1 = rd.D(); k.r.z1 = rd.D(); k.h = rd.D(); c.crates.push_back(k); }
+  if (rd.Next('K')) for (size_t n = rd.Count('K'); rd.ok && n--;) {
+    Car k; k.x = rd.D(); k.z = rd.D(); k.nose = rd.I() < 0 ? -1 : 1;
+    const long kind = rd.I();
+    k.look = static_cast<uint32_t>(std::strtoul(rd.Until(',').c_str(), nullptr, 10));
+    if (kind < 0 || kind >= static_cast<long>(CarKind::Count)) return false;
+    k.kind = static_cast<CarKind>(kind);
+    c.cars.push_back(k);
+  }
   rd.Expect('|');
   return rd.ok;
 }
@@ -221,7 +232,7 @@ std::string World::Serialize() const {
     WriteContent(o, r.content);
   }
   o << topology.Serialize() << '#';
-  if (exit.region >= 0) o << exit.region << ',' << exit.side << ',' << exit.dials.letter << ',' << exit.dials.number << ',' << exit.tries << ',' << exit.open << ',';
+  if (exit.region >= 0) o << exit.region << ',' << exit.side << ',' << exit.tries << ',' << exit.open << ',';
   return o.str();
 }
 
@@ -263,7 +274,6 @@ bool World::Deserialize(const std::string& s) {
   if (rd.pos == s.size()) { ChooseExit(*this, 0); return true; } // no way out in this level, or saved before there was one
   exit = ExitLock();
   exit.region = static_cast<int>(rd.I()); exit.side = static_cast<int>(rd.I());
-  exit.dials.letter = static_cast<int>(rd.I()); exit.dials.number = static_cast<int>(rd.I());
   exit.tries = static_cast<int>(rd.I()); exit.open = rd.I() != 0;
   return rd.ok && exit.region >= 0 && exit.region < grid.Count();
 }

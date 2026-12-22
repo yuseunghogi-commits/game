@@ -14,15 +14,6 @@ bool Bays(const World& w) { return LevelOf(w).layout == Layout::Bays; }
 bool Readable(const World& w, int region) { return region >= 0 && w.Region(region).home != "service" && w.blackout.count(region) == 0; }
 int Letters(const World& w) { return 2 * w.grid.cols; }
 int Numbers(const World& w) { return w.grid.rows; }
-bool Same(ColumnNo a, ColumnNo b) { return a.letter == b.letter && a.number == b.number; }
-
-/** Another number, different on both dials. */
-ColumnNo Elsewhere(const World& w, uint32_t h, ColumnNo code) {
-  ColumnNo d;
-  d.letter = (code.letter + 1 + static_cast<int>(h % static_cast<uint32_t>(Letters(w) - 1))) % Letters(w);
-  d.number = (code.number + static_cast<int>((h >> 12) % static_cast<uint32_t>(Numbers(w) - 1))) % Numbers(w) + 1;
-  return d;
-}
 } // namespace
 
 ColumnNo PlaceNumber(const World& w, int region, int side) {
@@ -70,39 +61,45 @@ void ChooseExit(World& w, uint32_t pick) {
   const uint32_t h = Hash(w.seed, pick, 101);
   w.exit.region = can[(h >> 1) % can.size()];
   w.exit.side = h & 1 ? 1 : -1;
-  w.exit.dials = Elsewhere(w, Hash(w.seed, pick, 102), ExitCode(w));
   LightExit(w, w.exit.region, w.Region(w.exit.region).content);
 }
 
-ExitPart ExitAim(const World& w, double ex, double ey, double ez, double dx, double dy, double dz) {
-  using namespace exitdoor;
-  if (!HasExit(w) || w.exit.open) return ExitPart::None;
+int ExitAim(const World& w, double ex, double ey, double ez, double dx, double dy, double dz) {
+  using namespace exitpad;
+  if (!HasExit(w) || w.exit.open) return kNone;
   const ExitDoor d = ExitDoorOf(w);
-  const double off = (ex - d.x) * d.nx, len = std::sqrt(dx * dx + dy * dy + dz * dz), into = -dx * d.nx / (len > 0 ? len : 1);
-  if (off <= 0 || into < 1e-6 || off / into > kReach) return ExitPart::None;
-  const double t = off / into / len, y = ey + dy * t, a = (ez + dz * t - d.z) * -d.nx;
-  if (y > kPaintLow && y < kPaintHigh) {
-    if (std::abs(a - kLetterAt) < kLetterHalf + 0.02) return ExitPart::Letter;
-    if (std::abs(a - kNumberAt) < kNumberHalf + 0.02) return ExitPart::Number;
+  const double off = (ex - d.x) * d.nx - kPadThick, len = std::sqrt(dx * dx + dy * dy + dz * dz), into = -dx * d.nx / (len > 0 ? len : 1);
+  if (off <= 0 || into < 0.25 || off / into > kReach) return kNone;
+  const double t = off / into / len, up = ey + dy * t, across = (ez + dz * t - (d.z - kOff)) * -d.nx;
+  // the whole of a key's square counts, so that there is no dead ground between two of them
+  const int col = static_cast<int>(std::floor(across / kPitch + kCols / 2.0)), row = static_cast<int>(std::floor((UpOf(0) + kPitch / 2 - up) / kPitch));
+  return col < 0 || col >= kCols || row < 0 || row >= kRows ? kNone : kLayout[row * kCols + col];
+}
+
+PadReply PressExitKey(World& w, int key) {
+  using namespace exitpad;
+  if (!HasExit(w) || w.exit.open || key < 0 || key >= kKeys) return PadReply::Nothing;
+  std::string& typed = w.exit.typed;
+  if (key == kClearKey) { typed.clear(); return PadReply::Cleared; }
+  if (key != kEnterKey) {
+    if (static_cast<int>(typed.size()) >= kMost) return PadReply::Nothing;
+    typed += key < kDigit0 ? static_cast<char>('A' + key) : static_cast<char>('0' + key - kDigit0);
+    return PadReply::Typed;
   }
-  return y > kLeverLow && y < kLeverHigh && a > kLeverFrom && a < kLeverTo ? ExitPart::Lever : ExitPart::None;
-}
-
-bool TurnExitDial(World& w, ExitPart dial, int step) {
-  if (!HasExit(w) || w.exit.open || (dial != ExitPart::Letter && dial != ExitPart::Number)) return false;
-  const auto round = [step](int at, int n) { return ((at + step) % n + n) % n; };
-  if (dial == ExitPart::Letter) w.exit.dials.letter = round(w.exit.dials.letter, Letters(w));
-  else w.exit.dials.number = round(w.exit.dials.number - 1, Numbers(w)) + 1;
-  return true;
-}
-
-bool TryExit(World& w) {
-  if (!HasExit(w) || w.exit.open) return false;
-  const ColumnNo code = ExitCode(w);
-  if (Same(w.exit.dials, code)) return w.exit.open = true;
+  if (typed.empty()) return PadReply::Nothing;
+  const bool right = typed == ColumnText(ExitCode(w));
+  typed.clear();
+  if (right) { w.exit.open = true; return PadReply::Open; }
   ++w.exit.tries;
-  w.exit.dials = Elsewhere(w, Hash(w.seed, static_cast<uint32_t>(w.exit.tries), 103), code);
-  return false;
+  return PadReply::Wrong;
+}
+
+double ExitPause(const World& w) { return w.exit.tries == 0 ? 0 : w.exit.tries % 3 == 0 ? 15 : 1.6; }
+
+std::string KeyText(int key) {
+  using namespace exitpad;
+  if (key < 0 || key >= kKeys) return {};
+  return key == kClearKey ? "C" : key == kEnterKey ? "OK" : std::string(1, static_cast<char>(key < kDigit0 ? 'A' + key : '0' + key - kDigit0));
 }
 
 bool PastExit(const World& w, double x, double z) {
@@ -110,18 +107,6 @@ bool PastExit(const World& w, double x, double z) {
   const ExitDoor d = ExitDoorOf(w);
   const double in = (d.x - x) * d.nx;
   return in > 0.05 && in < exitdoor::kDepth && std::abs(z - d.z) < exitdoor::kLeafHalf;
-}
-
-ColumnNo ExitSpin(const World& w, ColumnNo tried, double t) {
-  constexpr int kTicks = 14;
-  int left = kTicks;
-  for (double at = 0.20; left > 0 && t >= at; --left) at += 0.022 + 0.0036 * (kTicks - left);
-  if (left == kTicks) return tried;
-  const int letters = 2 * w.grid.cols, numbers = w.grid.rows;
-  ColumnNo out = w.exit.dials;
-  out.letter = ((out.letter - left) % letters + letters) % letters;
-  out.number = (out.number - 1 + left) % numbers + 1;
-  return out;
 }
 
 double ExitSwing(double t) {

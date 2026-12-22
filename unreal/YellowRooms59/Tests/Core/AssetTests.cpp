@@ -26,7 +26,8 @@ static const std::vector<Named>& All() {
                                  {"lens", Lens(), false}, {"macro", Macro(), true},
                                  {"floor", ConcreteFloor(), true}, {"paint", RoadPaint(), true}, {"concrete", ConcreteWall(), true},
                                  {"slab", ConcreteCeiling(), true}, {"marks", ColumnMarks(), false}, {"metal", Metal(), true},
-                                 {"timber", Timber(), true}, {"wet", Wet(), true}};
+                                 {"timber", Timber(), true}, {"wet", Wet(), true},
+                                 {"blocks", BlockWall(), true}, {"stains", Stains(), false}, {"dust", CarDust(), true}};
   return v;
 }
 
@@ -98,7 +99,7 @@ TEST(colours_are_restrained) {
   // Level 1: grey, neither black nor white, hardly coloured; only the crates are brown
   for (const Named& n : All()) {
     const std::string name = n.name;
-    if (name != "floor" && name != "concrete" && name != "slab" && name != "metal" && name != "timber") continue;
+    if (name != "floor" && name != "concrete" && name != "slab" && name != "metal" && name != "timber" && name != "blocks") continue;
     Stats(n.img, m, sat);
     std::printf("    %-9s mean %.0f saturation %.2f\n", n.name, m, sat);
     CHECK(m > 110 && m < 190, "%s mean %.0f", n.name, m);
@@ -121,7 +122,7 @@ TEST(paint_is_worn_floor) {
   CHECK(painted > 0.45 * px && bare > 0.08 * px && darker == 0, "worn, still a line");
 }
 
-/** 22 characters, all different, each inside its cell; blank paint in the cells after them. */
+/** 22 characters and the keypad's cross and hook, all different, each inside its cell; one solid cell, blank paint in the others. */
 TEST(column_marks_sheet) {
   const Image m = ColumnMarks();
   using yr::mesh::kMarkCols;
@@ -138,15 +139,58 @@ TEST(column_marks_sheet) {
         ink += v > 127;
         if (x < 4 || y < 4 || x >= cw - 4 || y >= ch - 4) rim += v > 0;
       }
+    const bool solid = c == yr::mesh::kMarkSolid, sign = c < yr::mesh::kMarkBlank || c == yr::mesh::kMarkCross || c == yr::mesh::kMarkEnter;
+    if (solid) { CHECK(ink > cw * ch / 2, "the solid cell has %d inked pixels", ink); cells.emplace_back(px.size(), static_cast<uint8_t>(0)); continue; }
     CHECK(rim == 0, "cell %d touches its edge: it would show in the next one", c);
-    CHECK((ink > 0) == (c < yr::mesh::kMarkBlank), "cell %d has %d inked pixels", c, ink);
-    if (c < yr::mesh::kMarkBlank) for (size_t o = 0; o < cells.size(); ++o) {
+    CHECK((ink > 0) == sign, "cell %d has %d inked pixels", c, ink);
+    if (sign) for (size_t o = 0; o < cells.size(); ++o) {
       int differ = 0;
       for (size_t k = 0; k < px.size(); ++k) differ += (px[k] > 127) != (cells[o][k] > 127);
       CHECK(differ > ink / 12, "characters %zu and %d look alike", o, c);
     }
     cells.push_back(px);
   }
+}
+
+/** Every stain fades out before its cell ends (what runs down a wall begins at the top of it), darkens and never brightens, and no two are alike. */
+TEST(stain_sheet) {
+  const Image m = Stains();
+  using yr::mesh::kStainCols;
+  using yr::mesh::kStainRows;
+  const int cw = m.w / kStainCols, ch = m.h / kStainRows;
+  int used = 0;
+  std::vector<std::vector<int>> cells;
+  for (int c = 0; c < kStainCols * kStainRows; ++c) {
+    int darkest = 255, rim = 255;
+    std::vector<int> small(256, 0); // 16 x 16 averages
+    for (int y = 0; y < ch; ++y)
+      for (int x = 0; x < cw; ++x) {
+        const int px = c % kStainCols * cw + x, py = c / kStainCols * ch + y, v = (m.At(px, py, 0) + m.At(px, py, 1) + m.At(px, py, 2)) / 3;
+        darkest = std::min(darkest, v);
+        if (x < 3 || (y < 3 && c != yr::mesh::kStainRun && c != yr::mesh::kStainRustRun) || x >= cw - 3 || y >= ch - 3) rim = std::min(rim, v);
+        small[static_cast<size_t>(y * 16 / ch * 16 + x * 16 / cw)] += v;
+      }
+    CHECK(rim >= 250, "stain %d reaches the edge of its cell (%d)", c, rim);
+    if (c <= yr::mesh::kStainScuff) CHECK(darkest < 215, "stain %d can hardly be seen (%d)", c, darkest);
+    used += darkest < 215;
+    for (size_t o = 0; o < cells.size(); ++o) {
+      double differ = 0;
+      for (size_t k = 0; k < small.size(); ++k) differ += std::abs(small[k] - cells[o][k]) / (cw * ch / 256.0);
+      if (c <= yr::mesh::kStainScuff) CHECK(differ > 150, "stains %zu and %d look alike (%.0f)", o, c, differ);
+    }
+    cells.push_back(small);
+  }
+  std::printf("    %d stains\n", used);
+}
+
+/** Dust lies on the paint: it only pales it a little, more towards some places than others. */
+TEST(car_dust) {
+  const Image d = CarDust();
+  double sum = 0, least = 255, most = 0;
+  for (uint8_t v : d.px) { sum += v; least = std::min<double>(least, v); most = std::max<double>(most, v); }
+  sum /= static_cast<double>(d.px.size());
+  std::printf("    mean %.0f, from %.0f to %.0f\n", sum, least, most);
+  CHECK(sum > 150 && sum < 245 && most - least > 40, "mean %.0f, %.0f to %.0f", sum, least, most);
 }
 
 TEST(sounds_valid_and_seamless) {
@@ -178,15 +222,15 @@ TEST(sounds_valid_and_seamless) {
   peak = 0;
   for (int16_t s : drip.samples) peak = std::max(peak, std::abs(static_cast<int>(s)));
   CHECK(!drip.loop && drip.samples.back() == 0 && peak > 3000 && peak < 32767, "drop ends on silence, unclipped (%d)", peak);
-  const struct { const char* name; Sound s; double least, most; } lock[] = {{"dial", ExitDial(), 0.1, 0.5}, {"locked", ExitLocked(), 0.8, 2}, {"open", ExitOpen(), 2, 4}};
+  const struct { const char* name; Sound s; double least, most; } lock[] = {{"key", ExitKey(), 0.05, 0.5}, {"denied", ExitDenied(), 0.3, 2}, {"open", ExitOpen(), 2, 4}};
   for (const auto& q : lock) {
     int top = 0;
     double mean = 0, first = 0;
     for (size_t i = 0; i < q.s.samples.size(); ++i) { const int v = std::abs(static_cast<int>(q.s.samples[i])); top = std::max(top, v); mean += q.s.samples[i]; if (i < static_cast<size_t>(q.s.rate / 20)) first = std::max(first, static_cast<double>(v)); }
     const double len = static_cast<double>(q.s.samples.size()) / q.s.rate;
     std::printf("    %s: %.1f s, peak %d\n", q.name, len, top);
-    CHECK(!q.s.loop && q.s.samples.back() == 0 && top > 6000 && top < 32767 && len > q.least && len < q.most, "%s: ends on silence, unclipped (%d), %.2f s", q.name, top, len);
-    CHECK(first > 0.3 * top && std::abs(mean / static_cast<double>(q.s.samples.size())) < 100, "%s: answers at once, no offset", q.name);
+    CHECK(!q.s.loop && q.s.samples.back() == 0 && top > 3000 && top < 32767 && len > q.least && len < q.most, "%s: ends on silence, unclipped (%d), %.2f s", q.name, top, len);
+    CHECK(first > 0.1 * top && std::abs(mean / static_cast<double>(q.s.samples.size())) < 100, "%s: answers at once, no offset", q.name);
   }
   const std::vector<uint8_t> wav = EncodeWav(hum);
   CHECK(wav.size() == 44 + hum.samples.size() * 2 && std::memcmp(wav.data(), "RIFF", 4) == 0 && std::memcmp(&wav[8], "WAVE", 4) == 0, "wav header");
@@ -195,7 +239,7 @@ TEST(sounds_valid_and_seamless) {
 TEST(deterministic) {
   CHECK(Wallpaper().px == Wallpaper().px && Carpet().px == Carpet().px && HumLoop().samples == HumLoop().samples, "same bytes every run");
   CHECK(ConcreteWall().px == ConcreteWall().px && Timber().px == Timber().px && ColumnMarks().px == ColumnMarks().px && GarageLoop().samples == GarageLoop().samples && Drip().samples == Drip().samples, "Level 1's too");
-  CHECK(ExitDial().samples == ExitDial().samples && ExitLocked().samples == ExitLocked().samples && ExitOpen().samples == ExitOpen().samples, "and its lock's");
+  CHECK(BlockWall().px == BlockWall().px && Stains().px == Stains().px && CarDust().px == CarDust().px && ExitKey().samples == ExitKey().samples && ExitDenied().samples == ExitDenied().samples && ExitOpen().samples == ExitOpen().samples, "and the cars' and the lock's");
 }
 
 TEST(repeats_match_mesher) {
@@ -207,17 +251,9 @@ TEST(repeats_match_mesher) {
   CHECK(RepeatMetres(Surface::ConcreteFloor) == kFloorRepeat && RepeatMetres(Surface::RoadPaint) == kFloorRepeat, "floor repeat");
   CHECK(RepeatMetres(Surface::ConcreteWall) == kConcreteRepeat && RepeatMetres(Surface::ConcreteCeiling) == kConcreteRepeat, "concrete repeat");
   CHECK(RepeatMetres(Surface::Metal) == kMetalRepeat && RepeatMetres(Surface::Timber) == kTimberRepeat, "metal and timber repeat");
+  CHECK(RepeatMetres(Surface::BlockWall) == kBlockRepeat && RepeatMetres(Surface::CarPaint) == kDustRepeat, "blockwork and dust repeat");
   CHECK(kWetRepeat / 4.0 == 6.25, "the puddle map's tiling in yr_setup.py is 4 / 25");
   CHECK(yr::mesh::kMacroRepeat == kMacroRepeat, "macro repeat");
-  { // yr_setup.py's flaking (MacroTex.G at UV1 x 3.1, from 0.36 to 0.47) leaves the lock's dials alone
-    const Image m = Macro();
-    int least = 255;
-    for (int dy = -4; dy <= 4; ++dy) for (int dx = -4; dx <= 4; ++dx) {
-      const int x = static_cast<int>(yr::mesh::kWholePaintU * 3.1 * m.w) + dx, y = static_cast<int>(yr::mesh::kWholePaintV * 3.1 * m.h) + dy;
-      least = std::min(least, static_cast<int>(m.px[(static_cast<size_t>((y + m.h) % m.h) * static_cast<size_t>(m.w) + static_cast<size_t>((x + m.w) % m.w)) * static_cast<size_t>(m.px.size() / static_cast<size_t>(m.w * m.h)) + 1]));
-    }
-    CHECK(least > 130, "whole paint: %d", least);
-  }
   // texel density: 0.5 to 1.5 mm per texel on the big surfaces
   CHECK(kWallpaperRepeat / 1024 < 0.0015 && kCarpetRepeat / 1024 < 0.0015, "texel density");
 }

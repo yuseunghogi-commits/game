@@ -1,6 +1,6 @@
 // Tests for Level 1's meshes and collision (YRBayMesh): closed floors and slabs, collision exactly
 // where the building is, heads over every opening that a person fits under, nothing in the way that
-// cannot be bumped into, column numbers that read correctly, passages that look the same inside, and
+// cannot be bumped into, column numbers and a keypad that read correctly, cars on their wheels, passages that look the same inside, and
 // stand-ins that match their owners - at the start and after the level has changed.
 #include "Core/YRBays.h"
 #include "Core/YRDirector.h"
@@ -64,6 +64,8 @@ static const std::vector<Sample>& Samples() {
   return all;
 }
 static const Buffer& Surf(const Piece& p, Surface s) { return p.surf[static_cast<int>(s)]; }
+/** Everything a wall can be made of. */
+static double WallFlat(const Piece& p, double y);
 static bool InBox(const Box& b, double x, double y, double z, double m = 0) {
   return x >= b.x0 - m && x <= b.x1 + m && y >= b.y0 - m && y <= b.y1 + m && z >= b.z0 - m && z <= b.z1 + m;
 }
@@ -72,13 +74,16 @@ static bool InAny(const std::vector<Box>& bs, double x, double y, double z, doub
   return false;
 }
 
-static int BadWinding(const Buffer& b) {
+/** Triangles that face away from their normal, or nearly: they would be left out when drawn. Curved sheets have it bend along. */
+static int BadWinding(const Buffer& b, bool curved = false) {
   int bad = 0;
   for (size_t t = 0; t + 2 < b.idx.size(); t += 3) {
-    const float *A = &b.pos[b.idx[t] * 3], *B = &b.pos[b.idx[t + 1] * 3], *C = &b.pos[b.idx[t + 2] * 3], *N = &b.nrm[b.idx[t] * 3];
+    const float *A = &b.pos[b.idx[t] * 3], *B = &b.pos[b.idx[t + 1] * 3], *C = &b.pos[b.idx[t + 2] * 3];
+    float N[3] = {b.nrm[b.idx[t] * 3], b.nrm[b.idx[t] * 3 + 1], b.nrm[b.idx[t] * 3 + 2]};
+    if (curved) for (size_t k = 1; k < 3; ++k) for (size_t i = 0; i < 3; ++i) N[i] += b.nrm[b.idx[t + k] * 3 + i];
     const double ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
     const double cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, len = std::sqrt(cx * cx + cy * cy + cz * cz);
-    if (len < 1e-12 || (cx * N[0] + cy * N[1] + cz * N[2]) / len < 0.5) ++bad;
+    if (len < 1e-12 || (cx * N[0] + cy * N[1] + cz * N[2]) / len < (curved ? 0.75 : 0.5)) ++bad;
   }
   return bad;
 }
@@ -106,6 +111,8 @@ static double FlatArea(const Buffer& b, double y) {
   return sum;
 }
 
+static double WallFlat(const Piece& p, double y) { return FlatArea(Surf(p, Surface::ConcreteWall), y) + FlatArea(Surf(p, Surface::BlockWall), y); }
+
 TEST(buffers_and_surfaces) {
   for (const Sample& q : Samples()) {
     size_t tris = 0, most = 0;
@@ -117,8 +124,9 @@ TEST(buffers_and_surfaces) {
           const Buffer& f = p->surf[s];
           CHECK(Consistent(f), "%s region %d %s", q.name.c_str(), b.region, SurfaceName(static_cast<Surface>(s)));
           CHECK(f.Empty() || Used(static_cast<Surface>(s), Layout::Bays), "%s region %d uses %s", q.name.c_str(), b.region, SurfaceName(static_cast<Surface>(s)));
-          bad += BadWinding(f);
-          badEngine += BadWinding(EngineFrame(f));
+          const bool curved = static_cast<Surface>(s) == Surface::CarPaint || static_cast<Surface>(s) == Surface::CarGlass || static_cast<Surface>(s) == Surface::CarTrim;
+          bad += BadWinding(f, curved);
+          badEngine += BadWinding(EngineFrame(f), curved);
           n += f.Tris();
         }
       tris += n;
@@ -126,7 +134,7 @@ TEST(buffers_and_surfaces) {
     }
     std::printf("    %s: %zu triangles, at most %zu in a region\n", q.name.c_str(), tris, most);
     CHECK(bad == 0 && badEngine == 0, "%s: %d and %d triangles face away from their normal", q.name.c_str(), bad, badEngine);
-    CHECK(tris < 200000 && most < 6000, "%s: triangle budget", q.name.c_str());
+    CHECK(tris < 450000 && most < 20000, "%s: triangle budget", q.name.c_str());
   }
   // no two levels share a surface, but for the dark: in Level 0's holes and behind Level 1's way out
   for (int s = 0; s < kSurfaces; ++s) CHECK((Used(static_cast<Surface>(s), Layout::Bays) != Used(static_cast<Surface>(s), Layout::Partitions)) == (static_cast<Surface>(s) != Surface::HoleDark), "%s", SurfaceName(static_cast<Surface>(s)));
@@ -149,7 +157,7 @@ TEST(floor_and_slab_closed) {
     }
 }
 
-/** Collision at body height stands exactly where walls, columns, closed rooms, passages and crates are. */
+/** Collision at body height stands exactly where walls, columns, closed rooms, passages, crates and cars are. */
 TEST(collision_matches_the_building) {
   for (const Sample& q : Samples()) {
     int missing = 0, phantom = 0, samples = 0;
@@ -165,6 +173,11 @@ TEST(collision_matches_the_building) {
         ++samples;
         missing += !InAny(b.main.collision, k.r.Cx(), k.h - 0.02, k.r.Cz());
         rects.push_back(k.r);
+      }
+      for (const Car& k : reg.content.cars) {
+        samples += 2;
+        missing += !InAny(b.main.collision, k.x, bays::SizeOf(k.kind).height - 0.02, k.z) + !InAny(b.main.collision, k.x + 1.5, 0.3, k.z + 0.6);
+        rects.push_back(CarRect(k));
       }
       for (double x = reg.rect.x0 + 0.05; x < reg.rect.x1; x += 0.31)
         for (double z = reg.rect.z0 + 0.05; z < reg.rect.z1; z += 0.31) {
@@ -200,8 +213,7 @@ TEST(heads_close_every_wall_line) {
           inside = open;
         }
         // and one sees the head: its underside is there
-        const Buffer& wall = Surf(q.built[static_cast<size_t>(r)].main, Surface::ConcreteWall);
-        for (const Box& k : boxes) if (std::abs(k.y0 - bays::kDoorHead) < 1e-9 || std::abs(k.y0 - bays::kGateHead) < 1e-9) unseen += FlatArea(wall, k.y0) < 0.01;
+        for (const Box& k : boxes) if (std::abs(k.y0 - bays::kDoorHead) < 1e-9 || std::abs(k.y0 - bays::kGateHead) < 1e-9) unseen += WallFlat(q.built[static_cast<size_t>(r)].main, k.y0) < 0.01;
       }
     std::printf("    %s: %d openings between areas\n", q.name.c_str(), openings);
     CHECK(openings > 20, "%s: %d openings", q.name.c_str(), openings);
@@ -221,7 +233,8 @@ TEST(nothing_in_the_way_is_a_ghost) {
         for (size_t v = 0; v < f.Verts(); ++v) {
           const double x = f.pos[v * 3], y = f.pos[v * 3 + 1], z = f.pos[v * 3 + 2];
           if (y < 0.13 || y > 2.15) continue;
-          if (!InAny(b.main.collision, x, y, z, 0.08)) { ++ghosts; if (ghosts < 4) std::printf("    %s region %d %s at %.2f %.2f %.2f\n", q.name.c_str(), b.region, SurfaceName(static_cast<Surface>(s)), x, y, z); }
+          if (!InAny(b.main.collision, x, y, z, 0.2)) { // an extinguisher on a column stands out less than half a body's width
+            ++ghosts; if (ghosts < 4) std::printf("    %s region %d %s at %.2f %.2f %.2f\n", q.name.c_str(), b.region, SurfaceName(static_cast<Surface>(s)), x, y, z); }
         }
       }
     // pipes, ducts, lamps and beams stay above the doors
@@ -413,45 +426,220 @@ TEST(column_numbers) {
   CHECK(wrong > columns / 50 && wrong < columns / 8, "%d of %d numbers are wrong: now and then, not often", wrong, columns);
 }
 
-/** The leaf of the way out: what its dials show, where it hangs and how it swings. */
-TEST(the_way_out_shows_its_dials) {
-  int misread = 0, bad = 0, outside = 0, leaves = 0;
+/** The leaf of the way out: a steel door like the others there, where it hangs and how it swings. */
+TEST(the_way_out_swings) {
+  int bad = 0, outside = 0, leaves = 0;
   for (uint32_t pick : {0u, 1u, 2u, 3u, 5u, 9u}) {
     World w = Samples()[0].w;
     ChooseExit(w, pick);
     const ExitDoor e = ExitDoorOf(w);
-    for (int letter = 0; letter < 12; ++letter) for (int number = 1; number <= 12; ++number) {
-      const ExitLeaf leaf = BuildExitLeaf(w, {letter, number});
-      const Buffer& k = Surf(leaf.piece, Surface::ColumnMark);
-      // read as a visitor does: the characters in the middle of each dial, from left to right
-      std::vector<std::pair<double, int>> glyphs;
-      for (size_t v = 0; v + 3 < k.Verts(); v += 4) {
-        const double y0 = k.pos[v * 3 + 1], y1 = k.pos[(v + 2) * 3 + 1], z = leaf.z + (k.pos[v * 3 + 2] + k.pos[(v + 2) * 3 + 2]) / 2;
-        const int cell = static_cast<int>((k.uv0[v * 2 + 1] + k.uv0[(v + 2) * 2 + 1]) / 2 * kMarkRows) * kMarkCols + static_cast<int>((k.uv0[v * 2] + k.uv0[(v + 2) * 2]) / 2 * kMarkCols);
-        if (y1 - y0 > 0.25 && y1 - y0 < 0.4 && cell < kMarkBlank) glyphs.emplace_back((z - e.z) * -e.nx, cell);
-      }
-      std::sort(glyphs.begin(), glyphs.end());
-      std::string text;
-      for (const auto& g : glyphs) text += g.second < kMarkDigits ? static_cast<char>('A' + g.second) : static_cast<char>('0' + g.second - kMarkDigits);
-      misread += text != std::string(1, static_cast<char>('A' + letter)) + std::to_string(number);
-      for (int s = 0; s < kSurfaces; ++s) { const Buffer& f = leaf.piece.surf[s]; bad += !Consistent(f) || BadWinding(f) || BadWinding(EngineFrame(f)) || !(f.Empty() || Used(static_cast<Surface>(s), Layout::Bays)); }
-      bad += !leaf.piece.collision.empty();
-      if (letter || number > 1) continue;
-      ++leaves;
-      // shut it fills the frame, a hand's breadth proud at most; swung in, it stays inside the dark
-      for (const double turn : {0.0, kExitSwingDeg}) {
-        const double t = turn * leaf.swing * 3.14159265358979 / 180, c = std::cos(t), n = std::sin(t);
-        for (const Surface s : {Surface::Metal, Surface::ColumnMark}) for (size_t v = 0; v < Surf(leaf.piece, s).Verts(); ++v) {
-          const float* p = &Surf(leaf.piece, s).pos[v * 3];
-          const double x = leaf.x + p[0] * c - p[2] * n, z = leaf.z + p[0] * n + p[2] * c, in = (e.x - x) * e.nx;
-          outside += std::abs(z - e.z) > exitdoor::kLeafHalf + (turn > 0 ? 0.05 : 1e-6) || in < -0.08 || in > (turn > 0 ? 1.05 : 0.04);
-          if (turn > 0) outside += std::abs(z - (e.z + e.nx * exitdoor::kLeafHalf)) > 0.2; // against the side
-        }
+    const ExitLeaf leaf = BuildExitLeaf(w);
+    for (int s = 0; s < kSurfaces; ++s) { const Buffer& f = leaf.piece.surf[s]; bad += !Consistent(f) || BadWinding(f) || BadWinding(EngineFrame(f)) || (!f.Empty() && static_cast<Surface>(s) != Surface::Metal); }
+    bad += !leaf.piece.collision.empty() || Surf(leaf.piece, Surface::Metal).Empty();
+    ++leaves;
+    // shut it fills the frame, a lever's depth proud at most; swung in, it stays inside the dark
+    for (const double turn : {0.0, kExitSwingDeg}) {
+      const double t = turn * leaf.swing * 3.14159265358979 / 180, c = std::cos(t), n = std::sin(t);
+      const Buffer& m = Surf(leaf.piece, Surface::Metal);
+      for (size_t v = 0; v < m.Verts(); ++v) {
+        const float* p = &m.pos[v * 3];
+        const double x = leaf.x + p[0] * c - p[2] * n, z = leaf.z + p[0] * n + p[2] * c, in = (e.x - x) * e.nx;
+        outside += std::abs(z - e.z) > exitdoor::kLeafHalf + (turn > 0 ? 0.05 : 1e-6) || in < -0.08 || in > (turn > 0 ? 1.05 : 0.04);
+        if (turn > 0) outside += z < e.z + exitdoor::kLeafHalf - 0.2; // against the side away from the keypad
       }
     }
   }
-  CHECK(misread == 0 && bad == 0, "%d of %d leaves misread, %d bad buffers", misread, 6 * 144, bad);
+  CHECK(bad == 0, "%d bad buffers", bad);
   CHECK(outside == 0 && leaves == 6, "%d corners out of place", outside);
+}
+
+/** The keypad: small, on the wall beside the door, and what one reads on it is what the lock takes. */
+TEST(the_keypad) {
+  int bad = 0, astray = 0, misread = 0, unlike = 0, pads = 0, inTheWay = 0;
+  std::set<std::vector<float>> looks;
+  for (uint32_t pick : {0u, 1u, 2u, 3u, 5u, 9u}) {
+    World w = Samples()[0].w;
+    ChooseExit(w, pick);
+    const ExitDoor e = ExitDoorOf(w);
+    const double pz = e.z - exitpad::kOff;
+    for (const std::string& typed : {std::string(), std::string("K"), std::string("A10")})
+      for (const PadLamp lamp : {PadLamp::Locked, PadLamp::Wrong, PadLamp::Dead, PadLamp::Open})
+        for (int key : {-1, 0, 13, exitpad::kEnterKey}) {
+          PadLook look;
+          look.typed = typed; look.lamp = lamp; look.pressed = key; look.aimed = key < 0 ? 7 : -1;
+          const Piece p = BuildExitPad(w, look);
+          ++pads;
+          for (int s = 0; s < kSurfaces; ++s) {
+            const Buffer& f = p.surf[s];
+            bad += !Consistent(f) || BadWinding(f) || BadWinding(EngineFrame(f)) || !(f.Empty() || Used(static_cast<Surface>(s), Layout::Bays));
+            for (size_t v = 0; v < f.Verts(); ++v) {
+              const double out = (f.pos[v * 3] - e.x) * e.nx, up = f.pos[v * 3 + 1], off = std::abs(f.pos[v * 3 + 2] - pz);
+              const bool cable = off < 0.01 && up >= exitpad::kPadHigh - 1e-6;
+              astray += out < -1e-5 || out > 0.05 || off > 0.1 || (!cable && (up < exitpad::kPadLow - 0.01 || up > exitpad::kPadHigh + 0.01));
+            }
+          }
+          bad += !p.collision.empty();
+          // read it: every character by its place on the wall; the keys as ExitAim finds them, the display from left to right
+          const Buffer& g = Surf(p, Surface::KeyGlow);
+          std::vector<std::pair<double, int>> shown;
+          std::map<int, int> keys;
+          for (size_t v = 0; v + 3 < g.Verts(); v += 4) {
+            const int cell = static_cast<int>((g.uv0[v * 2 + 1] + g.uv0[(v + 2) * 2 + 1]) / 2 * kMarkRows) * kMarkCols + static_cast<int>((g.uv0[v * 2] + g.uv0[(v + 2) * 2]) / 2 * kMarkCols);
+            const double y = (g.pos[v * 3 + 1] + g.pos[(v + 2) * 3 + 1]) / 2, z = (g.pos[v * 3 + 2] + g.pos[(v + 2) * 3 + 2]) / 2;
+            if (cell == kMarkSolid) continue; // the lamp
+            if (y > exitpad::kPadHigh - exitpad::kEdge - exitpad::kScreenHigh) { shown.emplace_back((z - pz) * -e.nx, cell); continue; }
+            const int hit = ExitAim(w, e.x + e.nx * 0.6, y, z, -e.nx, 0, 0);
+            ++keys[hit];
+            unlike += hit < 0 || cell != (hit == exitpad::kClearKey ? kMarkCross : hit == exitpad::kEnterKey ? kMarkEnter : hit);
+          }
+          unlike += keys.size() != static_cast<size_t>(exitpad::kKeys);
+          std::sort(shown.begin(), shown.end());
+          std::string text;
+          for (const auto& q : shown) text += q.second < kMarkDigits ? static_cast<char>('A' + q.second) : static_cast<char>('0' + q.second - kMarkDigits);
+          misread += text != typed;
+          if (pick == 0) { std::vector<float> all = g.col; all.insert(all.end(), g.pos.begin(), g.pos.end()); looks.insert(all); }
+        }
+    // nothing else hangs there
+    const RegionBuild b = BuildRegion(w, w.exit.region);
+    for (int s = 0; s < kSurfaces; ++s) {
+      const Buffer& f = b.main.surf[s];
+      if (static_cast<Surface>(s) == Surface::Stain) continue;
+      for (size_t v = 0; v < f.Verts(); ++v) {
+        const double out = (f.pos[v * 3] - e.x) * e.nx;
+        inTheWay += out > 1e-3 && out < 0.3 && f.pos[v * 3 + 1] > exitpad::kPadLow && f.pos[v * 3 + 1] < exitpad::kPadHigh && std::abs(f.pos[v * 3 + 2] - pz) < 0.15;
+      }
+    }
+  }
+  std::printf("    %d pads read\n", pads);
+  CHECK(bad == 0 && astray == 0, "%d bad buffers, %d corners astray", bad, astray);
+  CHECK(misread == 0 && unlike == 0, "%d displays misread, %d keys that say something else than they type", misread, unlike);
+  CHECK(looks.size() == 3 * 4 * 4, "%zu of 48 looks can be told apart", looks.size());
+  CHECK(inTheWay == 0, "%d corners in front of the pad", inTheWay);
+}
+
+/** Cars: whole, on their wheels, inside the floor they are said to take up, and not all alike. */
+TEST(cars_stand_where_they_should) {
+  int cars = 0, out = 0, floating = 0, most = 0, bad = 0;
+  std::map<int, int> kinds;
+  std::set<std::string> looks;
+  for (const Sample& q : Samples())
+    for (const RegionBuild& b : q.built) {
+      World bare = q.w;
+      const std::vector<Car> all = q.w.Region(b.region).content.cars;
+      if (all.empty() || (&q != &Samples()[0] && b.region % 4)) continue;
+      size_t with = 0;
+      for (int s = 0; s < kSurfaces; ++s) with += b.main.surf[s].Tris();
+      for (const Car& c : all) {
+        bare.Region(b.region).content.cars = {c};
+        const Piece one = BuildRegion(bare, b.region).main;
+        bare.Region(b.region).content.cars.clear();
+        const Piece none = BuildRegion(bare, b.region).main;
+        const Rect f = CarRect(c);
+        const double high = bays::SizeOf(c.kind).height;
+        double low = 9, top = 0;
+        size_t tris = 0;
+        std::string look = std::to_string(static_cast<int>(c.kind));
+        for (const Surface s : {Surface::CarPaint, Surface::CarGlass, Surface::CarTrim, Surface::Metal}) {
+          const Buffer &x = Surf(one, s), &y = Surf(none, s);
+          tris += x.Tris() - y.Tris();
+          bad += !Consistent(x) || x.Verts() < y.Verts();
+          for (size_t v = y.Verts(); v < x.Verts(); ++v) { // the car's own come last
+            const double py = x.pos[v * 3 + 1];
+            low = std::min(low, py); top = std::max(top, py);
+            out += !f.Contains(x.pos[v * 3], x.pos[v * 3 + 2], 0.03) || py > high + 0.02 || py < -0.005;
+          }
+          if (s == Surface::CarPaint && x.Verts() > y.Verts()) for (int i = 0; i < 3; ++i) look += ' ' + std::to_string(static_cast<int>(20 * x.col[y.Verts() * 4 + static_cast<size_t>(i)]));
+        }
+        ++cars;
+        ++kinds[static_cast<int>(c.kind)];
+        looks.insert(look);
+        floating += low > 0.05 || low < 0 || top < 0.8 * high;
+        most = std::max(most, static_cast<int>(tris));
+      }
+      CHECK(with > 0, "region %d", b.region);
+    }
+  std::printf("    %d cars of %zu kinds, %zu different to look at, at most %d triangles each\n", cars, kinds.size(), looks.size(), most);
+  CHECK(cars > 80 && kinds.size() == static_cast<size_t>(CarKind::Count) && looks.size() > 12, "%d cars, %zu kinds, %zu looks", cars, kinds.size(), looks.size());
+  CHECK(out == 0 && floating == 0 && bad == 0, "%d corners outside, %d floating or cut off, %d bad buffers", out, floating, bad);
+  CHECK(most < 3500, "%d triangles in one car", most);
+}
+
+/** Halls differ from one another, and none is one tone from end to end. */
+TEST(halls_do_not_look_alike) {
+  const Sample& q = Samples()[0];
+  std::map<int, std::array<double, 6>> tone; // by area: walls and columns, floor
+  std::map<int, std::array<double, 2>> weight;
+  std::map<int, std::set<int>> stains;
+  int loose = 0, spilt = 0, blocks = 0, marks = 0;
+  std::vector<Box> solid; // of the whole building, without crates and cars: they stand on some of the stains
+  std::vector<Rect> under;
+  for (const RegionState& r : q.w.regions) { for (const Car& k : r.content.cars) under.push_back(CarRect(k)); for (const Crate& k : r.content.crates) under.push_back(k.r); }
+  for (const RegionBuild& b : q.built)
+    for (const Box& k : b.main.collision) {
+      bool placed = false;
+      for (const Rect& r : under) placed = placed || (k.x0 == r.x0 && k.z0 == r.z0 && k.x1 == r.x1);
+      if (!placed) solid.push_back(k);
+    }
+  for (const RegionBuild& b : q.built) {
+    const int area = q.w.Region(b.region).area;
+    for (const Surface s : {Surface::ConcreteWall, Surface::BlockWall, Surface::ConcreteFloor}) {
+      const Buffer& f = Surf(b.main, s);
+      const size_t at = s == Surface::ConcreteFloor ? 3 : 0;
+      for (size_t t = 0; t + 2 < f.idx.size(); t += 3) {
+        const float *A = &f.pos[f.idx[t] * 3], *B = &f.pos[f.idx[t + 1] * 3], *C = &f.pos[f.idx[t + 2] * 3];
+        const double u[3] = {B[0] - A[0], B[1] - A[1], B[2] - A[2]}, v[3] = {C[0] - A[0], C[1] - A[1], C[2] - A[2]};
+        const double m = std::sqrt(std::pow(u[1] * v[2] - u[2] * v[1], 2) + std::pow(u[2] * v[0] - u[0] * v[2], 2) + std::pow(u[0] * v[1] - u[1] * v[0], 2)) / 2;
+        for (size_t i = 0; i < 3; ++i) tone[area][at + i] += m * f.col[f.idx[t] * 4 + i];
+        weight[area][at / 3] += m;
+      }
+      blocks += s == Surface::BlockWall && !f.Empty();
+    }
+    // every stain lies on something (maybe with something else before it), and takes up one cell of the sheet
+    const Buffer& m = Surf(b.main, Surface::Stain);
+    for (size_t v = 0; v + 3 < m.Verts(); v += 4) {
+      ++marks;
+      double lo[2] = {9, 9}, hi[2] = {-9, -9}, c[3] = {};
+      for (size_t k = 0; k < 4; ++k) {
+        for (size_t i = 0; i < 2; ++i) { lo[i] = std::min<double>(lo[i], m.uv0[(v + k) * 2 + i]); hi[i] = std::max<double>(hi[i], m.uv0[(v + k) * 2 + i]); }
+        for (size_t i = 0; i < 3; ++i) c[i] += m.pos[(v + k) * 3 + i] / 4.0;
+      }
+      const int cell = static_cast<int>((lo[1] + hi[1]) / 2 * kStainRows) * kStainCols + static_cast<int>((lo[0] + hi[0]) / 2 * kStainCols);
+      spilt += lo[0] < static_cast<double>(cell % kStainCols) / kStainCols - 1e-5 || hi[0] > static_cast<double>(cell % kStainCols + 1) / kStainCols + 1e-5 || lo[1] < static_cast<double>(cell / kStainCols) / kStainRows - 1e-5 || hi[1] > static_cast<double>(cell / kStainCols + 1) / kStainRows + 1e-5;
+      stains[area].insert(cell);
+      const float* n = &m.nrm[v * 3];
+      const bool off = !InAny(solid, c[0] - n[0] * 0.03, c[1] - n[1] * 0.03, c[2] - n[2] * 0.03);
+      if (off && loose++ < 4) std::printf("    region %d: stain %d at %.2f %.2f %.2f\n", b.region, cell, c[0], c[1], c[2]);
+    }
+  }
+  std::set<std::string> walls, floors;
+  size_t fewest = 99;
+  for (auto& kv : tone) {
+    std::string a, f;
+    for (size_t i = 0; i < 3; ++i) { a += ' ' + std::to_string(static_cast<int>(33 * kv.second[i] / weight[kv.first][0])); f += ' ' + std::to_string(static_cast<int>(33 * kv.second[3 + i] / weight[kv.first][1])); }
+    walls.insert(a); floors.insert(f);
+    fewest = std::min(fewest, stains[kv.first].size());
+  }
+  std::printf("    %zu areas: %zu tones of wall, %zu of floor, %d regions with blockwork, %d stains, at least %zu kinds of them in an area\n", tone.size(), walls.size(), floors.size(), blocks, marks, fewest);
+  CHECK(walls.size() * 3 >= tone.size() * 2 && floors.size() >= 3, "%zu tones of wall and %zu of floor for %zu areas", walls.size(), floors.size(), tone.size());
+  CHECK(blocks > 5 && marks > 300 && fewest >= 4, "%d regions with blockwork, %d stains", blocks, marks);
+  CHECK(loose == 0 && spilt == 0, "%d stains in mid-air, %d showing two cells", loose, spilt);
+}
+
+/** A region is put together while the player walks: it must not hold the game up. */
+TEST(building_is_quick) {
+  const World& w = Samples()[3].w;
+  double sum = 0;
+  std::vector<double> ms;
+  for (int round = 0; round < 3; ++round) for (int r = 0; r < w.grid.Count(); ++r) {
+    const auto t0 = std::chrono::steady_clock::now();
+    const RegionBuild b = BuildRegion(w, r);
+    ms.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+    sum += ms.back();
+    CHECK(b.region == r, "region %d", r);
+  }
+  std::sort(ms.begin(), ms.end());
+  std::printf("    %.2f ms on average, %.2f ms for 1 in 20, %.2f ms at most\n", sum / static_cast<double>(ms.size()), ms[ms.size() * 19 / 20], ms.back());
+  CHECK(ms[ms.size() / 2] < 10, "half of them take longer than %.1f ms", ms[ms.size() / 2]);
 }
 
 /** Shut, the way out is a wall like any other; open, one can walk into it and nowhere else. */
@@ -465,7 +653,7 @@ TEST(the_way_out_opens) {
     CHECK(in(shut, 0.01, 0, 1) && in(shut, 1, 0.3, 1) && Surf(shut.main, Surface::HoleDark).Empty(), "shut: solid");
     w.exit.open = true;
     const RegionBuild open = BuildRegion(w, w.exit.region);
-    const Box shutBox = BuildExitLeaf(w, w.exit.dials).shut;
+    const Box shutBox = BuildExitLeaf(w).shut;
     for (double a = -0.49; a < 0.5; a += 0.07) for (double y = 0.05; y < 2.09; y += 0.2) CHECK(InBox(shutBox, e.x - e.nx * 0.01, y, e.z + a) && !InBox(shutBox, e.x + e.nx * 0.01, y, e.z + a), "the leaf fills the doorway");
     int blocked = 0, leaks = 0, changed = 0;
     for (double deep = -0.5; deep < exitdoor::kDepth - 0.01; deep += 0.05) for (double a = -0.49; a < 0.5; a += 0.07) for (double y = 0.05; y < 2.09; y += 0.2) blocked += in(open, deep, a, y);
@@ -490,7 +678,7 @@ TEST(the_way_out_opens) {
     }
     const double wd = 2 * exitdoor::kLeafHalf, want = 2 * exitdoor::kDepth * exitdoor::kLeafTop + 2 * exitdoor::kDepth * wd + wd * exitdoor::kLeafTop;
     CHECK(std::abs(dark - want) < 1e-3 && BadWinding(k) == 0 && Consistent(k), "%.2f m2 of dark for %.2f", dark, want);
-    const auto wall = [&](const RegionBuild& b) { const Buffer& f = Surf(b.main, Surface::ConcreteWall); double sum = 0; for (size_t v = 0; v + 3 < f.Verts(); v += 4) if (std::abs(f.pos[v * 3] - e.x) < 1e-4 && std::abs(f.nrm[v * 3]) > 0.9) sum += std::abs((f.pos[(v + 2) * 3 + 2] - f.pos[v * 3 + 2]) * (f.pos[(v + 2) * 3 + 1] - f.pos[v * 3 + 1])); return sum; };
+    const auto wall = [&](const RegionBuild& b) { double sum = 0; for (const Surface s : {Surface::ConcreteWall, Surface::BlockWall}) { const Buffer& f = Surf(b.main, s); for (size_t v = 0; v + 3 < f.Verts(); v += 4) if (std::abs(f.pos[v * 3] - e.x) < 1e-4 && std::abs(f.nrm[v * 3]) > 0.9) sum += std::abs((f.pos[(v + 2) * 3 + 2] - f.pos[v * 3 + 2]) * (f.pos[(v + 2) * 3 + 1] - f.pos[v * 3 + 1])); } return sum; };
     CHECK(std::abs(wall(shut) - wall(open) - wd * exitdoor::kLeafTop) < 1e-3, "%.2f m2 of wall gone", wall(shut) - wall(open));
   }
 }

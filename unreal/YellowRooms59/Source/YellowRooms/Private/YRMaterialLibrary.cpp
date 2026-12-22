@@ -31,6 +31,11 @@ namespace
 		case Surface::Metal: return FLinearColor(0.42f, 0.43f, 0.41f);
 		case Surface::Timber: return FLinearColor(0.30f, 0.22f, 0.13f);
 		case Surface::TubeLens: return FLinearColor(0.93f, 1.f, 0.95f);
+		case Surface::BlockWall: return FLinearColor(0.40f, 0.39f, 0.36f);
+		case Surface::CarPaint: return FLinearColor(0.20f, 0.21f, 0.22f);
+		case Surface::CarGlass: return FLinearColor(0.02f, 0.025f, 0.025f);
+		case Surface::CarTrim: return FLinearColor(0.02f, 0.02f, 0.02f);
+		case Surface::KeyGlow: return FLinearColor(0.05f, 0.06f, 0.05f);
 		default: return FLinearColor::Gray;
 		}
 	}
@@ -55,6 +60,7 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 		if (!M)
 		{
 			bComplete = false;
+			if (S == yr::mesh::Surface::Stain) continue; // it only darkens what is behind it: no opaque stand-in
 			if (!Basic) Basic = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 			if (Basic)
 			{
@@ -73,8 +79,8 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 	const bool bHall = Layout == yr::Layout::Bays;
 	Room = bHall ? Sound(TEXT("S_YRGarageLoop")) : nullptr;
 	DripSound = bHall ? Sound(TEXT("S_YRDrip")) : nullptr;
-	ExitDialSound = bHall ? Sound(TEXT("S_YRExitDial")) : nullptr;
-	ExitLockedSound = bHall ? Sound(TEXT("S_YRExitLocked")) : nullptr;
+	ExitKeySound = bHall ? Sound(TEXT("S_YRExitKey")) : nullptr;
+	ExitDeniedSound = bHall ? Sound(TEXT("S_YRExitDenied")) : nullptr;
 	ExitOpenSound = bHall ? Sound(TEXT("S_YRExitOpen")) : nullptr;
 	if (!Hum) UE_LOG(LogYRMaterials, Warning, TEXT("Hum loop not found under %s/Audio: the world will be silent."), *Root);
 }

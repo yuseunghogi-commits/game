@@ -59,6 +59,15 @@ struct Hole { Rect r; };
 /** A stack of crates on the floor. It blocks the way but never counts as hiding what is behind it. */
 struct Crate { Rect r; double h = 0.55; };
 
+/** A car left in a stall. As a crate, it blocks the way but never counts as hiding what is behind it. */
+enum class CarKind : uint8_t { Saloon, Hatchback, Estate, Van, Covered, Count };
+struct Car {
+  double x = 0, z = 0;  // its middle
+  int nose = 1;         // along x: 1 east, -1 west
+  CarKind kind = CarKind::Saloon;
+  uint32_t look = 0;    // paint, dust, how straight it stands, what is wrong with it
+};
+
 /** A fluorescent troffer (1.2 x 0.6 m), centred at (x, z) on the ceiling grid. */
 struct Fixture {
   double x = 0, z = 0;
@@ -89,6 +98,7 @@ struct RegionContent {
   std::vector<Rect> rooms;
   std::vector<Rect> blocks;  // solid mass from floor to ceiling (the closed rooms along service corridors)
   std::vector<Crate> crates;
+  std::vector<Car> cars;
 };
 
 /** A column's number: its line (A-L as 0-11) and its row (from 1). */
@@ -97,7 +107,7 @@ struct ColumnNo { int letter = 0, number = 1; };
 struct ExitLock {
   int region = -1; // -1: this level has none
   int side = 1;    // of the corridor: -1 west, 1 east
-  ColumnNo dials;
+  std::string typed; // on the keypad since it was last cleared (not saved)
   int tries = 0;   // wrong ones
   bool open = false;
 };

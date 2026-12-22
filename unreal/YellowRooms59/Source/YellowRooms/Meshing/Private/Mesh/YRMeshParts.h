@@ -126,6 +126,8 @@ inline std::vector<Rect> FloorPieces(const Rect& r, const std::vector<Rect>& hol
 RegionBuild BuildBayRegion(const World& w, int region);
 Piece BuildBayEdge(const World& w, int region, int side);
 Piece BuildBayShell(const World& w);
+// ------------------------------------------------------------------ its cars (YRCarMesh.cpp)
+void CarPiece(Piece& p, const Car& c);
 
 } // namespace mesh
 } // namespace yr

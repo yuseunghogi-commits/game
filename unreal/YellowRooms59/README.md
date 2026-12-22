@@ -22,7 +22,7 @@ YellowRooms59/
   Source/
     YellowRooms/                  the one game module
       Spatial/                    spatial core, C++17, no Unreal types (copy of the 5.4 project's YRSpatial; what differs on purpose is listed in Tools/check_core_sync.sh)
-      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh (Level 1)
+      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh and YRCarMesh (Level 1)
       Public/, Private/           the Unreal game layer (new, UE 5.9)
   Tests/Core/                     standalone CMake build: core tests (24, unchanged), mesher tests (both levels), level tests (both levels), asset tests
   Tools/AssetGen/                 generator of the textures (PNG) and sounds (WAV), C++17
@@ -87,8 +87,8 @@ calls that were most likely to have changed by 5.9.
 | Mouse | look |
 | Shift (hold) | run |
 | C or Left Ctrl | crouch (toggle) |
-| Left click or E | on a lock, from close by: turn a dial on, pull the lever |
-| Right click or Q | on a lock, from close by: turn a dial back |
+| Left click or E | on a keypad, from close by: press the key looked at |
+| Right click or Q | on a keypad, from close by: clear what was typed |
 | Esc or Tab | release / recapture the mouse (in the editor, Esc ends Play-In-Editor: use Tab) |
 | F3 | world statistics overlay |
 | F5 / F9 | quick save / quick load |

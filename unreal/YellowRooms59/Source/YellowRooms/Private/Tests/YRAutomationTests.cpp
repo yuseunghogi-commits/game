@@ -191,8 +191,9 @@ bool FYRWayOutTest::RunTest(const FString& Parameters)
 	A->Build(W, W.exit.region, Lib);
 	TestTrue(TEXT("shut: blocks"), TraceHit(TW.World, Before, Behind, Hit));
 	TestTrue(TEXT("shut: at the wall"), FMath::Abs(Depth()) < 1.0);
-	W.exit.dials = yr::ExitCode(W);
-	TestTrue(TEXT("the number opens it"), yr::TryExit(W));
+	for (const char Ch : yr::ColumnText(yr::ExitCode(W)))
+		yr::PressExitKey(W, Ch >= 'A' ? Ch - 'A' : yr::exitpad::kDigit0 + Ch - '0');
+	TestTrue(TEXT("the number opens it"), yr::PressExitKey(W, yr::exitpad::kEnterKey) == yr::PadReply::Open);
 	A->Build(W, W.exit.region, Lib);
 	A->SwingDoor(0.0);
 	TestTrue(TEXT("leaf in the doorway: blocks"), TraceHit(TW.World, Before, Behind, Hit));

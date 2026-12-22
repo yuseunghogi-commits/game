@@ -11,14 +11,17 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Textures/T_YR*         imported PNGs (sRGB except the masks: macro variation, puddles, column numbers)
     Audio/S_YRHumLoop      looping ballast hum; Audio/S_YRFlicker one-shot buzz
     Audio/S_YRGarageLoop   Level 1's looping ventilation; Audio/S_YRDrip one-shot drop
-    Audio/S_YRExit*        the lock and hinges of Level 1's way out
+    Audio/S_YRExit*        the keypad and the door of Level 1's way out
     Materials/M_YRSurface  master: BaseTex * Tint * vertex colour * macro variation (UV1)
     Materials/M_YRLens     master: lens texture, emissive scaled by vertex colour red and
                            per-instance custom data 0 (brightness, driven at runtime)
-    Materials/M_YRConcrete master, Level 1: as M_YRSurface, plus damp patches and puddles where
-                           WetTex and vertex colour alpha are high
+    Materials/M_YRConcrete master, Level 1: as M_YRSurface, plus paint worn off down to the bare
+                           concrete, tones that drift over the length of the hall, and damp patches
+                           and puddles where WetTex and vertex colour alpha are high
     Materials/M_YRMark     master, Level 1: a painted band (vertex colour) with a character on it,
                            flaking off the concrete
+    Materials/M_YRStain    master, Level 1: oil, rust, soot and cracks; darkens what is behind it
+    Materials/M_YRGlow     master, Level 1: lit characters on the keypad's black display and keys
     Materials/MI_YR<Surface> one instance per yr::mesh::Surface (names must match the C++)
 
 The C++ falls back to flat engine materials when these are missing, so the game also runs without
@@ -66,6 +69,7 @@ def import_textures():
                        # Level 1
                        ("T_YRConcreteFloor", True), ("T_YRRoadPaint", True), ("T_YRConcreteWall", True),
                        ("T_YRConcreteCeiling", True), ("T_YRMetal", True), ("T_YRTimber", True),
+                       ("T_YRBlockWall", True), ("T_YRStains", True), ("T_YRCarDust", True),
                        ("T_YRColumnMarks", False), ("T_YRWet", False)):
         t = import_file(name + ".png", ROOT + "/Textures")
         t.set_editor_property("srgb", srgb)
@@ -83,7 +87,7 @@ def import_sounds():
         loop = import_file(name, ROOT + "/Audio")
         loop.set_editor_property("looping", True)
         EAL.save_loaded_asset(loop)
-    for name in ("S_YRFlicker.wav", "S_YRDrip.wav", "S_YRExitDial.wav", "S_YRExitLocked.wav", "S_YRExitOpen.wav"):
+    for name in ("S_YRFlicker.wav", "S_YRDrip.wav", "S_YRExitKey.wav", "S_YRExitDenied.wav", "S_YRExitOpen.wav"):
         import_file(name, ROOT + "/Audio")
 
 
@@ -236,10 +240,30 @@ def build_concrete_master(white, macro, wet):
     level = math2(mat, SUB, -600, 500, math2(mat, ADD, -750, 500, pud, dry, "R"), scalar(mat, -900, 750, "WaterLine", 0.62))
     damp = saturate(mat, -300, 400, math2(mat, MUL, -400, 400, math2(mat, ADD, -500, 400, level, 0.06), 14.0))
     water = math2(mat, MUL, -200, 560, saturate(mat, -300, 560, math2(mat, MUL, -400, 560, level, 30.0)), scalar(mat, -400, 700, "Puddles", 1.0))
-    # base colour
-    mottle = math2(mat, ADD, -500, 200, math2(mat, MUL, -650, 200, math2(mat, SUB, -850, 200, mac, 0.5, "R"),
-                                              math2(mat, MUL, -850, 300, scalar(mat, -1000, 320, "MacroAmount", 0.28), 2.0)), 1.0)
-    colour = math2(mat, MUL, -300, -50, math2(mat, MUL, -600, -100, base, vcol, "RGB"), mottle)
+    # the paint a surface was given (vertex colour) is worn off here and there, down to a paler, greyer tone;
+    # PaintLine: how much of it is gone (0.43 a good deal, -10 none)
+    worn = []
+    for tiling, share, y in ((1.3, 0.68, -900), (6.1, 0.32, -700)):
+        uvp = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1800, y, coordinate_index=1, u_tiling=tiling, v_tiling=tiling)
+        tex = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1600, y, parameter_name="MacroTex", texture=macro, sampler_type=MASKS)
+        link(uvp, "", tex, "UVs")
+        worn.append(math2(mat, MUL, -1350, y, tex, share, "G"))
+    left = math2(mat, SUB, -1050, -800, math2(mat, ADD, -1200, -800, worn[0], worn[1]), scalar(mat, -1200, -650, "PaintLine", 0.43))
+    left = saturate(mat, -750, -800, math2(mat, MUL, -900, -800, left, 14.0))
+    root = expr(mat, unreal.MaterialExpressionSquareRoot, -1050, -500)
+    link(vcol, "", root, "")
+    bare = math2(mat, ADD, -750, -500, math2(mat, MUL, -900, -500, root, 0.9 * 0.75), math2(mat, MUL, -900, -400, vcol, 0.25))
+    paint = lerp(mat, -600, -600, bare, vcol, left)
+
+    # base colour: mottled over a few metres, and lighter or darker from one part of the hall to the next
+    def drift(sample, name, value, y):
+        return math2(mat, ADD, -500, y, math2(mat, MUL, -650, y, math2(mat, SUB, -850, y, sample, 0.5, "R"),
+                                              math2(mat, MUL, -850, y + 100, scalar(mat, -1000, y + 120, name, value), 2.0)), 1.0)
+    uvb = math2(mat, ADD, -1650, 900, expr(mat, unreal.MaterialExpressionTextureCoordinate, -1800, 900, coordinate_index=1, u_tiling=0.21, v_tiling=0.21), 0.37)
+    far = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1500, 900, parameter_name="MacroTex", texture=macro, sampler_type=MASKS)
+    link(uvb, "", far, "UVs")
+    mottle = math2(mat, MUL, -400, 200, drift(mac, "MacroAmount", 0.28, 200), drift(far, "Broad", 0.26, 900))
+    colour = math2(mat, MUL, -300, -50, math2(mat, MUL, -450, -100, base, paint, "RGB"), mottle)
     darker = lerp(mat, -150, 300, 1.0, scalar(mat, -300, 250, "DampTone", 0.55), damp)
     MEL.connect_material_property(math2(mat, MUL, 0, 0, colour, darker), "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(lerp(mat, 0, 550, scalar(mat, -150, 650, "Roughness", 0.88), scalar(mat, -150, 750, "WaterRoughness", 0.06), water),
@@ -274,6 +298,40 @@ def build_mark_master(marks, concrete, macro):
     MEL.connect_material_property(whole, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(scalar(mat, -300, 400, "Roughness", 0.7), "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(scalar(mat, -300, 500, "Specular", 0.3), "", unreal.MaterialProperty.MP_SPECULAR)
+    MEL.recompile_material(mat)
+    EAL.save_loaded_asset(mat)
+    return mat
+
+
+def build_stain_master(stains):
+    """Multiplies what is behind it by the stain sheet: white leaves it alone, vertex colour red is how strong it is."""
+    mat = new_material("M_YRStain")
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MODULATE)
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    try:
+        mat.set_editor_property("translucency_pass", unreal.MaterialTranslucencyPass.MTP_BEFORE_DOF)
+    except Exception as e:  # only where it is drawn: no depth of field is used here
+        log("stains keep the engine's default translucency pass (%s)" % e)
+    tex = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -700, -100, parameter_name="StainTex", texture=stains)
+    vcol = expr(mat, unreal.MaterialExpressionVertexColor, -700, 200)
+    out = expr(mat, unreal.MaterialExpressionLinearInterpolate, -300, 0, const_a=1.0)
+    link(tex, "RGB", out, "B")
+    link(vcol, "R", out, "Alpha")
+    MEL.connect_material_property(out, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    MEL.recompile_material(mat)
+    EAL.save_loaded_asset(mat)
+    return mat
+
+
+def build_glow_master(marks):
+    MUL = unreal.MaterialExpressionMultiply
+    mat = new_material("M_YRGlow")
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    mark = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -800, -100, parameter_name="MarkTex", texture=marks,
+                sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    vcol = expr(mat, unreal.MaterialExpressionVertexColor, -800, 200)
+    lit = math2(mat, MUL, -500, 0, mark, scalar(mat, -800, 400, "Luminance", 60.0), "R")
+    MEL.connect_material_property(math2(mat, MUL, -300, 50, vcol, lit), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     MEL.recompile_material(mat)
     EAL.save_loaded_asset(mat)
     return mat
@@ -317,12 +375,22 @@ def run():
     instance("MI_YRRoadPaint", concrete, {"BaseTex": tex["T_YRRoadPaint"]})
     # overhead a wet patch is only a stain
     instance("MI_YRConcreteCeiling", concrete, {"BaseTex": tex["T_YRConcreteCeiling"]},
-             {"MacroAmount": 0.22, "WaterLine": 0.64, "DampTone": 0.62, "Puddles": 0.0, "Roughness": 0.92})
-    instance("MI_YRConcreteWall", surface, {"BaseTex": tex["T_YRConcreteWall"]}, {"Roughness": 0.9, "Specular": 0.3, "MacroAmount": 0.20})
+             {"MacroAmount": 0.22, "Broad": 0.30, "PaintLine": -10.0, "WaterLine": 0.64, "DampTone": 0.62, "Puddles": 0.0, "Roughness": 0.92})
+    # walls and columns stay dry
+    for name in ("ConcreteWall", "BlockWall"):
+        instance("MI_YR" + name, concrete, {"BaseTex": tex["T_YR" + name]},
+                 {"MacroAmount": 0.20, "Broad": 0.24, "PaintLine": 0.395, "DampTone": 1.0, "Puddles": 0.0, "Roughness": 0.9, "Specular": 0.3})
+    instance("MI_YRStain", build_stain_master(tex["T_YRStains"]))
     instance("MI_YRColumnMark", mark)
     instance("MI_YRMetal", surface, {"BaseTex": tex["T_YRMetal"]}, {"Roughness": 0.5, "Specular": 0.45, "MacroAmount": 0.12})
     instance("MI_YRTimber", surface, {"BaseTex": tex["T_YRTimber"]}, {"Roughness": 0.85, "Specular": 0.3, "MacroAmount": 0.10})
-    instance("MI_YRTubeLens", lens, {"LensTex": white}, {"Luminance": 2500.0}, {"Tint": (0.93, 1.0, 0.95, 1)})
+    instance("MI_YRTubeLens", lens, {"LensTex": white}, {"Luminance": 1300.0}, {"Tint": (0.93, 1.0, 0.95, 1)})
+    # the cars, under years of dust
+    dust = {"BaseTex": tex["T_YRCarDust"]}
+    instance("MI_YRCarPaint", surface, dust, {"Roughness": 0.42, "Specular": 0.45, "MacroAmount": 0.05}, {"Tint": (1.2, 1.2, 1.2, 1)})
+    instance("MI_YRCarGlass", surface, dust, {"Roughness": 0.16, "Specular": 0.5, "MacroAmount": 0.0}, {"Tint": (1.2, 1.2, 1.2, 1)})
+    instance("MI_YRCarTrim", surface, {"BaseTex": white}, {"Roughness": 0.75, "Specular": 0.3, "MacroAmount": 0.05})
+    instance("MI_YRKeyGlow", build_glow_master(tex["T_YRColumnMarks"]), None, {"Luminance": 60.0})
     log("done: textures, sounds and materials under " + ROOT)
 
 

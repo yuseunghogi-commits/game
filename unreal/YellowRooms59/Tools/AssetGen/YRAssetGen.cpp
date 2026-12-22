@@ -257,9 +257,53 @@ std::vector<Line> Character(int c) {
     case 19: return {{{0, 0}, {1, 0}, {0.36, 1}}};
     case 20: return {ring, {{0, H}, {1, H}}};
     case 21: return {{{0, 1 - d}, {e, 1}, {1 - e, 1}, {1, 1 - d}, {1, d}, {1 - e, 0}, {e, 0}, {0, d}, {0, H - d}, {e, H}, {1, H}}};
+    // for the keypad: clear, enter
+    case 23: return {{{0.04, 0.32}, {0.96, 0.68}}, {{0.96, 0.32}, {0.04, 0.68}}};
+    case 24: return {{{0.96, 0.30}, {0.96, 0.58}, {0.06, 0.58}}, {{0.40, 0.45}, {0.06, 0.58}, {0.40, 0.71}}};
     default: return {};
   }
 }
+constexpr int kSolidCell = 25; // all paint: a lamp
+
+double Segment(double px, double py, double ax, double ay, double bx, double by) {
+  const double dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 > 0 ? std::min(1.0, std::max(0.0, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
+  return std::hypot(px - ax - t * dx, py - ay - t * dy);
+}
+double ToSrgb(double x) { return x <= 0.0031308 ? 12.92 * x : 1.055 * std::pow(x, 1 / 2.4) - 0.055; }
+
+/** A crack: a line that wanders across its cell and splits twice. */
+struct Crack {
+  std::vector<double> x0, y0, x1, y1, w;
+  explicit Crack(uint32_t seed) {
+    const auto walk = [&](double x, double y, double way, double len, double wide, uint32_t salt) {
+      constexpr int n = 26;
+      for (int k = 0; k < n; ++k) {
+        way += (Hash2(k, static_cast<int>(salt), seed) - 0.5) * 1.1;
+        const double nx = x + std::cos(way) * len / n, ny = y + std::sin(way) * len / n;
+        x0.push_back(x); y0.push_back(y); x1.push_back(nx); y1.push_back(ny); w.push_back(wide * (1 - 0.75 * k / n) * (0.7 + 0.6 * Hash2(k, static_cast<int>(salt) + 9, seed)));
+        x = nx; y = ny;
+        way = way * 0.86; // it comes back to its course
+        if (salt == 0 && (k == 8 || k == 15)) { from[k == 15][0] = x; from[k == 15][1] = y; }
+      }
+    };
+    walk(0.06, 0.52, 0, 0.90, 0.0052, 0);
+    walk(from[0][0], from[0][1], 0, 0.50, 0.0036, 1);
+    for (size_t k = 26; k < 52; ++k) Turn(k, from[0][0], from[0][1], 0.8);
+    walk(from[1][0], from[1][1], 0, 0.42, 0.0032, 2);
+    for (size_t k = 52; k < 78; ++k) Turn(k, from[1][0], from[1][1], -0.9);
+  }
+  double At(double u, double v) const {
+    double best = 0;
+    for (size_t k = 0; k < w.size(); ++k) { const double d = Segment(u, v, x0[k], y0[k], x1[k], y1[k]); best = std::max(best, 1 - Smooth(w[k] * 0.5, w[k] * 1.3, d)); best = std::max(best, 0.16 * (1 - Smooth(0, 0.035, d))); }
+    return best;
+  }
+private:
+  double from[2][2] = {{0, 0}, {0, 0}};
+  void Turn(size_t k, double ox, double oy, double a) {
+    const double c = std::cos(a), q = std::sin(a);
+    for (auto* p : {&x0, &x1}) { auto& X = (*p)[k]; auto& Y = (p == &x0 ? y0 : y1)[k]; const double dx = X - ox, dy = Y - oy; X = ox + c * dx - q * dy; Y = oy + q * dx + c * dy; }
+  }
+};
 
 } // namespace
 
@@ -337,6 +381,7 @@ Image ColumnMarks() {
         best = std::min(best, std::hypot(px - ax - t * dx, py - ay - t * dy));
       }
     r = g = b = 255 * (1 - Smooth(half - 0.0012, half + 0.0012, best));
+    if (q * cols + c == kSolidCell) r = g = b = std::min(x * cols % S, S - 1 - x * cols % S) > 8 * cols && std::min(y * rows % S, S - 1 - y * rows % S) > 8 * rows ? 255 : 0;
   });
 }
 
@@ -370,6 +415,85 @@ Image Wet() {
   const int S = 512;
   return Make(S, S, true, [&](int x, int y, double& r, double& g, double& b) {
     r = g = b = 255 * Fbm(static_cast<double>(x) / S, static_cast<double>(y) / S, 8, 6, 121);
+  });
+}
+
+Image BlockWall() {
+  // hollow blocks, 0.4 x 0.2 m, in running bond, under many coats of paint
+  const int S = 1024, across = 4, courses = 8;
+  const double metre = kBlockRepeat;
+  return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
+    const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
+    const int row = static_cast<int>(v * courses);
+    const double a = u * across + (row % 2 ? 0.5 : 0.0), e = a - std::floor(a), f = v * courses - row;
+    const int col = static_cast<int>(std::floor(a)) % across;
+    const double du = std::min(e, 1 - e) * metre / across, dv = std::min(f, 1 - f) * metre / courses, joint = std::min(du, dv);
+    double k = 0.94 + 0.10 * Hash2(col, row, 131);
+    k *= 1 + 0.12 * (Fbm(u, v, 6, 5, 132) - 0.5) + 0.20 * Grain(u, v, S, 133);
+    k *= 1 - 0.20 * Specks(u, v, 200, 0.16, 0.36, 134); // open pores that the paint never closed
+    k *= 1 - 0.30 * (1 - Smooth(0.004, 0.0075, joint)) - 0.05 * (1 - Smooth(0.008, 0.02, joint));
+    if (f < 0.5) k *= 1 + 0.05 * (1 - Smooth(0.0065, 0.011, dv)); // light catches the upper edges
+    r = 186 * k; g = 184 * k; b = 178 * k;
+  });
+}
+
+Image Stains() {
+  // what multiplies the surface behind it: white leaves it as it is
+  const int S = 1024, cells = 4;
+  const Crack crack[2] = {Crack(151), Crack(163)};
+  return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
+    const int c = x * cells / S, q = y * cells / S, cell = q * cells + c;
+    const double u = (x + 0.5) * cells / S - c, v = (y + 0.5) * cells / S - q, du = u - 0.5, dv = v - 0.5;
+    const uint32_t seed = 170 + 11 * static_cast<uint32_t>(cell);
+    const double soft = Fbm(u, v, 3, 5, seed), fine = Fbm(u, v, 24, 3, seed + 5), rim = std::min(std::min(u, 1 - u), std::min(v, 1 - v));
+    double m = 0, cr = 0.1, cg = 0.1, cb = 0.1;
+    if (cell < 3) { // oil: a pool, its halo, and drops beside it
+      const double d = std::hypot(du * (1 + 0.25 * cell), dv) / (0.40 - 0.04 * cell) + 1.5 * (soft - 0.5);
+      m = 0.85 * (1 - Smooth(0.25, 0.62, d)) + 0.35 * (1 - Smooth(0.45, 1.0, d));
+      m = std::min(0.95, m * (0.75 + 0.5 * fine) + 0.8 * Specks(u, v, 11, 0.22, 0.30, seed + 7) * (1 - Smooth(0.30, 0.45, std::hypot(du, dv))));
+      cr = 0.10; cg = 0.088; cb = 0.075;
+    } else if (cell == 3) {
+      const double d = std::hypot(du, dv) / 0.44 + 0.7 * (soft - 0.5);
+      m = 0.85 * (1 - Smooth(0.15, 1.0, d)) * (0.7 + 0.6 * fine); cr = 0.42; cg = 0.20; cb = 0.09;
+    } else if (cell == 4 || cell == 5) { m = 0.92 * crack[cell - 4].At(u, v); }
+    else if (cell == 6) { // two tyres
+      const double d = std::min(std::abs(v - 0.11), std::abs(v - 0.89)), ends = Smooth(0.02, 0.30, u) * (1 - Smooth(0.55, 0.98, u));
+      m = 0.80 * (1 - Smooth(0.030, 0.055, d + 0.010 * (fine - 0.5))) * ends * (0.35 + 1.0 * Fbm(u, v, 7, 4, seed + 2)); cr = cg = cb = 0.14;
+    } else if (cell == 7 || cell == 8) { // runs: narrow, each as long as it likes
+      const double s = Streak(u, v, cell == 7 ? 22 : 9, 1, seed), long_ = 0.25 + 0.75 * Streak(u, v, cell == 7 ? 22 : 9, 1, seed + 3);
+      m = Smooth(cell == 7 ? 0.42 : 0.55, 0.92, s) * (1 - Smooth(0.35 * long_, long_, v)) * (0.65 + 0.7 * Fbm(u, v, 16, 3, seed + 4));
+      m = 0.85 * m * Smooth(0, 0.16, std::min(u, 1 - u));
+      if (cell == 7) { cr = 0.20; cg = 0.185; cb = 0.16; } else { cr = 0.36; cg = 0.155; cb = 0.06; }
+    } else if (cell == 9) { // dirt thrown up from the floor
+      m = 0.75 * Smooth(0.25, 1.0, v + 0.9 * (soft - 0.5)) * Smooth(0, 0.25, std::min(u, 1 - u)) * (0.7 + 0.6 * fine); cr = 0.22; cg = 0.20; cb = 0.17;
+    } else if (cell == 10) { // hardly any light under a car
+      m = 0.93 * Smooth(0.01, 0.13, std::min(u, 1 - u)) * Smooth(0.03, 0.26, std::min(v, 1 - v)); cr = cg = cb = 0.02;
+    } else if (cell == 11) { // a filled trench: its own tone, and the saw cuts round it
+      const double d = rim - 0.05 - 0.006 * (fine - 0.5);
+      m = Smooth(0, 0.006, d) * (0.36 + 0.25 * fine) + 0.55 * (1 - Smooth(0.004, 0.012, std::abs(d))); cr = cg = 0.14; cb = 0.15;
+    } else if (cell == 12) { // where a puddle dried
+      const double d = std::hypot(du, dv) / 0.40 + 1.1 * (soft - 0.5);
+      m = 0.50 * (1 - Smooth(0.0, 0.10, std::abs(d - 0.85))) + 0.20 * (1 - Smooth(0.80, 0.90, d)) * (0.6 + 0.8 * fine); cr = 0.22; cg = 0.20; cb = 0.165;
+    } else if (cell == 13) { // things dragged along
+      for (int k = 0; k < 9; ++k) {
+        const double ay = 0.18 + 0.64 * Hash2(k, 1, seed), ax = 0.10 + 0.4 * Hash2(k, 2, seed), l = 0.15 + 0.35 * Hash2(k, 3, seed), slope = 0.16 * (Hash2(k, 4, seed) - 0.5), wide = 0.004 + 0.010 * Hash2(k, 5, seed);
+        m = std::max(m, (0.35 + 0.4 * Hash2(k, 6, seed)) * (1 - Smooth(0.4 * wide, wide, Segment(u, v, ax, ay, ax + l, ay + slope))) * (0.4 + 1.1 * Fbm(u, v, 40, 2, seed + 8)));
+      }
+      cr = cg = cb = 0.13;
+    }
+    m = std::min(1.0, std::max(0.0, m)) * Smooth(0.012, 0.045, cell == 9 ? std::min(u, std::min(1 - u, v)) + (1 - v < 0.012 ? -1 : 0) : cell == 7 || cell == 8 ? std::min(std::min(u, 1 - u), std::min(1 - v, v * 3)) : rim);
+    r = 255 * ToSrgb(1 - m * (1 - cr)); g = 255 * ToSrgb(1 - m * (1 - cg)); b = 255 * ToSrgb(1 - m * (1 - cb));
+  });
+}
+
+Image CarDust() {
+  // over the paint of the cars: settled dust, dried drops, the marks of a sleeve
+  const int S = 512;
+  return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
+    const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
+    double k = 1 + 0.16 * (Fbm(u, v, 4, 5, 191) - 0.5) + 0.12 * Grain(u, v, S, 192);
+    k *= 1 - 0.06 * Specks(u, v, 46, 0.16, 0.45, 193) - 0.07 * Smooth(0.55, 0.85, Streak(u, v, 40, 3, 194));
+    r = 232 * k; g = 229 * k; b = 222 * k;
   });
 }
 
@@ -526,32 +650,40 @@ Sound InHall(std::vector<double> v, int rate, double wet, double level) {
   }
   return s;
 }
-} // namespace
-
-Sound ExitDial() {
-  const int rate = Sound().rate;
-  std::vector<double> v(static_cast<size_t>(rate * 3 / 10), 0.0);
-  Knock(v, rate, 0, 0.35, 2100, 0.010, 0.1, 3); // over the ridge
-  Knock(v, rate, 0.026, 0.9, 1450, 0.016, 0.5, 4); // and home
-  return InHall(v, rate, 0.25, 0.42);
+/** A small loudspeaker: a tone with its odd partials, clipped at both ends without a click. */
+void Beep(std::vector<double>& v, int rate, double at, double len, double hz, double loud) {
+  const size_t from = static_cast<size_t>(at * rate), n = static_cast<size_t>(len * rate);
+  for (size_t i = 0; i < n && from + i < v.size(); ++i) {
+    const double t = static_cast<double>(i) / rate, edge = std::min(1.0, std::min(t, len - t) / 0.004), a = 2 * kPi * hz * t;
+    v[from + i] += 0.5 * loud * edge * (std::sin(a) + 0.33 * std::sin(3 * a) + 0.18 * std::sin(5 * a));
+  }
 }
 
-Sound ExitLocked() {
+} // namespace
+
+Sound ExitKey() {
   const int rate = Sound().rate;
-  std::vector<double> v(static_cast<size_t>(rate * 14 / 10), 0.0);
-  Knock(v, rate, 0, 1.0, 310, 0.055, 1.3, 11);
-  Knock(v, rate, 0.105, 0.45, 340, 0.040, 0.6, 12);
-  // the dials run off: ticks that come slower and slower
-  double at = 0.20;
-  for (uint32_t k = 0; k < 14; ++k) { Knock(v, rate, at, 0.34 - 0.012 * k, 1450 + 130 * (k % 3), 0.012, 0.15, 20 + k); at += 0.022 + 0.0036 * k; }
-  return InHall(v, rate, 0.6, 0.40);
+  std::vector<double> v(static_cast<size_t>(rate * 3 / 10), 0.0);
+  Knock(v, rate, 0, 0.35, 1900, 0.008, 0.4, 3); // a rubber key going down
+  Beep(v, rate, 0.012, 0.070, 1480, 0.55);
+  return InHall(v, rate, 0.18, 0.34);
+}
+
+Sound ExitDenied() {
+  const int rate = Sound().rate;
+  std::vector<double> v(static_cast<size_t>(rate * 11 / 10), 0.0);
+  Beep(v, rate, 0, 0.16, 233, 1.0);
+  Beep(v, rate, 0.24, 0.34, 196, 1.0);
+  return InHall(v, rate, 0.4, 0.38);
 }
 
 Sound ExitOpen() {
   const int rate = Sound().rate;
   std::vector<double> v(static_cast<size_t>(rate * 3), 0.0);
-  Knock(v, rate, 0, 1.0, 260, 0.075, 1.5, 41); // the bolt goes back
-  Knock(v, rate, 0.14, 0.7, 205, 0.090, 1.2, 42);
+  Beep(v, rate, 0, 0.07, 1480, 0.45);
+  Beep(v, rate, 0.09, 0.11, 1980, 0.45);
+  Knock(v, rate, 0.22, 1.0, 260, 0.075, 1.5, 41); // the bolt goes back
+  Knock(v, rate, 0.34, 0.7, 205, 0.090, 1.2, 42);
   // hinges that have not moved for years: sticking and slipping, slower towards the end
   double phase = 0, a = 0, b = 0;
   uint32_t st = 4711;

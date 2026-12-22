@@ -36,7 +36,7 @@ void AYRPlayerController::CreateActions()
 	A.Crouch = NewAction(this, TEXT("IA_Crouch"), EInputActionValueType::Boolean);
 	A.Jump = NewAction(this, TEXT("IA_Jump"), EInputActionValueType::Boolean);
 	A.Use = NewAction(this, TEXT("IA_Use"), EInputActionValueType::Boolean);
-	A.UseBack = NewAction(this, TEXT("IA_UseBack"), EInputActionValueType::Boolean);
+	A.Clear = NewAction(this, TEXT("IA_Clear"), EInputActionValueType::Boolean);
 	A.ReleaseMouse = NewAction(this, TEXT("IA_ReleaseMouse"), EInputActionValueType::Boolean);
 	A.ToggleDebug = NewAction(this, TEXT("IA_ToggleDebug"), EInputActionValueType::Boolean);
 	A.QuickSave = NewAction(this, TEXT("IA_QuickSave"), EInputActionValueType::Boolean);
@@ -90,9 +90,9 @@ void AYRPlayerController::CreateActions()
 	C->MapKey(A.Use, EKeys::LeftMouseButton);
 	C->MapKey(A.Use, EKeys::E);
 	C->MapKey(A.Use, EKeys::Gamepad_FaceButton_Bottom);
-	C->MapKey(A.UseBack, EKeys::RightMouseButton);
-	C->MapKey(A.UseBack, EKeys::Q);
-	C->MapKey(A.UseBack, EKeys::Gamepad_FaceButton_Left);
+	C->MapKey(A.Clear, EKeys::RightMouseButton);
+	C->MapKey(A.Clear, EKeys::Q);
+	C->MapKey(A.Clear, EKeys::Gamepad_FaceButton_Left);
 	C->MapKey(A.ReleaseMouse, EKeys::Escape);
 	C->MapKey(A.ReleaseMouse, EKeys::Tab); // in the editor, Esc ends Play In Editor
 	C->MapKey(A.ToggleDebug, EKeys::F3);
@@ -118,7 +118,7 @@ void AYRPlayerController::SetupInputComponent()
 	{
 		const FYRInputActions& Act = Actions();
 		E->BindAction(Act.Use, ETriggerEvent::Started, this, &AYRPlayerController::Use);
-		E->BindAction(Act.UseBack, ETriggerEvent::Started, this, &AYRPlayerController::UseBack);
+		E->BindAction(Act.Clear, ETriggerEvent::Started, this, &AYRPlayerController::Clear);
 		E->BindAction(Act.ReleaseMouse, ETriggerEvent::Started, this, &AYRPlayerController::ReleaseMouse);
 		E->BindAction(Act.ToggleDebug, ETriggerEvent::Started, this, &AYRPlayerController::ToggleDebug);
 		E->BindAction(Act.QuickSave, ETriggerEvent::Started, this, &AYRPlayerController::QuickSave);
@@ -146,10 +146,10 @@ void AYRPlayerController::QuickLoad(const FInputActionValue&)
 	Say(W && W->LoadFromSlot(kSlot) ? TEXT("Loaded") : TEXT("Nothing to load"));
 }
 
-void AYRPlayerController::UseExit(bool bBack)
+void AYRPlayerController::UseExit(bool bClear)
 {
 	if (bMouseFree) return; // the click belongs to the pointer
-	if (UYRWorldSubsystem* W = GetWorld()->GetSubsystem<UYRWorldSubsystem>()) W->UseExit(bBack);
+	if (UYRWorldSubsystem* W = GetWorld()->GetSubsystem<UYRWorldSubsystem>()) W->UseExit(bClear);
 }
 
 void AYRPlayerController::Say(const FString& Text, double Seconds)
