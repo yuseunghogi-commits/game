@@ -1,0 +1,7 @@
+pipes 2000 2000
+hotel 1920 1520
+school 2000 1280
+mall 2080 1360
+pools 2000 1800
+court 1440 1200
+suburb 2800 2800
