@@ -27,7 +27,8 @@ double BounceCone::Share(double r, double up) const {
   return f * f * fade * fade;
 }
 
-BounceCone BounceFor(double planR, double rise) {
+BounceCone BounceFor(const TrofferReach& t, double radius, double rise) {
+  const double planR = std::min({radius, t.leakR, t.clearR + 0.3});
   BounceCone c;
   if (planR < 0.3 || rise <= 0) return c; // no more than a spot on the ceiling
   c.outer = std::atan2(planR, rise);
@@ -66,13 +67,14 @@ const TrofferReach* LightField::Get(const World& w, uint64_t key) {
   t.cj = CellOf(f.z) - TrofferReach::kRadius;
   const double range = std::min(reach_, (TrofferReach::kRadius - 3) * kOcc + 0.5), step = kOcc * 0.75;
   const int rays = static_cast<int>(std::ceil(2 * kPi * range / kOcc));
+  t.clearR = reach_;
   for (double along : {-kTubeHalf, 0.0, kTubeHalf}) {
     const double x = f.x + (f.alongX ? along : 0), z = f.z + (f.alongX ? 0 : along);
     for (int q = 0; q < rays; ++q) {
       const double a = 2 * kPi * q / rays, dx = std::cos(a), dz = std::sin(a);
       for (double s = 0; s <= range; s += step) {
         const int ci = CellOf(x + dx * s), cj = CellOf(z + dz * s);
-        if (w.occ.At(ci, cj)) break;
+        if (w.occ.At(ci, cj)) { if (along == 0.0) t.clearR = std::min(t.clearR, s); break; }
         const int u = ci - t.ci, v = cj - t.cj;
         if (u < 0 || v < 0 || u >= TrofferReach::kSide || v >= TrofferReach::kSide) break;
         t.bits[static_cast<size_t>(2 * v + (u >> 6))] |= 1ull << (u & 63);

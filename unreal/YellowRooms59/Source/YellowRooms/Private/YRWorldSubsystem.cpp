@@ -618,8 +618,7 @@ void UYRWorldSubsystem::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds
 		// even when the troffer's own light is a shadowed one allowed past walls
 		// (worked out now if need be: a guess here would show as the ceiling changing a moment later)
 		const yr::TrofferReach* Reach = LightField.Get(World, S.key);
-		const double PlanM = FMath::Min(S.radius, Reach ? Reach->leakR : 0.0);
-		const yr::BounceCone Cone = yr::BounceFor(PlanM, Level.height - Cfg.BounceHeightCm / YRConv::M);
+		const yr::BounceCone Cone = Reach ? yr::BounceFor(*Reach, S.radius, Level.height - Cfg.BounceHeightCm / YRConv::M) : yr::BounceCone();
 		const double Candela = Lumens * I->Bright * BounceShare * yr::kBounceCandelaPerLumen * RectLightGain;
 		const FVector Low(I->Where.X, I->Where.Y, Cfg.BounceHeightCm);
 		const FLinearColor Floor = Colour * (bHall ? FLinearColor(1.f, 0.97f, 0.90f) : FLinearColor(1.f, 0.86f, 0.66f)); // concrete or carpet

@@ -157,7 +157,7 @@ TEST(holes_can_be_left_again) {
   CHECK(mesh::kLidTop < -mesh::kFloorDepth, "the lid lies below the floor slab");
 }
 
-static bool Same(const TrofferReach& a, const TrofferReach& b) { return a.leakR == b.leakR && a.ci == b.ci && a.cj == b.cj && a.bits == b.bits; }
+static bool Same(const TrofferReach& a, const TrofferReach& b) { return a.leakR == b.leakR && a.clearR == b.clearR && a.ci == b.ci && a.cj == b.cj && a.bits == b.bits; }
 
 TEST(light_field_stays_right_while_the_level_changes) {
   // The field forgets only the troffers near a change. After every commit, what it still holds
@@ -199,11 +199,15 @@ TEST(light_field_stays_right_while_the_level_changes) {
   CHECK(kept / commits > 0.8, "most troffers keep their light through a change (%.2f)", kept / commits);
 }
 
-/** Free cells a troffer cannot see: the most of its floor light that arrives there at any height, with the cone and with the sphere used before. */
-struct Behind { int cells = 0, lit = 0, litBefore = 0; double most = 0; };
-static void AddBehind(const World& w, const Fixture& f, double fullR, double ceiling, Behind& b) {
-  const double low = 0.1, rise = ceiling - low, plan = std::min(fullR, LeakFreeRadius(w.occ, f.x, f.z, fullR));
-  const BounceCone cone = BounceFor(plan, rise);
+/**
+ * Free cells a troffer cannot see: the most of its floor light that arrives there at any height, with
+ * the cone and with the sphere used before. `arcs`: cones that end on the lower half of a wall.
+ */
+struct Behind { int cells = 0, lit = 0, litBefore = 0, arcs = 0; double most = 0; };
+static void AddBehind(const World& w, const Fixture& f, const TrofferReach& t, double fullR, double ceiling, Behind& b) {
+  const double low = 0.1, rise = ceiling - low, plan = std::min(fullR, t.leakR);
+  const BounceCone cone = BounceFor(t, fullR, rise);
+  if (cone.Share(t.clearR, 0.5 * rise) > 0) ++b.arcs;
   const int n = static_cast<int>(std::ceil(std::hypot(fullR, rise) / kOcc)), ci = CellOf(f.x), cj = CellOf(f.z);
   for (int v = -n; v <= n; ++v)
     for (int u = -n; u <= n; ++u) {
@@ -229,6 +233,7 @@ TEST(floor_light_stays_on_its_own_side_of_walls) {
   World w;
   StartInfo s;
   BuildStartingWorld(w, 5, s);
+  LightField field(6.0);
   Behind b;
   int troffers = 0, on = 0, narrow = 0;
   for (const RegionState& reg : w.regions) {
@@ -237,8 +242,9 @@ TEST(floor_light_stays_on_its_own_side_of_walls) {
       const Fixture& f = all[k];
       if (f.off || w.occ.SolidAt(f.x, f.z)) continue;
       ++troffers;
-      const double plan = LeakFreeRadius(w.occ, f.x, f.z, 6.0);
-      const BounceCone c = BounceFor(plan, kCeil - 0.1);
+      const TrofferReach& t = *field.Get(w, TrofferKey(reg.index, static_cast<int>(k)));
+      const BounceCone c = BounceFor(t, 6.0, kCeil - 0.1);
+      const double plan = std::sqrt(c.reach * c.reach - (kCeil - 0.1) * (kCeil - 0.1));
       if (!c.On()) continue;
       ++on;
       // the ceiling keeps its light: 70 % of the way out, at least three quarters of what the soft patch gave
@@ -246,11 +252,12 @@ TEST(floor_light_stays_on_its_own_side_of_walls) {
       const double rise = kCeil - 0.1, d2 = 0.49 * plan * plan + rise * rise, q = d2 / (c.reach * c.reach);
       if (c.Share(0.7 * plan, rise) < 0.75 * rise / std::sqrt(d2) * (1 - q * q) * (1 - q * q)) ++narrow;
       CHECK(c.Share(plan * 1.001, kCeil - 0.1) == 0 && c.Share(plan * 0.6, 0.2 * (kCeil - 0.1)) == 0 && c.Share(0, -0.05) == 0, "the cone narrows towards the floor and lights nothing below it");
-      AddBehind(w, f, 6.0, kCeil, b);
+      AddBehind(w, f, t, 6.0, kCeil, b);
     }
   }
   std::printf("    %d troffers, %d with floor light; of %d cells behind walls %d get some (strongest %.4f of full), %d did before\n", troffers, on, b.cells, b.lit, b.most, b.litBefore);
   CHECK(b.lit == 0, "%d cells behind walls lit from the floor, up to %.3f of full strength", b.lit, b.most);
+  CHECK(b.arcs == 0, "%d cones draw an arc on the lower half of a wall", b.arcs);
   CHECK(b.litBefore > 1000, "the check would have caught the light used before (%d cells)", b.litBefore);
   CHECK(on * 100 >= troffers * 97 && narrow == 0, "ceilings keep their light: %d of %d troffers, %d too narrow", on, troffers, narrow);
 }

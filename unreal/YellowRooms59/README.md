@@ -128,5 +128,5 @@ Project Settings → Game → **Yellow Rooms** (stored in `Config/DefaultGame.in
 - start level, seed and generation budget;
 - light pool size and shadowed share;
 - troffer lumens and fixed exposure, and Level 1's own light values;
-- movement speeds and mouse sensitivity;
+- eye height, movement speeds and mouse sensitivity;
 - the winding flip (see `Docs/STATUS.md`).

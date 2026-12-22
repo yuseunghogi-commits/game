@@ -22,6 +22,7 @@ struct TrofferReach {
   static constexpr int kRadius = 58;              // cells (11.6 m)
   static constexpr int kSide = 2 * kRadius + 1;   // 117, two words per row
   double leakR = 0;                               // LeakFreeRadius at the full reach
+  double clearR = 0;                              // to the nearest wall (m), at most the full reach
   int ci = 0, cj = 0;                             // cell of the window's low corner
   std::array<uint64_t, 2 * kSide> bits{};
 };
@@ -40,8 +41,12 @@ struct BounceCone {
   /** Share of the full strength that arrives `r` m to the side and `up` m above the light, as UE fades a spot light. */
   double Share(double r, double up) const;
 };
-/** `planR`: how far to the side it may go; `rise`: from the light to the ceiling (m). */
-BounceCone BounceFor(double planR, double rise);
+/**
+ * For a troffer whose light goes `radius` m; `rise`: from the floor light to the ceiling (m). The
+ * cone also ends just past the nearest wall, even where nothing lies behind it to be lit (the outer
+ * walls): otherwise its edge draws a bright arc on the wall.
+ */
+BounceCone BounceFor(const TrofferReach& t, double radius, double rise);
 /**
  * Strength straight up (cd) per lumen sent back up. With it the ceiling is as bright as under the
  * 2.4 x 1.6 m patch that was there before: a Lambert patch gives 1/pi, less 17 % for its size.

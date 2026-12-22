@@ -33,9 +33,9 @@ See `Docs/test-results.log`.
 |---|---|---|---|
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
 | `yr_mesh_tests` (Level 0) | 15 | 11,433 | 0 |
-| `yr_level_tests` (Level 0) | 8 | 454 | 0 |
+| `yr_level_tests` (Level 0) | 8 | 455 | 0 |
 | `yr_level1_tests` (Level 1) | 9 | 78,130 | 0 |
-| `yr_level1_mesh_tests` (Level 1) | 14 | 36,961 | 0 |
+| `yr_level1_mesh_tests` (Level 1) | 14 | 36,962 | 0 |
 | `yr_asset_tests` | 8 | 394 | 0 |
 
 - All six suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
@@ -130,6 +130,12 @@ brightness factor for the troffers was fitted to a real screenshot; after that e
 of 255 on average. The fill light itself has not been compared with UE. It costs the same as before: the two
 lights were already on.
 
+## Eye height
+
+Lowered from 1.60 m to 1.45 m standing and from 1.05 m to 0.95 m crouched, at the user's request ("the view is a bit
+high"). Now settings (*Eye Height Cm*, *Crouch Eye Height Cm*), so they can be changed without a build. The capsule
+stays 1.80 m tall. Not seen in UE.
+
 ## Light at the foot of walls
 
 Found in the pictures drawn here: a bright line or patch at the bottom of a wall, with no lamp on that side.
@@ -141,7 +147,10 @@ Found in the pictures drawn here: a bright line or patch at the bottom of a wall
 - **Fix.** The light is now a spot light: a cone from just above the floor that reaches the leak-free radius at the
   ceiling and is narrower below (`yr::BounceFor`). No cell behind a wall gets any of it, at any height, in either
   level. A test in each level's suite checks that; four deliberate faults were planted and caught.
-- **Look.** In seven views drawn here (`Docs/preview/bounce-fix.jpg` shows two), ceilings keep their brightness (within
+- **Near outer walls** the cone also ends just past the nearest wall. Nothing free lies behind an outer wall, so the
+  leak-free radius alone let the cone's edge draw a bright arc on it (5 troffers in the Level 0 sample, 16 tubes in
+  Level 1). The same tests now catch that.
+- **Look.** In seven views drawn here (`Docs/preview/bounce-fix.jpg` shows two, from before Level 1 was darkened), ceilings keep their brightness (within
   0.6 of 255 in Level 0). The bottom third of the picture is 3-9 of 255 darker in Level 0: the lower walls get no
   bounce any more.
 - **To check in UE.** Not built or seen there. A spot light's strength is set in candela, the old light's in lumens. The
@@ -237,8 +246,12 @@ the shell, and in `yr_setup.py` the new material nodes.
 ### Look: previewed here
 
 `Docs/preview/level1-game-views.jpg` shows this level's real meshes, textures, light positions and light values in a small
-ray tracer (direct light only, like the game without Lumen). It is not an Unreal render. `TubeLumens` 8000,
-`TubeAmbientLux` 140 and `TubeBounceFraction` 0.45 were chosen from these pictures. (`level1-views.jpg` is the older concept.)
+ray tracer (direct light only, like the game without Lumen). It is not an Unreal render. (`level1-views.jpg` is the older concept.)
+
+- **Dark on purpose** (user's review of the first pictures: far too bright, everything could be seen). `TubeLumens`
+  went from 8000 to 3500, `TubeAmbientLux` from 140 to 24, `TubeBounceFraction` from 0.45 to 0.3. Now each working tube
+  makes a pool of light and there are only outlines between them. The unlit hall is not quite black: there is no
+  torch, so columns and walls must still be found. `TubeAmbientLux` decides how much can be made out there.
 
 - Puddles mirror the tubes and nothing else, by choice: no screen or Lumen reflections, to keep the cost down.
 - Speed on the integrated GPU is unknown. Level 1 needs fewer lights than Level 0 (at most 16 at once in the test), but
@@ -314,7 +327,7 @@ issues. All are fixed in this version.
 | Pooled region actors kept their hidden Lumen proxies and collision boxes. | `AYRRegionActor::Park()` clears both on release. |
 | Rect light yaw was swapped, so the long side lay across the troffer. | `bAlongX ? 90 : 0`. |
 | The gamepad look stick had no dead zone, inverted pitch and frame-rate-dependent speed. | Dead zone, negate Y, scalar, scale by delta time. |
-| The crouched camera stayed at the standing offset. | Camera Z follows `BaseEyeHeight` on crouch and uncrouch; crouched eye 1.05 m. |
+| The crouched camera stayed at the standing offset. | Camera Z follows `BaseEyeHeight` on crouch and uncrouch; crouched eye 1.05 m (0.95 m since the eye was lowered). |
 | Load replaced the world while the director still referenced it, and kept velocity and crouch. | Director reset first; crouch and velocity cleared. |
 | Spawn-name outer was the world, not the level the actors spawn into. | `PersistentLevel`. |
 | Lens custom data used `MarkRenderStateDirty` (rebuilds the whole render state). | Last `SetCustomDataValue` marks dirty. |

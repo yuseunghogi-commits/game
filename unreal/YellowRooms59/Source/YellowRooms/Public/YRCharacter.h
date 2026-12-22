@@ -21,8 +21,6 @@ public:
 	virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
 
 	bool IsRunning() const { return bRun; }
-	/** Eye height above the floor when standing (cm). */
-	static constexpr float kEyeHeight = 160.f;
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> Camera;
 
@@ -34,6 +32,8 @@ private:
 	void ToggleCrouch(const FInputActionValue&);
 	void TryJump(const FInputActionValue&);
 	void UpdateSpeed();
+	/** Put the camera at the standing or crouched eye height from the settings. */
+	void PlaceEye(bool bLow);
 
 	bool bRun = false;
 };

@@ -445,11 +445,15 @@ TEST(fake_doors_and_pipes_in_place) {
   CHECK(inside == 0, "%d samples of pipes or beams inside a closed room or passage", inside);
 }
 
-/** Free cells a troffer cannot see: the most of its floor light that arrives there at any height, with the cone and with the sphere used before. */
-struct Behind { int cells = 0, lit = 0, litBefore = 0; double most = 0; };
-static void AddBehind(const World& w, const Fixture& f, double fullR, double ceiling, Behind& b) {
-  const double low = 0.1, rise = ceiling - low, plan = std::min(fullR, LeakFreeRadius(w.occ, f.x, f.z, fullR));
-  const BounceCone cone = BounceFor(plan, rise);
+/**
+ * Free cells a troffer cannot see: the most of its floor light that arrives there at any height, with
+ * the cone and with the sphere used before. `arcs`: cones that end on the lower half of a wall.
+ */
+struct Behind { int cells = 0, lit = 0, litBefore = 0, arcs = 0; double most = 0; };
+static void AddBehind(const World& w, const Fixture& f, const TrofferReach& t, double fullR, double ceiling, Behind& b) {
+  const double low = 0.1, rise = ceiling - low, plan = std::min(fullR, t.leakR);
+  const BounceCone cone = BounceFor(t, fullR, rise);
+  if (cone.Share(t.clearR, 0.5 * rise) > 0) ++b.arcs;
   const int n = static_cast<int>(std::ceil(std::hypot(fullR, rise) / kOcc)), ci = CellOf(f.x), cj = CellOf(f.z);
   for (int v = -n; v <= n; ++v)
     for (int u = -n; u <= n; ++u) {
@@ -472,18 +476,23 @@ static void AddBehind(const World& w, const Fixture& f, double fullR, double cei
 TEST(floor_light_stays_on_its_own_side_of_walls) {
   const World& w = Samples()[3].w;
   const double ceiling = LevelOf(w).height;
+  LightField field(11.0);
   Behind b;
   int tubes = 0, on = 0;
   for (const RegionState& reg : w.regions) {
-    for (const Fixture& f : AllFixtures(reg.content)) {
+    const std::vector<Fixture> all = AllFixtures(reg.content);
+    for (size_t k = 0; k < all.size(); ++k) {
+      const Fixture& f = all[k];
       if (f.off || w.occ.SolidAt(f.x, f.z)) continue;
       ++tubes;
-      on += BounceFor(LeakFreeRadius(w.occ, f.x, f.z, 11.0), ceiling - 0.1).On();
-      AddBehind(w, f, 11.0, ceiling, b);
+      const TrofferReach& t = *field.Get(w, TrofferKey(reg.index, static_cast<int>(k)));
+      on += BounceFor(t, 11.0, ceiling - 0.1).On();
+      AddBehind(w, f, t, 11.0, ceiling, b);
     }
   }
   std::printf("    %d tubes, %d with floor light; of %d cells behind walls %d get some (strongest %.4f of full), %d did before\n", tubes, on, b.cells, b.lit, b.most, b.litBefore);
   CHECK(b.lit == 0, "%d cells behind walls lit from the floor, up to %.3f of full strength", b.lit, b.most);
+  CHECK(b.arcs == 0, "%d cones draw an arc on the lower half of a wall", b.arcs);
   CHECK(b.litBefore > 1000, "the check would have caught the light used before (%d cells)", b.litBefore);
   CHECK(on * 100 >= tubes * 97, "%d of %d tubes light the ceiling", on, tubes);
 }

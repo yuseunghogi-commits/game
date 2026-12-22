@@ -18,14 +18,13 @@ AYRCharacter::AYRCharacter()
 	GetCapsuleComponent()->InitCapsuleSize(32.f, 90.f);
 	Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
 	Camera->SetupAttachment(GetCapsuleComponent());
-	Camera->SetRelativeLocation(FVector(0.f, 0.f, kEyeHeight - 90.f));
+	Camera->SetRelativeLocation(FVector(0.f, 0.f, 55.f)); // PlaceEye sets it from the settings
 	Camera->bUsePawnControlRotation = true;
 	Camera->SetFieldOfView(90.f);
 	bUseControllerRotationYaw = true;
 	bUseControllerRotationPitch = false;
-	BaseEyeHeight = kEyeHeight - 90.f;
-	// eye 1.05 m above the floor when crouched (capsule half height 55)
-	CrouchedEyeHeight = 50.f;
+	BaseEyeHeight = 55.f;
+	CrouchedEyeHeight = 40.f;
 
 	UCharacterMovementComponent* M = GetCharacterMovement();
 	M->GetNavAgentPropertiesRef().bCanCrouch = true;
@@ -41,6 +40,7 @@ AYRCharacter::AYRCharacter()
 void AYRCharacter::BeginPlay()
 {
 	Super::BeginPlay();
+	PlaceEye(false);
 	UpdateSpeed();
 }
 
@@ -89,16 +89,24 @@ void AYRCharacter::TryJump(const FInputActionValue&)
 void AYRCharacter::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
 {
 	Super::OnStartCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
-	// the camera hangs off the capsule, which shrinks about its centre: put it at the crouched eye
-	Camera->SetRelativeLocation(FVector(0.f, 0.f, BaseEyeHeight));
+	PlaceEye(true);
 	UpdateSpeed();
 }
 
 void AYRCharacter::OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)
 {
 	Super::OnEndCrouch(HalfHeightAdjust, ScaledHalfHeightAdjust);
-	Camera->SetRelativeLocation(FVector(0.f, 0.f, BaseEyeHeight));
+	PlaceEye(false);
 	UpdateSpeed();
+}
+
+void AYRCharacter::PlaceEye(bool bLow)
+{
+	// The camera hangs off the capsule's centre: 90 cm above the floor when standing, 55 when crouched.
+	// Set after the engine's own handling, which goes back to the class default when standing up.
+	const UYRSettings& S = UYRSettings::Get();
+	BaseEyeHeight = bLow ? S.CrouchEyeHeightCm - 55.f : S.EyeHeightCm - 90.f;
+	Camera->SetRelativeLocation(FVector(0.f, 0.f, BaseEyeHeight));
 }
 
 void AYRCharacter::UpdateSpeed()
