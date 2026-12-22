@@ -49,12 +49,12 @@ public:
 	 */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "0", ClampMax = "1")) float BounceFraction = 0.3f;
 	/**
-	 * Faint even light everywhere (lux), so rooms beyond the light pool fade into dim yellow instead of
-	 * black. Two unshadowed directional lights (one from above, one from below, on opposite
+	 * Even light everywhere (lux), so ceilings in narrow corridors and rooms beyond the light pool stay
+	 * readable instead of black. Two unshadowed directional lights (one from above, one from below, on opposite
 	 * diagonals) stand in for indirect light. Two full-screen passes, no shadows. 0 turns it off.
 	 * It also reaches the unlit section, where it keeps the architecture readable.
 	 */
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "0", ClampMax = "100")) float AmbientLux = 8.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "0", ClampMax = "100")) float AmbientLux = 40.f;
 	/**
 	 * Height of the bounce light above the floor (cm). It emits upward only, so walls below it get
 	 * none of its light: at 90 cm that drew a visible line across the walls (second UE 5.9 run).

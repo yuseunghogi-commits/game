@@ -29,6 +29,17 @@ YellowRooms59/
   Docs/                           ARCHITECTURE, STATUS (verified / unverified / risks), MIGRATION, preview images
 ```
 
+## Updating an existing copy (Windows)
+
+Close the editor. The `-m` stamps the files with the current time, so that the build sees them as new.
+Replace the two paths with your own: the ZIP, and the folder that *contains* `YellowRooms59`.
+
+```bat
+tar -xmf "C:\path\to\YellowRooms59.zip" -C "C:\path\to\folder" YellowRooms59/Source
+```
+
+Then build. Lines with `Compile [x64]` must appear; if there are none, the new code was not built.
+
 ## First build (Windows, UE 5.9.0)
 
 1. Install Unreal Engine 5.9.0 and Visual Studio 2022 with the "Game development with C++" workload.

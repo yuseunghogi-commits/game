@@ -8,7 +8,7 @@
 
 | Milestone item | Status |
 |---|---|
-| 1. Clean UE 5.9 project | **seen in UE**: builds and opens (last confirmed build: commit `2f64de4`) |
+| 1. Clean UE 5.9 project | **seen in UE**: builds and opens (last confirmed code: commit `cf2ab7d`, see "What the PC has really run") |
 | 2. Spatial core integrated | **verified here**: 24/24 core tests. Identical to the 5.4 baseline except the files listed in `Tools/check_core_sync.sh` |
 | 3. Level 0 start environment generated | **seen in UE** (32-36 regions built around the player) |
 | 4. Walls, floors, ceilings, troffers rendered | **seen in UE**. Arches, pillar halls and floor holes: not looked at yet |
@@ -99,9 +99,31 @@ Observed in the editor and in Play In Editor. These are the user's screenshots, 
   - fewer free-standing partitions inside rooms.
   - Starting world: 457 walls, 13 pillars, 8 archetypes. Core 24/3891, mesh 15/7149, assets 6/40,
     all pass. **Not yet seen in UE.**
-- **Distance going to black:** `AmbientLux` (default 8) adds four unshadowed directional lights
+- **Distance going to black:** `AmbientLux` (first 8, now 40) adds four unshadowed directional lights
   (down, up, two across), a faint even fill so rooms beyond the light pool stay readable.
   **Not yet seen in UE.** (A low-end graphics mode was drafted and then reverted at the user's request.)
+
+## What the PC has really run
+
+The last screenshot from UE (2026-12-18, after a build that reported success) shows the **old** layout: a search
+over all positions finds its walls, troffers and pillar in the map of `3b87fbb` and nowhere in that of `2f64de4`.
+*Bounce Height* also still had its old default there. So no code after `cf2ab7d` is known to have run in UE, and
+the layout reviews and GPU numbers in this file describe that older code.
+
+Likely cause: files in the release ZIP carried UTC times, which Windows reads as local time, 9 hours too early in
+Korea. New sources then look older than the last build and are not compiled. (Sources that were never copied
+over would look the same.) The ZIP now carries Korean times, and the update steps in `README.md` stamp the files
+with the time of unpacking.
+
+## Brightness
+
+`AmbientLux` went from 8 to 40 at the user's choice, from pictures drawn here: with 8, the ceilings of narrow
+corridors and unlit corners were close to black. In a narrow corridor the bounce light's reach is held to about
+half the corridor's width, so it cannot light the ceiling. The pictures use the game's level, meshes, textures,
+light choice and light values in a small ray tracer (direct light only, like the game without Lumen). One
+brightness factor for the troffers was fitted to a real screenshot; after that eight sampled areas differ by 6.5
+of 255 on average. The fill light itself has not been compared with UE. It costs the same as before: the two
+lights were already on.
 
 ## Level fixes (audit of the start level)
 
