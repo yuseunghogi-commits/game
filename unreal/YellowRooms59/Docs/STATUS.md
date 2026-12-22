@@ -9,7 +9,7 @@
 | Milestone item | Status |
 |---|---|
 | 1. Clean UE 5.9 project | **seen in UE**: builds and opens (last confirmed build: commit `2f64de4`) |
-| 2. Spatial core integrated | **verified here**: 24/24 core tests, 3,891 checks. Identical to the 5.4 baseline except the generator |
+| 2. Spatial core integrated | **verified here**: 24/24 core tests. Identical to the 5.4 baseline except the files listed in `Tools/check_core_sync.sh` |
 | 3. Level 0 start environment generated | **seen in UE** (32-36 regions built around the player) |
 | 4. Walls, floors, ceilings, troffers rendered | **seen in UE**. Arches, pillar halls and floor holes: not looked at yet |
 | 5. Walk, run, crouch | **seen in UE** |
@@ -17,7 +17,7 @@
 | 7. Basic lighting and materials | **seen in UE**; still being tuned |
 | 8. World manager connected | **seen in UE**: streaming and director run |
 | Reconstruction, phenomena | commits and phenomena **seen in UE** as F3 counters; the visible result has not been checked |
-| Door-and-corridor layout (`626331b`) | **verified here**; not seen yet |
+| Door-and-corridor layout, corridor lights, steady ceiling light, shallow holes | **verified here** (see "Level fixes" below); not seen yet |
 | Non-Euclidean seams | core **verified here**; never crossed in UE (`seams 0`) |
 | Save/load, sound playback, unlit section, automation tests | not seen yet |
 | Performance on an integrated GPU | **too slow**: see "GPU cost" below |
@@ -28,13 +28,14 @@ See `Docs/test-results.log`.
 
 | Suite | Tests | Checks | Failures |
 |---|---|---|---|
-| `yr_core_tests` (unchanged core) | 24 | 3,897 | 0 |
-| `yr_mesh_tests` (new) | 15 | 9,072 | 0 |
-| `yr_asset_tests` (new) | 6 | 40 | 0 |
+| `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
+| `yr_mesh_tests` | 15 | 10,409 | 0 |
+| `yr_level_tests` (new) | 6 | 66 | 0 |
+| `yr_asset_tests` | 6 | 40 | 0 |
 
-- All three suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
+- All four suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
 - The mesher and generator are also clean under `-Wconversion -Wfloat-conversion`.
-- The mesher and asset suites pass under AddressSanitizer + UndefinedBehaviorSanitizer (g++).
+- The mesher, asset and level suites pass under AddressSanitizer + UndefinedBehaviorSanitizer (g++).
 - **Mesher facts checked over all 64 regions** (several seeds where noted):
   - every triangle faces along its normal, in the core frame and after `EngineFrame`;
   - every core solid sample is inside a collision box, and no collision stands where the occupancy
@@ -102,6 +103,48 @@ Observed in the editor and in Play In Editor. These are the user's screenshots, 
   (down, up, two across), a faint even fill so rooms beyond the light pool stay readable.
   **Not yet seen in UE.** (A low-end graphics mode was drafted and then reverted at the user's request.)
 
+## Level fixes (audit of the start level)
+
+Checked here with the tests, simulated walks and the browser preview. **None of it has been built or seen in UE.**
+"Before" is commit `f5ef8cf`.
+
+- **Walls vanished.** Interior walls that ran to the edge of their region were judged to stick out of it and
+  were thrown away: 76 % of the planned length. Those walls now stop exactly at the edge, and meeting walls
+  count as joined (`YRGeom.cpp`). Wall lines are laid out whole first; the doors are cut afterwards, clear of
+  the places where other walls meet. A line with no room for a door is left out. Averages over three seeds:
+
+  | | before | now |
+  |---|---|---|
+  | interior wall per office region (12.5 x 12.5 m) | 10.8 m | 30.0 m |
+  | rooms with at least 70 % of their outline walled | 3 % | 72 % |
+  | detached wall pieces under 1.25 m, per level | 20-25 | 1-2 |
+
+  Room sizes were set again to match (rooms mostly 4-6 m, corridors 2-2.9 m). No area is cut off and no gap is
+  too narrow, at the start or after 30 simulated minutes (3 seeds). 512 rebuilds in the tests: none failed.
+- **Corridors had no troffers.** 87 % of corridor floor had no light of its own, now 5 %. Every room and
+  corridor has at least one troffer (1,328 rooms over 4 seeds); about 5 % of all troffers are off on purpose (dead tubes and the unlit section).
+- **Holes trapped the player.** The unseen lid lay 35 cm down, the step height is 30 cm and there is no jump.
+  The lid is now 22 cm down. Both numbers sit in `YRRegionMesh.h`, and a test compares them.
+- **The ceiling light pulsed.** Any change of the level, once a second while walking, threw away everything known
+  about the lights; until it was worked out again, a guessed reach was used. `yr::LightField` now forgets only the
+  troffers near a change (93 % are kept) and nothing is guessed. Bounce reach jumping by more than 0.5 m, in a
+  simulated 3-minute walk: 13-22 times a second with the old rule on the new layout, now 0. The test compares
+  remembered values with fresh ones after 40 changes.
+- **Light cost.** More rooms means more lights that reach nothing in view. The pool now holds only troffers
+  that light floor in view (or in view after a step or a small turn), and `LightRadiusCm` is 600 instead of 700.
+  Light evaluations per pixel, calculated: 5.3-5.9 before, 9.2-9.3 with the new layout alone, 5.7-5.8 now.
+  Walls and floor get more direct light than before (mean +43 % on the default seed). CPU for the light refresh,
+  here: 0.6-0.8 ms, worst 3.1 ms. Not measured on a GPU.
+
+Known and not changed yet:
+
+- The level drifts back to halls and pillars: from 8-9 of 64 regions at the start to 24-26 after 30 simulated
+  minutes (the phenomena choose those layouts, `YRDirector.cpp`).
+- Passages to elsewhere die out over an hour, and a simulated walker rarely or never crosses one.
+
+Pictures: `Docs/preview/plan-walls-before-after.png` (plan) and `Docs/preview/views-new-layout.jpg` (eye level,
+browser preview with stand-in lights; its dark ceiling is the preview's, not the game's).
+
 ## GPU cost (integrated GPU laptop)
 
 Measured by the user with `stat unit`, before the changes below: GPU 104-120 ms (about 9 fps) at default
@@ -115,7 +158,7 @@ Changed, each with the same picture by design (**not measured in UE yet**):
 - Ambient fill from two directional lights instead of four. The light on each of the six axis-aligned
   directions is unchanged (computed); only the curved undersides of arches get a slightly different fill.
 
-Tried here and dropped: leaving off the pool lights that cannot reach any visible surface. Simulated on the
+Tried on the old layout and dropped (it pays on the new one, see "Level fixes"): leaving off the pool lights that cannot reach any visible surface. Simulated on the
 start world and two other seeds (120 views each), it cut light evaluations per pixel by about 10 % and lights
 on from about 22 to 18, for 2-3 ms of CPU per refresh (worst 9 ms).
 
@@ -153,7 +196,7 @@ reached from this environment, so these are judged against UE 5.4–5.7.
 9. **Single game module.** The core and the mesher are compiled inside `YellowRooms` with
    `bUseUnity = false`. If UBT in 5.9 still merges them, or a core file collides with an engine
    macro, the error shows up in a `Spatial/` or `Meshing/` file. Fix it in the build settings, not
-   in the core, which must stay identical to the baseline.
+   in the core.
 
 ## Source review fixes applied before release
 

@@ -19,6 +19,7 @@
 #include "YRRegionActor.h"
 #include "YRSaveGame.h"
 #include "YRSettings.h"
+#include "Core/YRLightField.h"
 #include "Core/YRLighting.h"
 #include "Core/YRPassage.h"
 #include "Mesh/YRRegionMesh.h"
@@ -31,7 +32,6 @@ namespace
 {
 	/** Below this the player has fallen out of the world (the deepest hole floor is at -160 cm). */
 	constexpr double kFallLimitCm = -300.0;
-	uint64 FixtureKey(int32 Region, int32 Fixture) { return (static_cast<uint64>(static_cast<uint32>(Region)) << 32) | static_cast<uint32>(Fixture); }
 	double Ms(double Since) { return (FPlatformTime::Seconds() - Since) * 1000.0; }
 }
 
@@ -114,6 +114,7 @@ void UYRWorldSubsystem::Begin()
 	P.Name = MakeUniqueObjectName(W->PersistentLevel, AYRLightRig::StaticClass(), TEXT("YRLightRig"));
 	Rig = W->SpawnActor<AYRLightRig>(AYRLightRig::StaticClass(), FTransform::Identity, P);
 	if (Rig) Rig->CreatePool(Cfg.LightBudget, Cfg.ShadowedLights, Cfg.LightRadiusCm);
+	LightField = yr::LightField(Cfg.LightRadiusCm / YRConv::M);
 	if (Rig) Rig->CreateAmbient(Cfg.AmbientLux);
 
 	SetupPostProcess();
@@ -259,7 +260,7 @@ void UYRWorldSubsystem::GameTick(float DeltaSeconds)
 	HandleEvents();
 
 	const double T2 = FPlatformTime::Seconds();
-	UpdateLights(Eye, DeltaSeconds);
+	UpdateLights(Cam, DeltaSeconds);
 	LastLightingMs = static_cast<float>(Ms(T2));
 }
 
@@ -297,6 +298,7 @@ void UYRWorldSubsystem::HandleSeams(APawn* Pawn)
 			++SeamCrossings;
 			UE_LOG(LogYRWorld, Verbose, TEXT("seam %s -> %s"), UTF8_TO_TCHAR(From.c_str()), UTF8_TO_TCHAR(To.c_str()));
 			LastPlayerPos = Target;
+			LightTimer = 1.0; // the lights follow in this same frame
 			return;
 		}
 	}
@@ -410,9 +412,6 @@ void UYRWorldSubsystem::Rebuild(int32 R)
 	A->SetFixtureBrightness(FixtureBrightness(R));
 	++Builds;
 	LastBuildMs = static_cast<float>(Ms(T0));
-	// walls changed: leak-free radii near them are no longer known
-	LeakCache.Reset();
-	PendingLeak.Reset();
 }
 
 void UYRWorldSubsystem::Release(int32 R)
@@ -468,15 +467,15 @@ void UYRWorldSubsystem::HandleEvents()
 		case yr::EventType::MotionStart:
 		case yr::EventType::MotionEnd:
 			for (int R : E.regions) DirtyFixtures.Add(R);
-			LeakCache.Reset();
-			PendingLeak.Reset();
+			// only troffers within reach of the change are worked out again; the rest keep their light
+			LightField.Changed(World, E.regions);
 			break;
 		default: break;
 		}
 	}
 }
 
-void UYRWorldSubsystem::UpdateLights(const FVector& Eye, float DeltaSeconds)
+void UYRWorldSubsystem::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds)
 {
 	const UYRSettings& Cfg = UYRSettings::Get();
 	LightTimer += DeltaSeconds;
@@ -492,53 +491,54 @@ void UYRWorldSubsystem::UpdateLights(const FVector& Eye, float DeltaSeconds)
 	DirtyFixtures.Reset();
 	for (auto It = Sag.CreateIterator(); It; ++It) if (World.time > It->Value.Value) { DirtyFixtures.Add(It->Key); It.RemoveCurrent(); }
 
-	// leak-free radii asked for by the last pool refresh, a few per frame (no spike on refresh)
-	for (int32 N = 0; N < Cfg.LeakChecksPerFrame && PendingLeak.Num() > 0; ++N)
+	// what each troffer lights, asked for by the last pool refresh: a few per frame (no spike on refresh)
+	for (int32 N = 0; N < Cfg.LeakChecksPerFrame && PendingReach.Num() > 0; ++N)
 	{
-		const uint64 Key = PendingLeak.Pop();
-		const int32 R = static_cast<int32>(Key >> 32), K = static_cast<int32>(Key & 0xffffffffu);
-		if (LeakCache.Contains(Key) || !Regions.Contains(R)) continue;
-		const std::vector<yr::Fixture> All = yr::AllFixtures(World.Region(R).content);
-		if (K < 0 || K >= static_cast<int32>(All.size())) continue;
-		const yr::Fixture& F = All[static_cast<size_t>(K)];
-		LeakCache.Add(Key, static_cast<float>(yr::LeakFreeRadius(World.occ, F.x, F.z, Cfg.LightRadiusCm / YRConv::M)));
+		const uint64 Key = PendingReach.Pop();
+		if (Regions.Contains(yr::TrofferRegion(Key))) LightField.Get(World, Key);
 	}
-	if (LightTimer < 0.25 || !Rig) return;
+	// four times a second, or at once when the player has turned or moved past what the last sweep covers
+	if (!Rig || (LightTimer < 0.25 && !LightField.NeedsLook(Cam.x, Cam.z, Cam.yaw))) return;
 	LightTimer = 0;
 
-	// candidates: lit troffers within 30 m in regions the player can see into; those in plain view
-	// of the eye rank ahead of ones seen only through their region
-	double Px, Pz;
-	YRConv::FromUE(Eye, Px, Pz);
+	// candidates: lit troffers within 30 m whose light falls on floor in view (or in view after a
+	// step or a small turn); those in plain sight rank ahead
+	constexpr double kMaxDist = 30.0;
+	LightField.Look(World, Cam.x, Cam.z, Cam.yaw, Cam.hfov, kMaxDist);
 	TArray<yr::LightCandidate> Cands;
 	struct FInfo { FVector Where; float Warmth; float Bright; bool bAlongX; };
 	TMap<uint64, FInfo> Info;
 	int32 NearLit = 0;
-	const std::vector<uint8_t>& Vis = Director->visible;
+	TArray<TPair<double, uint64>> Unknown;
 	for (auto& KV : Regions)
 	{
 		if (!KV.Value) continue;
-		const bool bSeen = KV.Key == Director->obs.playerRegion || (static_cast<size_t>(KV.Key) < Vis.size() && Vis[static_cast<size_t>(KV.Key)]);
 		const TArray<float> Bright = FixtureBrightness(KV.Key);
 		const std::vector<yr::Fixture> All = yr::AllFixtures(World.Region(KV.Key).content);
 		for (int32 K = 0; K < static_cast<int32>(All.size()); ++K)
 		{
 			if (Bright[K] <= 0.01f) continue;
 			const yr::Fixture& F = All[static_cast<size_t>(K)];
-			const double D2 = (F.x - Px) * (F.x - Px) + (F.z - Pz) * (F.z - Pz);
+			const double D2 = (F.x - Cam.x) * (F.x - Cam.x) + (F.z - Cam.z) * (F.z - Cam.z);
 			if (D2 < 8.0 * 8.0) ++NearLit;
-			if (!bSeen || D2 > 30.0 * 30.0) continue;
+			if (D2 > kMaxDist * kMaxDist) continue;
 			yr::LightCandidate C;
-			C.key = FixtureKey(KV.Key, K);
-			const bool bInSight = yr::LineOfSight(World.occ, Px, Pz, F.x, F.z);
+			C.key = yr::TrofferKey(KV.Key, K);
+			const yr::TrofferReach* Known = LightField.Find(C.key);
+			if (!Known) Unknown.Add(TPair<double, uint64>(D2, C.key));
+			// not worked out yet: judged by whether the troffer itself is in view
+			if (Known ? !LightField.Lights(*Known) : !LightField.Seen(F.x, F.z)) continue;
+			const bool bInSight = yr::LineOfSight(World.occ, Cam.x, Cam.z, F.x, F.z);
 			C.rank = FMath::Sqrt(D2) * (bInSight ? 1.0 : 2.0);
-			const float* Known = LeakCache.Find(C.key);
-			C.leakR = Known ? *Known : -1.0; // unknown for now: only a shadowed light may show it
-			if (!Known) PendingLeak.AddUnique(C.key);
+			C.leakR = Known ? Known->leakR : -1.0; // unknown for now: only a shadowed light may show it
 			Cands.Add(C);
 			Info.Add(C.key, FInfo{YRConv::ToUE(F.x, F.z, yr::kCeil - 0.03), static_cast<float>(F.warmth), Bright[K], F.alongX});
 		}
 	}
+	// the nearest are worked out first (PendingReach is taken from its end)
+	Unknown.Sort([](const TPair<double, uint64>& A, const TPair<double, uint64>& B) { return A.Key > B.Key; });
+	PendingReach.Reset();
+	for (const TPair<double, uint64>& U : Unknown) PendingReach.Add(U.Value);
 	std::vector<uint64_t> Prev(SlotFixture.GetData(), SlotFixture.GetData() + SlotFixture.Num());
 	const std::vector<yr::LightSlot> Slots = yr::AssignLights(std::vector<yr::LightCandidate>(Cands.GetData(), Cands.GetData() + Cands.Num()),
 		Rig->NumShadowed(), Rig->Num(), Cfg.LightRadiusCm / YRConv::M, Cfg.MinUnshadowedRadiusCm / YRConv::M, Prev);
@@ -559,8 +559,9 @@ void UYRWorldSubsystem::UpdateLights(const FVector& Eye, float DeltaSeconds)
 
 		// floor bounce: unshadowed, so its reach across the ceiling is held to the leak-free radius
 		// even when the troffer's own light is a shadowed one allowed past walls
-		const float* Known = LeakCache.Find(S.key);
-		const double PlanM = FMath::Min(S.radius, Known ? static_cast<double>(*Known) : Cfg.MinUnshadowedRadiusCm / YRConv::M);
+		// (worked out now if need be: a guess here would show as the ceiling changing a moment later)
+		const yr::TrofferReach* Reach = LightField.Get(World, S.key);
+		const double PlanM = FMath::Min(S.radius, Reach ? Reach->leakR : 0.0);
 		const double RiseM = yr::kCeil - Cfg.BounceHeightCm / YRConv::M;
 		const double ReachCm = FMath::Sqrt(PlanM * PlanM + RiseM * RiseM) * YRConv::M;
 		const FVector Low(I->Where.X, I->Where.Y, Cfg.BounceHeightCm);
@@ -598,8 +599,8 @@ bool UYRWorldSubsystem::LoadFromSlot(const FString& Slot)
 	// per-world state that must not carry over into the loaded world
 	Sag.Reset();
 	DirtyFixtures.Reset();
-	LeakCache.Reset();
-	PendingLeak.Reset();
+	LightField.Reset();
+	PendingReach.Reset();
 	SlotFixture.Reset();
 	Residency.clear();
 	bHavePos = false;

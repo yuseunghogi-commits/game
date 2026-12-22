@@ -1,19 +1,91 @@
-# Yellow Rooms UE 5.9 - standalone test results (2026-12-18, g++ 13, Release)
+# Yellow Rooms UE 5.9 - standalone test results (2026-12-22, g++ 13, Release)
 
 == yr_core_tests
-[  OK  ] light_pool_never_leaks (19 ms)
+[  OK  ] collision_matches_solids (393 ms)
+[  OK  ] conditional_persistence_follows_its_link (376 ms)
+[  OK  ] determinism_fixed_seed (989 ms)
+[  OK  ] eligibility_rules (200 ms)
+[  OK  ] every_archetype_generates_valid (962 ms)
+[  OK  ] generation_and_world_build_timing (312 ms)
+[  OK  ] jobs_never_commit_against_changed_neighbours (3173 ms)
+[  OK  ] light_pool_never_leaks (433 ms)
+[  OK  ] light_reach_never_crosses_a_wall (348 ms)
+[  OK  ] line_of_sight_and_leak_free_radius_basics (0 ms)
+[  OK  ] long_exploration_stays_coherent (5398 ms)
+[  OK  ] occlusion_is_counted_when_view_is_blocked (426 ms)
+[  OK  ] overlapping_phenomena_combine (197 ms)
+[  OK  ] passage_frames_and_identical_interiors (379 ms)
+[  OK  ] region_edges_are_complete_without_their_owner (821 ms)
+[  OK  ] rotation_alone_never_qualifies (1955 ms)
+[  OK  ] save_and_reload (1013 ms)
+[  OK  ] seam_crossing_carries_pose (198 ms)
+[  OK  ] seen_walls_mark_their_owner_visible (592 ms)
+[  OK  ] starting_layout_is_valid (495 ms)
+[  OK  ] stepped_generation_matches_run (532 ms)
+[  OK  ] streaming_residency (198 ms)
+[  OK  ] topology_operations_keep_a_permutation (5 ms)
+[  OK  ] transient_reverts_after_zone_exit_and_large_waits (505 ms)
 
-24 tests, 3891 checks, 0 failed checks, 0 failed tests
+24 tests, 3892 checks, 0 failed checks (run one test per process)
 
 == yr_mesh_tests
-[  OK  ] meshes_follow_reconstruction (397 ms)
+[  OK  ] buffers_consistent_all_regions (211 ms)
+    167148 triangles in the starting world
+[  OK  ] winding_core_and_engine_frame (18 ms)
+[  OK  ] engine_frame_mapping (0 ms)
+[  OK  ] determinism (794 ms)
+[  OK  ] collision_matches_core_solids (35 ms)
+[  OK  ] floor_walkable_holes_lidded (47 ms)
+    15 arches checked
+[  OK  ] arches_passable_spandrels_solid (1876 ms)
+    181 stand-in boxes compared
+[  OK  ] edge_standins_match_owner (52 ms)
+[  OK  ] shell_closes_map (0 ms)
+    759 troffers
+[  OK  ] troffers_lenses_and_grid (45 ms)
+[  OK  ] lens_brightness_update (0 ms)
+[  OK  ] ceiling_grid_continuous_across_seams (56 ms)
+[  OK  ] moving_wall_is_separate (1 ms)
+    worst region 3208 triangles, mean 2603
+    building all 64 regions: 29.1 ms (0.46 ms per region, this CPU)
+[  OK  ] world_triangle_budget (852 ms)
+    8 rebuilt regions checked (8 commits)
+[  OK  ] meshes_follow_reconstruction (618 ms)
 
-15 tests, 7149 checks, 0 failed checks, 0 failed tests
+15 tests, 10409 checks, 0 failed checks, 0 failed tests
+
+== yr_level_tests
+    33.7 m of interior wall per office region, 82% of room outlines are wall, 83% of rooms at least 70% walled, 119 wall pieces under 1 m
+[  OK  ] planned_walls_are_kept (1624 ms)
+    512 rebuilds: 0 failed, 1.041 attempts each
+[  OK  ] regions_generate_without_retries (5123 ms)
+    1328 rooms, 0 without a troffer; 284 corridors, 0 without
+[  OK  ] every_room_has_a_troffer (698 ms)
+[  OK  ] holes_can_be_left_again (0 ms)
+    40 commits, 93% of 759 troffers kept at each, 9721 compared, 0 out of date
+[  OK  ] light_field_stays_right_while_the_level_changes (3499 ms)
+    40 poses: 18.6 troffers light the view, 161.6 within 30 m do not, 0 wrongly left out
+[  OK  ] no_light_is_left_out_that_the_player_can_see (367 ms)
+
+6 tests, 66 checks, 0 failed checks, 0 failed tests
 
 == yr_asset_tests
+[  OK  ] png_round_trip
+    wallpaper seam/inner  horizontal 1.02  vertical 1.02
+    carpet    seam/inner  horizontal 0.91  vertical 1.06
+    ceiling   seam/inner  horizontal 1.33  vertical 1.50
+    macro     seam/inner  horizontal 0.95  vertical 0.87
+[  OK  ] textures_tile_seamlessly
+    wallpaper mean 171 saturation 0.32
+    carpet    mean 87 saturation 0.36
+    ceiling   mean 198 saturation 0.18
+[  OK  ] colours_are_restrained
+    hum loop: wrap step 43, largest step 626
+[  OK  ] sounds_valid_and_seamless
+[  OK  ] deterministic
 [  OK  ] repeats_match_mesher
 
 6 tests, 40 checks, 0 failed checks, 0 failed tests
 
 == core sync
-spatial core (except the generator, changed on purpose) and core tests are identical to the 5.4 baseline
+spatial core (except the files changed on purpose, listed in this script) and core tests are identical to the 5.4 baseline

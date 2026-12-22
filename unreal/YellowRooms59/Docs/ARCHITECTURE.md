@@ -20,7 +20,7 @@ are tested without Unreal (`Tests/Core`).
 
 All three layers live in one Unreal module, `YellowRooms`, under `Source/YellowRooms/{Spatial,Meshing,Public,Private}`.
 The plain C++ layers are not separate modules on purpose. They have no `*_API` export macros, and the
-core must stay byte-identical to the validated baseline, so it cannot gain them. As separate modules
+core stays as close to the validated baseline as it can, so it does not gain them. As separate modules
 they would become separate DLLs in the modular editor build, and the game layer could not link
 against their functions. Compiled inside the game module, they need no exports. `Build.cs` adds their
 `Public` folders to the include path and turns unity builds off, because several core files use the
@@ -29,8 +29,9 @@ the others, Meshing includes only Spatial, and the standalone CMake build compil
 The UE 5.4 project has the same link problem (separate `YRSpatial` module, no exports). It is
 recorded in `Docs/STATUS.md` and left untouched, as required.
 
-- **Spatial/** is the validated core of the 5.4 project, copied byte-for-byte except the generator (`YRGenerate.*`), which now partitions more densely (see STATUS). `Tools/check_core_sync.sh`
-  checks this. Its 24 tests (3,897 checks) are kept unchanged as `Tests/Core/CoreTests.cpp`.
+- **Spatial/** is the validated core of the 5.4 project, copied byte-for-byte except the files listed
+  in `Tools/check_core_sync.sh`, which checks the rest: the generator, two small rules about walls at
+  region edges (`YRGeom.cpp`, `YRSense.cpp`) and the new `YRLightField.*` (see STATUS). Its 24 tests (3,897 checks) are kept unchanged as `Tests/Core/CoreTests.cpp`.
 - **Meshing/** is new. It contains what the 5.4 layer did inside its region actor (wall boxes,
   arch spandrels, floor-hole subtraction), moved out of Unreal so it can be tested. It adds:
   - collision boxes derived from the core's solids;
@@ -65,7 +66,7 @@ recorded in `Docs/STATUS.md` and left untouched, as required.
 | Tick order | manager actor in TG_PrePhysics + prerequisites | `FYRWorldTickFunction` (TG_PrePhysics) registered by the subsystem; pawn and movement depend on it | Seams, commits and collision are settled before the player moves in the same frame. |
 | Ownership | `AYRWorldManager` actor | `UYRWorldSubsystem` (game/PIE worlds only), started by the game mode | Single owner per world, reachable from anywhere through `GetWorld()->GetSubsystem<>()`. |
 | Input | legacy axis/action mappings | Enhanced Input, actions and mapping context created in C++ | The legacy input system is deprecated; creating the actions in code means the project needs no input assets. |
-| Lighting | rect light pool, `AssignLights`, leak-free radii | same algorithm, on `AYRLightRig` | The Phase 2a leak rules are kept unchanged. |
+| Lighting | rect light pool, `AssignLights`, leak-free radii | same algorithm, on `AYRLightRig`, with candidates from `yr::LightField` | The Phase 2a leak rules are kept unchanged. The pool only holds troffers that light floor in view, and what is known about a troffer survives changes elsewhere in the level. |
 | GI for procedural meshes | Lumen on the procedural meshes | + **hidden instanced-cube proxies** with `bAffectIndirectLightingWhileHidden` | Lumen's software path needs mesh distance fields and surface cards, which procedural meshes do not have. In 5.9 the proxies did not help either, so Lumen is off by default and bounce lights plus an ambient fill replace it (see STATUS). |
 | Materials | built in C++ at runtime (with fallbacks) | assets made by `yr_setup.py` from generated PNG/WAV; flat fallbacks | These are real textures with mips and compression, editable in the editor. The game still runs without them. |
 | Audio | procedural `USoundWaveProcedural` | imported WAVs (seamless 4 s hum loop, flicker buzz) | Simpler and engine-native; the generator is tested for a seamless loop point. |
@@ -77,7 +78,7 @@ recorded in `Docs/STATUS.md` and left untouched, as required.
 |---|---|
 | Component lifecycle and naming | default subobjects only (`AYRRegionActor` constructor); automation test `Region.RebuildLifecycle` |
 | Collision readiness | `UYRCollisionSet` (instant), `PrepareArea` before spawn and load, seam destinations rebuilt before teleport, fall guard; tests `collision_matches_core_solids`, `floor_walkable_holes_lidded`, `Region.CollisionImmediate` |
-| Occlusion-aware lights | core `LeakFreeRadius` + `AssignLights` (unchanged), queued `LeakChecksPerFrame` per frame |
+| Occlusion-aware lights | core `LeakFreeRadius` + `AssignLights` (unchanged), remembered per troffer by `yr::LightField`; `LeakChecksPerFrame` unknown ones are worked out per frame, nearest first |
 | Boundary wall continuity | `yr::mesh::BuildEdge` = the owner's own wall boxes; stand-in shown and solid only while the owner is not built; tests `edge_standins_match_owner`, `Region.EdgeStandIn` |
 | Visibility / stale-neighbour commit guards | core (unchanged); covered by the 24 core tests |
 

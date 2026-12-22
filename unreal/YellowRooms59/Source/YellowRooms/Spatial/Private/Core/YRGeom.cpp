@@ -98,7 +98,15 @@ bool OnLine(double px, double pz, const Solid& s) {
   }
   return false;
 }
-bool EndsOn(const Solid& a, const Solid& b) { return OnLine(a.x0, a.z0, b) || OnLine(a.x1, a.z1, b); }
+/** Does an end of wall a rest on b? Either the end of its centreline lies on b's, or it stops half a
+ *  thickness short, so that the end of its block does (an interior wall ending at the edge of its
+ *  region: its block stops exactly at the edge, where the boundary wall is centred). */
+bool EndsOn(const Solid& a, const Solid& b) {
+  if (OnLine(a.x0, a.z0, b) || OnLine(a.x1, a.z1, b)) return true;
+  if (a.kind != SolidKind::Wall) return false;
+  const double hx = Horiz(a) ? a.t / 2 : 0, hz = Vert(a) ? a.t / 2 : 0;
+  return OnLine(a.x0 - hx, a.z0 - hz, b) || OnLine(a.x1 + hx, a.z1 + hz, b);
+}
 } // namespace
 
 const char* PairDefect(const Solid& a, const Solid& b) {
@@ -113,6 +121,7 @@ const char* PairDefect(const Solid& a, const Solid& b) {
       if (a1 > b0 + kEps && b1 > a0 + kEps) return "collinear-overlap";
       if (std::abs(a1 - b0) <= kEps || std::abs(b1 - a0) <= kEps) return nullptr; // continues end to end
       const double clear = std::max(b0 - a1, a0 - b1) - a.t;
+      if (clear <= 1e-3) return nullptr; // the ends of the two blocks touch: one wall across a region edge
       return clear >= kDoorClear ? nullptr : "narrow-door";
     }
     return g > 0 ? "parallel-clearance" : "parallel-overlap";

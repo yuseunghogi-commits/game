@@ -31,11 +31,11 @@ public:
 	 * Off also skips the hidden Lumen proxies, reflections and ambient occlusion. Next Play.
 	 */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting") bool bUseLumen = false;
-	/** Attenuation radius of a pool light (cm). */
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting") float LightRadiusCm = 700.f;
+	/** Attenuation radius of a pool light (cm), at most 700. Shorter is cheaper: every pixel within it is shaded. */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "300", ClampMax = "700")) float LightRadiusCm = 600.f;
 	/** An unshadowed light cut shorter than this would not reach the floor and is not used (cm). */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting") float MinUnshadowedRadiusCm = 300.f;
-	/** Leak-free radius computations per frame. */
+	/** Troffers per frame whose leak-free radius and lit floor are worked out ahead of need. */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "1", ClampMax = "64")) int32 LeakChecksPerFrame = 6;
 	/** Luminous flux of a full-brightness troffer light (lm). A 2 x 4 ft troffer is about 3000-4500 lm. */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting") float TrofferLumens = 3200.f;

@@ -17,12 +17,12 @@ YellowRooms59/
   YellowRooms.uproject            EngineAssociation 5.9; plugins: ProceduralMeshComponent, EnhancedInput, Python (editor)
   Source/
     YellowRooms/                  the one game module
-      Spatial/                    spatial core, C++17, no Unreal types (copy of the 5.4 project's YRSpatial; only the generator differs, on purpose)
+      Spatial/                    spatial core, C++17, no Unreal types (copy of the 5.4 project's YRSpatial; what differs on purpose is listed in Tools/check_core_sync.sh)
       Meshing/                    geometry + collision from the core, C++17, no Unreal types (new)
       Public/, Private/           the Unreal game layer (new, UE 5.9)
-  Tests/Core/                     standalone CMake build: core tests (24, unchanged), mesher tests, asset tests
+  Tests/Core/                     standalone CMake build: core tests (24, unchanged), mesher tests, level tests, asset tests
   Tools/AssetGen/                 generator of the textures (PNG) and sounds (WAV), C++17
-  Tools/check_core_sync.sh        checks Spatial/ is still identical to the 5.4 baseline
+  Tools/check_core_sync.sh        checks the rest of Spatial/ is still identical to the 5.4 baseline
   Content/SourceArt/              generated textures and sounds (inputs of the editor import)
   Content/Python/yr_setup.py      editor script: imports SourceArt, builds the materials
   Config/                         engine, game and input settings
@@ -83,7 +83,7 @@ cmake --build build/core -j
 ```
 
 ```bash
-./build/core/yr_core_tests && ./build/core/yr_mesh_tests && ./build/core/yr_asset_tests
+./build/core/yr_core_tests && ./build/core/yr_mesh_tests && ./build/core/yr_level_tests && ./build/core/yr_asset_tests
 ```
 
 `Docs/test-results.log` has the latest results. To regenerate the source art after changing

@@ -46,25 +46,60 @@ std::vector<Iv> MinLen(std::vector<Iv> ivs, double m = 0.45) {
 }
 Wall Along(bool alongX, double line, const Iv& iv) { return alongX ? Wall{iv.first, line, iv.second, line} : Wall{line, iv.first, line, iv.second}; }
 
-/** Openings along [a, b] for an ordinary partition: a mix of doorways, wide gaps and half walls. */
-std::vector<Iv> Carve(Rng& r, double a, double b, double narrowBias = 0) {
+/**
+ * Openings along the wall line [a, b]: mostly door-sized, now and then a wide gap. `pins` are the
+ * places where other walls meet this line: no opening is made there (a wall that ends in a doorway
+ * would have to be cut back), and what stays between two openings is a real length of wall.
+ */
+std::vector<Iv> Openings(Rng& r, double a, double b, const std::vector<double>& pins, double wideShare, double minWide, double maxWide) {
   const double L = b - a;
-  // Level 0 review (UE 5.9): walls with door-sized openings, not stubs standing in open space
-  if (r() < 0.06 && L > 4.5) {
-    const double keep = L * r.Range(0.5, 0.8);
-    return r() < 0.5 ? std::vector<Iv>{{a, Snap(a + keep)}} : std::vector<Iv>{{Snap(b - keep), b}};
-  }
   std::vector<Iv> gaps;
+  auto fits = [&](double g0, double g1, double endKeep) {
+    if (g0 < a + endKeep - 1e-9 || g1 > b - endKeep + 1e-9) return false;
+    for (double p : pins) if (p > g0 - 0.2 && p < g1 + 0.2) return false;
+    for (const Iv& g : gaps) {
+      const double q0 = std::min(g.second, g1), q1 = std::max(g.first, g0); // the wall left between the two
+      bool pinned = false;
+      for (double p : pins) pinned = pinned || (p > q0 && p < q1);
+      if (q1 - q0 < (pinned ? 1.2 : 2.1)) return false;
+    }
+    return true;
+  };
   const int n = std::max(1, static_cast<int>(std::round(L / r.Range(5, 9))));
   for (int i = 0; i < n; ++i) {
     const double k = r();
-    const double w = k < 0.08 - narrowBias * 0.5 ? r.Range(2.0, 3.0) : k < 0.78 + narrowBias ? r.Range(0.9, 1.2) : r.Range(1.2, 1.6);
-    if (b - a < w + 2.4) continue; // no room for an opening with a real wall on both sides
-    const double c = r.Range(a + 1.2 + w / 2, b - 1.2 - w / 2);
-    gaps.emplace_back(Snap(c - w / 2), Snap(c + w / 2));
+    const double w = k < wideShare ? r.Range(minWide, maxWide) : k < 0.6 ? r.Range(0.95, 1.2) : r.Range(1.2, 1.6);
+    if (L < w + 2.4) continue; // no room for an opening with a real wall on both sides
+    for (int t = 0; t < 8; ++t) {
+      const double c = r.Range(a + 1.2 + w / 2, b - 1.2 - w / 2);
+      const double g0 = Snap(c - w / 2), g1 = Snap(c + w / 2);
+      if (fits(g0, g1, 1.2)) { gaps.emplace_back(g0, g1); break; }
+    }
   }
-  // pieces shorter than 1.2 m read as stray pillars, not walls: drop them (the opening widens)
-  return MinLen(Subtract({{a, b}}, gaps), 1.2);
+  // every wall line has a way through: take any place left for a doorway, beside a corner if need be
+  if (gaps.empty()) {
+    const double w = 0.95;
+    const int steps = static_cast<int>(L / 0.15), from = r.Int(std::max(1, steps));
+    for (double endKeep : {0.9, 0.5})
+      for (int k = 0; k < steps && gaps.empty(); ++k) {
+        const double g0 = Snap(a + 0.15 * ((from + k) % steps));
+        if (fits(g0, Snap(g0 + w), endKeep)) gaps.emplace_back(g0, Snap(g0 + w));
+      }
+  }
+  return Subtract({{a, b}}, gaps);
+}
+
+/** An ordinary partition: openings, or occasionally a wall that stops part of the way across. */
+std::vector<Iv> Carve(Rng& r, double a, double b, const std::vector<double>& pins = {}, double narrowBias = 0) {
+  const double L = b - a;
+  if (r() < 0.06 && L > 4.5) {
+    const double keep = L * r.Range(0.5, 0.8);
+    const Iv iv = r() < 0.5 ? Iv{a, Snap(a + keep)} : Iv{Snap(b - keep), b};
+    bool free = true; // nothing may rest on the part left out, or close to the end of the wall
+    for (double p : pins) free = free && p > iv.first + 0.2 - (iv.first == a ? 1 : 0) && p < iv.second - 0.2 + (iv.second == b ? 1 : 0);
+    if (free) return {iv};
+  }
+  return Openings(r, a, b, pins, 0.14 - narrowBias * 0.5, 2.0, 3.0);
 }
 
 // ------------------------------------------------------------------ interiors
@@ -79,80 +114,145 @@ struct Interior {
   bool keptFixtures = false;
 };
 
+/** Add these walls as a group if every one keeps clear of (or joins) the walls already there. */
+bool AddClear(Interior& out, const std::vector<Wall>& group) {
+  for (const Wall& g : group)
+    for (const Wall& w : out.walls)
+      if (PairDefect(WallSolid(g, 0), WallSolid(w, 0))) return false;
+  out.walls.insert(out.walls.end(), group.begin(), group.end());
+  return true;
+}
+
 void FreePartition(Interior& out, const Rect& rm, Rng& r) {
   const double w = rm.W(), d = rm.D();
-  const double len = Snap(r.Range(2.1, std::min(5.0, std::max(w, d) - 3)));
-  const bool alongX = w > len + 3.6 && (d <= len + 3.6 || r() < 0.5);
-  if (alongX ? (w < len + 3.6 || d < 3.6) : (d < len + 3.6 || w < 3.6)) return;
-  const double cx = Snap(r.Range(rm.x0 + 1.8 + (alongX ? len / 2 : 0), rm.x1 - 1.8 - (alongX ? len / 2 : 0)));
-  const double cz = Snap(r.Range(rm.z0 + 1.8 + (alongX ? 0 : len / 2), rm.z1 - 1.8 - (alongX ? 0 : len / 2)));
-  const Wall wl = alongX ? Wall{Snap(cx - len / 2), cz, Snap(cx + len / 2), cz} : Wall{cx, Snap(cz - len / 2), cx, Snap(cz + len / 2)};
-  out.walls.push_back(wl);
-  if (r() < 0.3) { // an L return
-    const double rl = Snap(r.Range(1.2, 2.2)) * (r() < 0.5 ? 1 : -1);
-    if (alongX) out.walls.push_back(rl > 0 ? Wall{wl.x1, cz, wl.x1, cz + rl} : Wall{wl.x1, cz + rl, wl.x1, cz});
-    else out.walls.push_back(rl > 0 ? Wall{cx, wl.z1, cx + rl, wl.z1} : Wall{cx + rl, wl.z1, cx, wl.z1});
+  for (int t = 0; t < 6; ++t) {
+    const double len = Snap(r.Range(2.1, std::min(5.0, std::max(w, d) - 3)));
+    const bool alongX = w > len + 3.6 && (d <= len + 3.6 || r() < 0.5);
+    if (alongX ? (w < len + 3.6 || d < 3.6) : (d < len + 3.6 || w < 3.6)) continue;
+    const double cx = Snap(r.Range(rm.x0 + 1.8 + (alongX ? len / 2 : 0), rm.x1 - 1.8 - (alongX ? len / 2 : 0)));
+    const double cz = Snap(r.Range(rm.z0 + 1.8 + (alongX ? 0 : len / 2), rm.z1 - 1.8 - (alongX ? 0 : len / 2)));
+    const Wall wl = alongX ? Wall{Snap(cx - len / 2), cz, Snap(cx + len / 2), cz} : Wall{cx, Snap(cz - len / 2), cx, Snap(cz + len / 2)};
+    std::vector<Wall> group{wl};
+    if (r() < 0.3) { // an L return
+      const double rl = Snap(r.Range(1.2, 2.2)) * (r() < 0.5 ? 1 : -1);
+      if (alongX) group.push_back(rl > 0 ? Wall{wl.x1, cz, wl.x1, cz + rl} : Wall{wl.x1, cz + rl, wl.x1, cz});
+      else group.push_back(rl > 0 ? Wall{cx, wl.z1, cx + rl, wl.z1} : Wall{cx + rl, wl.z1, cx, wl.z1});
+    }
+    if (AddClear(out, group)) return;
   }
 }
 
 void EnclosedRoom(Interior& out, const Rect& R, Rng& r) {
   const double ew = Snap(r.Range(2.7, 4.4)), ed = Snap(r.Range(2.7, 3.9));
   if (R.W() < ew + 4 || R.D() < ed + 4) return;
-  const double ex = Snap(r.Range(R.x0 + 2, R.x1 - 2 - ew)), ez = Snap(r.Range(R.z0 + 2, R.z1 - 2 - ed));
-  const double door = Snap(r.Range(0.95, 1.25));
-  const int which = r.Int(4);
-  auto mk = [&](bool alongX, double line, double a, double b, bool has, double f) {
-    const double p = Snap(a + (b - a) * f);
-    const std::vector<Iv> ivs = has ? Subtract({{a, b}}, {{p, p + door}}) : std::vector<Iv>{{a, b}};
-    for (const Iv& iv : MinLen(ivs)) out.walls.push_back(Along(alongX, line, iv));
-  };
-  mk(true, ez, ex, ex + ew, which == 0, 0.3);
-  mk(true, ez + ed, ex, ex + ew, which == 1, 0.55);
-  mk(false, ex, ez, ez + ed, which == 2, 0.35);
-  mk(false, ex + ew, ez, ez + ed, which == 3, 0.5);
-  out.rooms.push_back({ex, ez, ex + ew, ez + ed});
+  for (int t = 0; t < 6; ++t) {
+    const double ex = Snap(r.Range(R.x0 + 2, R.x1 - 2 - ew)), ez = Snap(r.Range(R.z0 + 2, R.z1 - 2 - ed));
+    const double door = Snap(r.Range(0.95, 1.25));
+    const int which = r.Int(4);
+    std::vector<Wall> group;
+    auto mk = [&](bool alongX, double line, double a, double b, bool has, double f) {
+      const double p = Snap(a + (b - a) * f);
+      const std::vector<Iv> ivs = has ? Subtract({{a, b}}, {{p, p + door}}) : std::vector<Iv>{{a, b}};
+      for (const Iv& iv : MinLen(ivs)) group.push_back(Along(alongX, line, iv));
+    };
+    mk(true, ez, ex, ex + ew, which == 0, 0.3);
+    mk(true, ez + ed, ex, ex + ew, which == 1, 0.55);
+    mk(false, ex, ez, ez + ed, which == 2, 0.35);
+    mk(false, ex + ew, ez, ez + ed, which == 3, 0.5);
+    if (!AddClear(out, group)) continue;
+    out.rooms.push_back({ex, ez, ex + ew, ez + ed});
+    return;
+  }
 }
 
-Interior Office(const Rect& R, Rng& r, bool dense) {
+/** Interior walls that run to the edge of their region stop half a thickness (and a hair) short of it:
+ *  the block then ends at the edge, inside the region, resting on the boundary wall centred there. */
+void EndAtEdges(std::vector<Wall>& walls, const Rect& R) {
+  const double h = kWallT / 2 + 1e-5;
+  for (Wall& w : walls) {
+    if (w.Horizontal()) { w.x0 = std::max(w.x0, R.x0 + h); w.x1 = std::min(w.x1, R.x1 - h); }
+    else { w.z0 = std::max(w.z0, R.z0 + h); w.z1 = std::min(w.z1, R.z1 - h); }
+  }
+}
+
+/** Rooms and corridors from repeated splits. The wall lines are laid out whole first, each clear of
+ *  or joined to the lines already there and to the walls around the region (`around`); then the
+ *  openings are made, away from every place where two lines meet. */
+Interior Office(const Rect& R, Rng& r, bool dense, const std::vector<Solid>& around) {
   Interior out;
+  struct Line { bool alongX; double at, a, b, bias; };
   struct Splitter {
-    Interior& out; Rng& r; bool dense;
+    Interior& out; Rng& r; bool dense; const Rect& R; const std::vector<Solid>& around;
+    std::vector<Line> lines;
+    std::vector<Solid> placed;
+    Solid Block(const Line& l) const {
+      std::vector<Wall> w{Along(l.alongX, l.at, {l.a, l.b})};
+      EndAtEdges(w, R);
+      return WallSolid(w[0], 0);
+    }
+    bool Clear(const Line& l) const {
+      const Solid s = Block(l);
+      for (const Solid& o : placed) if (PairDefect(s, o)) return false;
+      for (const Solid& o : around) if (PairDefect(s, o)) return false;
+      return true;
+    }
+    void Place(const Line& l) { lines.push_back(l); placed.push_back(Block(l)); }
     void Split(const Rect& rc, int depth) {
       const double w = rc.W(), d = rc.D(), big = std::max(w, d);
-      const double leaf = dense ? r.Range(4.0, 5.2) : r.Range(4.8, 6.4); // rooms about 4-6 m
+      const double least = 3.3; // the shortest side of a room (corridors are narrower)
+      const double leaf = dense ? r.Range(5.2, 6.8) : r.Range(6.0, 7.8); // rooms about 4-6 m a side
       if (big < leaf || (depth >= 1 && r() < 0.05)) { out.rooms.push_back(rc); return; }
       bool vertical = w > d;
       if (std::abs(w - d) < 2 && r() < 0.4) vertical = !vertical;
       const double lo = vertical ? rc.x0 : rc.z0, len = vertical ? w : d;
+      const double a = vertical ? rc.z0 : rc.x0, b = vertical ? rc.z1 : rc.x1;
+      // too small to split, or a passage too narrow for a wall with a doorway across it
+      if (len < 2 * least || b - a < 2.7) { out.rooms.push_back(rc); return; }
       double pos = Snap(lo + len * r.Range(0.32, 0.68));
-      pos = std::max(lo + 2.1, std::min(lo + len - 2.1, pos));
-      if (len < 4.4) { out.rooms.push_back(rc); return; }
-      // sometimes the split is a corridor: two parallel walls 2-3 m apart, each with doors
-      if (len > 10.5 && r() < (dense ? 0.45 : 0.35)) {
-        const double cw = Snap(r.Range(2.0, 2.9));
-        const double p0 = Snap(std::max(lo + 4.0, std::min(lo + len - 4.0 - cw, pos - cw / 2))), p1 = Snap(p0 + cw);
-        for (double p : {p0, p1}) {
-          if (vertical) for (const Iv& iv : Carve(r, rc.z0, rc.z1, 0.1)) out.walls.push_back(Along(false, p, iv));
-          else for (const Iv& iv : Carve(r, rc.x0, rc.x1, 0.1)) out.walls.push_back(Along(true, p, iv));
+      pos = std::max(lo + least, std::min(lo + len - least, pos));
+      const double bias = dense ? 0.1 : 0;
+      // the nearest place to `from` where lines at from + each offset are clear or joined
+      auto settle = [&](double from, double first, double last, std::initializer_list<double> offsets) {
+        for (int k = 0; k <= 32; ++k) {
+          const double p = Snap(from + (k % 2 ? 0.15 : -0.15) * ((k + 1) / 2));
+          if (p < first - 1e-9 || p > last + 1e-9) continue;
+          bool ok = true;
+          for (double o : offsets) ok = ok && Clear({!vertical, Snap(p + o), a, b, bias});
+          if (ok) return p;
         }
-        Rect a = rc, c = rc, b = rc;
-        if (vertical) { a.x1 = p0; c.x0 = p0; c.x1 = p1; b.x0 = p1; } else { a.z1 = p0; c.z0 = p0; c.z1 = p1; b.z0 = p1; }
-        out.rooms.push_back(c);
-        Split(a, depth + 1);
-        Split(b, depth + 1);
+        return from;
+      };
+      // sometimes the split is a corridor: two parallel walls 2-3 m apart, each with doors
+      if (len > 2 * least + 2.9 && r() < (dense ? 0.6 : 0.5)) {
+        const double cw = Snap(r.Range(2.0, 2.9));
+        const double p0 = settle(Snap(std::max(lo + least, std::min(lo + len - least - cw, pos - cw / 2))), lo + least, lo + len - least - cw, {0.0, cw});
+        const double p1 = Snap(p0 + cw);
+        Place({!vertical, p0, a, b, 0.1});
+        Place({!vertical, p1, a, b, 0.1});
+        Rect left = rc, mid = rc, right = rc;
+        if (vertical) { left.x1 = p0; mid.x0 = p0; mid.x1 = p1; right.x0 = p1; } else { left.z1 = p0; mid.z0 = p0; mid.z1 = p1; right.z0 = p1; }
+        out.rooms.push_back(mid);
+        Split(left, depth + 1);
+        Split(right, depth + 1);
         return;
       }
-      if (!(depth >= 1 && r() < 0.08)) {
-        if (vertical) for (const Iv& iv : Carve(r, rc.z0, rc.z1, dense ? 0.1 : 0)) out.walls.push_back(Along(false, pos, iv));
-        else for (const Iv& iv : Carve(r, rc.x0, rc.x1, dense ? 0.1 : 0)) out.walls.push_back(Along(true, pos, iv));
-      }
-      Rect a = rc, b = rc;
-      if (vertical) { a.x1 = pos; b.x0 = pos; } else { a.z1 = pos; b.z0 = pos; }
-      Split(a, depth + 1);
-      Split(b, depth + 1);
+      pos = settle(pos, lo + least, lo + len - least, {0.0});
+      if (!(depth >= 1 && r() < 0.1)) Place({!vertical, pos, a, b, bias});
+      Rect left = rc, right = rc;
+      if (vertical) { left.x1 = pos; right.x0 = pos; } else { left.z1 = pos; right.z0 = pos; }
+      Split(left, depth + 1);
+      Split(right, depth + 1);
     }
-  } s{out, r, dense};
+  } s{out, r, dense, R, around, {}, {}};
   s.Split(R, 0);
+  for (const Line& l : s.lines) {
+    std::vector<double> pins; // where other lines end on this one
+    for (const Line& o : s.lines)
+      if (o.alongX != l.alongX && o.at > l.a - kEps && o.at < l.b + kEps && (std::abs(o.a - l.at) < kEps || std::abs(o.b - l.at) < kEps)) pins.push_back(o.at);
+    const std::vector<Iv> ivs = Carve(r, l.a, l.b, pins, l.bias);
+    if (ivs.size() == 1 && ivs[0].second - ivs[0].first > l.b - l.a - 0.5) continue; // no place for a doorway: leave it open
+    for (const Iv& iv : ivs) out.walls.push_back(Along(l.alongX, l.at, iv));
+  }
   const std::vector<Rect> rooms = out.rooms;
   for (const Rect& rm : rooms) if (rm.W() * rm.D() > 30 && r() < 0.3) FreePartition(out, rm, r);
   return out;
@@ -162,8 +262,8 @@ Interior Hall(const Rect& R, Rng& r, int islands) {
   Interior out;
   out.rooms.push_back(R);
   const int n = 2 + r.Int(3); // a hall is still the largest space, but never an empty one
-  for (int k = 0; k < n; ++k) FreePartition(out, R, r);
   for (int k = 0; k < islands; ++k) EnclosedRoom(out, R, r);
+  for (int k = 0; k < n; ++k) FreePartition(out, R, r);
   return out;
 }
 
@@ -263,10 +363,10 @@ Interior Echo(const Rect& R, const Recipe& rc) {
   return out;
 }
 
-Interior MakeInterior(const Rect& R, const Recipe& rc, Rng& r) {
+Interior MakeInterior(const Rect& R, const Recipe& rc, Rng& r, const std::vector<Solid>& around) {
   Interior in;
   const std::string& a = rc.archetype;
-  if (a == "dense") in = Office(R, r, true);
+  if (a == "dense") in = Office(R, r, true, around);
   else if (a == "hall") in = Hall(R, r, 0);
   else if (a == "islands") in = Hall(R, r, 1 + r.Int(2));
   else if (a == "hypostyle") in = PillarField(R, r, rc, false);
@@ -276,13 +376,14 @@ Interior MakeInterior(const Rect& R, const Recipe& rc, Rng& r) {
   else if (a == "nave") in = Nave(R, r, rc);
   else if (a == "opening") in = Opening(R, r);
   else if (a == "echo" && rc.hasSource) in = Echo(R, rc);
-  else in = Office(R, r, rc.Has("dense"));
+  else in = Office(R, r, rc.Has("dense"), around);
   if (rc.Has("holes") || (a == "hall" && r() < 0.08)) {
     // an occasional hole in the floor, in open floor; dropped later if anything comes close
     const double w = Snap(r.Range(0.9, 1.6)), d = Snap(r.Range(0.9, 1.5));
     const double cx = Snap(r.Range(R.x0 + 2.5, R.x1 - 2.5)), cz = Snap(r.Range(R.z0 + 2.5, R.z1 - 2.5));
     in.holes.push_back({{cx - w / 2, cz - d / 2, cx + w / 2, cz + d / 2}});
   }
+  EndAtEdges(in.walls, R);
   return in;
 }
 
@@ -298,13 +399,23 @@ const char* LineStyle(const Recipe& rc, bool lineAlongX, Rng& r) {
   return pick({"doors", "doors", "doors", "doors", "wide", "partial"});
 }
 
-std::vector<Iv> LineIntervals(const char* style, double a, double b, Rng& r) {
+std::vector<Iv> LineIntervals(const char* style, double a, double b, Rng& r, const std::vector<double>& pins) {
   const std::string s = style;
-  if (s == "open") return {};
-  if (s == "partial") { const double k = (b - a) * r.Range(0.5, 0.8); return r() < 0.5 ? std::vector<Iv>{{a, Snap(a + k)}} : std::vector<Iv>{{Snap(b - k), b}}; }
-  if (s == "wide") { const double w = r.Range(2.0, 3.2), c = r.Range(a + 1 + w / 2, b - 1 - w / 2); return Subtract({{a, b}}, {{Snap(c - w / 2), Snap(c + w / 2)}}); }
-  std::vector<Iv> c = Carve(r, a, b);
-  return c.empty() ? std::vector<Iv>{{a, b}} : c;
+  std::vector<Iv> ivs;
+  if (s == "partial") { const double k = (b - a) * r.Range(0.5, 0.8); ivs = r() < 0.5 ? std::vector<Iv>{{a, Snap(a + k)}} : std::vector<Iv>{{Snap(b - k), b}}; }
+  else if (s == "wide") ivs = Openings(r, a, b, pins, 0.5, 2.0, 3.2);
+  else if (s != "open") ivs = Carve(r, a, b, pins);
+  // a wall that ends on this line either meets it or stands well clear of where it stops
+  for (double p : pins)
+    for (Iv& iv : ivs) {
+      if (p < iv.first + 0.1 && p > iv.first - kClear - 0.15) iv.first = std::max(a, p - 0.15);
+      if (p > iv.second - 0.1 && p < iv.second + kClear + 0.15) iv.second = std::min(b, p + 0.15);
+    }
+  // no slits: an opening is at least a doorway
+  ivs = Unite(ivs);
+  std::vector<Iv> out;
+  for (const Iv& iv : ivs) { if (!out.empty() && iv.first - out.back().second < kClear) out.back().second = iv.second; else out.push_back(iv); }
+  return out;
 }
 
 /** Shorten a wall so it keeps clear of rect o (keeps the longer remaining side). */
@@ -312,7 +423,10 @@ bool TrimAway(const Wall& w, const Rect& o, Wall& out) {
   const bool hx = w.z0 == w.z1;
   const double a = hx ? w.x0 : w.z0, b = hx ? w.x1 : w.z1;
   const double p = (hx ? o.x0 : o.z0) - kClear - 0.05, q = (hx ? o.x1 : o.z1) + kClear + 0.05;
-  const double left = Snap(std::min(b, p)) - a, right = b - Snap(std::max(a, q));
+  // snapped away from o, so that one trim is enough
+  auto down = [](double v) { return std::floor(v / kSnap + 1e-6) * kSnap; };
+  auto up = [](double v) { return std::ceil(v / kSnap - 1e-6) * kSnap; };
+  const double left = (p >= b ? b : down(p)) - a, right = b - (q <= a ? a : up(q));
   out = w;
   if (left >= right && left > 0) { if (hx) out.x1 = a + left; else out.z1 = a + left; return true; }
   if (right > 0) { if (hx) out.x0 = b - right; else out.z0 = b - right; return true; }
@@ -347,32 +461,46 @@ void PlaceRoomFixtures(RegionContent& c, const Rect& region, const std::vector<R
   for (const Rect& rm0 : c.rooms) {
     Rect rm{std::max(rm0.x0, region.x0), std::max(rm0.z0, region.z0), std::min(rm0.x1, region.x1), std::min(rm0.z1, region.z1)};
     if (rm.W() < 1.6 || rm.D() < 1.6) continue;
-    const bool alongX = rm.W() >= rm.D() ? r() < 0.75 : r() < 0.25;
+    // along the longer side as a rule, and always in a corridor (across it, a troffer does not fit)
+    const bool narrow = std::min(rm.W(), rm.D()) < 3.0;
+    const bool alongX = rm.W() >= rm.D() ? narrow || r() < 0.75 : !narrow && r() < 0.25;
     const double sx = kTile * (4 + r.Int(3)), sz = kTile * (4 + r.Int(3));
-    const double ox = rm.x0 + std::fmod(rm.W(), sx) / 2 + sx / 2, oz = rm.z0 + std::fmod(rm.D(), sz) / 2 + sz / 2;
+    // a row centred in the room; one troffer down the middle where the room is narrower than the spacing
+    const double ox = rm.W() < sx ? rm.Cx() : rm.x0 + std::fmod(rm.W(), sx) / 2 + sx / 2;
+    const double oz = rm.D() < sz ? rm.Cz() : rm.z0 + std::fmod(rm.D(), sz) / 2 + sz / 2;
     const double mood = r.Range(0.86, 1.04);
+    const size_t before = out.size();
+    // put a troffer on the ceiling grid at (x, z) if it is clear of walls, passages and other troffers
+    auto put = [&](double x, double z) {
+      Fixture f;
+      auto line = [](double v) { return std::round(v / kTile) * kTile; };                      // nearest grid line
+      auto tile = [](double v) { return (std::round(v / kTile - 0.5) + 0.5) * kTile; };        // nearest tile centre
+      f.x = alongX ? line(x) : tile(x);
+      f.z = alongX ? tile(z) : line(z);
+      f.alongX = alongX;
+      if (!region.Contains(f.x, f.z, -0.4)) return;
+      const double hx = alongX ? 0.72 : 0.42, hz = alongX ? 0.42 : 0.72;
+      for (const Rect& b : blockers) if (f.x + hx > b.x0 && f.x - hx < b.x1 && f.z + hz > b.z0 && f.z - hz < b.z1) return;
+      for (const Fixture& q : placed) if (std::abs(q.x - f.x) < 1.3 && std::abs(q.z - f.z) < 1.3) return;
+      for (const Fixture& q : out) if (std::abs(q.x - f.x) < 1.3 && std::abs(q.z - f.z) < 1.3) return;
+      f.intensity = mood * r.Range(0.9, 1.06) * (r() < 0.08 ? 0.62 : 1.0); // aged tube
+      f.warmth = std::min(1.0, std::max(0.0, 0.5 + r.Range(-0.12, 0.12)));
+      f.off = dead || r() < 0.025;
+      f.flicker = !f.off && r() < 0.03 ? r.Int(4) : -1;
+      f.group = group;
+      out.push_back(f);
+    };
     for (double x = ox; x < rm.x1 - 0.5; x += sx)
-      for (double z = oz; z < rm.z1 - 0.5; z += sz) {
-        Fixture f;
-        f.x = std::round(x / kTile) * kTile + (alongX ? 0 : kTile / 2);
-        f.z = std::round(z / kTile) * kTile + (alongX ? kTile / 2 : 0);
-        f.alongX = alongX;
-        if (!region.Contains(f.x, f.z, -0.4)) continue;
-        if (r() < 0.06) continue; // a missing fixture
-        const double hx = alongX ? 0.72 : 0.42, hz = alongX ? 0.42 : 0.72;
-        bool blocked = false;
-        for (const Rect& b : blockers) if (f.x + hx > b.x0 && f.x - hx < b.x1 && f.z + hz > b.z0 && f.z - hz < b.z1) { blocked = true; break; }
-        if (blocked) continue;
-        for (const Fixture& q : placed) if (std::abs(q.x - f.x) < 1.3 && std::abs(q.z - f.z) < 1.3) { blocked = true; break; }
-        for (const Fixture& q : out) if (std::abs(q.x - f.x) < 1.3 && std::abs(q.z - f.z) < 1.3) { blocked = true; break; }
-        if (blocked) continue;
-        f.intensity = mood * r.Range(0.9, 1.06) * (r() < 0.08 ? 0.62 : 1.0); // aged tube
-        f.warmth = std::min(1.0, std::max(0.0, 0.5 + r.Range(-0.12, 0.12)));
-        f.off = dead || r() < 0.025;
-        f.flicker = !f.off && r() < 0.03 ? r.Int(4) : -1;
-        f.group = group;
-        out.push_back(f);
-      }
+      for (double z = oz; z < rm.z1 - 0.5; z += sz)
+        if (r() >= 0.06) put(x, z); // now and then a missing fixture
+    // no room without a troffer: the nearest clear place to its middle
+    for (int ring = 0; ring <= 3 && out.size() == before; ++ring)
+      for (int k = -ring; k <= ring && out.size() == before; ++k)
+        for (int q = -ring; q <= ring && out.size() == before; ++q) {
+          if (std::max(std::abs(k), std::abs(q)) != ring) continue;
+          const double x = rm.Cx() + k * kTile, z = rm.Cz() + q * kTile;
+          if (x > rm.x0 + 0.5 && x < rm.x1 - 0.5 && z > rm.z0 + 0.5 && z < rm.z1 - 0.5) put(x, z);
+        }
     ++group;
   }
   c.fixtures = out;
@@ -432,7 +560,12 @@ bool Generation::Step() {
         in.archWalls = c.archWalls; in.pillars = c.pillars; in.rooms = c.rooms; in.holes = c.holes; in.passages = c.passages; in.fixtures = c.fixtures;
         in.keptFixtures = true;
       } else {
-        in = MakeInterior(reg.rect, recipes_.at(idx), r);
+        // the walls next to the region that it has to join or keep clear of
+        std::vector<Solid> all = world_.ShellSolids(), around;
+        for (const RegionState& o : world_.regions) if (!inTx(o.index) && Overlaps(o.bounds, reg.rect, 1.5)) ContentSolids(o.content, o.index, all);
+        for (const auto& kv : A.interiors) if (Overlaps(world_.Region(kv.first).rect, reg.rect, 1.5)) for (const Wall& w : kv.second.walls) all.push_back(WallSolid(w, kv.first));
+        for (const Solid& s : all) if (Overlaps(RectOf(s), reg.rect, kClear + 0.1)) around.push_back(s);
+        in = MakeInterior(reg.rect, recipes_.at(idx), r, around);
       }
       A.interiors[idx] = std::move(in);
       if (++A.cursor >= A.ids.size()) { A.cursor = 0; A.stage = Attempt::Stage::Passages; }
@@ -499,20 +632,22 @@ bool Generation::Step() {
           const bool lineAlongX = !west;
           const double at = west ? reg.rect.x0 : reg.rect.z0;
           const double a = west ? reg.rect.z0 : reg.rect.x0, b = west ? reg.rect.z1 : reg.rect.x1;
-          std::vector<Iv> ivs = LineIntervals(LineStyle(rc, lineAlongX, r), a, b, r);
-          std::vector<Iv> forced, cuts;
+          std::vector<double> pins; // where walls of either side meet this line
+          std::vector<Iv> cuts;
           for (const Solid& s : others) {
             bool anchored = false;
             if (s.kind != SolidKind::Pillar) {
-              const double pts[2][2] = {{s.x0, s.z0}, {s.x1, s.z1}};
+              // where the end of the wall's block would rest on this line, or its centreline end lies on it
+              const double hx = s.kind == SolidKind::Wall && s.z0 == s.z1 ? s.t / 2 : 0, hz = s.kind == SolidKind::Wall && s.x0 == s.x1 ? s.t / 2 : 0;
+              const double pts[4][2] = {{s.x0, s.z0}, {s.x1, s.z1}, {s.x0 - hx, s.z0 - hz}, {s.x1 + hx, s.z1 + hz}};
               for (const auto& pt : pts) {
                 const bool on = west ? (std::abs(pt[0] - at) < kEps && pt[1] > a - kEps && pt[1] < b + kEps)
                                      : (std::abs(pt[1] - at) < kEps && pt[0] > a - kEps && pt[0] < b + kEps);
-                if (on) { const double p = west ? pt[1] : pt[0]; forced.emplace_back(p - 0.5, p + 0.5); anchored = true; }
+                if (on) { pins.push_back(west ? pt[1] : pt[0]); anchored = true; }
               }
               const bool crosses = west ? (s.z0 == s.z1 && s.x0 < at - kEps && s.x1 > at + kEps && s.z0 > a && s.z0 < b)
                                         : (s.x0 == s.x1 && s.z0 < at - kEps && s.z1 > at + kEps && s.x0 > a && s.x0 < b);
-              if (crosses) { const double p = west ? s.z0 : s.x0; forced.emplace_back(p - 0.5, p + 0.5); anchored = true; }
+              if (crosses) { pins.push_back(west ? s.z0 : s.x0); anchored = true; }
               const bool coll = west ? (s.x0 == s.x1 && std::abs(s.x0 - at) < kEps) : (s.z0 == s.z1 && std::abs(s.z0 - at) < kEps);
               if (coll) { cuts.emplace_back((west ? s.z0 : s.x0) - 0.8, (west ? s.z1 : s.x1) + 0.8); anchored = true; }
             }
@@ -523,9 +658,13 @@ bool Generation::Step() {
             const double m = kClear + 0.08;
             cuts.emplace_back((west ? rr.z0 : rr.x0) - m, (west ? rr.z1 : rr.x1) + m);
           }
-          ivs.insert(ivs.end(), forced.begin(), forced.end());
-          ivs = MinLen(Subtract(Clip(Unite(ivs), a, b), cuts));
-          for (const Iv& iv : ivs) walls.push_back(Along(lineAlongX, at, iv));
+          const std::vector<Iv> ivs = Subtract(Clip(LineIntervals(LineStyle(rc, lineAlongX, r), a, b, r, pins), a, b), cuts);
+          for (const Iv& iv : ivs) {
+            // a short piece stays only where another wall meets it (alone it reads as a stray pillar)
+            bool met = false;
+            for (double p : pins) met = met || (p > iv.first - kEps && p < iv.second + kEps);
+            if (iv.second - iv.first >= (met ? 0.45 : 1.2)) walls.push_back(Along(lineAlongX, at, iv));
+          }
         }
         A.lineWalls[idx] = walls;
       }
@@ -565,7 +704,13 @@ bool Generation::Step() {
           const bool aggressive = A.repairIt > 30 * static_cast<int>(A.ids.size());
           if (!aggressive && other && TrimAway(in.walls[t.k], RectOf(*other), tw) && tw.Length() >= 0.9) in.walls[t.k] = tw;
           else in.walls.erase(in.walls.begin() + static_cast<long>(t.k));
-        } else if (t.kind == 'l') A.lineWalls[t.idx].erase(A.lineWalls[t.idx].begin() + static_cast<long>(t.k));
+        } else if (t.kind == 'l') {
+          std::vector<Wall>& lw = A.lineWalls[t.idx];
+          Wall tw;
+          const bool aggressive = A.repairIt > 30 * static_cast<int>(A.ids.size());
+          if (!aggressive && other && TrimAway(lw[t.k], RectOf(*other), tw) && tw.Length() >= 1.2) lw[t.k] = tw;
+          else lw.erase(lw.begin() + static_cast<long>(t.k));
+        }
         else if (t.kind == 'a') in.archWalls.erase(in.archWalls.begin() + static_cast<long>(t.k));
         else in.pillars.erase(in.pillars.begin() + static_cast<long>(t.k));
       }

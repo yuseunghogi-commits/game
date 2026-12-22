@@ -87,7 +87,10 @@ Piece BuildEdge(const World& w, int region, int side);
 Piece BuildShell(const World& w);
 /** Vertical dimensions (m) shared with the game and the tests. */
 constexpr double kHoleDepth = 1.6;
-constexpr double kLidTop = -0.35, kLidBottom = -0.45;
+/** The highest step the player walks up (the character's MaxStepHeight). */
+constexpr double kStepUp = 0.30;
+/** The unseen lid in a hole: shallow enough to step back out of. */
+constexpr double kLidTop = -0.22, kLidBottom = -0.34;
 constexpr double kFloorDepth = 0.10, kCeilSlab = 0.05;
 /** Set the lens vertex colours from per-fixture brightness (0..1, one per AllFixtures entry). */
 void SetLensBrightness(Buffer& lens, const std::vector<LensRef>& refs, const std::vector<float>& brightness);

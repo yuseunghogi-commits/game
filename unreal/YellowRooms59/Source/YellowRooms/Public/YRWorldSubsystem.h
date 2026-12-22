@@ -15,6 +15,7 @@
 #include "Engine/EngineBaseTypes.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "Core/YRDirector.h"
+#include "Core/YRLightField.h"
 #include "YRWorldSubsystem.generated.h"
 
 class AYRRegionActor;
@@ -75,7 +76,7 @@ private:
 	void Stream();
 	void UpdateEdges();
 	void HandleEvents();
-	void UpdateLights(const FVector& Eye, float DeltaSeconds);
+	void UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds);
 	void Rebuild(int32 Region);
 	void Release(int32 Region);
 	void MakeDirector(uint32 DirectorSeed);
@@ -111,9 +112,9 @@ private:
 	TMap<int32, TPair<float, double>> Sag;
 	TSet<int32> DirtyFixtures;
 	double LightTimer = 0;
-	/** Leak-free radius per troffer (key: region << 32 | fixture); cleared when walls change. */
-	TMap<uint64, float> LeakCache;
-	TArray<uint64> PendingLeak;
+	/** What each troffer lights (kept until walls near it change) and what the player can see of it. */
+	yr::LightField LightField;
+	TArray<uint64> PendingReach;
 	/** Which troffer each pool light shows, so lights stay put while still chosen. */
 	TArray<uint64> SlotFixture;
 };

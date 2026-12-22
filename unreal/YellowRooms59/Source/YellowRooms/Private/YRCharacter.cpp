@@ -9,6 +9,7 @@
 #include "YRPlayerController.h"
 #include "YRSettings.h"
 #include "YRWorldSubsystem.h"
+#include "Mesh/YRRegionMesh.h"
 
 AYRCharacter::AYRCharacter()
 {
@@ -29,7 +30,7 @@ AYRCharacter::AYRCharacter()
 	UCharacterMovementComponent* M = GetCharacterMovement();
 	M->GetNavAgentPropertiesRef().bCanCrouch = true;
 	M->SetCrouchedHalfHeight(55.f);
-	M->MaxStepHeight = 30.f;
+	M->MaxStepHeight = static_cast<float>(yr::mesh::kStepUp * 100.0); // a hole's lid lies within one step (YRRegionMesh.h)
 	M->BrakingDecelerationWalking = 1400.f;
 	M->GroundFriction = 9.f;
 	M->MaxAcceleration = 1200.f;

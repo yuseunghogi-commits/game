@@ -10,7 +10,7 @@ Both are unchanged by this work.
 
 | Item | How |
 |---|---|
-| Spatial core, `Source/YRSpatial` in 5.4 → `Source/YellowRooms/Spatial` here (≈3,200 lines). It covers generation, topology, passages, visibility, residency, director/jobs/commits, phenomena, persistence, lighting rules and serialization. | Byte-identical copy; `Tools/check_core_sync.sh` |
+| Spatial core, `Source/YRSpatial` in 5.4 → `Source/YellowRooms/Spatial` here (≈3,200 lines). It covers generation, topology, passages, visibility, residency, director/jobs/commits, phenomena, persistence, lighting rules and serialization. | Copy, byte-identical except the files listed in `Tools/check_core_sync.sh` |
 | Core tests (24 tests, 3,897 checks), including the Phase 2a regressions | Byte-identical copy as `Tests/Core/CoreTests.cpp` |
 | Coordinate conversion `YRConvert.h` | Copied |
 | Save game (`UYRSaveGame`: seed, world blob, pose) | Copied; save format unchanged |

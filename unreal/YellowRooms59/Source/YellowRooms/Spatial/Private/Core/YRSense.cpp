@@ -39,12 +39,17 @@ std::vector<uint8_t> VisibleRegions(const World& w, const Camera2D& cam, double 
       if (w.occ.SolidAt(x, z)) {
         // The wall face in view belongs to whichever region owns the wall: boundary lines are owned
         // by the region east/south of them, whose floor the ray never reaches. Walk through the
-        // solid in fine steps and mark the region of every solid sample (conservative).
+        // solid in fine steps and mark every region that a solid cell on the way reaches into
+        // (conservative; a cell can straddle a boundary, with the wall on its far side only).
         for (double u = 0; u < kSeenDepth; u += kOcc / 4) {
           const double sx = x + dx * u, sz = z + dz * u;
           if (!w.occ.SolidAt(sx, sz)) break;
-          const int sr = RegionIndexAt(sx, sz);
-          if (sr >= 0) vis[static_cast<size_t>(sr)] = 1;
+          const double cx = (CellOf(sx) - 1) * kOcc - kHalf, cz = (CellOf(sz) - 1) * kOcc - kHalf;
+          for (double ex : {0.001, kOcc - 0.001})
+            for (double ez : {0.001, kOcc - 0.001}) {
+              const int sr = RegionIndexAt(cx + ex, cz + ez);
+              if (sr >= 0) vis[static_cast<size_t>(sr)] = 1;
+            }
         }
         break;
       }
