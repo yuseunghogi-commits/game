@@ -10,8 +10,9 @@ if [ ! -d "$base/Source/YRSpatial" ]; then echo "baseline project not found at $
 #   YRGenerate.*    denser partitions, walls that reach the region edge are kept, a light in every room
 #   YRGeom.cpp      walls that meet end to end, or butt against a wall's side, are joints, not defects
 #   YRSense.cpp     a wall seen across a region edge marks both regions visible
+#   YRDirector.*    halls and pillar zones stay rare however long the level changes
 #   YRLightField.*  new: what each troffer lights and which of them light the view
-x=(-x YRGenerate.h -x YRGenerate.cpp -x YRGeom.cpp -x YRSense.cpp -x YRLightField.h -x YRLightField.cpp)
+x=(-x YRGenerate.h -x YRGenerate.cpp -x YRGeom.cpp -x YRSense.cpp -x YRDirector.h -x YRDirector.cpp -x YRLightField.h -x YRLightField.cpp)
 diff -r "${x[@]}" "$here/Source/YellowRooms/Spatial/Public" "$base/Source/YRSpatial/Public"
 diff -r "${x[@]}" "$here/Source/YellowRooms/Spatial/Private/Core" "$base/Source/YRSpatial/Private/Core"
 cmp "$here/Tests/Core/CoreTests.cpp" "$base/Tests/Core/Main.cpp"

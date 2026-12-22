@@ -123,6 +123,35 @@ TEST(every_room_has_a_troffer) {
   CHECK(narrowNone * 50 <= narrow, "%d of %d corridors have no troffer", narrowNone, narrow);
 }
 
+TEST(variations_stay_rare_while_the_level_changes) {
+  // Halls and pillar zones used to pile up: from 8 or 9 of 64 regions to about 25 in half an hour.
+  const DirectorConfig cfg;
+  for (uint32_t seed : {20190513u, 5u}) {
+    World w;
+    StartInfo s;
+    BuildStartingWorld(w, seed, s);
+    Director d(w, seed ^ 0xA5A5u);
+    Stroller p{w, Rng(seed + 4), s.x, s.z, s.yaw};
+    auto count = [&](Feel f) { int n = 0; for (const RegionState& r : w.regions) n += FeelOf(r.archetype, r.content) == f; return n; };
+    const int halls0 = count(Feel::Hall), pillars0 = count(Feel::Pillars);
+    int halls = halls0, pillars = pillars0, made = 0;
+    for (int f = 0; f < 15 * 60 * 20; ++f) { // 20 minutes
+      p.Step(1.0 / 15);
+      d.Update(1.0 / 15, Camera2D{p.x, p.z, p.yaw, 1.57}, true);
+      for (const WorldEvent& e : d.events)
+        if (e.type == EventType::Commit) {
+          for (int r : e.regions) made += FeelOf(w.Region(r).archetype, w.Region(r).content) != Feel::Rooms;
+          halls = std::max(halls, count(Feel::Hall)); pillars = std::max(pillars, count(Feel::Pillars));
+        }
+      d.events.clear();
+    }
+    std::printf("    seed %u: halls %d at the start, at most %d; pillar zones %d, at most %d; %d commits, %d made a variation\n", seed, halls0, halls, pillars0, pillars, d.commits, made);
+    CHECK(halls <= std::max(halls0, cfg.maxHalls), "halls %d", halls);
+    CHECK(pillars <= std::max(pillars0, cfg.maxPillarZones), "pillar zones %d", pillars);
+    CHECK(made > 0, "variations still come and go");
+  }
+}
+
 TEST(holes_can_be_left_again) {
   CHECK(-mesh::kLidTop <= mesh::kStepUp - 0.05, "a hole is %.2f m deep underfoot, the player steps up %.2f m", -mesh::kLidTop, mesh::kStepUp);
   CHECK(mesh::kLidTop < -mesh::kFloorDepth, "the lid lies below the floor slab");

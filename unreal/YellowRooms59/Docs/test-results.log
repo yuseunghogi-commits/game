@@ -1,73 +1,76 @@
 # Yellow Rooms UE 5.9 - standalone test results (2026-12-22, g++ 13, Release)
 
 == yr_core_tests
-[  OK  ] collision_matches_solids (393 ms)
-[  OK  ] conditional_persistence_follows_its_link (376 ms)
-[  OK  ] determinism_fixed_seed (989 ms)
-[  OK  ] eligibility_rules (200 ms)
-[  OK  ] every_archetype_generates_valid (962 ms)
-[  OK  ] generation_and_world_build_timing (312 ms)
-[  OK  ] jobs_never_commit_against_changed_neighbours (3173 ms)
-[  OK  ] light_pool_never_leaks (433 ms)
-[  OK  ] light_reach_never_crosses_a_wall (348 ms)
-[  OK  ] line_of_sight_and_leak_free_radius_basics (0 ms)
-[  OK  ] long_exploration_stays_coherent (5398 ms)
-[  OK  ] occlusion_is_counted_when_view_is_blocked (426 ms)
-[  OK  ] overlapping_phenomena_combine (197 ms)
-[  OK  ] passage_frames_and_identical_interiors (379 ms)
-[  OK  ] region_edges_are_complete_without_their_owner (821 ms)
-[  OK  ] rotation_alone_never_qualifies (1955 ms)
-[  OK  ] save_and_reload (1013 ms)
-[  OK  ] seam_crossing_carries_pose (198 ms)
-[  OK  ] seen_walls_mark_their_owner_visible (592 ms)
-[  OK  ] starting_layout_is_valid (495 ms)
-[  OK  ] stepped_generation_matches_run (532 ms)
-[  OK  ] streaming_residency (198 ms)
+[  OK  ] collision_matches_solids (412 ms)
+[  OK  ] conditional_persistence_follows_its_link (284 ms)
+[  OK  ] determinism_fixed_seed (963 ms)
+[  OK  ] eligibility_rules (252 ms)
+[  OK  ] every_archetype_generates_valid (632 ms)
+[  OK  ] generation_and_world_build_timing (336 ms)
+[  OK  ] jobs_never_commit_against_changed_neighbours (4261 ms)
+[  OK  ] light_pool_never_leaks (394 ms)
+[  OK  ] light_reach_never_crosses_a_wall (542 ms)
+[  OK  ] line_of_sight_and_leak_free_radius_basics (1 ms)
+[  OK  ] long_exploration_stays_coherent (6568 ms)
+[  OK  ] occlusion_is_counted_when_view_is_blocked (323 ms)
+[  OK  ] overlapping_phenomena_combine (388 ms)
+[  OK  ] passage_frames_and_identical_interiors (419 ms)
+[  OK  ] region_edges_are_complete_without_their_owner (1110 ms)
+[  OK  ] rotation_alone_never_qualifies (1603 ms)
+[  OK  ] save_and_reload (1121 ms)
+[  OK  ] seam_crossing_carries_pose (209 ms)
+[  OK  ] seen_walls_mark_their_owner_visible (410 ms)
+[  OK  ] starting_layout_is_valid (421 ms)
+[  OK  ] stepped_generation_matches_run (470 ms)
+[  OK  ] streaming_residency (310 ms)
 [  OK  ] topology_operations_keep_a_permutation (5 ms)
-[  OK  ] transient_reverts_after_zone_exit_and_large_waits (505 ms)
+[  OK  ] transient_reverts_after_zone_exit_and_large_waits (516 ms)
 
 24 tests, 3892 checks, 0 failed checks (run one test per process)
 
 == yr_mesh_tests
-[  OK  ] buffers_consistent_all_regions (211 ms)
+[  OK  ] buffers_consistent_all_regions (327 ms)
     167148 triangles in the starting world
-[  OK  ] winding_core_and_engine_frame (18 ms)
+[  OK  ] winding_core_and_engine_frame (19 ms)
 [  OK  ] engine_frame_mapping (0 ms)
-[  OK  ] determinism (794 ms)
-[  OK  ] collision_matches_core_solids (35 ms)
-[  OK  ] floor_walkable_holes_lidded (47 ms)
+[  OK  ] determinism (756 ms)
+[  OK  ] collision_matches_core_solids (49 ms)
+[  OK  ] floor_walkable_holes_lidded (40 ms)
     15 arches checked
-[  OK  ] arches_passable_spandrels_solid (1876 ms)
+[  OK  ] arches_passable_spandrels_solid (1866 ms)
     181 stand-in boxes compared
-[  OK  ] edge_standins_match_owner (52 ms)
+[  OK  ] edge_standins_match_owner (35 ms)
 [  OK  ] shell_closes_map (0 ms)
     759 troffers
-[  OK  ] troffers_lenses_and_grid (45 ms)
+[  OK  ] troffers_lenses_and_grid (25 ms)
 [  OK  ] lens_brightness_update (0 ms)
-[  OK  ] ceiling_grid_continuous_across_seams (56 ms)
+[  OK  ] ceiling_grid_continuous_across_seams (35 ms)
 [  OK  ] moving_wall_is_separate (1 ms)
     worst region 3208 triangles, mean 2603
-    building all 64 regions: 29.1 ms (0.46 ms per region, this CPU)
-[  OK  ] world_triangle_budget (852 ms)
+    building all 64 regions: 14.7 ms (0.23 ms per region, this CPU)
+[  OK  ] world_triangle_budget (868 ms)
     8 rebuilt regions checked (8 commits)
-[  OK  ] meshes_follow_reconstruction (618 ms)
+[  OK  ] meshes_follow_reconstruction (370 ms)
 
 15 tests, 10409 checks, 0 failed checks, 0 failed tests
 
 == yr_level_tests
-    33.7 m of interior wall per office region, 82% of room outlines are wall, 83% of rooms at least 70% walled, 119 wall pieces under 1 m
-[  OK  ] planned_walls_are_kept (1624 ms)
+33.7 m of interior wall per office region, 82% of room outlines are wall, 83% of rooms at least 70% walled, 119 wall pieces under 1 m
+[  OK  ] planned_walls_are_kept (1339 ms)
     512 rebuilds: 0 failed, 1.041 attempts each
-[  OK  ] regions_generate_without_retries (5123 ms)
+[  OK  ] regions_generate_without_retries (4443 ms)
     1328 rooms, 0 without a troffer; 284 corridors, 0 without
-[  OK  ] every_room_has_a_troffer (698 ms)
+[  OK  ] every_room_has_a_troffer (608 ms)
+    seed 20190513: halls 5 at the start, at most 5; pillar zones 4, at most 4; 248 commits, 13 made a variation
+    seed 5: halls 5 at the start, at most 5; pillar zones 4, at most 4; 207 commits, 19 made a variation
+[  OK  ] variations_stay_rare_while_the_level_changes (4211 ms)
 [  OK  ] holes_can_be_left_again (0 ms)
-    40 commits, 93% of 759 troffers kept at each, 9721 compared, 0 out of date
-[  OK  ] light_field_stays_right_while_the_level_changes (3499 ms)
+    39 commits, 93% of 759 troffers kept at each, 8997 compared, 0 out of date
+[  OK  ] light_field_stays_right_while_the_level_changes (3932 ms)
     40 poses: 18.6 troffers light the view, 161.6 within 30 m do not, 0 wrongly left out
-[  OK  ] no_light_is_left_out_that_the_player_can_see (367 ms)
+[  OK  ] no_light_is_left_out_that_the_player_can_see (459 ms)
 
-6 tests, 66 checks, 0 failed checks, 0 failed tests
+7 tests, 72 checks, 0 failed checks, 0 failed tests
 
 == yr_asset_tests
 [  OK  ] png_round_trip

@@ -30,7 +30,7 @@ See `Docs/test-results.log`.
 |---|---|---|---|
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
 | `yr_mesh_tests` | 15 | 10,409 | 0 |
-| `yr_level_tests` (new) | 6 | 66 | 0 |
+| `yr_level_tests` (new) | 7 | 72 | 0 |
 | `yr_asset_tests` | 6 | 40 | 0 |
 
 - All four suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
@@ -158,10 +158,14 @@ Checked here with the tests, simulated walks and the browser preview. **None of 
   Walls and floor get more direct light than before (mean +43 % on the default seed). CPU for the light refresh,
   here: 0.6-0.8 ms, worst 3.1 ms. Not measured on a GPU.
 
+- **Halls and pillars piled up.** The phenomena choose those layouts, and an ordinary rebuild never touched them
+  again: from 8-9 of 64 regions at the start to 24-26 after 30 simulated minutes. Now a rebuild makes rooms
+  instead when there are already 5 halls or 3 pillar or arch zones (`DirectorConfig`), and such a layout made by
+  a phenomenon turns back into rooms, out of sight, once it is 4 minutes old. At most one arcade stays for good.
+  After 30 simulated minutes: 6, 6 and 7 of 64 (3 seeds). They still come and go; a test walks 20 minutes on two seeds.
+
 Known and not changed yet:
 
-- The level drifts back to halls and pillars: from 8-9 of 64 regions at the start to 24-26 after 30 simulated
-  minutes (the phenomena choose those layouts, `YRDirector.cpp`).
 - Passages to elsewhere die out over an hour, and a simulated walker rarely or never crosses one.
 
 Pictures: `Docs/preview/plan-walls-before-after.png` (plan) and `Docs/preview/views-new-layout.jpg` (eye level,

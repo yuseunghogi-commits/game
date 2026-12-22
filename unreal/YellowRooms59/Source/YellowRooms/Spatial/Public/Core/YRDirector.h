@@ -48,12 +48,23 @@ const char* EventName(EventType e);
 /** Recipe resulting from all intents due on a region (overlapping phenomena combine). */
 Recipe ComposeIntents(const RegionState& reg, const std::vector<Intent>& intents, Rng& r, Persistence& persistence, std::vector<std::string>& tags);
 
+/** What a region reads as from inside: the ordinary rooms and corridors, or one of the rare variations. */
+enum class Feel : uint8_t { Rooms, Hall, Pillars };
+Feel FeelOf(const std::string& archetype, const RegionContent& content);
+
 struct DirectorConfig {
   double observeEvery = 0.1;   // s
   double phenomenonEvery = 9;  // mean s between phenomenon rolls that succeed
   int maxQueued = 4;
   int stepsPerUpdate = 2;      // generation slices per Update (the game sets this from a time budget)
   double jobTimeout = 25;      // s a prepared job may wait to commit
+  // Halls and pillar or arch zones stay rare however long the level changes: a rebuild that would
+  // exceed these numbers makes rooms instead, and a variation made by a phenomenon settles back into
+  // rooms, out of sight, some time after its life has passed.
+  int maxHalls = 5;
+  int maxPillarZones = 3;
+  int maxPermanent = 1;        // arcades that stay for good
+  double variationLife = 240;  // s
   bool phenomena = true;
   bool ordinary = true;
 };
@@ -94,6 +105,7 @@ private:
   bool Schedule(const PhenomenonDef& d);
   void EnqueueRegions(const std::vector<int>& regions, const std::string& phId, const std::string& def, bool gradual);
   void RunJobs(double dt);
+  void KeepVariationsRare(int region, Recipe& rc, Persistence& persistence, Rng& r) const;
   bool CanCommit(const Job& j) const;
   void Commit(Job& j);
   void Abort(Job& j, const char* why);

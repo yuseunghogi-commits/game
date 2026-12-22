@@ -76,7 +76,7 @@ Recipe ComposeIntents(const RegionState& reg, const std::vector<Intent>& intents
     // light-only and opening-only changes keep the interior, unless something else rebuilds it
     bool other = false;
     for (const Intent& i : intents) if (i.def != "rewire" && i.def != "dim" && i.def != "reshuffle") other = true;
-    if (!other) rc.mods.push_back("keep-interior");
+    if (!other) { rc.mods.push_back("keep-interior"); rc.archetype = reg.archetype; } // the region stays what it was
   }
   if (has("dim")) rc.mods.push_back("dim");
   for (const Intent& i : intents)
@@ -84,6 +84,17 @@ Recipe ComposeIntents(const RegionState& reg, const std::vector<Intent>& intents
   if (reg.content.passages.empty()) rc.passage = "none";
   else { rc.passage = "keep"; rc.passageId = reg.content.passages[0].id; }
   return rc;
+}
+
+Feel FeelOf(const std::string& a, const RegionContent& c) {
+  if (a == "hall" || a == "islands") return Feel::Hall;
+  if (a == "hypostyle" || a == "colonnade" || a == "arcade" || a == "arcade2" || a == "nave") return Feel::Pillars;
+  if (a != "echo") return Feel::Rooms;
+  // a copy reads as what it was copied from
+  if (!c.archWalls.empty() || c.pillars.size() >= 3) return Feel::Pillars;
+  double len = 0;
+  for (const Wall& w : c.walls) len += w.Length();
+  return len < 24 ? Feel::Hall : Feel::Rooms; // with its two border walls; regions of rooms have 40 m and more
 }
 
 // ------------------------------------------------------------------ jobs
@@ -210,6 +221,11 @@ void Director::RollOrdinary() {
     bool queued = false;
     for (const auto& j : jobs_) for (int q : j->regions) if (q == r.index) queued = true;
     if (queued) continue;
+    if (r.persistence == Persistence::Overwritable && FeelOf(r.archetype, r.content) != Feel::Rooms && world.time - r.changedAt > cfg_.variationLife && rng_.Chance(cfg_.observeEvery / 30) && InstantEligible(r, obs)) {
+      EnqueueRegions({r.index}, "settle-" + std::to_string(++jobSeq_), "settle", false);
+      if (static_cast<int>(jobs_.size()) >= cfg_.maxQueued) return;
+      continue;
+    }
     const double salt = (Hash(seed_, static_cast<uint32_t>(r.index), r.version) % 1000) / 1000.0;
     const double p = OrdinaryChance(r, obs, salt) * cfg_.observeEvery;
     if (p <= 0 || !rng_.Chance(p)) continue;
@@ -384,6 +400,7 @@ void Director::RunJobs(double dt) {
               rc.passage = "none";
             }
           if (j->def == "drift") rc.mods.push_back("keep-interior");
+          KeepVariationsRare(r, rc, pers, rr);
           j->recipes[r] = rc;
           j->persistence[r] = pers;
           j->tags[r] = tags;
@@ -436,6 +453,31 @@ void Director::RunJobs(double dt) {
       if (world.time - j.readyAt > cfg_.jobTimeout) { Abort(j, "timeout"); jobs_.erase(jobs_.begin() + static_cast<long>(k)); continue; }
     }
     ++k;
+  }
+}
+
+void Director::KeepVariationsRare(int region, Recipe& rc, Persistence& persistence, Rng& r) const {
+  if (rc.Has("keep-interior")) return;
+  const Feel f = FeelOf(rc.archetype, rc.source);
+  if (f == Feel::Rooms) return;
+  int same = 0, permanent = 0;
+  for (const RegionState& o : world.regions) {
+    if (o.index == region) continue;
+    Feel g = FeelOf(o.archetype, o.content);
+    // a region that is being rebuilt counts as what it will be (this job's own later regions follow)
+    for (const auto& q : jobs_) {
+      const auto it = q->recipes.find(o.index);
+      if (it != q->recipes.end() && !it->second.Has("keep-interior")) g = FeelOf(it->second.archetype, it->second.source);
+    }
+    same += g == f;
+    permanent += o.persistence == Persistence::Permanent;
+  }
+  if (same >= (f == Feel::Hall ? cfg_.maxHalls : cfg_.maxPillarZones)) {
+    rc.archetype = r() < 0.55 ? "office" : "dense";
+    rc.hasSource = false;
+    persistence = Persistence::Ordinary;
+  } else if (persistence == Persistence::Permanent && permanent >= cfg_.maxPermanent) {
+    persistence = Persistence::Overwritable;
   }
 }
 
