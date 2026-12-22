@@ -33,9 +33,9 @@ See `Docs/test-results.log`.
 |---|---|---|---|
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
 | `yr_mesh_tests` (Level 0) | 15 | 11,433 | 0 |
-| `yr_level_tests` (Level 0) | 7 | 72 | 0 |
+| `yr_level_tests` (Level 0) | 8 | 454 | 0 |
 | `yr_level1_tests` (Level 1) | 9 | 78,130 | 0 |
-| `yr_level1_mesh_tests` (Level 1) | 13 | 36,954 | 0 |
+| `yr_level1_mesh_tests` (Level 1) | 14 | 36,961 | 0 |
 | `yr_asset_tests` | 8 | 394 | 0 |
 
 - All six suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
@@ -129,6 +129,25 @@ light choice and light values in a small ray tracer (direct light only, like the
 brightness factor for the troffers was fitted to a real screenshot; after that eight sampled areas differ by 6.5
 of 255 on average. The fill light itself has not been compared with UE. It costs the same as before: the two
 lights were already on.
+
+## Light at the foot of walls
+
+Found in the pictures drawn here: a bright line or patch at the bottom of a wall, with no lamp on that side.
+
+- **Cause.** The floor-bounce light casts no shadow. Its radius was chosen so that it stayed within the troffer's
+  leak-free radius at the *ceiling*. A sphere that wide at the ceiling is wider near the floor, so it lit the foot
+  of walls in the next room. Both levels had it: 61,370 cells (0.2 m) behind walls got more than 2 % of its strength
+  in the Level 0 sample (every second troffer), 13,019 in Level 1.
+- **Fix.** The light is now a spot light: a cone from just above the floor that reaches the leak-free radius at the
+  ceiling and is narrower below (`yr::BounceFor`). No cell behind a wall gets any of it, at any height, in either
+  level. A test in each level's suite checks that; four deliberate faults were planted and caught.
+- **Look.** In seven views drawn here (`Docs/preview/bounce-fix.jpg` shows two), ceilings keep their brightness (within
+  0.6 of 255 in Level 0). The bottom third of the picture is 3-9 of 255 darker in Level 0: the lower walls get no
+  bounce any more.
+- **To check in UE.** Not built or seen there. A spot light's strength is set in candela, the old light's in lumens. The
+  lumens showed about twice as bright on screen as they should, so the candela value is raised to match
+  (`RectLightGain` in `YRWorldSubsystem.cpp`). That is an estimate from one screenshot. If ceilings come out too
+  bright or too dark, change *Bounce Fraction* (and *Tube Bounce Fraction*).
 
 ## Level fixes (audit of the start level)
 
@@ -331,7 +350,8 @@ the look.
    - across passage seams (F3 counts `seams`);
    - checking that you never fall, never pass through a wall, and never see a hole in a long view
      (boundary stand-ins).
-6. Look for light leaking through walls next to dark rooms. Check the cost with `stat gpu` and
+6. Look for light leaking through walls next to dark rooms, above all at the foot of walls, and check that ceilings
+   are about as bright as before (see "Light at the foot of walls"). Check the cost with `stat gpu` and
    `stat unit`, and tune `LightBudget` and `ShadowedLights`.
 7. F5, walk away, F9: you should reappear on the floor with the same surroundings.
 8. Level 1: *Start Level* = Level 1, Play. You start in a parking aisle between columns C11 and D11. Look for: a

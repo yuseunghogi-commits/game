@@ -19,6 +19,23 @@ uint64_t Window(const uint64_t* row, int words, int bit) {
 }
 } // namespace
 
+double BounceCone::Share(double r, double up) const {
+  const double d2 = r * r + up * up;
+  if (!On() || up <= 0 || d2 >= reach * reach) return 0;
+  const double edge = std::cos(outer), f = std::clamp((up / std::sqrt(d2) - edge) / (std::cos(inner) - edge), 0.0, 1.0);
+  const double q = d2 / (reach * reach), fade = 1 - q * q;
+  return f * f * fade * fade;
+}
+
+BounceCone BounceFor(double planR, double rise) {
+  BounceCone c;
+  if (planR < 0.3 || rise <= 0) return c; // no more than a spot on the ceiling
+  c.outer = std::atan2(planR, rise);
+  c.inner = 0.8 * c.outer; // a soft edge where it crosses a wall
+  c.reach = std::hypot(planR, rise);
+  return c;
+}
+
 void LightField::Changed(const World& w, const std::vector<int>& regions) {
   for (auto it = known_.begin(); it != known_.end();) {
     const int own = TrofferRegion(it->first);

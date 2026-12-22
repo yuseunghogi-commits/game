@@ -33,6 +33,13 @@ namespace
 {
 	/** Below this the player has fallen out of the world (the deepest hole floor is at -160 cm). */
 	constexpr double kFallLimitCm = -300.0;
+	/**
+	 * How much brighter a rect light set in lumens showed in UE 5.9 than lumens / pi in candela. Fitted
+	 * to a screenshot: 2.6 in all, of which 1.25 is taken to be exposure, the same for every light.
+	 * The bounce is a spot light set in candela; this keeps it level with the troffers. An estimate
+	 * until seen in UE: if ceilings come out too bright or too dark, change Bounce Fraction.
+	 */
+	constexpr double RectLightGain = 2.6 / 1.25;
 	double Ms(double Since) { return (FPlatformTime::Seconds() - Since) * 1000.0; }
 }
 
@@ -601,22 +608,23 @@ void UYRWorldSubsystem::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds
 		if (!I)
 		{
 			Rig->SetLight(K, false, FVector::ZeroVector, 0, 0, FLinearColor::White, true);
-			Rig->SetBounce(K, false, FVector::ZeroVector, 0, 0, FLinearColor::White, true);
+			Rig->SetBounce(K, false, FVector::ZeroVector, 0, 0, 0, 0, FLinearColor::White);
 			continue;
 		}
 		const FLinearColor Colour = bHall ? FLinearColor(0.93f, 1.f, 0.95f) : FLinearColor::LerpUsingHSV(FLinearColor(1.f, 0.97f, 0.88f), FLinearColor(1.f, 0.90f, 0.72f), I->Warmth);
 		Rig->SetLight(K, true, I->Where, static_cast<float>(S.radius * YRConv::M), Lumens * I->Bright, Colour, I->bAlongX);
 
-		// floor bounce: unshadowed, so its reach across the ceiling is held to the leak-free radius
+		// floor bounce: unshadowed, so it is a cone that at no height leaves the leak-free radius,
 		// even when the troffer's own light is a shadowed one allowed past walls
 		// (worked out now if need be: a guess here would show as the ceiling changing a moment later)
 		const yr::TrofferReach* Reach = LightField.Get(World, S.key);
 		const double PlanM = FMath::Min(S.radius, Reach ? Reach->leakR : 0.0);
-		const double RiseM = Level.height - Cfg.BounceHeightCm / YRConv::M;
-		const double ReachCm = FMath::Sqrt(PlanM * PlanM + RiseM * RiseM) * YRConv::M;
+		const yr::BounceCone Cone = yr::BounceFor(PlanM, Level.height - Cfg.BounceHeightCm / YRConv::M);
+		const double Candela = Lumens * I->Bright * BounceShare * yr::kBounceCandelaPerLumen * RectLightGain;
 		const FVector Low(I->Where.X, I->Where.Y, Cfg.BounceHeightCm);
 		const FLinearColor Floor = Colour * (bHall ? FLinearColor(1.f, 0.97f, 0.90f) : FLinearColor(1.f, 0.86f, 0.66f)); // concrete or carpet
-		Rig->SetBounce(K, BounceShare > 0.f, Low, static_cast<float>(ReachCm), Lumens * I->Bright * BounceShare, Floor, I->bAlongX);
+		Rig->SetBounce(K, Cone.On(), Low, static_cast<float>(FMath::RadiansToDegrees(Cone.inner)), static_cast<float>(FMath::RadiansToDegrees(Cone.outer)),
+			static_cast<float>(Cone.reach * YRConv::M), static_cast<float>(Candela), Floor);
 	}
 	UpdateSound(NearLit);
 }

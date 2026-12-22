@@ -1,106 +1,108 @@
-# Yellow Rooms UE 5.9 - standalone test results (2026-12-22, g++ 13, Release)
+# Yellow Rooms UE 5.9 - standalone test results (2026-12-23, g++ 13, Release)
 
 == yr_core_tests
-[  OK  ] collision_matches_solids (615 ms)
-[  OK  ] conditional_persistence_follows_its_link (561 ms)
-[  OK  ] determinism_fixed_seed (1339 ms)
-[  OK  ] eligibility_rules (578 ms)
-[  OK  ] every_archetype_generates_valid (442 ms)
-    world build 322.7 ms; 4-region tx 30.63 ms in 40 steps (worst step 4.56 ms) [CPU, this container]
-[  OK  ] generation_and_world_build_timing (354 ms)
+[  OK  ] collision_matches_solids (483 ms)
+[  OK  ] conditional_persistence_follows_its_link (348 ms)
+[  OK  ] determinism_fixed_seed (904 ms)
+[  OK  ] eligibility_rules (404 ms)
+[  OK  ] every_archetype_generates_valid (887 ms)
+    world build 411.8 ms; 4-region tx 56.34 ms in 40 steps (worst step 6.60 ms) [CPU, this container]
+[  OK  ] generation_and_world_build_timing (468 ms)
     14 simulated min: commits=297, aborts for a changed neighbour=8, commits leaving a defect=0
-[  OK  ] jobs_never_commit_against_changed_neighbours (3072 ms)
+[  OK  ] jobs_never_commit_against_changed_neighbours (4004 ms)
     25 points: 636 lights on (36 unshadowed, 36 of them cut short), 0 leaking, 0 moved on a repeat pass
-[  OK  ] light_pool_never_leaks (341 ms)
-    273 troffers: mean leak-free radius 1.55 m, 0 at the full 7 m; worst overshoot 0.000 m; 0.080 ms per radius [CPU] (check 184 ms)
-[  OK  ] light_reach_never_crosses_a_wall (567 ms)
+[  OK  ] light_pool_never_leaks (385 ms)
+    273 troffers: mean leak-free radius 1.55 m, 0 at the full 7 m; worst overshoot 0.000 m; 0.044 ms per radius [CPU] (check 208 ms)
+[  OK  ] light_reach_never_crosses_a_wall (554 ms)
     wall at 2 m (0.15 thick): leak-free radius 2.10 m
-[  OK  ] line_of_sight_and_leak_free_radius_basics (0 ms)
-    20 min: commits=518 aborts=19 phenomena=69 teleports=0 blocked=579 stuckFrames=0  cpu 5088 ms (0.071 ms/frame)
+[  OK  ] line_of_sight_and_leak_free_radius_basics (1 ms)
+    20 min: commits=518 aborts=19 phenomena=69 teleports=0 blocked=579 stuckFrames=0  cpu 5611 ms (0.078 ms/frame)
     t=1200.0 region=18 zone=904 jobs=1 pending=0 commits=518 aborts=19 fired=69 topo=v22
-[  OK  ] long_exploration_stays_coherent (5301 ms)
+[  OK  ] long_exploration_stays_coherent (6036 ms)
     occlusions after a sidestep: 3
-[  OK  ] occlusion_is_counted_when_view_is_blocked (377 ms)
-[  OK  ] overlapping_phenomena_combine (333 ms)
-[  OK  ] passage_frames_and_identical_interiors (310 ms)
+[  OK  ] occlusion_is_counted_when_view_is_blocked (201 ms)
+[  OK  ] overlapping_phenomena_combine (210 ms)
+[  OK  ] passage_frames_and_identical_interiors (539 ms)
     16665 solid boundary samples: 16665 drawn only by a neighbour's line (needs the stand-in), 0 uncovered
-[  OK  ] region_edges_are_complete_without_their_owner (690 ms)
-[  OK  ] rotation_alone_never_qualifies (1717 ms)
-[  OK  ] save_and_reload (548 ms)
-[  OK  ] seam_crossing_carries_pose (610 ms)
+[  OK  ] region_edges_are_complete_without_their_owner (776 ms)
+[  OK  ] rotation_alone_never_qualifies (1623 ms)
+[  OK  ] save_and_reload (715 ms)
+[  OK  ] seam_crossing_carries_pose (342 ms)
     120 poses, 2520 wall hits, 0 hits whose owner was not visible
-[  OK  ] seen_walls_mark_their_owner_visible (243 ms)
+[  OK  ] seen_walls_mark_their_owner_visible (551 ms)
     archetypes=8 walls=864 fixtures=714 pillars=13 archWalls=1 holes=1 passages=9
-[  OK  ] starting_layout_is_valid (377 ms)
-[  OK  ] stepped_generation_matches_run (230 ms)
+[  OK  ] starting_layout_is_valid (253 ms)
+[  OK  ] stepped_generation_matches_run (453 ms)
     active=1 visible=4 preload=22 dormant=37
-[  OK  ] streaming_residency (318 ms)
+[  OK  ] streaming_residency (270 ms)
 [  OK  ] topology_operations_keep_a_permutation (16 ms)
-[  OK  ] transient_reverts_after_zone_exit_and_large_waits (365 ms)
+[  OK  ] transient_reverts_after_zone_exit_and_large_waits (321 ms)
 
 24 tests, 3892 checks, 0 failed checks, 0 failed tests
 
 == yr_mesh_tests
-[  OK  ] buffers_consistent_all_regions (655 ms)
+[  OK  ] buffers_consistent_all_regions (597 ms)
     167148 triangles in the starting world
-[  OK  ] winding_core_and_engine_frame (29 ms)
+[  OK  ] winding_core_and_engine_frame (57 ms)
 [  OK  ] engine_frame_mapping (0 ms)
-[  OK  ] determinism (695 ms)
-[  OK  ] collision_matches_core_solids (45 ms)
-[  OK  ] floor_walkable_holes_lidded (59 ms)
+[  OK  ] determinism (1109 ms)
+[  OK  ] collision_matches_core_solids (32 ms)
+[  OK  ] floor_walkable_holes_lidded (33 ms)
     15 arches checked
-[  OK  ] arches_passable_spandrels_solid (1777 ms)
+[  OK  ] arches_passable_spandrels_solid (1742 ms)
     181 stand-in boxes compared
-[  OK  ] edge_standins_match_owner (29 ms)
+[  OK  ] edge_standins_match_owner (33 ms)
 [  OK  ] shell_closes_map (0 ms)
     759 troffers
-[  OK  ] troffers_lenses_and_grid (22 ms)
+[  OK  ] troffers_lenses_and_grid (24 ms)
 [  OK  ] lens_brightness_update (0 ms)
-[  OK  ] ceiling_grid_continuous_across_seams (31 ms)
+[  OK  ] ceiling_grid_continuous_across_seams (29 ms)
 [  OK  ] moving_wall_is_separate (1 ms)
     worst region 3208 triangles, mean 2603
-    building all 64 regions: 13.4 ms (0.21 ms per region, this CPU)
-[  OK  ] world_triangle_budget (702 ms)
+    building all 64 regions: 16.9 ms (0.26 ms per region, this CPU)
+[  OK  ] world_triangle_budget (663 ms)
     8 rebuilt regions checked (8 commits)
-[  OK  ] meshes_follow_reconstruction (436 ms)
+[  OK  ] meshes_follow_reconstruction (513 ms)
 
 15 tests, 11433 checks, 0 failed checks, 0 failed tests
 
 == yr_level_tests
     33.7 m of interior wall per office region, 82% of room outlines are wall, 83% of rooms at least 70% walled, 119 wall pieces under 1 m
-[  OK  ] planned_walls_are_kept (1193 ms)
+[  OK  ] planned_walls_are_kept (1744 ms)
     512 rebuilds: 0 failed, 1.041 attempts each
-[  OK  ] regions_generate_without_retries (4230 ms)
+[  OK  ] regions_generate_without_retries (4998 ms)
     1328 rooms, 0 without a troffer; 284 corridors, 0 without
-[  OK  ] every_room_has_a_troffer (778 ms)
+[  OK  ] every_room_has_a_troffer (1021 ms)
     seed 20190513: halls 5 at the start, at most 5; pillar zones 4, at most 4; 248 commits, 13 made a variation
     seed 5: halls 5 at the start, at most 5; pillar zones 4, at most 4; 207 commits, 19 made a variation
-[  OK  ] variations_stay_rare_while_the_level_changes (3677 ms)
+[  OK  ] variations_stay_rare_while_the_level_changes (6551 ms)
 [  OK  ] holes_can_be_left_again (0 ms)
     39 commits, 93% of 759 troffers kept at each, 8997 compared, 0 out of date
-[  OK  ] light_field_stays_right_while_the_level_changes (2474 ms)
+[  OK  ] light_field_stays_right_while_the_level_changes (2706 ms)
+    379 troffers, 379 with floor light; of 688398 cells behind walls 0 get some (strongest 0.0000 of full), 61370 did before
+[  OK  ] floor_light_stays_on_its_own_side_of_walls (1060 ms)
     40 poses: 18.6 troffers light the view, 161.6 within 30 m do not, 0 wrongly left out
-[  OK  ] no_light_is_left_out_that_the_player_can_see (351 ms)
+[  OK  ] no_light_is_left_out_that_the_player_can_see (409 ms)
 
-7 tests, 72 checks, 0 failed checks, 0 failed tests
+8 tests, 454 checks, 0 failed checks, 0 failed tests
 
 == yr_level1_tests
     seed 5: 373 commits, 395 regions rebuilt, 0 in view, at most 8 not as built, 19 with other walls at the end, 9 kinds of phenomena; 16 places reached, 5 seams crossed
-[  OK  ] another_building_changes_as_safely (7664 ms)
+[  OK  ] another_building_changes_as_safely (6633 ms)
     8 crossings, 4 of them turn the player round
-[  OK  ] passages_lead_elsewhere (228 ms)
-    600 rebuilds, 1.01 attempts each, the slowest 4.4 ms
-[  OK  ] rebuilds_never_fail_or_cut_off (1944 ms)
-[  OK  ] same_seed_same_building (929 ms)
-[  OK  ] saves_keep_the_level (712 ms)
+[  OK  ] passages_lead_elsewhere (131 ms)
+    600 rebuilds, 1.01 attempts each, the slowest 5.2 ms
+[  OK  ] rebuilds_never_fail_or_cut_off (2020 ms)
+[  OK  ] same_seed_same_building (598 ms)
+[  OK  ] saves_keep_the_level (494 ms)
     40 worlds, 3.2 passages each; at most 0.0% of the floor is shut in behind crates
-[  OK  ] start_worlds_are_whole (7382 ms)
+[  OK  ] start_worlds_are_whole (6621 ms)
     300 plans, 19% storage on average
-[  OK  ] the_plan_covers_the_building (9 ms)
+[  OK  ] the_plan_covers_the_building (8 ms)
     seed 20190513: 377 commits, 391 regions rebuilt, 0 in view, at most 5 not as built, 15 with other walls at the end, 9 kinds of phenomena; 17 places reached, 10 seams crossed
-[  OK  ] the_structure_stays_while_the_level_changes (8139 ms)
+[  OK  ] the_structure_stays_while_the_level_changes (6522 ms)
     250 commits, at most 3 of 72 regions not as built, back to normal 9 times
-[  OK  ] what_varies_stays_rare (2890 ms)
+[  OK  ] what_varies_stays_rare (3155 ms)
 
 9 tests, 78130 checks, 0 failed checks, 0 failed tests
 
@@ -109,31 +111,33 @@
     seed 7: 117402 triangles, at most 3172 in a region
     seed 4242: 120536 triangles, at most 3400 in a region
     rebuilt: 120492 triangles, at most 3128 in a region
-[  OK  ] buffers_and_surfaces (1126 ms)
-[  OK  ] collision_matches_the_building (1128 ms)
+[  OK  ] buffers_and_surfaces (953 ms)
+[  OK  ] collision_matches_the_building (849 ms)
     472 columns read, 36 with a wrong number, e.g. L8
-[  OK  ] column_numbers (706 ms)
-    a region takes 0.07 ms on average, 0.14 ms at most
-[  OK  ] deterministic_and_quick (618 ms)
+[  OK  ] column_numbers (1139 ms)
+    a region takes 0.09 ms on average, 0.21 ms at most
+[  OK  ] deterministic_and_quick (932 ms)
     89 stand-in buffers compared
-[  OK  ] edge_standins_match_owner (873 ms)
+[  OK  ] edge_standins_match_owner (702 ms)
     110 locked doors
-[  OK  ] fake_doors_and_pipes_in_place (778 ms)
-[  OK  ] floor_and_slab_closed (927 ms)
+[  OK  ] fake_doors_and_pipes_in_place (872 ms)
+[  OK  ] floor_and_slab_closed (835 ms)
+    85 tubes, 85 with floor light; of 310198 cells behind walls 0 get some (strongest 0.0000 of full), 13019 did before
+[  OK  ] floor_light_stays_on_its_own_side_of_walls (1813 ms)
     seed 20190513: 47 openings between areas
     seed 7: 44 openings between areas
     seed 4242: 36 openings between areas
     rebuilt: 42 openings between areas
-[  OK  ] heads_close_every_wall_line (986 ms)
-    85 lit tubes, at most 16 light what is in view; reach 1.02 ms, look 3.87 ms at most
-[  OK  ] light_pool_covers_the_view (1072 ms)
-[  OK  ] nothing_in_the_way_is_a_ghost (851 ms)
+[  OK  ] heads_close_every_wall_line (1015 ms)
+    85 lit tubes, at most 16 light what is in view; reach 1.03 ms, look 1.74 ms at most
+[  OK  ] light_pool_covers_the_view (1051 ms)
+[  OK  ] nothing_in_the_way_is_a_ghost (770 ms)
     16 passages, 9 turned round, 972 vertices inside each
-[  OK  ] passages_alike_inside (909 ms)
-[  OK  ] shell_closes_map (815 ms)
-[  OK  ] tubes_and_lenses (824 ms)
+[  OK  ] passages_alike_inside (679 ms)
+[  OK  ] shell_closes_map (1074 ms)
+[  OK  ] tubes_and_lenses (1001 ms)
 
-13 tests, 36954 checks, 0 failed checks, 0 failed tests
+14 tests, 36961 checks, 0 failed checks, 0 failed tests
 
 == yr_asset_tests
 [  OK  ] png_round_trip

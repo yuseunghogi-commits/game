@@ -26,6 +26,28 @@ struct TrofferReach {
   std::array<uint64_t, 2 * kSide> bits{};
 };
 
+/**
+ * The light a troffer's floor sends back up: a cone from a point just above the floor. It casts no
+ * shadow, so its shape alone must keep it off what lies behind walls. Where it meets the ceiling it
+ * is as wide as the troffer's leak-free radius, and lower down it is narrower. (A sphere that wide
+ * at the ceiling is wider near the floor: it lit the foot of walls in the next room.)
+ */
+struct BounceCone {
+  double outer = 0;  // half angle where the light ends (rad); 0 = no light
+  double inner = 0;  // half angle up to which it is at full strength
+  double reach = 0;  // attenuation radius (m)
+  bool On() const { return outer > 0; }
+  /** Share of the full strength that arrives `r` m to the side and `up` m above the light, as UE fades a spot light. */
+  double Share(double r, double up) const;
+};
+/** `planR`: how far to the side it may go; `rise`: from the light to the ceiling (m). */
+BounceCone BounceFor(double planR, double rise);
+/**
+ * Strength straight up (cd) per lumen sent back up. With it the ceiling is as bright as under the
+ * 2.4 x 1.6 m patch that was there before: a Lambert patch gives 1/pi, less 17 % for its size.
+ */
+constexpr double kBounceCandelaPerLumen = 0.83 / 3.14159265358979323846;
+
 class LightField {
 public:
   /** `reach`: how far a troffer's light goes (m), at most 11. */

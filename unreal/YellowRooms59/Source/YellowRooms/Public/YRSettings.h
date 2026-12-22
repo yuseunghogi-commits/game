@@ -53,8 +53,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting") float ExposureEV100 = 6.5f;
 	/**
 	 * Light the carpet sends back up, as a fraction of the troffer's flux. Each pool light gets a
-	 * companion: an unshadowed rect light under the troffer facing up, standing in for the floor
-	 * bounce. It lights the ceiling whether or not Lumen sees the procedural meshes (in the first
+	 * companion: an unshadowed spot light under the troffer facing up, standing in for the floor
+	 * bounce. Its cone never reaches past a wall (yr::BounceFor). It lights the ceiling whether or not Lumen sees the procedural meshes (in the first
 	 * UE 5.9 run it did not, and the ceiling was black). 0 turns the companions off.
 	 */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "0", ClampMax = "1")) float BounceFraction = 0.3f;

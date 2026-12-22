@@ -2,6 +2,7 @@
 
 #include "Components/DirectionalLightComponent.h"
 #include "Components/RectLightComponent.h"
+#include "Components/SpotLightComponent.h"
 
 AYRLightRig::AYRLightRig()
 {
@@ -31,17 +32,13 @@ void AYRLightRig::CreatePool(int32 Count, int32 Shadowed, float RadiusCm, const 
 		L->RegisterComponent();
 		Lights.Add(L);
 
-		// the floor bounce: a broad, soft, unshadowed patch facing up. Barn doors fully open (angle 90,
-		// length 0): at angle 0 they would collimate it into a beam with a hard edge on the walls.
-		// Its radius is held to the troffer's leak-free reach (UpdateLights).
-		URectLightComponent* B = NewObject<URectLightComponent>(this);
+		// the floor bounce: an unshadowed cone facing up (pitch +90 points +X up), as wide at the
+		// ceiling as the troffer's leak-free reach and narrower below (UpdateLights). In candela, a
+		// spot light's brightness does not depend on its cone angle.
+		USpotLightComponent* B = NewObject<USpotLightComponent>(this);
 		B->SetupAttachment(RootComponent);
 		B->SetMobility(EComponentMobility::Movable);
-		B->SetIntensityUnits(ELightUnits::Lumens);
-		B->SetSourceWidth(240.f);
-		B->SetSourceHeight(160.f);
-		B->SetBarnDoorAngle(90.f);
-		B->SetBarnDoorLength(0.f);
+		B->SetIntensityUnits(ELightUnits::Candelas);
 		B->SetAttenuationRadius(RadiusCm);
 		B->SetCastShadows(false);
 		B->SetSpecularScale(0.f);
@@ -65,15 +62,20 @@ void AYRLightRig::SetLight(int32 K, bool bOn, const FVector& Where, float Radius
 	if (!L->IsVisible()) L->SetVisibility(true);
 }
 
-void AYRLightRig::SetBounce(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, bool bAlongX)
+void AYRLightRig::SetBounce(int32 K, bool bOn, const FVector& Where, float InnerDeg, float OuterDeg, float RadiusCm, float Candela, const FLinearColor& Colour)
 {
 	if (!Bounce.IsValidIndex(K)) return;
-	URectLightComponent* L = Bounce[K];
-	if (!bOn || Lumens <= 0.f) { if (L->IsVisible()) L->SetVisibility(false); return; }
-	// pitch +90 points +X up; the long side follows the troffer as in SetLight
-	L->SetWorldLocationAndRotation(Where, FRotator(90.f, bAlongX ? 90.f : 0.f, 0.f));
+	USpotLightComponent* L = Bounce[K];
+	if (!bOn || Candela <= 0.f) { if (L->IsVisible()) L->SetVisibility(false); return; }
+	L->SetWorldLocationAndRotation(Where, FRotator(90.f, 0.f, 0.f));
+	if (!FMath::IsNearlyEqual(L->OuterConeAngle, OuterDeg, 0.01f) || !FMath::IsNearlyEqual(L->InnerConeAngle, InnerDeg, 0.01f))
+	{
+		L->InnerConeAngle = InnerDeg;
+		L->OuterConeAngle = OuterDeg;
+		L->MarkRenderStateDirty();
+	}
 	L->SetAttenuationRadius(RadiusCm);
-	L->SetIntensity(Lumens);
+	L->SetIntensity(Candela);
 	L->SetLightColor(Colour);
 	if (!L->IsVisible()) L->SetVisibility(true);
 }

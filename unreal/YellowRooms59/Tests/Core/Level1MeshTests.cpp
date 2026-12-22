@@ -445,6 +445,49 @@ TEST(fake_doors_and_pipes_in_place) {
   CHECK(inside == 0, "%d samples of pipes or beams inside a closed room or passage", inside);
 }
 
+/** Free cells a troffer cannot see: the most of its floor light that arrives there at any height, with the cone and with the sphere used before. */
+struct Behind { int cells = 0, lit = 0, litBefore = 0; double most = 0; };
+static void AddBehind(const World& w, const Fixture& f, double fullR, double ceiling, Behind& b) {
+  const double low = 0.1, rise = ceiling - low, plan = std::min(fullR, LeakFreeRadius(w.occ, f.x, f.z, fullR));
+  const BounceCone cone = BounceFor(plan, rise);
+  const int n = static_cast<int>(std::ceil(std::hypot(fullR, rise) / kOcc)), ci = CellOf(f.x), cj = CellOf(f.z);
+  for (int v = -n; v <= n; ++v)
+    for (int u = -n; u <= n; ++u) {
+      if (w.occ.At(ci + u, cj + v)) continue;
+      const double x = (ci + u - 1 + 0.5) * kOcc - kHalf, z = (cj + v - 1 + 0.5) * kOcc - kHalf, r = std::hypot(x - f.x, z - f.z);
+      if (r >= std::hypot(fullR, rise) || LineOfSight(w.occ, f.x, f.z, x, z)) continue;
+      ++b.cells;
+      double now = 0, before = 0;
+      for (double up = 0.05; up < rise; up += 0.1) {
+        now = std::max(now, cone.Share(r, up));
+        const double q = (r * r + up * up) / (plan * plan + rise * rise);
+        if (q < 1) before = std::max(before, (1 - q * q) * (1 - q * q));
+      }
+      b.most = std::max(b.most, now);
+      b.lit += now > 0.02;
+      b.litBefore += before > 0.02;
+    }
+}
+
+TEST(floor_light_stays_on_its_own_side_of_walls) {
+  const World& w = Samples()[3].w;
+  const double ceiling = LevelOf(w).height;
+  Behind b;
+  int tubes = 0, on = 0;
+  for (const RegionState& reg : w.regions) {
+    for (const Fixture& f : AllFixtures(reg.content)) {
+      if (f.off || w.occ.SolidAt(f.x, f.z)) continue;
+      ++tubes;
+      on += BounceFor(LeakFreeRadius(w.occ, f.x, f.z, 11.0), ceiling - 0.1).On();
+      AddBehind(w, f, 11.0, ceiling, b);
+    }
+  }
+  std::printf("    %d tubes, %d with floor light; of %d cells behind walls %d get some (strongest %.4f of full), %d did before\n", tubes, on, b.cells, b.lit, b.most, b.litBefore);
+  CHECK(b.lit == 0, "%d cells behind walls lit from the floor, up to %.3f of full strength", b.lit, b.most);
+  CHECK(b.litBefore > 1000, "the check would have caught the light used before (%d cells)", b.litBefore);
+  CHECK(on * 100 >= tubes * 97, "%d of %d tubes light the ceiling", on, tubes);
+}
+
 /** The game's 40 lights, 11 m of reach and 40 m of view are enough for Level 1, and cheap to work out. */
 TEST(light_pool_covers_the_view) {
   const World& w = Samples()[3].w;

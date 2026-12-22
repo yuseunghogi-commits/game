@@ -9,6 +9,7 @@
 #include "YRLightRig.generated.h"
 
 class URectLightComponent;
+class USpotLightComponent;
 class UDirectionalLightComponent;
 
 UCLASS(NotPlaceable)
@@ -25,13 +26,16 @@ public:
 	void SetLight(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, bool bAlongX);
 	/** Even fill from two unshadowed directional lights (created once; Lux 0 creates none). */
 	void CreateAmbient(float Lux, const FLinearColor& Colour);
-	/** Place the floor-bounce companion of light `K` (an upward rect light at `Where`), or switch it off. */
-	void SetBounce(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, bool bAlongX);
+	/**
+	 * Place the floor-bounce companion of light `K` (an upward spot light at `Where`), or switch it off.
+	 * Half angles in degrees. It casts no shadow: its cone must stay clear of walls (yr::BounceFor).
+	 */
+	void SetBounce(int32 K, bool bOn, const FVector& Where, float InnerDeg, float OuterDeg, float RadiusCm, float Candela, const FLinearColor& Colour);
 	int32 NumOn() const;
 
 private:
 	UPROPERTY() TArray<TObjectPtr<URectLightComponent>> Lights;
-	UPROPERTY() TArray<TObjectPtr<URectLightComponent>> Bounce;
+	UPROPERTY() TArray<TObjectPtr<USpotLightComponent>> Bounce;
 	UPROPERTY() TArray<TObjectPtr<UDirectionalLightComponent>> Ambient;
 	int32 ShadowedCount = 0;
 };
