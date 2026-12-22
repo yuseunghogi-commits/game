@@ -19,6 +19,7 @@
 | Reconstruction, phenomena | commits and phenomena **seen in UE** as F3 counters; the visible result has not been checked |
 | Door-and-corridor layout, corridor lights, steady ceiling light, shallow holes | **verified here** (see "Level fixes" below); not seen yet |
 | Non-Euclidean seams | core **verified here**; never crossed in UE (`seams 0`) |
+| Level 1 layout | **verified here** as data (see "Level 1" below). No meshes, materials, light or way in yet: not visible in the game |
 | Save/load, sound playback, unlit section, automation tests | not seen yet |
 | Performance on an integrated GPU | **too slow**: see "GPU cost" below |
 
@@ -30,12 +31,13 @@ See `Docs/test-results.log`.
 |---|---|---|---|
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
 | `yr_mesh_tests` | 15 | 10,409 | 0 |
-| `yr_level_tests` (new) | 7 | 72 | 0 |
+| `yr_level_tests` (Level 0) | 7 | 72 | 0 |
+| `yr_level1_tests` (Level 1) | 9 | 78,130 | 0 |
 | `yr_asset_tests` | 6 | 40 | 0 |
 
-- All four suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
+- All five suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
 - The mesher and generator are also clean under `-Wconversion -Wfloat-conversion`.
-- The mesher, asset and level suites pass under AddressSanitizer + UndefinedBehaviorSanitizer (g++).
+- The mesher, asset and both level suites pass under AddressSanitizer + UndefinedBehaviorSanitizer (g++).
 - **Mesher facts checked over all 64 regions** (several seeds where noted):
   - every triangle faces along its normal, in the core frame and after `EngineFrame`;
   - every core solid sample is inside a collision box, and no collision stands where the occupancy
@@ -171,6 +173,30 @@ Known and not changed yet:
 Pictures: `Docs/preview/plan-walls-before-after.png` (plan) and `Docs/preview/views-new-layout.jpg` (eye level,
 browser preview with stand-in lights; its dark ceiling is the preview's, not the game's).
 
+## Level 1: the layout
+
+The core can now hold more than one level, and Level 1's layout is built on it (`YRBays.*`; how it works is in
+`ARCHITECTURE.md`). **It is data only.** Nothing draws it yet, the game still builds Level 0, and none of the code has
+been compiled in UE.
+
+- **Level 0 is unchanged.** 24 start worlds and three simulated 8-minute walks give the same content, saves and
+  director counters, byte for byte, as commit `b90466a` before the core was changed.
+- Start worlds from 40 seeds: no defects, every aisle, corridor and doorway within reach of a body of 0.3 m
+  radius (crates included, passages not needed), 2 or more passages in one loop, at least one light in every lit area.
+- 600 rebuilds on 4 seeds: none failed, none cut anything off.
+- Two simulated walks of 20 minutes, from one place to the next while the level changes: never shut in, no change in
+  view, columns and locked rooms exactly where they were, passages crossed 15 times.
+- The tests were tried against deliberate faults (crates in doorways, a blocked corridor, closed openings, a looser
+  limit on variations): each one was caught.
+- CPU, here: start world 136 ms (Level 0: 190 ms); one generation slice at most 2.7 ms (Level 0: 3.9 ms).
+
+Pictures: `Docs/preview/level1-plan.png` (at the start and after 20 minutes) and `Docs/preview/level1-views.jpg`. Both
+show the layout this code generates. In the eye-level views the surfaces, beams, pipes, doors, column numbers and
+light come from a small ray tracer written for the concept, not from the game.
+
+Next: Level 1's meshes (3.3 m ceiling, beams, lintels, crates, doors), materials, light and sound, then the way in from
+Level 0.
+
 ## GPU cost (integrated GPU laptop)
 
 Measured by the user with `stat unit`, before the changes below: GPU 104-120 ms (about 9 fps) at default
@@ -281,7 +307,7 @@ the look.
 ## Not in this milestone
 
 - Light switches and interaction.
-- Other levels.
+- Level 1 beyond its layout, and the way there; other levels.
 - Menus.
 - Packaging.
 - Hardware ray tracing settings.

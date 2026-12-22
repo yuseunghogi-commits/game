@@ -9,6 +9,9 @@ prototype (`src/yellowrooms/`) are unchanged.
 
 > **Status:** builds and runs in UE 5.9 (walking around a generated Level 0). It is still slow on
 > integrated GPUs, and several systems have not been tried in the engine yet. See `Docs/STATUS.md`.
+>
+> **Level 1** (concrete car park and warehouse) exists as a tested layout only. It has no meshes, materials,
+> lighting or way in yet, so Play still starts and stays in Level 0.
 
 ## Layout
 
@@ -20,7 +23,7 @@ YellowRooms59/
       Spatial/                    spatial core, C++17, no Unreal types (copy of the 5.4 project's YRSpatial; what differs on purpose is listed in Tools/check_core_sync.sh)
       Meshing/                    geometry + collision from the core, C++17, no Unreal types (new)
       Public/, Private/           the Unreal game layer (new, UE 5.9)
-  Tests/Core/                     standalone CMake build: core tests (24, unchanged), mesher tests, level tests, asset tests
+  Tests/Core/                     standalone CMake build: core tests (24, unchanged), mesher tests, level tests (Level 0 and Level 1), asset tests
   Tools/AssetGen/                 generator of the textures (PNG) and sounds (WAV), C++17
   Tools/check_core_sync.sh        checks the rest of Spatial/ is still identical to the 5.4 baseline
   Content/SourceArt/              generated textures and sounds (inputs of the editor import)
@@ -94,7 +97,7 @@ cmake --build build/core -j
 ```
 
 ```bash
-./build/core/yr_core_tests && ./build/core/yr_mesh_tests && ./build/core/yr_level_tests && ./build/core/yr_asset_tests
+./build/core/yr_core_tests && ./build/core/yr_mesh_tests && ./build/core/yr_level_tests && ./build/core/yr_level1_tests && ./build/core/yr_asset_tests
 ```
 
 `Docs/test-results.log` has the latest results. To regenerate the source art after changing

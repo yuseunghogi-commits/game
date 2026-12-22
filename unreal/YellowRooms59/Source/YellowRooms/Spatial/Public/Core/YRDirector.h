@@ -46,7 +46,7 @@ struct WorldEvent {
 const char* EventName(EventType e);
 
 /** Recipe resulting from all intents due on a region (overlapping phenomena combine). */
-Recipe ComposeIntents(const RegionState& reg, const std::vector<Intent>& intents, Rng& r, Persistence& persistence, std::vector<std::string>& tags);
+Recipe ComposeIntents(const RegionState& reg, const std::vector<Intent>& intents, Rng& r, Persistence& persistence, std::vector<std::string>& tags, const LevelProfile& level = Level0());
 
 /** What a region reads as from inside: the ordinary rooms and corridors, or one of the rare variations. */
 enum class Feel : uint8_t { Rooms, Hall, Pillars };
@@ -65,6 +65,7 @@ struct DirectorConfig {
   int maxPillarZones = 3;
   int maxPermanent = 1;        // arcades that stay for good
   double variationLife = 240;  // s
+  int maxVaried = 8;           // Bays levels: regions that are not what they were built as
   bool phenomena = true;
   bool ordinary = true;
 };
@@ -105,6 +106,7 @@ private:
   bool Schedule(const PhenomenonDef& d);
   void EnqueueRegions(const std::vector<int>& regions, const std::string& phId, const std::string& def, bool gradual);
   void RunJobs(double dt);
+  bool Varied(const RegionState& r) const;
   void KeepVariationsRare(int region, Recipe& rc, Persistence& persistence, Rng& r) const;
   bool CanCommit(const Job& j) const;
   void Commit(Job& j);
@@ -129,6 +131,7 @@ private:
   std::vector<int> prevZoneRegions_;
   std::vector<int> protect_;
   int jobSeq_ = 0;
+  double nextJobAt_ = 0; // LevelProfile::restBetweenJobs
   double lastX_ = 0, lastZ_ = 0;
   bool first_ = true;
   uint32_t lastTopo_ = 0;

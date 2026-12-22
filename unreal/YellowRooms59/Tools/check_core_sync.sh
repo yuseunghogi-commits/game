@@ -8,11 +8,13 @@ base="$here/../YellowRooms"
 if [ ! -d "$base/Source/YRSpatial" ]; then echo "baseline project not found at $base (zip copy: nothing to compare)"; exit 0; fi
 # Changed on purpose (see Docs/STATUS.md); every other core file must stay identical:
 #   YRGenerate.*    denser partitions, walls that reach the region edge are kept, a light in every room
-#   YRGeom.cpp      walls that meet end to end, or butt against a wall's side, are joints, not defects
+#   YRGeom.*        walls that meet end to end, or butt against a wall's side, are joints, not defects; solid blocks
+#   YRTypes.h, YRWorld.*  a level has its own region grid; blocks, crates and areas (Level 0's data and saves are unchanged)
 #   YRSense.cpp     a wall seen across a region edge marks both regions visible
-#   YRDirector.*    halls and pillar zones stay rare however long the level changes
+#   YRDirector.*    halls and pillar zones stay rare however long the level changes; what happens in Level 1
+#   YRBays.*        new: Level 1's layout
 #   YRLightField.*  new: what each troffer lights and which of them light the view
-x=(-x YRGenerate.h -x YRGenerate.cpp -x YRGeom.cpp -x YRSense.cpp -x YRDirector.h -x YRDirector.cpp -x YRLightField.h -x YRLightField.cpp)
+x=(-x YRGenerate.h -x YRGenerate.cpp -x YRTypes.h -x YRWorld.h -x YRWorld.cpp -x YRBays.h -x YRBays.cpp -x YRGeom.h -x YRGeom.cpp -x YRSense.cpp -x YRDirector.h -x YRDirector.cpp -x YRLightField.h -x YRLightField.cpp)
 diff -r "${x[@]}" "$here/Source/YellowRooms/Spatial/Public" "$base/Source/YRSpatial/Public"
 diff -r "${x[@]}" "$here/Source/YellowRooms/Spatial/Private/Core" "$base/Source/YRSpatial/Private/Core"
 cmp "$here/Tests/Core/CoreTests.cpp" "$base/Tests/Core/Main.cpp"

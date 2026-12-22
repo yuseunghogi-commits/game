@@ -229,7 +229,7 @@ void AYRRegionActor::SetFixtureBrightness(const TArray<float>& Brightness)
 void AYRRegionActor::BuildEdge(const yr::World& World, int32 Side)
 {
 	if (Side < 0 || Side > 1 || Region < 0) return;
-	const int32 OwnerRegion = yr::EdgeOwner(Region, Side);
+	const int32 OwnerRegion = yr::EdgeOwner(World, Region, Side);
 	EdgeOwnerIndex[Side] = OwnerRegion;
 	EdgeVersion[Side] = OwnerRegion >= 0 ? World.Region(OwnerRegion).version : 0;
 	const yr::mesh::Piece P = OwnerRegion >= 0 ? yr::mesh::BuildEdge(World, Region, Side) : yr::mesh::Piece();
@@ -252,7 +252,7 @@ void AYRRegionActor::SetEdgeActive(int32 Side, bool bActive)
 bool AYRRegionActor::EdgeStale(const yr::World& World, int32 Side) const
 {
 	if (Side < 0 || Side > 1) return false;
-	const int32 OwnerRegion = yr::EdgeOwner(Region, Side);
+	const int32 OwnerRegion = yr::EdgeOwner(World, Region, Side);
 	if (OwnerRegion != EdgeOwnerIndex[Side]) return true;
 	return OwnerRegion >= 0 && World.Region(OwnerRegion).version != EdgeVersion[Side];
 }

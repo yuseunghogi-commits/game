@@ -8,13 +8,19 @@
 
 namespace yr {
 
-Rect RegionRect(int i, int j) { return {-kHalf + i * kRS, -kHalf + j * kRS, -kHalf + (i + 1) * kRS, -kHalf + (j + 1) * kRS}; }
-int RegionIndexAt(double x, double z) {
-  if (x < -kHalf || z < -kHalf || x > kHalf || z > kHalf) return -1;
-  const int i = std::min(kRN - 1, static_cast<int>((x + kHalf) / kRS));
-  const int j = std::min(kRN - 1, static_cast<int>((z + kHalf) / kRS));
-  return j * kRN + i;
+Rect Grid::RectOf(int i, int j) const {
+  const double w = 2 * kHalf / cols, d = 2 * kHalf / rows;
+  auto edge = [](int k, int n, double step) { return k == n ? kHalf : -kHalf + k * step; }; // the last one exactly on the map edge
+  return {edge(i, cols, w), edge(j, rows, d), edge(i + 1, cols, w), edge(j + 1, rows, d)};
 }
+int Grid::At(double x, double z) const {
+  if (x < -kHalf || z < -kHalf || x > kHalf || z > kHalf) return -1;
+  const int i = std::min(cols - 1, static_cast<int>((x + kHalf) / (2 * kHalf / cols)));
+  const int j = std::min(rows - 1, static_cast<int>((z + kHalf) / (2 * kHalf / rows)));
+  return j * cols + i;
+}
+Rect RegionRect(int i, int j) { return Grid().RectOf(i, j); }
+int RegionIndexAt(double x, double z) { return Grid().At(x, z); }
 
 Rect ContentBounds(const RegionContent& c, const Rect& rect) {
   Rect b = rect;
@@ -30,19 +36,24 @@ std::vector<Fixture> AllFixtures(const RegionContent& c) {
   return out;
 }
 
-World::World() {
-  for (int j = 0; j < kRN; ++j)
-    for (int i = 0; i < kRN; ++i) {
+World::World(const std::string& levelId, const Grid& regionGrid) : level(levelId), grid(regionGrid) {
+  for (int j = 0; j < grid.rows; ++j)
+    for (int i = 0; i < grid.cols; ++i) {
       RegionState r;
-      r.index = j * kRN + i;
+      r.index = j * grid.cols + i;
       r.i = i; r.j = j;
       r.id = "r" + std::to_string(i) + "-" + std::to_string(j);
-      r.rect = RegionRect(i, j);
+      r.rect = grid.RectOf(i, j);
       r.bounds = r.rect;
       r.archetype = "empty";
       regions.push_back(r);
     }
   RebuildOcc();
+}
+
+int World::Neighbour(int index, int di, int dj) const {
+  const int i = index % grid.cols + di, j = index / grid.cols + dj;
+  return i < 0 || j < 0 || i >= grid.cols || j >= grid.rows ? -1 : j * grid.cols + i;
 }
 
 const RegionState* World::RegionById(const std::string& id) const {
@@ -129,6 +140,9 @@ void WriteContent(std::ostringstream& o, const RegionContent& c) {
   for (const Rect& r : c.rooms) { Num(o, r.x0); Num(o, r.z0); Num(o, r.x1); Num(o, r.z1); }
   o << "S" << c.passages.size() << ':';
   for (const Passage& p : c.passages) { o << p.id << ','; Num(o, p.x); Num(o, p.z); o << p.rot << ',' << (p.mouthASide ? 1 : 0) << ',' << (p.mouthCSide ? 1 : 0) << ','; }
+  // only written where there are any, so Level 0's text (and old saves) stay as they were
+  if (!c.blocks.empty()) { o << "B" << c.blocks.size() << ':'; for (const Rect& b : c.blocks) { Num(o, b.x0); Num(o, b.z0); Num(o, b.x1); Num(o, b.z1); } }
+  if (!c.crates.empty()) { o << "C" << c.crates.size() << ':'; for (const Crate& k : c.crates) { Num(o, k.r.x0); Num(o, k.r.z0); Num(o, k.r.x1); Num(o, k.r.z1); Num(o, k.h); } }
   o << '|';
 }
 
@@ -148,6 +162,7 @@ struct Reader {
   }
   double D() { return std::atof(Until(',').c_str()); }
   long I() { return std::atol(Until(',').c_str()); }
+  bool Next(char c) const { return pos < s.size() && s[pos] == c; }
   size_t Count(char tag) { Expect(tag); return static_cast<size_t>(std::atol(Until(':').c_str())); }
 };
 
@@ -172,6 +187,8 @@ bool ReadContent(Reader& rd, RegionContent& c) {
     Passage p; p.id = rd.Until(','); p.x = rd.D(); p.z = rd.D(); p.rot = static_cast<int>(rd.I()); p.mouthASide = rd.I() != 0; p.mouthCSide = rd.I() != 0;
     c.passages.push_back(p);
   }
+  if (rd.Next('B')) for (size_t n = rd.Count('B'); rd.ok && n--;) { Rect b; b.x0 = rd.D(); b.z0 = rd.D(); b.x1 = rd.D(); b.z1 = rd.D(); c.blocks.push_back(b); }
+  if (rd.Next('C')) for (size_t n = rd.Count('C'); rd.ok && n--;) { Crate k; k.r.x0 = rd.D(); k.r.z0 = rd.D(); k.r.x1 = rd.D(); k.r.z1 = rd.D(); k.h = rd.D(); c.crates.push_back(k); }
   rd.Expect('|');
   return rd.ok;
 }
@@ -189,7 +206,9 @@ uint64_t World::Digest() const {
 
 std::string World::Serialize() const {
   std::ostringstream o;
-  o << "YRW1;" << seed << ';';
+  const bool first = level == "level0"; // its format is the one saves have always had
+  if (first) o << "YRW1;" << seed << ';';
+  else o << "YRW2;" << level << ';' << grid.cols << ';' << grid.rows << ';' << seed << ';';
   Num(o, time);
   o << blackout.size() << ',';
   for (int b : blackout) o << b << ',';
@@ -197,6 +216,7 @@ std::string World::Serialize() const {
     o << r.archetype << ',' << static_cast<int>(r.persistence) << ',' << r.version << ',' << r.changeCount << ',';
     for (const std::string& t : r.tags) o << t << '+';
     o << ',';
+    if (!first) o << r.area << ',' << r.home << ',';
     WriteContent(o, r.content);
   }
   o << topology.Serialize() << '#';
@@ -205,7 +225,17 @@ std::string World::Serialize() const {
 
 bool World::Deserialize(const std::string& s) {
   Reader rd(s);
-  if (rd.Until(';') != "YRW1") return false;
+  const std::string format = rd.Until(';');
+  if (format != "YRW1" && format != "YRW2") return false;
+  std::string id = "level0";
+  Grid g;
+  if (format == "YRW2") {
+    id = rd.Until(';');
+    g.cols = std::atoi(rd.Until(';').c_str());
+    g.rows = std::atoi(rd.Until(';').c_str());
+    if (!rd.ok || g.cols < 1 || g.rows < 1 || g.cols > 32 || g.rows > 32) return false;
+  }
+  if (id != level || g.cols != grid.cols || g.rows != grid.rows) *this = World(id, g);
   seed = static_cast<uint32_t>(std::strtoul(rd.Until(';').c_str(), nullptr, 10));
   time = rd.D();
   blackout.clear();
@@ -218,6 +248,7 @@ bool World::Deserialize(const std::string& s) {
     r.tags.clear();
     std::stringstream tags(rd.Until(','));
     for (std::string t; std::getline(tags, t, '+');) if (!t.empty()) r.tags.push_back(t);
+    if (format == "YRW2") { r.area = static_cast<int>(rd.I()); r.home = rd.Until(','); }
     if (!ReadContent(rd, r.content)) return false;
     r.bounds = ContentBounds(r.content, r.rect);
     r.pending.clear(); r.lock.clear(); r.hasMotion = false;
@@ -230,17 +261,20 @@ bool World::Deserialize(const std::string& s) {
   return true;
 }
 
-int EdgeOwner(int region, int side) {
-  if (region < 0 || region >= kRN * kRN) return -1;
-  const int i = region % kRN, j = region / kRN;
-  if (side == 0) return i + 1 < kRN ? region + 1 : -1;
-  if (side == 1) return j + 1 < kRN ? region + kRN : -1;
+namespace {
+int OwnerOf(const Grid& g, int region, int side) {
+  if (region < 0 || region >= g.Count()) return -1;
+  if (side == 0) return region % g.cols + 1 < g.cols ? region + 1 : -1;
+  if (side == 1) return region / g.cols + 1 < g.rows ? region + g.cols : -1;
   return -1;
 }
+} // namespace
+int EdgeOwner(const World& w, int region, int side) { return OwnerOf(w.grid, region, side); }
+int EdgeOwner(int region, int side) { return OwnerOf(Grid(), region, side); }
 
 std::vector<Wall> EdgeWalls(const World& w, int region, int side) {
   std::vector<Wall> out;
-  const int n = EdgeOwner(region, side);
+  const int n = EdgeOwner(w, region, side);
   if (n < 0) return out;
   const RegionState& nb = w.Region(n);
   for (const Wall& wl : nb.content.walls) {

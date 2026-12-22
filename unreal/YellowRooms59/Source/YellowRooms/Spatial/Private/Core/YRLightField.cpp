@@ -38,7 +38,7 @@ const TrofferReach* LightField::Find(uint64_t key) const {
 const TrofferReach* LightField::Get(const World& w, uint64_t key) {
   if (const TrofferReach* t = Find(key)) return t;
   const int r = TrofferRegion(key);
-  if (r < 0 || r >= kRN * kRN) return nullptr;
+  if (r < 0 || r >= w.grid.Count()) return nullptr;
   const std::vector<Fixture> all = AllFixtures(w.Region(r).content);
   const size_t k = static_cast<size_t>(TrofferIndex(key));
   if (k >= all.size()) return nullptr;

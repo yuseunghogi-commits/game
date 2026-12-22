@@ -1,4 +1,5 @@
 #include "Core/YRGenerate.h"
+#include "Core/YRBays.h"
 #include "Core/YRPassage.h"
 
 #include <algorithm>
@@ -525,15 +526,40 @@ struct Generation::Attempt {
   int repairIt = 0, repairs = 0;
   std::map<int, RegionContent> contents;
   bool failed = false;
+  bool built = false; // Bays: the contents stand and are being checked
 };
 
 Generation::Generation(const World& world, std::map<int, Recipe> recipes, uint32_t seed, bool keepInterior)
     : world_(world), recipes_(std::move(recipes)), seed_(seed), keepInterior_(keepInterior) {}
 Generation::~Generation() = default;
 
+/** One slice of a Bays level: put the regions together, then (next slice) check them. */
+bool Generation::StepBays() {
+  if (!cur_) cur_.reset(new Attempt());
+  Attempt& A = *cur_;
+  if (!A.built) {
+    // from the third attempt on every line keeps an opening, which cannot cut anything off
+    for (const auto& kv : recipes_) A.contents[kv.first] = BuildBay(world_, kv.first, kv.second, seed_ + static_cast<uint32_t>(attempt_) * 7919u, attempt_ >= 2);
+    A.built = true;
+    return false;
+  }
+  const char* why = BayDefect(world_, A.contents);
+  if (!why) {
+    result_.contents = std::move(A.contents);
+    result_.attempts = attempt_ + 1;
+    ok_ = done_ = true;
+  } else {
+    failure_ = why;
+    if (++attempt_ >= 5) done_ = true;
+  }
+  cur_.reset();
+  return done_;
+}
+
 bool Generation::Step() {
   if (done_) return true;
   ++steps_;
+  if (LevelOf(world_).layout == Layout::Bays) return StepBays();
   if (!cur_) {
     cur_.reset(new Attempt());
     cur_->seed = seed_ + static_cast<uint32_t>(attempt_) * 7919u;
@@ -806,6 +832,23 @@ bool GenerateTx(const World& world, const std::map<int, Recipe>& recipes, uint32
 }
 
 const LevelProfile& Level0() { static const LevelProfile p; return p; }
+const LevelProfile& Level1() {
+  static const LevelProfile level = [] {
+    LevelProfile p;
+    p.id = "level1";
+    p.layout = Layout::Bays;
+    p.grid = {6, 12}; // one region is one structural bay: 16.7 x 8.3 m
+    p.classes = {"concrete:garage,warehouse", "variations:service,unlit"};
+    p.archetypes = {{"parking", 5.0}, {"storage", 1.5}, {"service", 1.5}};
+    p.passages = 4;
+    p.blackoutRegions = 6;
+    p.restBetweenJobs = 3; // a bay is worked out at once; this keeps the level about as restless as Level 0
+    p.without = {"colonnade", "elongate", "arcade", "drift"}; // the columns never move, and no wall stands loose
+    return p;
+  }();
+  return level;
+}
+const LevelProfile& LevelOf(const World& world) { return world.level == Level1().id ? Level1() : Level0(); }
 
 std::string PickArchetype(Rng& r, const RegionState& reg, const LevelProfile& level) {
   // the ordinary office fabric dominates; variations stay occasional; the same again is less likely
@@ -816,7 +859,8 @@ std::string PickArchetype(Rng& r, const RegionState& reg, const LevelProfile& le
   return level.archetypes.empty() ? "office" : level.archetypes[0].first;
 }
 
-bool BuildStartingWorld(World& world, uint32_t seed, StartInfo& start) {
+bool BuildStartingWorld(World& world, uint32_t seed, StartInfo& start, const LevelProfile& level) {
+  if (level.layout == Layout::Bays) return BuildBayWorld(world, seed, start, level);
   world = World();
   world.seed = seed;
   Rng r(seed);

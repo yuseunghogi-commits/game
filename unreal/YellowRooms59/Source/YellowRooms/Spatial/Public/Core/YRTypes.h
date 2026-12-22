@@ -32,6 +32,15 @@ bool Overlaps(const Rect& a, const Rect& b, double m = 0);
 double RectGap(const Rect& a, const Rect& b);
 double PointGap(const Rect& a, double x, double z);
 
+/** How a level's map is divided into regions: cols x rows equal rectangles over [-kHalf, kHalf]^2.
+ *  The default is Level 0's 8 x 8. */
+struct Grid {
+  int cols = kRN, rows = kRN;
+  int Count() const { return cols * rows; }
+  Rect RectOf(int i, int j) const;
+  int At(double x, double z) const; // region index, -1 outside the map
+};
+
 /** A partition centreline, axis-aligned (x0 == x1 or z0 == z1), x0 <= x1 and z0 <= z1. */
 struct Wall {
   double x0 = 0, z0 = 0, x1 = 0, z1 = 0;
@@ -46,6 +55,9 @@ struct ArchWall { bool alongX = true; double at = 0, a = 0, b = 0, t = 0.3; std:
 struct Pillar { double x = 0, z = 0, s = 0.5; };
 /** A floor hole (a dark drop): an axis-aligned rectangle. */
 struct Hole { Rect r; };
+
+/** A stack of crates on the floor. It blocks the way but never counts as hiding what is behind it. */
+struct Crate { Rect r; double h = 0.55; };
 
 /** A fluorescent troffer (1.2 x 0.6 m), centred at (x, z) on the ceiling grid. */
 struct Fixture {
@@ -75,6 +87,8 @@ struct RegionContent {
   std::vector<Hole> holes;
   std::vector<Fixture> fixtures;
   std::vector<Rect> rooms;
+  std::vector<Rect> blocks;  // solid mass from floor to ceiling (the closed rooms along service corridors)
+  std::vector<Crate> crates;
 };
 
 enum class Persistence : uint8_t {
@@ -111,6 +125,8 @@ struct RegionState {
   Rect rect;
   RegionContent content;
   Rect bounds;
+  int area = 0;      // the part of the building it lies in; fixed (walls stand between areas)
+  std::string home;  // what it is built as and returns to; empty in Level 0, which picks by weight
   uint32_t version = 0;
   std::string archetype;
   std::vector<std::string> tags;

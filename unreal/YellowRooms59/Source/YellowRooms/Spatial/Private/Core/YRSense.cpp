@@ -24,7 +24,7 @@ bool InFov(const Camera2D& cam, double x, double z, double marginDeg) {
 
 std::vector<uint8_t> VisibleRegions(const World& w, const Camera2D& cam, double marginDeg, double maxDist) {
   std::vector<uint8_t> vis(w.regions.size(), 0);
-  const int here = RegionIndexAt(cam.x, cam.z);
+  const int here = w.RegionAt(cam.x, cam.z);
   if (here >= 0) vis[static_cast<size_t>(here)] = 1;
   const double half = cam.hfov / 2 + marginDeg * kPi / 180;
   const double da = 0.5 * kPi / 180;
@@ -47,13 +47,13 @@ std::vector<uint8_t> VisibleRegions(const World& w, const Camera2D& cam, double 
           const double cx = (CellOf(sx) - 1) * kOcc - kHalf, cz = (CellOf(sz) - 1) * kOcc - kHalf;
           for (double ex : {0.001, kOcc - 0.001})
             for (double ez : {0.001, kOcc - 0.001}) {
-              const int sr = RegionIndexAt(cx + ex, cz + ez);
+              const int sr = w.RegionAt(cx + ex, cz + ez);
               if (sr >= 0) vis[static_cast<size_t>(sr)] = 1;
             }
         }
         break;
       }
-      const int r = RegionIndexAt(x, z);
+      const int r = w.RegionAt(x, z);
       if (r < 0) break;
       if (r != last) { vis[static_cast<size_t>(r)] = 1; last = r; }
     }
@@ -103,7 +103,7 @@ double LeakFreeRadius(const OccGrid& occ, double x, double z, double maxR) {
 double Openness(const World& w, const RegionState& r, int dir) {
   // walk the shared boundary one cell inside each side; count runs where both sides are free
   const bool east = dir == 0;
-  if (east ? r.i == kRN - 1 : r.j == kRN - 1) return 0;
+  if (east ? r.i == w.grid.cols - 1 : r.j == w.grid.rows - 1) return 0;
   const double at = east ? r.rect.x1 : r.rect.z1;
   const double a = east ? r.rect.z0 : r.rect.x0, b = east ? r.rect.z1 : r.rect.x1;
   int free = 0;
@@ -129,7 +129,7 @@ Graph LogicalGraph(const World& w) {
   for (const RegionState& r : w.regions)
     for (int dir = 0; dir < 2; ++dir) {
       const double o = Openness(w, r, dir);
-      if (o >= 0.6) add(r.index, dir == 0 ? r.index + 1 : r.index + kRN, o);
+      if (o >= 0.6) add(r.index, dir == 0 ? r.index + 1 : r.index + w.grid.cols, o);
     }
   for (const auto& link : w.topology.Links()) {
     int a = -1, b = -1;

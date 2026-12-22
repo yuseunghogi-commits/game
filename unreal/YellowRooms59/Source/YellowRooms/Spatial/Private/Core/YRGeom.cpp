@@ -55,11 +55,17 @@ Solid PillarSolid(const Pillar& p, int owner) {
   s.x0 = s.x1 = p.x; s.z0 = s.z1 = p.z; s.t = p.s; s.kind = SolidKind::Pillar; s.owner = owner;
   return s;
 }
+Solid BlockSolid(const Rect& r, int owner) {
+  Solid s;
+  s.x0 = r.x0; s.z0 = r.z0; s.x1 = r.x1; s.z1 = r.z1; s.t = 0; s.kind = SolidKind::Block; s.owner = owner;
+  return s;
+}
 
 void ContentSolids(const RegionContent& c, int owner, std::vector<Solid>& out) {
   for (const Wall& w : c.walls) out.push_back(WallSolid(w, owner));
   for (const ArchWall& a : c.archWalls) out.push_back(ArchSolid(a, owner));
   for (const Pillar& p : c.pillars) out.push_back(PillarSolid(p, owner));
+  for (const Rect& b : c.blocks) out.push_back(BlockSolid(b, owner));
   for (const Passage& p : c.passages)
     for (const Wall& w : PassageWalls(p)) out.push_back(WallSolid(w, owner));
 }
@@ -112,6 +118,7 @@ bool EndsOn(const Solid& a, const Solid& b) {
 const char* PairDefect(const Solid& a, const Solid& b) {
   const double g = RectGap(RectOf(a), RectOf(b));
   if (g >= kClear) return nullptr;
+  if (a.kind == SolidKind::Block || b.kind == SolidKind::Block) return g <= 1e-3 ? nullptr : "block-clearance"; // walls run along a block or end on it
   if (a.kind == SolidKind::Pillar || b.kind == SolidKind::Pillar) return g >= kPillarClear ? nullptr : "pillar-clearance";
   const bool ha = Horiz(a), hb = Horiz(b);
   if (ha == hb) {

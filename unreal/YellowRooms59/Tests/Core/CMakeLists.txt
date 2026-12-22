@@ -3,6 +3,7 @@
 #   ./build/core/yr_core_tests   # spatial core (the validated 24 tests, unchanged)
 #   ./build/core/yr_mesh_tests   # mesh and collision construction
 #   ./build/core/yr_level_tests  # Level 0: walls, lights and holes, and the light pool's view of them
+#   ./build/core/yr_level1_tests # Level 1: the layout, at the start and while it changes
 cmake_minimum_required(VERSION 3.16)
 project(YRCoreTests CXX)
 set(CMAKE_CXX_STANDARD 17)
@@ -27,8 +28,10 @@ add_executable(yr_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/MeshTests.cpp)
 target_link_libraries(yr_mesh_tests PRIVATE yr_mesh)
 add_executable(yr_level_tests ${CMAKE_CURRENT_SOURCE_DIR}/LevelTests.cpp)
 target_link_libraries(yr_level_tests PRIVATE yr_mesh)
+add_executable(yr_level1_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level1Tests.cpp)
+target_link_libraries(yr_level1_tests PRIVATE yr_core)
 
-foreach(t yr_core yr_mesh yr_core_tests yr_mesh_tests yr_level_tests)
+foreach(t yr_core yr_mesh yr_core_tests yr_mesh_tests yr_level_tests yr_level1_tests)
   if(MSVC)
     target_compile_options(${t} PRIVATE /W4 /WX /EHs-c-)
   else()

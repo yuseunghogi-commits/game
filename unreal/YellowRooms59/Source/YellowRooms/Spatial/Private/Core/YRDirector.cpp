@@ -34,6 +34,13 @@ const PhenomenonDef* FindPhenomenon(const std::string& id) {
   for (const PhenomenonDef& d : PhenomenonDefs()) if (id == d.id) return &d;
   return nullptr;
 }
+namespace {
+/** Does this phenomenon happen in the world's level at all? */
+bool Happens(const std::string& id, const World& w) {
+  const std::vector<std::string>& no = LevelOf(w).without;
+  return std::find(no.begin(), no.end(), id) == no.end();
+}
+} // namespace
 const char* EventName(EventType e) {
   switch (e) {
     case EventType::Commit: return "commit";
@@ -50,10 +57,11 @@ const char* EventName(EventType e) {
 }
 
 // ------------------------------------------------------------------ intent composition
-Recipe ComposeIntents(const RegionState& reg, const std::vector<Intent>& intents, Rng& r, Persistence& persistence, std::vector<std::string>& tags) {
+Recipe ComposeIntents(const RegionState& reg, const std::vector<Intent>& intents, Rng& r, Persistence& persistence, std::vector<std::string>& tags, const LevelProfile& level) {
+  const bool bays = level.layout == Layout::Bays;
   Recipe rc;
   rc.params = SharedParams(r);
-  rc.archetype = PickArchetype(r, reg);
+  rc.archetype = bays ? reg.home : PickArchetype(r, reg, level);
   persistence = Persistence::Ordinary;
   tags.clear();
   auto has = [&](const char* d) { for (const Intent& i : intents) if (i.def == d) return true; return false; };
@@ -64,7 +72,14 @@ Recipe ComposeIntents(const RegionState& reg, const std::vector<Intent>& intents
     if (rank(i.persistence) > rank(persistence)) persistence = i.persistence;
   }
   // combinations keep the identity of both (tags) and produce a combined form
-  if (has("elongate") && has("colonnade")) rc.archetype = "nave";
+  if (bays) {
+    // the structure stays; what stands between the columns comes and goes
+    if (reg.home == "parking" || reg.home == "storage") {
+      if (has("subdivide") || has("compress")) rc.archetype = "storage";
+      else if (has("hollow") || has("expand")) { rc.archetype = "parking"; rc.mods.push_back("empty"); }
+    }
+  }
+  else if (has("elongate") && has("colonnade")) rc.archetype = "nave";
   else if (has("hollow") && has("subdivide")) rc.archetype = "islands";
   else if (has("arcade") && has("hollow")) rc.archetype = "arcade2";
   else if (has("hollow") || has("expand")) rc.archetype = "hall";
@@ -80,7 +95,7 @@ Recipe ComposeIntents(const RegionState& reg, const std::vector<Intent>& intents
   }
   if (has("dim")) rc.mods.push_back("dim");
   for (const Intent& i : intents)
-    if ((i.def == "echo" || i.def == "duplicate") && !i.param.empty()) rc.archetype = "echo";
+    if ((i.def == "echo" || i.def == "duplicate") && !i.param.empty() && !bays) rc.archetype = "echo";
   if (reg.content.passages.empty()) rc.passage = "none";
   else { rc.passage = "keep"; rc.passageId = reg.content.passages[0].id; }
   return rc;
@@ -159,7 +174,7 @@ void Director::Observe(const Camera2D& cam) {
   const double travel = first_ ? 0 : std::hypot(cam.x - lastX_, cam.z - lastZ_);
   lastX_ = cam.x; lastZ_ = cam.z;
   std::vector<uint8_t> now = VisibleRegions(world, cam);
-  const int here = RegionIndexAt(cam.x, cam.z);
+  const int here = world.RegionAt(cam.x, cam.z);
   for (RegionState& r : world.regions) {
     const size_t k = static_cast<size_t>(r.index);
     if (now[k]) {
@@ -221,7 +236,7 @@ void Director::RollOrdinary() {
     bool queued = false;
     for (const auto& j : jobs_) for (int q : j->regions) if (q == r.index) queued = true;
     if (queued) continue;
-    if (r.persistence == Persistence::Overwritable && FeelOf(r.archetype, r.content) != Feel::Rooms && world.time - r.changedAt > cfg_.variationLife && rng_.Chance(cfg_.observeEvery / 30) && InstantEligible(r, obs)) {
+    if (r.persistence == Persistence::Overwritable && Varied(r) && world.time - r.changedAt > cfg_.variationLife && rng_.Chance(cfg_.observeEvery / 30) && InstantEligible(r, obs)) {
       EnqueueRegions({r.index}, "settle-" + std::to_string(++jobSeq_), "settle", false);
       if (static_cast<int>(jobs_.size()) >= cfg_.maxQueued) return;
       continue;
@@ -260,6 +275,7 @@ void Director::RollPhenomenon() {
   double sum = 0;
   const bool inPassage = [&] { for (const RegionState& r : world.regions) for (const Passage& p : r.content.passages) if (InsideFootprint(p, obs.x, obs.z, 2)) return true; return false; }();
   for (const PhenomenonDef& d : PhenomenonDefs()) {
+    if (!Happens(d.id, world)) continue;
     auto it = lastFired_.find(d.id);
     if (it != lastFired_.end() && world.time - it->second < d.cooldown) continue;
     double w = d.weight;
@@ -277,7 +293,7 @@ void Director::RollPhenomenon() {
 bool Director::Trigger(const std::string& id) {
   if (visible.empty()) return false;
   const PhenomenonDef* d = FindPhenomenon(id);
-  return d && Schedule(*d);
+  return d && Happens(id, world) && Schedule(*d);
 }
 
 bool Director::Schedule(const PhenomenonDef& d) {
@@ -378,7 +394,7 @@ void Director::RunJobs(double dt) {
   // one job generates at a time; a generated job waits until it can commit unseen
   Job* active = nullptr;
   for (auto& j : jobs_) if (j->state == Job::State::Generating && !j->dead) { active = j.get(); break; }
-  if (!active)
+  if (!active && world.time >= nextJobAt_)
     for (auto& j : jobs_)
       if (j->state == Job::State::Queued) {
         // build recipes from all intents due on each region (overlaps combine here)
@@ -391,13 +407,15 @@ void Director::RunJobs(double dt) {
           std::vector<Intent> intents = reg.pending;
           Persistence pers;
           std::vector<std::string> tags;
-          Recipe rc = ComposeIntents(reg, intents, rr, pers, tags);
+          Recipe rc = ComposeIntents(reg, intents, rr, pers, tags, LevelOf(world));
           for (const Intent& in : intents)
             if (!in.param.empty() && (in.def == "echo" || in.def == "duplicate")) {
               const int src = std::atoi(in.param.c_str());
               rc.hasSource = true; rc.source = world.Region(src).content; rc.sourceRect = world.Region(src).rect;
               // the copy's passage gets a new identity (same look, another place in the topology)
               rc.passage = "none";
+              const std::string& like = world.Region(src).archetype;
+              if (!reg.home.empty() && reg.home != "service" && like != "service") rc.archetype = like;
             }
           if (j->def == "drift") rc.mods.push_back("keep-interior");
           KeepVariationsRare(r, rc, pers, rr);
@@ -413,13 +431,14 @@ void Director::RunJobs(double dt) {
           for (int dj = -1; dj <= 1; ++dj)
             for (int di = -1; di <= 1; ++di) {
               const int ni = reg.i + di, nj = reg.j + dj;
-              if (ni < 0 || nj < 0 || ni >= kRN || nj >= kRN) continue;
-              const int n = ni + nj * kRN;
+              if (ni < 0 || nj < 0 || ni >= world.grid.cols || nj >= world.grid.rows) continue;
+              const int n = ni + nj * world.grid.cols;
               if (j->versions.count(n) == 0) j->neighbours[n] = world.Region(n).version;
             }
         }
         j->gen.reset(new Generation(world, j->recipes, Hash(seed_, static_cast<uint32_t>(jobSeq_), static_cast<uint32_t>(world.time * 10)), false));
         j->state = Job::State::Generating;
+        nextJobAt_ = world.time + LevelOf(world).restBetweenJobs;
         active = j.get();
         break;
       }
@@ -456,8 +475,33 @@ void Director::RunJobs(double dt) {
   }
 }
 
+bool Director::Varied(const RegionState& r) const {
+  return LevelOf(world).layout == Layout::Bays ? r.archetype != r.home : FeelOf(r.archetype, r.content) != Feel::Rooms;
+}
+
 void Director::KeepVariationsRare(int region, Recipe& rc, Persistence& persistence, Rng& r) const {
   if (rc.Has("keep-interior")) return;
+  if (LevelOf(world).layout == Layout::Bays) {
+    const std::string& home = world.Region(region).home;
+    if (rc.archetype == home) return;
+    // counted as varied: what is now, and what a job is about to make of it (a job may still be dropped)
+    int varied = 0;
+    for (const RegionState& o : world.regions) {
+      bool v = o.index != region && o.archetype != o.home;
+      for (const auto& q : jobs_) {
+        const auto it = q->recipes.find(o.index);
+        if (it != q->recipes.end() && o.index != region && it->second.archetype != o.home) v = true;
+      }
+      varied += v;
+    }
+    if (varied >= cfg_.maxVaried) {
+      rc.archetype = home;
+      rc.mods.erase(std::remove(rc.mods.begin(), rc.mods.end(), std::string("empty")), rc.mods.end());
+      rc.hasSource = false;
+      persistence = Persistence::Ordinary;
+    } else if (persistence == Persistence::Permanent) persistence = Persistence::Overwritable; // goes back in time
+    return;
+  }
   const Feel f = FeelOf(rc.archetype, rc.source);
   if (f == Feel::Rooms) return;
   int same = 0, permanent = 0;

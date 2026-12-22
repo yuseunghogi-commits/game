@@ -15,10 +15,10 @@ constexpr double kClear = 0.9;
 constexpr double kDoorClear = 0.6;
 constexpr double kPillarClear = 0.7;
 
-enum class SolidKind : uint8_t { Wall, Arch, Pillar };
+enum class SolidKind : uint8_t { Wall, Arch, Pillar, Block };
 
 struct Solid {
-  double x0 = 0, z0 = 0, x1 = 0, z1 = 0; // centreline
+  double x0 = 0, z0 = 0, x1 = 0, z1 = 0; // centreline (a block: its outline, with t = 0)
   double t = kWallT;
   SolidKind kind = SolidKind::Wall;
   int owner = -1; // region index, -1 = outer shell
@@ -28,8 +28,9 @@ struct Solid {
 Solid WallSolid(const Wall& w, int owner);
 Solid ArchSolid(const ArchWall& a, int owner);
 Solid PillarSolid(const Pillar& p, int owner);
+Solid BlockSolid(const Rect& r, int owner);
 std::vector<std::pair<double, double>> ArchPiers(const ArchWall& a);
-/** All solids of a region's content (walls, arch walls, pillars, passage walls). */
+/** All solids of a region's content (walls, arch walls, pillars, blocks, passage walls); crates are not solids. */
 void ContentSolids(const RegionContent& c, int owner, std::vector<Solid>& out);
 Rect RectOf(const Solid& s);
 /** Footprints that block movement and light (arch walls: their piers only). */

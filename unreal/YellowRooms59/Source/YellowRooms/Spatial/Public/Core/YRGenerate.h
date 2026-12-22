@@ -54,6 +54,7 @@ public:
   const std::string& LastFailure() const { return failure_; }
 
 private:
+  bool StepBays();
   struct Attempt;
   const World& world_;
   std::map<int, Recipe> recipes_;
@@ -70,22 +71,22 @@ private:
 /** Convenience: generate and return true on success. */
 bool GenerateTx(const World& world, const std::map<int, Recipe>& recipes, uint32_t seed, GenResult& out, bool keepInterior = false);
 
-/**
- * Build the starting world: every region generated (in small batches, each against the ones
- * already built), the opening view composed around the start region, passages seeded into
- * non-Euclidean cycles, and a limited unlit section.
- */
-struct StartInfo { double x, z, yaw; int region; };
-bool BuildStartingWorld(World& world, uint32_t seed, StartInfo& start);
+/** How a level is put together. */
+enum class Layout : uint8_t {
+  Partitions, // Level 0: rooms and corridors of thin walls, laid out freely in each region (YRGenerate)
+  Bays,       // Level 1: a concrete structure on a fixed column grid, with walls and crates in it (YRBays)
+};
 
 /**
- * Data that makes a level: what it is built from and how it connects to other levels. Level 0 is
- * the only one implemented; others are added as profiles (and new archetypes where needed), not
- * as new code paths. A level may carry several classes (composite classification), and its exits
- * name other levels in the hybrid level network (not used until a second level exists).
+ * Data that makes a level: how its map is divided, what it is built from and how it connects to
+ * other levels. A new level is a profile here, plus a Layout where it is built in a new way. A level
+ * may carry several classes (composite classification), and its exits name other levels in the
+ * hybrid level network (not used until the game can move between levels).
  */
 struct LevelProfile {
   std::string id = "level0";
+  Layout layout = Layout::Partitions;
+  Grid grid;
   std::vector<std::string> classes = {"office-fabric", "variations:arcade,pillars,holes,unlit"};
   std::vector<std::pair<std::string, double>> archetypes = {
       {"office", 5.0}, {"dense", 4.0}, {"hall", 0.3}, {"islands", 0.6}, {"hypostyle", 0.08},
@@ -93,9 +94,22 @@ struct LevelProfile {
   int passages = 9;            // seeded service passages (non-Euclidean links)
   int blackoutRegions = 2;     // the limited unlit section
   bool allowJump = false;      // Level 0: no jumping
-  std::vector<std::string> exits; // hybrid level network (empty until other levels exist)
+  std::vector<std::string> exits; // hybrid level network (empty until other levels can be entered)
+  std::vector<std::string> without; // phenomena that do not happen here
+  double restBetweenJobs = 0;       // s from one rebuild to the next (0: as soon as the next is worked out)
 };
 const LevelProfile& Level0();
+const LevelProfile& Level1();
+/** The profile of a world's level (Level 0 for an unknown id). */
+const LevelProfile& LevelOf(const World& world);
+
+/**
+ * Build the starting world of a level: every region generated against the ones already built,
+ * passages seeded into non-Euclidean cycles, and a limited unlit section. In Level 0 the opening
+ * view is composed around the start region.
+ */
+struct StartInfo { double x, z, yaw; int region; };
+bool BuildStartingWorld(World& world, uint32_t seed, StartInfo& start, const LevelProfile& level = Level0());
 
 /** Archetype chosen for an ordinary reconstruction of a region (context-weighted). */
 std::string PickArchetype(Rng& r, const RegionState& reg, const LevelProfile& level = Level0());

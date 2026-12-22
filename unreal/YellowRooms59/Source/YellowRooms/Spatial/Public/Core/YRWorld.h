@@ -1,4 +1,4 @@
-// Logical world state: an 8 x 8 grid of regions, their content, the passage topology and the
+// Logical world state: a grid of regions (8 x 8 in Level 0), their content, the passage topology and the
 // occupancy grid derived from them. Rendering, collision and lighting are all derived from this.
 #pragma once
 
@@ -10,6 +10,7 @@
 
 namespace yr {
 
+// Level 0's grid. Code that works on any level asks the world: World::grid, World::RegionAt.
 Rect RegionRect(int i, int j);
 int RegionIndexAt(double x, double z); // -1 outside the map
 Rect ContentBounds(const RegionContent& c, const Rect& rect);
@@ -17,7 +18,10 @@ std::vector<Fixture> AllFixtures(const RegionContent& c); // room troffers + pas
 
 class World {
 public:
-  World();
+  World() : World("level0", Grid()) {}
+  World(const std::string& levelId, const Grid& regionGrid);
+  std::string level;        // LevelProfile::id
+  Grid grid;
   std::vector<RegionState> regions;
   Topology topology;
   OccGrid occ;
@@ -27,6 +31,9 @@ public:
 
   RegionState& Region(int index) { return regions[static_cast<size_t>(index)]; }
   const RegionState& Region(int index) const { return regions[static_cast<size_t>(index)]; }
+  int RegionAt(double x, double z) const { return grid.At(x, z); }
+  /** The region di columns and dj rows away, -1 past the map edge. */
+  int Neighbour(int index, int di, int dj) const;
   const RegionState* RegionById(const std::string& id) const;
   /** The outer shell (four walls on the map edge). */
   std::vector<Solid> ShellSolids() const;
@@ -54,7 +61,8 @@ public:
  * the map edge, where the shell stands instead) and EdgeWalls returns the neighbour's walls on that
  * shared line, so a renderer can stand them in while the neighbour itself is not built.
  */
-int EdgeOwner(int region, int side);
+int EdgeOwner(const World& w, int region, int side);
+int EdgeOwner(int region, int side); // Level 0's grid
 std::vector<Wall> EdgeWalls(const World& w, int region, int side);
 
 } // namespace yr

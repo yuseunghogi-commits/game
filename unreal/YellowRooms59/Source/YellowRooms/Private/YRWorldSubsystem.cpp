@@ -180,7 +180,7 @@ void UYRWorldSubsystem::PrepareArea(const FVector& Where)
 	Begin();
 	double X, Z;
 	YRConv::FromUE(Where, X, Z);
-	const int Here = yr::RegionIndexAt(X, Z);
+	const int Here = World.RegionAt(X, Z);
 	const double Radius = UYRSettings::Get().PrepareRadiusM;
 	for (const yr::RegionState& R : World.regions)
 		if (R.index == Here || yr::PointGap(R.rect, X, Z) < Radius)
@@ -372,7 +372,7 @@ void UYRWorldSubsystem::UpdateEdges()
 		if (!A) continue;
 		for (int32 Side = 0; Side < 2; ++Side)
 		{
-			const int32 Owner = yr::EdgeOwner(KV.Key, Side);
+			const int32 Owner = yr::EdgeOwner(World, KV.Key, Side);
 			if (Owner < 0) continue;
 			const TObjectPtr<AYRRegionActor>* Found = Regions.Find(Owner);
 			const bool bOwnerBuilt = Found && *Found;

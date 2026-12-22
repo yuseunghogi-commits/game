@@ -101,5 +101,31 @@ recorded in `Docs/STATUS.md` and left untouched, as required.
   plus collision boxes), and a test there. The Unreal side needs no change unless the element
   introduces a new surface kind; in that case add the `Surface` value and an `MI_YR<Name>` in
   `yr_setup.py`.
-- A new level: a `yr::LevelProfile` (core), as the core's design describes. The game layer is
-  already level-agnostic, apart from the start pose and the jump rule.
+- A new level: a `yr::LevelProfile` (`YRGenerate.h`): its region grid, what it is built from, which phenomena
+  happen. If it is built in a new way, it also gets a `yr::Layout` with its own builder, as Level 1 has. The core
+  asks the world (`World::grid`, `World::RegionAt`, `EdgeOwner(world, ...)`), never the constants of Level 0's
+  8 x 8 grid. Still tied to Level 0: the mesher (ceiling height, surfaces), the assets and `UYRWorldSubsystem`,
+  which always builds `yr::Level0()`.
+
+## Level 1's layout (`YRBays`)
+
+A concrete building, 100 x 100 m, in 6 x 12 regions. One region is one structural bay, 16.7 x 8.3 m: a 6.7 m drive
+aisle down the middle, a row of two 0.8 m columns, stalls on both sides.
+
+| Never changes | Changes when a region is rebuilt, out of sight |
+|---|---|
+| which area a bay belongs to (parking, storage, service corridors, one unlit hall) | walls between bays, and which of the openings between areas are open |
+| columns, the locked rooms along service corridors, the passages to elsewhere | crates, and which lights work |
+
+- **Clear by construction.** Aisles, corridors and the floor before every opening there is *or could be* are kept
+  free, so no rebuild depends on what its neighbours did. `BayDefect` still checks each result, and refuses
+  anything that cuts floor off. From the third attempt on every line keeps an opening.
+- **Openings belong to the building.** They come from the seed, so both sides of a wall know them. A rebuild may
+  close one or move it to the door that is always clear.
+- **Passages** fill one end of a service area. The way round them stays open: they are never the only way.
+- **Crates** (`RegionContent::crates`) block the way but not the view: they are not solids, so what stands behind
+  them counts as visible and is never changed there.
+- **What varies goes back.** A phenomenon can empty a storage bay or fill a parking bay. At most
+  `DirectorConfig::maxVaried` (8 of 72) bays differ from what they were built as, each for about 4 minutes.
+- `LevelProfile::restBetweenJobs` keeps the pace near Level 0's: a bay is worked out in 2 slices, a Level 0 region
+  in about 9, so without a rest Level 1 changed about three times as often.
