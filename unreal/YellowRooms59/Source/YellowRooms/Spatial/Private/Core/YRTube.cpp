@@ -23,14 +23,15 @@ double Striking(double s) { return s < 0.07 ? 0.45 : s < 0.32 ? 0.03 : s < 0.41 
 double TubeLight(uint32_t key, int style, double t) {
   if (style < 0) return 1;
   struct Habit { double every, never, dark0, dark1; }; // s between two failures, share of them that do not come, s of darkness
-  static const Habit habits[kTubeStyles] = {{10.5, 0.15, 1.3, 3.6}, {10.0, 0.0, 3.2, 4.8}, {11.0, 0.0, 5.6, 7.4}, {13.0, 0.0, 0.5, 1.0}};
+  static const Habit habits[kTubeStyles] = {{3.8, 0.10, 0.10, 0.50}, {2.6, 0.0, 0.28, 0.60}, {4.0, 0.0, 1.60, 2.05}, {7.5, 0.0, 0.10, 0.35}};
   const Habit& q = habits[style % kTubeStyles];
   const double pace = 0.8 + 0.4 * Part(Hash(key, 1, 111)), every = q.every * pace, at = t / every + 64 * Part(Hash(key, 2, 111));
   const double n = std::floor(at), s = (at - n) * every;
   const uint32_t h = Hash(key, static_cast<uint32_t>(static_cast<int64_t>(n)), 112);
   if (Part(Hash(h, 1)) < q.never) return 1;
   const double dark = pace * (q.dark0 + (q.dark1 - q.dark0) * Part(Hash(h, 2))), whole = kDying + dark + kStriking;
-  const double from = 0.6 + (every - whole - 0.8) * Part(Hash(h, 3)), u = s - from;
+  // 0.15 s of light before and after at least: two failures in a row still make no more than three flashes in a second
+  const double from = 0.15 + std::max(0.0, every - whole - 0.30) * Part(Hash(h, 3)), u = s - from;
   if (u < 0 || u >= whole) return 1;
   return u < kDying ? Dying(u) : u < kDying + dark ? 0 : Striking(u - kDying - dark);
 }

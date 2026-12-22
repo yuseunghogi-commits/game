@@ -37,7 +37,7 @@ See `Docs/test-results.log`.
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
 | `yr_mesh_tests` (Level 0) | 15 | 12,201 | 0 |
 | `yr_level_tests` (Level 0) | 8 | 455 | 0 |
-| `yr_level1_tests` (Level 1) | 12 | 80,545 | 0 |
+| `yr_level1_tests` (Level 1) | 12 | 80,549 | 0 |
 | `yr_level1_mesh_tests` (Level 1) | 20 | 44,866 | 0 |
 | `yr_asset_tests` | 10 | 586 | 0 |
 
@@ -270,8 +270,9 @@ Next: build and look at it in UE, then the way in from Level 0.
 After the user's review of the pictures: lamps should go off and on, everything looked too much the same, it was still
 too bright under the lamps, and there were no cars.
 
-- **Lamps.** Every working tube is unsteady, each at its own time. Three habits burn 74, 51 and 33 % of the time with
-  4-9 s of dark at the longest; a fourth only winks (87 %, 1.2 s) and is used where there must be light, by the way out. Never
+- **Lamps.** Every working tube is unsteady, each at its own time. Three habits go out every
+  2.6-4.2 s and burn 72, 49 and 32 % of the time, dark for 2.5 s at the longest; a fourth only winks (85 %, 0.5 s) and is used
+  where there must be light, by the way out. (At first they went out every 10 s or so; the user asked for faster.) Never
   more than three flashes in a second, for people who cannot bear them. A tube that strikes close by can be heard.
 - **Wear.** In the game's own building 15 areas have 13 tones of wall and 15 of floor; 42 of 72 bays have some blockwork;
   633 stains, at least six kinds in each area. Some columns carry a fire extinguisher or a switch box.

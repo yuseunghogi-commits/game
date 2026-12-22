@@ -557,7 +557,7 @@ void UYRWorldSubsystem::UpdateLamps(const yr::Camera2D& Cam)
 				const yr::Fixture& F = All[static_cast<size_t>(K)];
 				if (Now[K] < 0.05f || KV.Value->ShownBrightness(K) > 0.02f || FMath::Square(F.x - Cam.x) + FMath::Square(F.z - Cam.z) > 11.0 * 11.0) continue;
 				UGameplayStatics::PlaySoundAtLocation(this, Library->Flicker(), YRConv::ToUE(F.x, F.z, yr::mesh::LampHeight(World, KV.Key)), 0.35f, FMath::FRandRange(0.9f, 1.15f), 0.f, DripRange);
-				NextStrike = World.time + 0.5;
+				NextStrike = World.time + 0.9; // with several lamps about, not a rattle
 				break;
 			}
 		}

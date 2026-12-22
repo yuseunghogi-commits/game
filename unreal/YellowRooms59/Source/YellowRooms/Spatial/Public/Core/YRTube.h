@@ -12,7 +12,7 @@ namespace yr {
 constexpr int kTubeStyles = 4;
 /**
  * A tube of Level 1 at a time (s): 1 burning, 0 dark, something between while it goes out or strikes.
- * `style`: 0 goes out now and then, 1 is off about as long as it is on, 2 is off most of the time,
+ * `style`: 0 goes out every few seconds, 1 is off about as long as it is on, 2 is off most of the time,
  * 3 only winks; below 0 it burns steadily. `key`: which tube; no two keep the same time.
  */
 double TubeLight(uint32_t key, int style, double t);

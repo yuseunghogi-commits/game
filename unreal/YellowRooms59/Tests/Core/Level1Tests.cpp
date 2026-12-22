@@ -593,7 +593,8 @@ TEST(tubes_go_off_and_on) {
   std::printf("    at most %d flashes in any second\n", most);
   CHECK(outside == 0 && most <= 3, "%d values out of range, %d flashes in a second", outside, most);
   CHECK(on[0] > 0.6 && on[0] < 0.85 && on[1] > 0.35 && on[1] < 0.65 && on[2] > 0.2 && on[2] < 0.45 && on[3] > 0.8 && on[3] < 0.95, "each habit is its own");
-  CHECK(longest[3] < 2 && longest[0] < 7 && longest[2] < 14, "nobody waits long in the dark");
+  CHECK(longest[3] < 0.6 && longest[0] < 1.2 && longest[1] < 1.2 && longest[2] < 3, "nobody waits long in the dark");
+  for (int style = 0; style < kTubeStyles; ++style) CHECK(tubes * whole / outs[style] < (style == 3 ? 8 : 4.5), "style %d goes out only every %.1f s", style, tubes * whole / outs[style]);
   CHECK(TubeLight(3, -1, 12) == 1 && TubeLight(7, 1, 55.5) == TubeLight(7, 1, 55.5), "steady without a habit; the same whenever asked");
 
   // in the building: every lit tube has a habit, neighbours do not keep time, and one can read the pad

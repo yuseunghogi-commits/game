@@ -163,7 +163,7 @@ aisle down the middle, a row of two 0.8 m columns, stalls on both sides.
   so each reaches 11 m, and the pool looks 40 m down the aisles. At most 16 of its 40 lights were wanted at once
   in 200 random places (`light_pool_covers_the_view`).
 - **Failing tubes** (`YRTube`). How bright a tube is follows from the tube and the world's time alone, so lens, light, bounce
-  and sound cannot disagree and a saved game goes on where it was. Four habits: goes out now and then, half the time, most
+  and sound cannot disagree and a saved game goes on where it was. Four habits: goes out every few seconds, half the time, most
   of the time, only winks. The one by the way out only winks. Passages share one key, so both ends burn alike. The game
   layer changes two numbers per lamp and frame (`UpdateLamps`); no mesh or light is made anew.
 - **Wear.** Each area (hall, store, corridor) gets a finish from the seed: painted or bare concrete, a painted band or none,
