@@ -21,10 +21,16 @@ public:
 	/** Regions this close to a spawn or load point are built before the player arrives (m). */
 	UPROPERTY(Config, EditAnywhere, Category = "World") float PrepareRadiusM = 8.f;
 
-	/** Rect lights given to the nearest lit troffers (the rest are emissive + Lumen only). */
+	/** Rect lights given to the nearest lit troffers (the rest show only their glowing lens). */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "0", ClampMax = "128")) int32 LightBudget = 40;
 	/** Of those, how many cast shadows; only a shadowed light may reach past a wall. */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "0", ClampMax = "128")) int32 ShadowedLights = 24;
+	/**
+	 * Lumen global illumination and reflections. Off: in UE 5.9 it gave the procedural meshes no
+	 * indirect light (BounceFraction and AmbientLux stand in for it) but still ran every frame.
+	 * Off also skips the hidden Lumen proxies, reflections and ambient occlusion. Next Play.
+	 */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting") bool bUseLumen = false;
 	/** Attenuation radius of a pool light (cm). */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting") float LightRadiusCm = 700.f;
 	/** An unshadowed light cut shorter than this would not reach the floor and is not used (cm). */
@@ -44,8 +50,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "0", ClampMax = "1")) float BounceFraction = 0.3f;
 	/**
 	 * Faint even light everywhere (lux), so rooms beyond the light pool fade into dim yellow instead of
-	 * black. Four unshadowed directional lights (down, up and two across) stand in for the light
-	 * that Lumen does not provide here. Cheap: four full-screen passes, no shadows. 0 turns it off.
+	 * black. Two unshadowed directional lights (one from above, one from below, on opposite
+	 * diagonals) stand in for indirect light. Two full-screen passes, no shadows. 0 turns it off.
 	 * It also reaches the unlit section, where it keeps the architecture readable.
 	 */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "0", ClampMax = "100")) float AmbientLux = 8.f;

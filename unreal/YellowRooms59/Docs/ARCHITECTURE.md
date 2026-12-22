@@ -51,7 +51,7 @@ recorded in `Docs/STATUS.md` and left untouched, as required.
    `Surfaces` procedural mesh, using material `MI_YR<Surface>`.
 5. The boxes go into `UYRCollisionSet`, which holds one `UBodySetup` of `FKBoxElem`s. Analytic boxes
    need no cooking, so the region is solid in the same frame.
-6. The hidden Lumen proxies are filled: instanced cubes for walls, floor, ceiling and lenses (see below).
+6. With `bUseLumen` on (default off), the hidden Lumen proxies are filled: instanced cubes for walls, floor, ceiling and lenses (see below).
 7. The east and south stand-ins are rebuilt from the neighbours' current walls.
 
 ## Decisions, and why
@@ -66,7 +66,7 @@ recorded in `Docs/STATUS.md` and left untouched, as required.
 | Ownership | `AYRWorldManager` actor | `UYRWorldSubsystem` (game/PIE worlds only), started by the game mode | Single owner per world, reachable from anywhere through `GetWorld()->GetSubsystem<>()`. |
 | Input | legacy axis/action mappings | Enhanced Input, actions and mapping context created in C++ | The legacy input system is deprecated; creating the actions in code means the project needs no input assets. |
 | Lighting | rect light pool, `AssignLights`, leak-free radii | same algorithm, on `AYRLightRig` | The Phase 2a leak rules are kept unchanged. |
-| GI for procedural meshes | Lumen on the procedural meshes | + **hidden instanced-cube proxies** with `bAffectIndirectLightingWhileHidden` | Lumen's software path needs mesh distance fields and surface cards, which procedural meshes do not have (to be confirmed in 5.9; see STATUS). |
+| GI for procedural meshes | Lumen on the procedural meshes | + **hidden instanced-cube proxies** with `bAffectIndirectLightingWhileHidden` | Lumen's software path needs mesh distance fields and surface cards, which procedural meshes do not have. In 5.9 the proxies did not help either, so Lumen is off by default and bounce lights plus an ambient fill replace it (see STATUS). |
 | Materials | built in C++ at runtime (with fallbacks) | assets made by `yr_setup.py` from generated PNG/WAV; flat fallbacks | These are real textures with mips and compression, editable in the editor. The game still runs without them. |
 | Audio | procedural `USoundWaveProcedural` | imported WAVs (seamless 4 s hum loop, flicker buzz) | Simpler and engine-native; the generator is tested for a seamless loop point. |
 | Settings | `UPROPERTY`s on the manager actor | `UYRSettings` (`UDeveloperSettings`, `DefaultGame.ini`) | Tunable without code, and shared by every system. |

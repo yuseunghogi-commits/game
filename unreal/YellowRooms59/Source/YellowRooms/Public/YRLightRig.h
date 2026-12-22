@@ -1,7 +1,7 @@
 // The pool of real rect lights. The world subsystem assigns them every quarter second to the
 // troffers that matter most (yr::AssignLights): only a shadow-casting light may reach past a wall;
 // an unshadowed one is cut to its troffer's leak-free radius. Every other troffer is lit by its
-// emissive lens and Lumen alone.
+// emissive lens and the ambient fill alone.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -23,7 +23,7 @@ public:
 	int32 NumShadowed() const { return ShadowedCount; }
 	/** Place light `K` on a troffer (centre, cm), or switch it off when `bOn` is false. */
 	void SetLight(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, bool bAlongX);
-	/** Even fill from four unshadowed directional lights (created once; Lux 0 creates none). */
+	/** Even fill from two unshadowed directional lights (created once; Lux 0 creates none). */
 	void CreateAmbient(float Lux);
 	/** Place the floor-bounce companion of light `K` (an upward rect light at `Where`), or switch it off. */
 	void SetBounce(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, bool bAlongX);

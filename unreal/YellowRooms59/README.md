@@ -7,9 +7,8 @@ a playable, procedural, reconstructing, non-Euclidean Level 0.
 It is a separate project. The validated UE 5.4 project (`unreal/YellowRooms/`) and the browser
 prototype (`src/yellowrooms/`) are unchanged.
 
-> **Status: not yet compiled in Unreal.** This environment has no Unreal Engine. The engine-independent
-> parts (spatial core, mesher, asset generator) are built and tested here. The Unreal layer has been
-> written against the UE 5 APIs and checked at source level only. See `Docs/STATUS.md`.
+> **Status:** builds and runs in UE 5.9 (walking around a generated Level 0). It is still slow on
+> integrated GPUs, and several systems have not been tried in the engine yet. See `Docs/STATUS.md`.
 
 ## Layout
 

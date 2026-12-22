@@ -56,7 +56,7 @@ public:
 	/** Components this actor owns (fixed: the same after every rebuild). */
 	int32 NumOwnedComponents() const;
 
-	/** Hidden instanced cubes that let Lumen see the region (default on). */
+	/** Hidden instanced cubes that let Lumen see the region (follows UYRSettings::bUseLumen). */
 	static bool bUseLumenProxies;
 
 private:

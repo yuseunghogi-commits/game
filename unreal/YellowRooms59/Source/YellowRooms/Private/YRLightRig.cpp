@@ -81,18 +81,19 @@ void AYRLightRig::SetBounce(int32 K, bool bOn, const FVector& Where, float Radiu
 void AYRLightRig::CreateAmbient(float Lux)
 {
 	if (Ambient.Num() || Lux <= 0.f) return;
-	// a directional light shines along its +X. Down lights floors, up lights ceilings, and two level
-	// ones from opposite diagonals reach every wall face (walls are axis-aligned). No shadows, so
-	// no cost beyond the lighting pass; the colour is the warm white of the troffers off the carpet.
-	const FRotator Dirs[] = {FRotator(-90.f, 0.f, 0.f), FRotator(90.f, 0.f, 0.f), FRotator(0.f, 45.f, 0.f), FRotator(0.f, 225.f, 0.f)};
-	const float Share[] = {1.f, 0.8f, 0.7f, 0.7f};
-	for (int32 K = 0; K < 4; ++K)
+	// A directional light shines along its +X. Every flat surface here faces along an axis, so two
+	// lights on opposite diagonals reach all six directions, each direction from one light only:
+	// the first lights floors and the walls facing -X and -Y, the second ceilings and the walls
+	// facing +X and +Y. Vert and Side are the parts of Lux that fall on floor/ceiling and across.
+	struct FAmbientDir { float Vert, Side, Yaw; };
+	const FAmbientDir Dirs[] = {{-1.f, 0.7f, 45.f}, {0.8f, 0.7f, 225.f}};
+	for (const FAmbientDir& D : Dirs)
 	{
 		UDirectionalLightComponent* L = NewObject<UDirectionalLightComponent>(this);
 		L->SetupAttachment(RootComponent);
 		L->SetMobility(EComponentMobility::Movable);
-		L->SetWorldRotation(Dirs[K]);
-		L->SetIntensity(Lux * Share[K]);
+		L->SetWorldRotation(FRotator(FMath::RadiansToDegrees(FMath::Atan2(D.Vert, D.Side)), D.Yaw, 0.f));
+		L->SetIntensity(Lux * FMath::Sqrt(D.Vert * D.Vert + D.Side * D.Side));
 		L->SetLightColor(FLinearColor(1.f, 0.93f, 0.78f));
 		L->SetCastShadows(false);
 		L->SetSpecularScale(0.f);

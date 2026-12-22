@@ -1,24 +1,26 @@
 # Status: UE 5.9 Level 0 foundation
 
 **Verified here** means built and run in this environment (Linux, g++ 13 / clang 18, no Unreal, no GPU).
-**Unverified** means written and reviewed at source level only. Nothing in this file claims that
-the Unreal layer compiles or runs.
+**Seen in UE** means seen on the user's PC in UE 5.9 (their screenshots and build output).
+**Not seen yet** means written and reviewed at source level only.
 
 ## Implementation status
 
 | Milestone item | Status |
 |---|---|
-| 1. Clean UE 5.9 project | written: `.uproject` (5.9), targets (`BuildSettingsVersion.Latest`), configs — **unverified** |
-| 2. Spatial core integrated | **verified**: byte-identical to the 5.4 baseline; 24/24 core tests, 3,897 checks |
-| 3. Level 0 start environment generated | **verified** in the core and the mesher; spawn flow written (`AYRGameMode::RestartPlayer` → `PrepareArea`) — Unreal side **unverified** |
-| 4. Walls, floors, ceilings, pillars, arches, troffers rendered | geometry **verified** (mesher tests; browser preview in `Docs/preview/`); Unreal upload **unverified** |
-| 5. Walk, run, crouch | written (`AYRCharacter`, Enhanced Input) — **unverified** |
-| 6. Collision and spawning | collision boxes **verified** against core solids; Unreal physics bodies **unverified** |
-| 7. Basic lighting and materials | textures and sounds generated and **verified** (tests); material graphs (`yr_setup.py`) and lights **unverified** |
-| 8. World manager connected | written (`UYRWorldSubsystem`) — **unverified** |
-| Reconstruction, phenomena, non-Euclidean seams, streaming, zone protection | core **verified** (unchanged); Unreal wiring ported from the 5.4 layer — **unverified** |
-| Save/load | core serialization **verified**; Unreal slot I/O **unverified** |
-| Environmental audio | hum loop and flicker generated and **verified** (seamless loop); playback **unverified** |
+| 1. Clean UE 5.9 project | **seen in UE**: builds and opens (last confirmed build: commit `2f64de4`) |
+| 2. Spatial core integrated | **verified here**: 24/24 core tests, 3,891 checks. Identical to the 5.4 baseline except the generator |
+| 3. Level 0 start environment generated | **seen in UE** (32-36 regions built around the player) |
+| 4. Walls, floors, ceilings, troffers rendered | **seen in UE**. Arches, pillar halls and floor holes: not looked at yet |
+| 5. Walk, run, crouch | **seen in UE** |
+| 6. Collision and spawning | **seen in UE**: `fall recoveries 0` in every screenshot |
+| 7. Basic lighting and materials | **seen in UE**; still being tuned |
+| 8. World manager connected | **seen in UE**: streaming and director run |
+| Reconstruction, phenomena | commits and phenomena **seen in UE** as F3 counters; the visible result has not been checked |
+| Door-and-corridor layout (`626331b`) | **verified here**; not seen yet |
+| Non-Euclidean seams | core **verified here**; never crossed in UE (`seams 0`) |
+| Save/load, sound playback, unlit section, automation tests | not seen yet |
+| Performance on an integrated GPU | **too slow**: see "GPU cost" below |
 
 ## Verified results (this environment)
 
@@ -92,15 +94,37 @@ Observed in the editor and in Play In Editor. These are the user's screenshots, 
   - borders between regions always stand (with doors, a wide opening or a partial wall), except
     around the rare pillar halls and the start opening;
   - pillar hall, colonnade, arcade and nave weights are now 0.03–0.08 (from 0.15–0.45); the start
-    world keeps one arcade and one pillar hall as the documented variations;
+    world keeps one arcade, two pillar halls and one colonnade as the documented variations;
   - fewer free-standing partitions inside rooms.
   - Starting world: 457 walls, 13 pillars, 8 archetypes. Core 24/3891, mesh 15/7149, assets 6/40,
     all pass. **Not yet seen in UE.**
 - **Distance going to black:** `AmbientLux` (default 8) adds four unshadowed directional lights
   (down, up, two across), a faint even fill so rooms beyond the light pool stay readable.
   **Not yet seen in UE.** (A low-end graphics mode was drafted and then reverted at the user's request.)
-- Still to look at: the distance falls to black beyond the light pool, because troffers without a pool
-  light show only their lens. Raising `LightBudget` is the first thing to try.
+
+## GPU cost (integrated GPU laptop)
+
+Measured by the user with `stat unit`, before the changes below: GPU 104-120 ms (about 9 fps) at default
+quality, 55 ms with `scalability 1`. There is no `stat gpu` breakdown yet.
+
+Changed, each with the same picture by design (**not measured in UE yet**):
+
+- `bUseLumen` (default off): no Lumen GI or reflections, no hidden proxies. Lumen lit nothing here.
+- No screen-space reflections or ambient occlusion in its place: the large surfaces are too rough for the
+  first, and there is no indirect light for the second.
+- Ambient fill from two directional lights instead of four. The light on each of the six axis-aligned
+  directions is unchanged (computed); only the curved undersides of arches get a slightly different fill.
+
+Tried here and dropped: leaving off the pool lights that cannot reach any visible surface. Simulated on the
+start world and two other seeds (120 views each), it cut light evaluations per pixel by about 10 % and lights
+on from about 22 to 18, for 2-3 ms of CPU per refresh (worst 9 ms).
+
+The simulation gives about 5.6 shadowed rect lights per pixel, so shadows (virtual shadow maps) and
+anti-aliasing (TSR) are the next suspects. Neither is changed: both can be compared at run time with
+`r.Shadow.Virtual.Enable 0` and `r.AntiAliasingMethod 2`, and the choice should follow the measurement.
+
+`Config/DefaultEngine.ini` still names Lumen and mesh distance fields. The game's post-process volume overrides
+the first; changing the second would recompile every shader.
 
 ## Unverified, and what could break first
 

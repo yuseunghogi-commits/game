@@ -60,6 +60,7 @@ void UYRWorldSubsystem::Begin()
 	UWorld* W = GetWorld();
 	const UYRSettings& Cfg = UYRSettings::Get();
 	Seed = Cfg.Seed;
+	AYRRegionActor::bUseLumenProxies = Cfg.bUseLumen; // the hidden cube proxies only feed Lumen
 	const double T0 = FPlatformTime::Seconds();
 	Level = yr::Level0();
 	if (!yr::BuildStartingWorld(World, static_cast<uint32>(Seed), Start))
@@ -157,8 +158,19 @@ void UYRWorldSubsystem::SetupPostProcess()
 	S.bOverride_VignetteIntensity = true; S.VignetteIntensity = 0.f;
 	S.bOverride_SceneFringeIntensity = true; S.SceneFringeIntensity = 0.f;
 	S.bOverride_MotionBlurAmount = true; S.MotionBlurAmount = 0.f;
-	S.bOverride_DynamicGlobalIlluminationMethod = true; S.DynamicGlobalIlluminationMethod = EDynamicGlobalIlluminationMethod::Lumen;
-	S.bOverride_ReflectionMethod = true; S.ReflectionMethod = EReflectionMethod::Lumen;
+	// These overrides win over the project's renderer settings, so they decide whether Lumen runs.
+	const bool bLumen = UYRSettings::Get().bUseLumen;
+	S.bOverride_DynamicGlobalIlluminationMethod = true;
+	S.DynamicGlobalIlluminationMethod = bLumen ? EDynamicGlobalIlluminationMethod::Lumen : EDynamicGlobalIlluminationMethod::None;
+	// no screen-space stand-in: wallpaper, carpet and tiles are too rough to show reflections
+	S.bOverride_ReflectionMethod = true;
+	S.ReflectionMethod = bLumen ? EReflectionMethod::Lumen : EReflectionMethod::None;
+	if (!bLumen)
+	{
+		// screen-space AO darkens indirect light only, and there is none here: skip the pass
+		S.bOverride_AmbientOcclusionIntensity = true;
+		S.AmbientOcclusionIntensity = 0.f;
+	}
 	S.bOverride_WhiteTemp = true; S.WhiteTemp = 5400.f; // keeps the troffers slightly warm on camera
 }
 
