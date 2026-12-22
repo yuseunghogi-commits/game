@@ -6,6 +6,7 @@
 
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "ProceduralMeshComponent.h"
 #include "UObject/UObjectHash.h"
 #include "YRCollisionSet.h"
 #include "YRConvert.h"
@@ -53,10 +54,10 @@ namespace
 		return World->LineTraceSingleByChannel(Hit, A, B, ECC_Visibility, Q);
 	}
 
-	UYRMaterialLibrary* Library(UWorld* World)
+	UYRMaterialLibrary* Library(UWorld* World, yr::Layout Layout = yr::Layout::Partitions)
 	{
 		UYRMaterialLibrary* L = NewObject<UYRMaterialLibrary>(World);
-		L->Load(); // stand-ins if the assets are not imported: the tests do not depend on them
+		L->Load(Layout); // stand-ins if the assets are not imported: the tests do not depend on them
 		return L;
 	}
 }
@@ -127,6 +128,46 @@ bool FYRCollisionImmediateTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("the start region has a wall to test"), bTried);
 	const yr::mesh::RegionBuild B = yr::mesh::BuildRegion(W, Region);
 	TestEqual(TEXT("one physics box per core box"), A->NumCollisionBoxes() >= static_cast<int32>(B.main.collision.size()), true);
+	A->Destroy();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRLevelOneRegionTest, "YellowRooms.Region.LevelOne", kFlags)
+bool FYRLevelOneRegionTest::RunTest(const FString& Parameters)
+{
+	// Level 1 through the same actors: floor and a higher slab block, and an actor that showed Level 0
+	// can be reused for Level 1 (as after loading a save) without keeping anything of it.
+	FYRTestWorld TW;
+	yr::World W;
+	yr::StartInfo S;
+	if (!TestTrue(TEXT("Level 1 builds"), yr::BuildStartingWorld(W, 20190513, S, yr::Level1()))) return false;
+	AYRRegionActor* A = TW.World->SpawnActor<AYRRegionActor>();
+	yr::StartInfo Zero;
+	const yr::World& W0 = StartWorld(&Zero);
+	A->Build(W0, yr::RegionIndexAt(Zero.x, Zero.z), Library(TW.World));
+	const int32 Region = W.RegionAt(S.x, S.z);
+	A->Build(W, Region, Library(TW.World, yr::Layout::Bays));
+	const yr::mesh::RegionBuild B = yr::mesh::BuildRegion(W, Region);
+	UProceduralMeshComponent* Shown = nullptr;
+	TInlineComponentArray<UProceduralMeshComponent*> Meshes(A);
+	for (UProceduralMeshComponent* M : Meshes) if (M->GetName() == TEXT("Surfaces")) Shown = M;
+	if (!TestNotNull(TEXT("surface mesh"), Shown)) return false;
+	for (int32 K = 0; K < yr::mesh::kSurfaces; ++K)
+	{
+		const FProcMeshSection* Section = Shown->GetProcMeshSection(K);
+		const int32 Have = Section ? Section->ProcVertexBuffer.Num() : 0;
+		TestEqual(*FString::Printf(TEXT("vertices of %s"), UTF8_TO_TCHAR(yr::mesh::SurfaceName(static_cast<yr::mesh::Surface>(K)))), Have, static_cast<int32>(B.main.surf[static_cast<size_t>(K)].Verts()));
+	}
+	TArray<float> Dark;
+	Dark.Init(0.f, static_cast<int32>(B.lenses.size()));
+	A->SetFixtureBrightness(Dark); // the tubes' own section, not the troffers'
+	if (const FProcMeshSection* Lens = Shown->GetProcMeshSection(static_cast<int32>(B.lens)); Lens && Lens->ProcVertexBuffer.Num() > 0)
+		TestEqual(TEXT("tube switched off"), static_cast<int32>(Lens->ProcVertexBuffer[0].Color.R), 0);
+	FHitResult Hit;
+	const FVector Over = YRConv::ToUE(S.x, S.z, 1.0);
+	TestTrue(TEXT("floor under the start blocks"), TraceHit(TW.World, Over, Over - FVector(0, 0, 200), Hit));
+	TestTrue(TEXT("slab above the start blocks"), TraceHit(TW.World, Over, Over + FVector(0, 0, 400), Hit));
+	TestTrue(TEXT("slab at the level's height"), FMath::Abs(Hit.ImpactPoint.Z - yr::LevelOf(W).height * YRConv::M) < 1.0);
 	A->Destroy();
 	return true;
 }

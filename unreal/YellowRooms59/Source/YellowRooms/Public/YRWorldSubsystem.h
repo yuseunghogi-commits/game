@@ -1,4 +1,4 @@
-// Owns Level 0's logical world and keeps the rendered world in step with it.
+// Owns the current level's logical world and keeps the rendered world in step with it.
 //
 //   logical (YRSpatial)         geometry (YRMeshing)          presentation (this module)
 //   yr::World, yr::Director --> yr::mesh::BuildRegion ------> AYRRegionActor (meshes, boxes, proxies)
@@ -23,6 +23,8 @@ class AYRLightRig;
 class UYRMaterialLibrary;
 class UYRCollisionSet;
 class UAudioComponent;
+class APostProcessVolume;
+class USoundAttenuation;
 class UYRWorldSubsystem;
 
 USTRUCT()
@@ -80,7 +82,12 @@ private:
 	void Rebuild(int32 Region);
 	void Release(int32 Region);
 	void MakeDirector(uint32 DirectorSeed);
+	/** Everything that depends on which level World is: materials, sounds, shell, lights. Replaces the previous level's. */
+	void DressLevel();
+	void BuildShell();
 	void SetupPostProcess();
+	void UpdateSound(int32 NearLit);
+	bool IsHall() const { return Level.layout == yr::Layout::Bays; }
 	void HookPawn(APawn* Pawn);
 	void UnhookPawn();
 	TArray<float> FixtureBrightness(int32 Region) const;
@@ -100,6 +107,10 @@ private:
 	UPROPERTY() TObjectPtr<AActor> Shell;
 	UPROPERTY() TObjectPtr<AYRLightRig> Rig;
 	UPROPERTY() TObjectPtr<UAudioComponent> Hum;
+	UPROPERTY() TObjectPtr<UAudioComponent> RoomTone;
+	UPROPERTY() TObjectPtr<USoundAttenuation> DripRange;
+	UPROPERTY() TObjectPtr<APostProcessVolume> PostProcess;
+	double NextDrip = 0;
 
 	std::vector<yr::Residency> Residency;
 	FVector LastPlayerPos = FVector::ZeroVector;

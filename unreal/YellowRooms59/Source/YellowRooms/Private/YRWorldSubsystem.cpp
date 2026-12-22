@@ -11,6 +11,7 @@
 #include "HAL/PlatformTime.h"
 #include "Kismet/GameplayStatics.h"
 #include "ProceduralMeshComponent.h"
+#include "Sound/SoundAttenuation.h"
 #include "Sound/SoundBase.h"
 #include "YRCollisionSet.h"
 #include "YRConvert.h"
@@ -50,6 +51,7 @@ void UYRWorldSubsystem::Deinitialize()
 	UnhookPawn();
 	if (TickFn.IsTickFunctionRegistered()) TickFn.UnRegisterTickFunction();
 	if (Hum) Hum->Stop();
+	if (RoomTone) RoomTone->Stop();
 	Director.Reset();
 	Super::Deinitialize();
 }
@@ -62,67 +64,14 @@ void UYRWorldSubsystem::Begin()
 	Seed = Cfg.Seed;
 	AYRRegionActor::bUseLumenProxies = Cfg.bUseLumen; // the hidden cube proxies only feed Lumen
 	const double T0 = FPlatformTime::Seconds();
-	Level = yr::Level0();
-	if (!yr::BuildStartingWorld(World, static_cast<uint32>(Seed), Start))
-		UE_LOG(LogYRWorld, Error, TEXT("Starting world failed to build (seed %d)"), Seed);
+	const yr::LevelProfile& Chosen = Cfg.StartLevel == EYRStartLevel::Level1 ? yr::Level1() : yr::Level0();
+	if (!yr::BuildStartingWorld(World, static_cast<uint32>(Seed), Start, Chosen))
+		UE_LOG(LogYRWorld, Error, TEXT("Starting world failed to build (%s, seed %d)"), UTF8_TO_TCHAR(Chosen.id.c_str()), Seed);
 	WorldBuildMs = static_cast<float>(Ms(T0));
-	UE_LOG(LogYRWorld, Log, TEXT("Level 0 logical world built in %.1f ms (seed %d, %d passages)"), WorldBuildMs, Seed, static_cast<int32>(World.PassageIds().size()));
+	UE_LOG(LogYRWorld, Log, TEXT("%s logical world built in %.1f ms (seed %d, %d passages)"), UTF8_TO_TCHAR(Chosen.id.c_str()), WorldBuildMs, Seed, static_cast<int32>(World.PassageIds().size()));
 	MakeDirector(static_cast<uint32>(Seed) ^ 0xA5A5u);
-
-	Library = NewObject<UYRMaterialLibrary>(this);
-	Library->Load();
-
-	// the outer shell: built once, never rebuilt
-	FActorSpawnParameters P;
-	P.Name = MakeUniqueObjectName(W->PersistentLevel, AActor::StaticClass(), TEXT("YRShell"));
-	Shell = W->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, P);
-	if (Shell)
-	{
-		USceneComponent* Root = NewObject<USceneComponent>(Shell, TEXT("Root"));
-		Shell->SetRootComponent(Root);
-		Root->RegisterComponent();
-		const yr::mesh::Piece Piece = yr::mesh::BuildShell(World);
-		UProceduralMeshComponent* M = NewObject<UProceduralMeshComponent>(Shell, TEXT("Walls"));
-		M->SetupAttachment(Root);
-		M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		M->RegisterComponent();
-		for (int32 S = 0; S < yr::mesh::kSurfaces; ++S)
-		{
-			const yr::mesh::Buffer B = yr::mesh::EngineFrame(Piece.surf[static_cast<size_t>(S)]);
-			if (B.Empty()) continue;
-			TArray<FVector> V, N;
-			TArray<FVector2D> UV;
-			TArray<int32> I;
-			for (size_t K = 0; K < B.Verts(); ++K)
-			{
-				V.Add(FVector(B.pos[K * 3], B.pos[K * 3 + 1], B.pos[K * 3 + 2]));
-				N.Add(FVector(B.nrm[K * 3], B.nrm[K * 3 + 1], B.nrm[K * 3 + 2]));
-				UV.Add(FVector2D(B.uv0[K * 2], B.uv0[K * 2 + 1]));
-			}
-			for (uint32 X : B.idx) I.Add(static_cast<int32>(X));
-			if (UYRSettings::Get().bFlipWinding)
-				for (int32 K = 0; K + 2 < I.Num(); K += 3) Swap(I[K + 1], I[K + 2]);
-			M->CreateMeshSection_LinearColor(S, V, I, N, UV, TArray<FLinearColor>(), TArray<FProcMeshTangent>(), false);
-			M->SetMaterial(S, Library->Get(static_cast<yr::mesh::Surface>(S)));
-		}
-		UYRCollisionSet* C = NewObject<UYRCollisionSet>(Shell, TEXT("Collision"));
-		C->SetupAttachment(Root);
-		C->RegisterComponent();
-		C->SetBoxes(Piece.collision);
-	}
-
-	P.Name = MakeUniqueObjectName(W->PersistentLevel, AYRLightRig::StaticClass(), TEXT("YRLightRig"));
-	Rig = W->SpawnActor<AYRLightRig>(AYRLightRig::StaticClass(), FTransform::Identity, P);
-	if (Rig) Rig->CreatePool(Cfg.LightBudget, Cfg.ShadowedLights, Cfg.LightRadiusCm);
-	LightField = yr::LightField(Cfg.LightRadiusCm / YRConv::M);
-	if (Rig) Rig->CreateAmbient(Cfg.AmbientLux);
-
 	SetupPostProcess();
-	if (USoundBase* Loop = Library->HumLoop())
-	{
-		Hum = UGameplayStatics::CreateSound2D(this, Loop, 0.5f, 1.f, 0.f, nullptr, true, false);
-		if (Hum) Hum->Play();
-	}
+	DressLevel();
 
 	TickFn.Owner = this;
 	TickFn.bCanEverTick = true;
@@ -130,6 +79,98 @@ void UYRWorldSubsystem::Begin()
 	TickFn.TickGroup = TG_PrePhysics;
 	TickFn.bTickEvenWhenPaused = false;
 	TickFn.RegisterTickFunction(W->PersistentLevel);
+}
+
+void UYRWorldSubsystem::DressLevel()
+{
+	const UYRSettings& Cfg = UYRSettings::Get();
+	Level = yr::LevelOf(World);
+	const bool bHall = IsHall();
+	Library = NewObject<UYRMaterialLibrary>(this);
+	Library->Load(Level.layout);
+	BuildShell();
+
+	if (Rig) Rig->Destroy();
+	FActorSpawnParameters P;
+	P.Name = MakeUniqueObjectName(GetWorld()->PersistentLevel, AYRLightRig::StaticClass(), TEXT("YRLightRig"));
+	Rig = GetWorld()->SpawnActor<AYRLightRig>(AYRLightRig::StaticClass(), FTransform::Identity, P);
+	const float RadiusCm = bHall ? Cfg.TubeRadiusCm : Cfg.LightRadiusCm;
+	if (Rig)
+	{
+		Rig->CreatePool(Cfg.LightBudget, Cfg.ShadowedLights, RadiusCm, bHall ? FVector2D(120.0, 8.0) : FVector2D(110.0, 50.0));
+		Rig->CreateAmbient(bHall ? Cfg.TubeAmbientLux : Cfg.AmbientLux, bHall ? FLinearColor(0.93f, 1.f, 0.94f) : FLinearColor(1.f, 0.93f, 0.78f));
+	}
+	LightField = yr::LightField(RadiusCm / YRConv::M);
+	PendingReach.Reset();
+	SlotFixture.Reset();
+	// Level 0's troffers stay slightly warm on camera; Level 1's tubes are left as they are
+	if (PostProcess) PostProcess->Settings.WhiteTemp = bHall ? 6500.f : 5400.f;
+
+	for (UAudioComponent* Old : {Hum.Get(), RoomTone.Get()}) if (Old) Old->Stop();
+	Hum = nullptr;
+	RoomTone = nullptr;
+	if (USoundBase* Loop = Library->HumLoop())
+	{
+		Hum = UGameplayStatics::CreateSound2D(this, Loop, 0.5f, 1.f, 0.f, nullptr, true, false);
+		if (Hum) Hum->Play();
+	}
+	if (USoundBase* Loop = Library->RoomLoop())
+	{
+		RoomTone = UGameplayStatics::CreateSound2D(this, Loop, 0.7f, 1.f, 0.f, nullptr, true, false);
+		if (RoomTone) RoomTone->Play();
+	}
+	if (Library->Drip() && !DripRange)
+	{
+		DripRange = NewObject<USoundAttenuation>(this); // spatialised and fading with distance by default
+		DripRange->Attenuation.FalloffDistance = 2500.f;
+	}
+	NextDrip = World.time + 8.0;
+}
+
+void UYRWorldSubsystem::BuildShell()
+{
+	// the outer shell: built once per level, never rebuilt
+	if (Shell) Shell->Destroy();
+	FActorSpawnParameters P;
+	P.Name = MakeUniqueObjectName(GetWorld()->PersistentLevel, AActor::StaticClass(), TEXT("YRShell"));
+	Shell = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, P);
+	if (!Shell) return;
+	USceneComponent* Root = NewObject<USceneComponent>(Shell, TEXT("Root"));
+	Shell->SetRootComponent(Root);
+	Root->RegisterComponent();
+	const yr::mesh::Piece Piece = yr::mesh::BuildShell(World);
+	UProceduralMeshComponent* M = NewObject<UProceduralMeshComponent>(Shell, TEXT("Walls"));
+	M->SetupAttachment(Root);
+	M->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	M->RegisterComponent();
+	for (int32 S = 0; S < yr::mesh::kSurfaces; ++S)
+	{
+		const yr::mesh::Buffer B = yr::mesh::EngineFrame(Piece.surf[static_cast<size_t>(S)]);
+		if (B.Empty()) continue;
+		TArray<FVector> V, N;
+		TArray<FVector2D> UV, UV1;
+		TArray<FLinearColor> C;
+		TArray<int32> I;
+		for (size_t K = 0; K < B.Verts(); ++K)
+		{
+			V.Add(FVector(B.pos[K * 3], B.pos[K * 3 + 1], B.pos[K * 3 + 2]));
+			N.Add(FVector(B.nrm[K * 3], B.nrm[K * 3 + 1], B.nrm[K * 3 + 2]));
+			UV.Add(FVector2D(B.uv0[K * 2], B.uv0[K * 2 + 1]));
+			if (!IsHall()) continue; // Level 0's shell is plain; Level 1's carries its grime in the vertex colours
+			UV1.Add(FVector2D(B.uv1[K * 2], B.uv1[K * 2 + 1]));
+			C.Add(FLinearColor(B.col[K * 4], B.col[K * 4 + 1], B.col[K * 4 + 2], B.col[K * 4 + 3]));
+		}
+		for (uint32 X : B.idx) I.Add(static_cast<int32>(X));
+		if (UYRSettings::Get().bFlipWinding)
+			for (int32 K = 0; K + 2 < I.Num(); K += 3) Swap(I[K + 1], I[K + 2]);
+		// the same call as a region's (UV sets 2 and 3 empty, colours linear)
+		M->CreateMeshSection_LinearColor(S, V, I, N, UV, UV1, TArray<FVector2D>(), TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false, false);
+		M->SetMaterial(S, Library->Get(static_cast<yr::mesh::Surface>(S)));
+	}
+	UYRCollisionSet* Boxes = NewObject<UYRCollisionSet>(Shell, TEXT("Collision"));
+	Boxes->SetupAttachment(Root);
+	Boxes->RegisterComponent();
+	Boxes->SetBoxes(Piece.collision);
 }
 
 void UYRWorldSubsystem::MakeDirector(uint32 DirectorSeed)
@@ -148,6 +189,7 @@ void UYRWorldSubsystem::SetupPostProcess()
 	// no fog: depth comes from the architecture and the uneven light
 	APostProcessVolume* V = GetWorld()->SpawnActor<APostProcessVolume>();
 	if (!V) return;
+	PostProcess = V;
 	V->bUnbound = true;
 	FPostProcessSettings& S = V->Settings;
 	const float Ev = UYRSettings::Get().ExposureEV100;
@@ -172,7 +214,7 @@ void UYRWorldSubsystem::SetupPostProcess()
 		S.bOverride_AmbientOcclusionIntensity = true;
 		S.AmbientOcclusionIntensity = 0.f;
 	}
-	S.bOverride_WhiteTemp = true; S.WhiteTemp = 5400.f; // keeps the troffers slightly warm on camera
+	S.bOverride_WhiteTemp = true; // per level: DressLevel
 }
 
 void UYRWorldSubsystem::PrepareArea(const FVector& Where)
@@ -430,9 +472,11 @@ TArray<float> UYRWorldSubsystem::FixtureBrightness(int32 R) const
 	const std::vector<yr::Fixture> All = yr::AllFixtures(World.Region(R).content);
 	const TPair<float, double>* S = Sag.Find(R);
 	const float SagK = S && World.time < S->Value ? S->Key : 1.f;
+	const size_t OwnFixtures = World.Region(R).content.fixtures.size(); // the rest hang in passages
 	for (const yr::Fixture& F : All)
 	{
-		float B = F.off ? 0.f : FMath::Min(1.f, static_cast<float>(F.intensity)) * SagK;
+		const double Share = static_cast<size_t>(Out.Num()) < OwnFixtures ? 1.0 : Level.passageLight;
+		float B = F.off ? 0.f : FMath::Min(1.f, static_cast<float>(F.intensity * Share)) * SagK;
 		if (!F.off && F.flicker >= 0)
 		{
 			// restrained, irregular flicker: brief dips, mostly steady
@@ -501,10 +545,15 @@ void UYRWorldSubsystem::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds
 	if (!Rig || (LightTimer < 0.25 && !LightField.NeedsLook(Cam.x, Cam.z, Cam.yaw))) return;
 	LightTimer = 0;
 
-	// candidates: lit troffers within 30 m whose light falls on floor in view (or in view after a
+	const bool bHall = IsHall();
+	const float Lumens = bHall ? Cfg.TubeLumens : Cfg.TrofferLumens;
+	const float BounceShare = bHall ? Cfg.TubeBounceFraction : Cfg.BounceFraction;
+	const float RadiusCm = bHall ? Cfg.TubeRadiusCm : Cfg.LightRadiusCm;
+
+	// candidates: lit troffers within 30 m (40 m down Level 1's long aisles) whose light falls on floor in view (or in view after a
 	// step or a small turn); those in plain sight rank ahead
-	constexpr double kMaxDist = 30.0;
-	LightField.Look(World, Cam.x, Cam.z, Cam.yaw, Cam.hfov, kMaxDist);
+	const double MaxDist = bHall ? 40.0 : 30.0;
+	LightField.Look(World, Cam.x, Cam.z, Cam.yaw, Cam.hfov, MaxDist);
 	TArray<yr::LightCandidate> Cands;
 	struct FInfo { FVector Where; float Warmth; float Bright; bool bAlongX; };
 	TMap<uint64, FInfo> Info;
@@ -514,6 +563,7 @@ void UYRWorldSubsystem::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds
 	{
 		if (!KV.Value) continue;
 		const TArray<float> Bright = FixtureBrightness(KV.Key);
+		const double LampY = yr::mesh::LampHeight(World, KV.Key) - 0.03;
 		const std::vector<yr::Fixture> All = yr::AllFixtures(World.Region(KV.Key).content);
 		for (int32 K = 0; K < static_cast<int32>(All.size()); ++K)
 		{
@@ -521,7 +571,7 @@ void UYRWorldSubsystem::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds
 			const yr::Fixture& F = All[static_cast<size_t>(K)];
 			const double D2 = (F.x - Cam.x) * (F.x - Cam.x) + (F.z - Cam.z) * (F.z - Cam.z);
 			if (D2 < 8.0 * 8.0) ++NearLit;
-			if (D2 > kMaxDist * kMaxDist) continue;
+			if (D2 > MaxDist * MaxDist) continue;
 			yr::LightCandidate C;
 			C.key = yr::TrofferKey(KV.Key, K);
 			const yr::TrofferReach* Known = LightField.Find(C.key);
@@ -532,7 +582,7 @@ void UYRWorldSubsystem::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds
 			C.rank = FMath::Sqrt(D2) * (bInSight ? 1.0 : 2.0);
 			C.leakR = Known ? Known->leakR : -1.0; // unknown for now: only a shadowed light may show it
 			Cands.Add(C);
-			Info.Add(C.key, FInfo{YRConv::ToUE(F.x, F.z, yr::kCeil - 0.03), static_cast<float>(F.warmth), Bright[K], F.alongX});
+			Info.Add(C.key, FInfo{YRConv::ToUE(F.x, F.z, LampY), static_cast<float>(F.warmth), Bright[K], F.alongX});
 		}
 	}
 	// the nearest are worked out first (PendingReach is taken from its end)
@@ -541,7 +591,7 @@ void UYRWorldSubsystem::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds
 	for (const TPair<double, uint64>& U : Unknown) PendingReach.Add(U.Value);
 	std::vector<uint64_t> Prev(SlotFixture.GetData(), SlotFixture.GetData() + SlotFixture.Num());
 	const std::vector<yr::LightSlot> Slots = yr::AssignLights(std::vector<yr::LightCandidate>(Cands.GetData(), Cands.GetData() + Cands.Num()),
-		Rig->NumShadowed(), Rig->Num(), Cfg.LightRadiusCm / YRConv::M, Cfg.MinUnshadowedRadiusCm / YRConv::M, Prev);
+		Rig->NumShadowed(), Rig->Num(), RadiusCm / YRConv::M, Cfg.MinUnshadowedRadiusCm / YRConv::M, Prev);
 	SlotFixture.SetNum(Rig->Num());
 	for (int32 K = 0; K < Rig->Num(); ++K)
 	{
@@ -554,21 +604,35 @@ void UYRWorldSubsystem::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds
 			Rig->SetBounce(K, false, FVector::ZeroVector, 0, 0, FLinearColor::White, true);
 			continue;
 		}
-		const FLinearColor Colour = FLinearColor::LerpUsingHSV(FLinearColor(1.f, 0.97f, 0.88f), FLinearColor(1.f, 0.90f, 0.72f), I->Warmth);
-		Rig->SetLight(K, true, I->Where, static_cast<float>(S.radius * YRConv::M), Cfg.TrofferLumens * I->Bright, Colour, I->bAlongX);
+		const FLinearColor Colour = bHall ? FLinearColor(0.93f, 1.f, 0.95f) : FLinearColor::LerpUsingHSV(FLinearColor(1.f, 0.97f, 0.88f), FLinearColor(1.f, 0.90f, 0.72f), I->Warmth);
+		Rig->SetLight(K, true, I->Where, static_cast<float>(S.radius * YRConv::M), Lumens * I->Bright, Colour, I->bAlongX);
 
 		// floor bounce: unshadowed, so its reach across the ceiling is held to the leak-free radius
 		// even when the troffer's own light is a shadowed one allowed past walls
 		// (worked out now if need be: a guess here would show as the ceiling changing a moment later)
 		const yr::TrofferReach* Reach = LightField.Get(World, S.key);
 		const double PlanM = FMath::Min(S.radius, Reach ? Reach->leakR : 0.0);
-		const double RiseM = yr::kCeil - Cfg.BounceHeightCm / YRConv::M;
+		const double RiseM = Level.height - Cfg.BounceHeightCm / YRConv::M;
 		const double ReachCm = FMath::Sqrt(PlanM * PlanM + RiseM * RiseM) * YRConv::M;
 		const FVector Low(I->Where.X, I->Where.Y, Cfg.BounceHeightCm);
-		const FLinearColor Carpet = Colour * FLinearColor(1.f, 0.86f, 0.66f);
-		Rig->SetBounce(K, Cfg.BounceFraction > 0.f, Low, static_cast<float>(ReachCm), Cfg.TrofferLumens * I->Bright * Cfg.BounceFraction, Carpet, I->bAlongX);
+		const FLinearColor Floor = Colour * (bHall ? FLinearColor(1.f, 0.97f, 0.90f) : FLinearColor(1.f, 0.86f, 0.66f)); // concrete or carpet
+		Rig->SetBounce(K, BounceShare > 0.f, Low, static_cast<float>(ReachCm), Lumens * I->Bright * BounceShare, Floor, I->bAlongX);
 	}
-	if (Hum) Hum->SetVolumeMultiplier(FMath::Clamp(NearLit / 10.f, 0.15f, 1.f) * 0.5f);
+	UpdateSound(NearLit);
+}
+
+void UYRWorldSubsystem::UpdateSound(int32 NearLit)
+{
+	// Level 0 is full of humming troffers; Level 1 has one tube here and there, heard only from close by
+	if (Hum) Hum->SetVolumeMultiplier(IsHall() ? FMath::Clamp(NearLit / 3.f, 0.f, 1.f) * 0.12f : FMath::Clamp(NearLit / 10.f, 0.15f, 1.f) * 0.5f);
+	if (!Library->Drip() || World.time < NextDrip) return;
+	NextDrip = World.time + FMath::FRandRange(7.0, 24.0);
+	// somewhere around the player, on the building's floor
+	const double Angle = FMath::FRandRange(0.0, 2.0 * UE_DOUBLE_PI), Away = FMath::FRandRange(4.0, 16.0);
+	const double X = Director->obs.x + Away * FMath::Cos(Angle), Z = Director->obs.z + Away * FMath::Sin(Angle);
+	const int32 At = World.RegionAt(X, Z);
+	if (At < 0 || World.Region(At).home == "service") return;
+	UGameplayStatics::PlaySoundAtLocation(this, Library->Drip(), YRConv::ToUE(X, Z, 0.05), FMath::FRandRange(0.35f, 0.7f), FMath::FRandRange(0.85f, 1.15f), 0.f, DripRange);
 }
 
 bool UYRWorldSubsystem::SaveToSlot(const FString& Slot)
@@ -590,12 +654,15 @@ bool UYRWorldSubsystem::LoadFromSlot(const FString& Slot)
 	if (!Loaded.Deserialize(TCHAR_TO_UTF8(*S->WorldBlob))) return false;
 	// the director holds references into World: drop it before the world is replaced
 	Director.Reset();
+	const bool bOtherLevel = Loaded.level != World.level;
 	World = MoveTemp(Loaded);
 	Seed = static_cast<int32>(S->Seed);
 	MakeDirector(static_cast<uint32>(S->Seed) ^ 0xA5A5u);
 	TArray<int32> All;
 	Regions.GetKeys(All);
 	for (int32 R : All) Release(R);
+	if (bOtherLevel) DressLevel();
+	else NextDrip = World.time + 8.0;
 	// per-world state that must not carry over into the loaded world
 	Sag.Reset();
 	DirtyFixtures.Reset();

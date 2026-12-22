@@ -19,8 +19,8 @@ inline int TrofferIndex(uint64_t key) { return static_cast<int>(key & 0xffffffff
 
 /** Free grid cells that a troffer lights directly: a square window around it, one bit per cell. */
 struct TrofferReach {
-  static constexpr int kRadius = 35;              // cells (7 m)
-  static constexpr int kSide = 2 * kRadius + 1;   // 71, two words per row
+  static constexpr int kRadius = 58;              // cells (11.6 m)
+  static constexpr int kSide = 2 * kRadius + 1;   // 117, two words per row
   double leakR = 0;                               // LeakFreeRadius at the full reach
   int ci = 0, cj = 0;                             // cell of the window's low corner
   std::array<uint64_t, 2 * kSide> bits{};
@@ -28,7 +28,7 @@ struct TrofferReach {
 
 class LightField {
 public:
-  /** `reach`: how far a troffer's light goes (m), at most 7. */
+  /** `reach`: how far a troffer's light goes (m), at most 11. */
   explicit LightField(double reach = 7.0) : reach_(reach) {}
 
   void Reset() { known_.clear(); }

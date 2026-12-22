@@ -87,6 +87,8 @@ struct LevelProfile {
   std::string id = "level0";
   Layout layout = Layout::Partitions;
   Grid grid;
+  double height = kCeil;       // floor to ceiling
+  double passageLight = 1;     // share of their light the lamps inside passages give here
   std::vector<std::string> classes = {"office-fabric", "variations:arcade,pillars,holes,unlit"};
   std::vector<std::pair<std::string, double>> archetypes = {
       {"office", 5.0}, {"dense", 4.0}, {"hall", 0.3}, {"islands", 0.6}, {"hypostyle", 0.08},

@@ -16,6 +16,7 @@
 // Everything here is plain C++17 (no Unreal types) and is tested in Tests/Core.
 #pragma once
 
+#include "Core/YRGenerate.h"
 #include "Core/YRWorld.h"
 
 #include <array>
@@ -34,6 +35,15 @@ enum class Surface : uint8_t {
   HoleDark,       // the inside of floor holes
   TrofferHousing, // painted steel frame and louvre bars
   TrofferLens,    // opal diffuser; vertex colour red = brightness 0..1 (driven at runtime)
+  // Level 1
+  ConcreteFloor,  // vertex colour alpha: how readily water stands on it (0..1)
+  RoadPaint,      // stall lines, flush with the floor and on the same texture grid
+  ConcreteWall,   // walls, columns, closed rooms, wheel stops
+  ConcreteCeiling, // slab and beams; alpha as on the floor (a stain above every puddle)
+  ColumnMark,     // painted band with the column's number; UV0 picks characters from a 8 x 4 sheet
+  Metal,          // pipes, ducts, doors, tube housings
+  Timber,         // crates and pallets
+  TubeLens,       // bare fluorescent tubes; vertex colour red = brightness, as TrofferLens
   Count
 };
 constexpr int kSurfaces = static_cast<int>(Surface::Count);
@@ -41,6 +51,12 @@ const char* SurfaceName(Surface s);
 /** Texture repeat (m) of a surface's UV0; UV1 is the same plan/height coordinate over kMacroRepeat. */
 double RepeatMetres(Surface s);
 constexpr double kMacroRepeat = 4.0;
+/** Is this surface part of that kind of level? (The game loads materials for these only.) */
+bool Used(Surface s, Layout layout);
+/** The surface that glows in that kind of level (its colours follow the lights). */
+Surface LensSurface(Layout layout);
+/** Characters on the ColumnMark sheet: A-L, then 0-9, then blank paint. */
+constexpr int kMarkCols = 8, kMarkRows = 4, kMarkDigits = 12, kMarkBlank = 22;
 
 struct Buffer {
   std::vector<float> pos;  // xyz
@@ -64,7 +80,7 @@ struct Piece {
   bool Empty() const;
 };
 
-/** Where one troffer's lens vertices are in the TrofferLens buffer (for runtime brightness). */
+/** Where one light's lens vertices are in the buffer of the level's LensSurface (for runtime brightness). */
 struct LensRef { int fixture = -1; uint32_t first = 0; uint32_t count = 0; };
 
 struct RegionBuild {
@@ -73,7 +89,8 @@ struct RegionBuild {
   Piece main;                 // everything static
   Piece moving;               // the wall in gradual motion (offset by the game), if any
   int movingWall = -1;
-  std::vector<LensRef> lenses; // into main.surf[TrofferLens], one per fixture of AllFixtures()
+  Surface lens = Surface::TrofferLens; // the level's LensSurface
+  std::vector<LensRef> lenses; // into main.surf[lens], one per fixture of AllFixtures()
 };
 
 /** Build a region's meshes and collision from the world's current content. */
@@ -92,6 +109,8 @@ constexpr double kStepUp = 0.30;
 /** The unseen lid in a hole: shallow enough to step back out of. */
 constexpr double kLidTop = -0.22, kLidBottom = -0.34;
 constexpr double kFloorDepth = 0.10, kCeilSlab = 0.05;
+/** Height of the light a fixture of this region gives off: the troffer's lens, or the tube (m). */
+double LampHeight(const World& w, int region);
 /** Set the lens vertex colours from per-fixture brightness (0..1, one per AllFixtures entry). */
 void SetLensBrightness(Buffer& lens, const std::vector<LensRef>& refs, const std::vector<float>& brightness);
 

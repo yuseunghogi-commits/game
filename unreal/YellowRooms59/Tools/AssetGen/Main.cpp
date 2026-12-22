@@ -10,8 +10,12 @@ int main(int argc, char** argv) {
   using namespace yrart;
   struct T { const char* name; Image (*fn)(); } tex[] = {
       {"T_YRWallpaper.png", Wallpaper}, {"T_YRCarpet.png", Carpet}, {"T_YRCeilingTile.png", CeilingTile},
-      {"T_YRLens.png", Lens}, {"T_YRMacro.png", Macro}};
-  struct S { const char* name; Sound (*fn)(); } snd[] = {{"S_YRHumLoop.wav", HumLoop}, {"S_YRFlicker.wav", FlickerBuzz}};
+      {"T_YRLens.png", Lens}, {"T_YRMacro.png", Macro},
+      {"T_YRConcreteFloor.png", ConcreteFloor}, {"T_YRRoadPaint.png", RoadPaint}, {"T_YRConcreteWall.png", ConcreteWall},
+      {"T_YRConcreteCeiling.png", ConcreteCeiling}, {"T_YRColumnMarks.png", ColumnMarks}, {"T_YRMetal.png", Metal},
+      {"T_YRTimber.png", Timber}, {"T_YRWet.png", Wet}};
+  struct S { const char* name; Sound (*fn)(); } snd[] = {{"S_YRHumLoop.wav", HumLoop}, {"S_YRFlicker.wav", FlickerBuzz},
+             {"S_YRGarageLoop.wav", GarageLoop}, {"S_YRDrip.wav", Drip}};
   int failed = 0;
   for (const T& t : tex) {
     const std::string p = dir + "/" + t.name;

@@ -1,4 +1,4 @@
-# Yellow Rooms — Unreal Engine 5.9 (Level 0 foundation)
+# Yellow Rooms — Unreal Engine 5.9 (Level 0 and Level 1)
 
 Yellow Rooms is an original liminal-space game, inspired by the general mood of "Backrooms" Level 0.
 It is not a reconstruction of any existing work. This folder holds the UE 5.9-native game layer:
@@ -10,8 +10,9 @@ prototype (`src/yellowrooms/`) are unchanged.
 > **Status:** builds and runs in UE 5.9 (walking around a generated Level 0). It is still slow on
 > integrated GPUs, and several systems have not been tried in the engine yet. See `Docs/STATUS.md`.
 >
-> **Level 1** (concrete car park and warehouse) exists as a tested layout only. It has no meshes, materials,
-> lighting or way in yet, so Play still starts and stays in Level 0.
+> **Level 1** (concrete car park and warehouse) is complete enough to walk through, but it has **not been
+> built or seen in UE yet**. Play starts in Level 0; see "Walking Level 1" below. There is no way from one
+> level to the other yet, and no exit.
 
 ## Layout
 
@@ -21,9 +22,9 @@ YellowRooms59/
   Source/
     YellowRooms/                  the one game module
       Spatial/                    spatial core, C++17, no Unreal types (copy of the 5.4 project's YRSpatial; what differs on purpose is listed in Tools/check_core_sync.sh)
-      Meshing/                    geometry + collision from the core, C++17, no Unreal types (new)
+      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh (Level 1)
       Public/, Private/           the Unreal game layer (new, UE 5.9)
-  Tests/Core/                     standalone CMake build: core tests (24, unchanged), mesher tests, level tests (Level 0 and Level 1), asset tests
+  Tests/Core/                     standalone CMake build: core tests (24, unchanged), mesher tests (both levels), level tests (both levels), asset tests
   Tools/AssetGen/                 generator of the textures (PNG) and sounds (WAV), C++17
   Tools/check_core_sync.sh        checks the rest of Spatial/ is still identical to the 5.4 baseline
   Content/SourceArt/              generated textures and sounds (inputs of the editor import)
@@ -38,10 +39,16 @@ Close the editor. The `-m` stamps the files with the current time, so that the b
 Replace the two paths with your own: the ZIP, and the folder that *contains* `YellowRooms59`.
 
 ```bat
-tar -xmf "C:\path\to\YellowRooms59.zip" -C "C:\path\to\folder" YellowRooms59/Source
+tar -xmf "C:\path\to\YellowRooms59.zip" -C "C:\path\to\folder" YellowRooms59/Source YellowRooms59/Content/SourceArt YellowRooms59/Content/Python
 ```
 
 Then build. Lines with `Compile [x64]` must appear; if there are none, the new code was not built.
+When `Content/SourceArt` or `yr_setup.py` changed, as with Level 1, run the import (step 5 below) once more.
+
+## Walking Level 1
+
+Project Settings → Game → **Yellow Rooms** → World → **Start Level** = *Level 1*, then Play. Set it back to
+*Level 0* the same way. F5 / F9 keep one save for both; loading it goes to the level it was made in.
 
 ## First build (Windows, UE 5.9.0)
 
@@ -97,7 +104,7 @@ cmake --build build/core -j
 ```
 
 ```bash
-./build/core/yr_core_tests && ./build/core/yr_mesh_tests && ./build/core/yr_level_tests && ./build/core/yr_level1_tests && ./build/core/yr_asset_tests
+./build/core/yr_core_tests && ./build/core/yr_mesh_tests && ./build/core/yr_level_tests && ./build/core/yr_level1_tests && ./build/core/yr_level1_mesh_tests && ./build/core/yr_asset_tests
 ```
 
 `Docs/test-results.log` has the latest results. To regenerate the source art after changing
@@ -118,8 +125,8 @@ You can also run them from Session Frontend → Automation, filtered to `YellowR
 ## Settings
 
 Project Settings → Game → **Yellow Rooms** (stored in `Config/DefaultGame.ini`) holds:
-- seed and generation budget;
+- start level, seed and generation budget;
 - light pool size and shadowed share;
-- troffer lumens and fixed exposure;
+- troffer lumens and fixed exposure, and Level 1's own light values;
 - movement speeds and mouse sensitivity;
 - the winding flip (see `Docs/STATUS.md`).

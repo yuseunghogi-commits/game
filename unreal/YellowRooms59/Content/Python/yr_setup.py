@@ -8,11 +8,16 @@ Python console):
 It is idempotent: existing assets are updated in place. Source files come from
 Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/YellowRooms:
 
-    Textures/T_YR*         imported PNGs (sRGB except the macro-variation map)
+    Textures/T_YR*         imported PNGs (sRGB except the masks: macro variation, puddles, column numbers)
     Audio/S_YRHumLoop      looping ballast hum; Audio/S_YRFlicker one-shot buzz
+    Audio/S_YRGarageLoop   Level 1's looping ventilation; Audio/S_YRDrip one-shot drop
     Materials/M_YRSurface  master: BaseTex * Tint * vertex colour * macro variation (UV1)
     Materials/M_YRLens     master: lens texture, emissive scaled by vertex colour red and
                            per-instance custom data 0 (brightness, driven at runtime)
+    Materials/M_YRConcrete master, Level 1: as M_YRSurface, plus damp patches and puddles where
+                           WetTex and vertex colour alpha are high
+    Materials/M_YRMark     master, Level 1: a painted band (vertex colour) with a character on it,
+                           flaking off the concrete
     Materials/MI_YR<Surface> one instance per yr::mesh::Surface (names must match the C++)
 
 The C++ falls back to flat engine materials when these are missing, so the game also runs without
@@ -56,7 +61,11 @@ def import_file(filename, dest):
 def import_textures():
     tex = {}
     for name, srgb in (("T_YRWallpaper", True), ("T_YRCarpet", True), ("T_YRCeilingTile", True),
-                       ("T_YRLens", True), ("T_YRMacro", False)):
+                       ("T_YRLens", True), ("T_YRMacro", False),
+                       # Level 1
+                       ("T_YRConcreteFloor", True), ("T_YRRoadPaint", True), ("T_YRConcreteWall", True),
+                       ("T_YRConcreteCeiling", True), ("T_YRMetal", True), ("T_YRTimber", True),
+                       ("T_YRColumnMarks", False), ("T_YRWet", False)):
         t = import_file(name + ".png", ROOT + "/Textures")
         t.set_editor_property("srgb", srgb)
         t.set_editor_property("compression_settings",
@@ -69,10 +78,12 @@ def import_textures():
 
 
 def import_sounds():
-    hum = import_file("S_YRHumLoop.wav", ROOT + "/Audio")
-    hum.set_editor_property("looping", True)
-    EAL.save_loaded_asset(hum)
+    for name in ("S_YRHumLoop.wav", "S_YRGarageLoop.wav"):
+        loop = import_file(name, ROOT + "/Audio")
+        loop.set_editor_property("looping", True)
+        EAL.save_loaded_asset(loop)
     import_file("S_YRFlicker.wav", ROOT + "/Audio")
+    import_file("S_YRDrip.wav", ROOT + "/Audio")
 
 
 # ------------------------------------------------------------------------------------- materials
@@ -173,6 +184,100 @@ def build_lens_master(lens_tex):
     return mat
 
 
+def math2(mat, cls, x, y, a, b, a_out="", b_out=""):
+    """A two-input node; an input given as a number becomes the node's constant."""
+    e = expr(mat, cls, x, y)
+    for value, out, pin in ((a, a_out, "a"), (b, b_out, "b")):
+        if isinstance(value, (int, float)):
+            e.set_editor_property("const_" + pin, float(value))
+        else:
+            link(value, out, e, pin.upper())
+    return e
+
+
+def lerp(mat, x, y, a, b, alpha, alpha_out=""):
+    e = expr(mat, unreal.MaterialExpressionLinearInterpolate, x, y)
+    for value, pin in ((a, "a"), (b, "b")):
+        if isinstance(value, (int, float)):
+            e.set_editor_property("const_" + pin, float(value))
+        else:
+            link(value, "", e, pin.upper())
+    link(alpha, alpha_out, e, "Alpha")
+    return e
+
+
+def saturate(mat, x, y, a):
+    e = expr(mat, unreal.MaterialExpressionSaturate, x, y)
+    link(a, "", e, "")
+    return e
+
+
+def scalar(mat, x, y, name, value):
+    return expr(mat, unreal.MaterialExpressionScalarParameter, x, y, parameter_name=name, default_value=value)
+
+
+def build_concrete_master(white, macro, wet):
+    MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract
+    MASKS = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
+    mat = new_material("M_YRConcrete")
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
+    uv1 = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1500, 200, coordinate_index=1)
+    # UV1 counts in 4 m steps (yr::mesh::kMacroRepeat); the puddle map repeats every 25 m
+    uvw = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1500, 500, coordinate_index=1, u_tiling=4.0 / 25.0, v_tiling=4.0 / 25.0)
+    base = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1200, -250, parameter_name="BaseTex", texture=white)
+    mac = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1200, 150, parameter_name="MacroTex", texture=macro, sampler_type=MASKS)
+    pud = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1200, 450, parameter_name="WetTex", texture=wet, sampler_type=MASKS)
+    link(uv1, "", mac, "UVs")
+    link(uvw, "", pud, "UVs")
+    vcol = expr(mat, unreal.MaterialExpressionVertexColor, -1200, 0)
+    # how far this spot is above the water line: the map, lowered where the mesh says it stays dry
+    dry = math2(mat, MUL, -900, 600, math2(mat, SUB, -1050, 620, vcol, 1.0, "A"), 0.15)
+    level = math2(mat, SUB, -600, 500, math2(mat, ADD, -750, 500, pud, dry, "R"), scalar(mat, -900, 750, "WaterLine", 0.62))
+    damp = saturate(mat, -300, 400, math2(mat, MUL, -400, 400, math2(mat, ADD, -500, 400, level, 0.06), 14.0))
+    water = math2(mat, MUL, -200, 560, saturate(mat, -300, 560, math2(mat, MUL, -400, 560, level, 30.0)), scalar(mat, -400, 700, "Puddles", 1.0))
+    # base colour
+    mottle = math2(mat, ADD, -500, 200, math2(mat, MUL, -650, 200, math2(mat, SUB, -850, 200, mac, 0.5, "R"),
+                                              math2(mat, MUL, -850, 300, scalar(mat, -1000, 320, "MacroAmount", 0.28), 2.0)), 1.0)
+    colour = math2(mat, MUL, -300, -50, math2(mat, MUL, -600, -100, base, vcol, "RGB"), mottle)
+    darker = lerp(mat, -150, 300, 1.0, scalar(mat, -300, 250, "DampTone", 0.55), damp)
+    MEL.connect_material_property(math2(mat, MUL, 0, 0, colour, darker), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(lerp(mat, 0, 550, scalar(mat, -150, 650, "Roughness", 0.88), scalar(mat, -150, 750, "WaterRoughness", 0.06), water),
+                                  "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(scalar(mat, 0, 850, "Specular", 0.28), "", unreal.MaterialProperty.MP_SPECULAR)
+    MEL.recompile_material(mat)
+    EAL.save_loaded_asset(mat)
+    return mat
+
+
+def build_mark_master(marks, concrete, macro):
+    MUL, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionSubtract
+    MASKS = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
+    mat = new_material("M_YRMark")
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
+    uvc = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1300, 150, coordinate_index=1, u_tiling=4.0 / 2.4, v_tiling=4.0 / 2.4)
+    uvf = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1300, 400, coordinate_index=1, u_tiling=3.1, v_tiling=3.1)
+    mark = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1000, -200, parameter_name="MarkTex", texture=marks, sampler_type=MASKS)
+    conc = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1000, 150, parameter_name="ConcreteTex", texture=concrete)
+    flake = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1000, 400, parameter_name="MacroTex", texture=macro, sampler_type=MASKS)
+    link(uvc, "", conc, "UVs")
+    link(uvf, "", flake, "UVs")
+    vcol = expr(mat, unreal.MaterialExpressionVertexColor, -1000, 0)
+    letter = expr(mat, unreal.MaterialExpressionVectorParameter, -1000, -400, parameter_name="LetterColour",
+                  default_value=unreal.LinearColor(0.58, 0.565, 0.51, 1))
+    paint = lerp(mat, -600, -50, vcol, letter, mark, "R")
+    left = saturate(mat, -500, 400, math2(mat, MUL, -650, 400, math2(mat, SUB, -800, 400, flake, 0.36, "G"), 9.0))
+    whole = expr(mat, unreal.MaterialExpressionLinearInterpolate, -300, 100)
+    link(conc, "RGB", whole, "A")
+    link(paint, "", whole, "B")
+    link(left, "", whole, "Alpha")
+    MEL.connect_material_property(whole, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(scalar(mat, -300, 400, "Roughness", 0.7), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(scalar(mat, -300, 500, "Specular", 0.3), "", unreal.MaterialProperty.MP_SPECULAR)
+    MEL.recompile_material(mat)
+    EAL.save_loaded_asset(mat)
+    return mat
+
+
 def instance(name, parent, textures=None, scalars=None, vectors=None):
     path = ROOT + "/Materials/" + name
     mi = EAL.load_asset(path) if EAL.does_asset_exist(path) else TOOLS.create_asset(
@@ -204,6 +309,19 @@ def run():
     instance("MI_YRHoleDark", surface, {"BaseTex": white}, {"Roughness": 1.0, "Specular": 0.1, "MacroAmount": 0.0}, {"Tint": (0.012, 0.010, 0.008, 1)})
     instance("MI_YRTrofferHousing", surface, {"BaseTex": white}, {"Roughness": 0.42, "Specular": 0.5, "MacroAmount": 0.03}, {"Tint": (0.74, 0.72, 0.66, 1)})
     instance("MI_YRTrofferLens", lens, {"LensTex": tex["T_YRLens"]}, {"Luminance": 1200.0})
+    # Level 1
+    concrete = build_concrete_master(white, tex["T_YRMacro"], tex["T_YRWet"])
+    mark = build_mark_master(tex["T_YRColumnMarks"], tex["T_YRConcreteWall"], tex["T_YRMacro"])
+    instance("MI_YRConcreteFloor", concrete, {"BaseTex": tex["T_YRConcreteFloor"]})
+    instance("MI_YRRoadPaint", concrete, {"BaseTex": tex["T_YRRoadPaint"]})
+    # overhead a wet patch is only a stain
+    instance("MI_YRConcreteCeiling", concrete, {"BaseTex": tex["T_YRConcreteCeiling"]},
+             {"MacroAmount": 0.22, "WaterLine": 0.64, "DampTone": 0.62, "Puddles": 0.0, "Roughness": 0.92})
+    instance("MI_YRConcreteWall", surface, {"BaseTex": tex["T_YRConcreteWall"]}, {"Roughness": 0.9, "Specular": 0.3, "MacroAmount": 0.20})
+    instance("MI_YRColumnMark", mark)
+    instance("MI_YRMetal", surface, {"BaseTex": tex["T_YRMetal"]}, {"Roughness": 0.5, "Specular": 0.45, "MacroAmount": 0.12})
+    instance("MI_YRTimber", surface, {"BaseTex": tex["T_YRTimber"]}, {"Roughness": 0.85, "Specular": 0.3, "MacroAmount": 0.10})
+    instance("MI_YRTubeLens", lens, {"LensTex": white}, {"Luminance": 2500.0}, {"Tint": (0.93, 1.0, 0.95, 1)})
     log("done: textures, sounds and materials under " + ROOT)
 
 

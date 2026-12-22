@@ -136,7 +136,7 @@ void AYRRegionActor::Upload(UProceduralMeshComponent* Mesh, const yr::mesh::Piec
 		ToSection(B, Sec);
 		Mesh->CreateMeshSection_LinearColor(S, Sec.V, Sec.I, Sec.N, Sec.UV0, Sec.UV1, TArray<FVector2D>(), TArray<FVector2D>(), Sec.C, TArray<FProcMeshTangent>(), false, false);
 		Mesh->SetMaterial(S, Library ? Library->Get(static_cast<Surface>(S)) : nullptr);
-		if (bKeepLens && S == static_cast<int32>(Surface::TrofferLens))
+		if (bKeepLens && S == static_cast<int32>(LensSurface))
 		{
 			Lens = B;
 			LensVerts = MoveTemp(Sec.V); LensNormals = MoveTemp(Sec.N);
@@ -155,6 +155,7 @@ void AYRRegionActor::Build(const yr::World& World, int32 InRegion, UYRMaterialLi
 
 	Lens.Clear();
 	LensVerts.Reset(); LensNormals.Reset(); LensUV0.Reset(); LensUV1.Reset();
+	LensSurface = B.lens;
 	LensRefs = B.lenses;
 	LastBrightness.Reset();
 	Upload(Surfaces, B.main, Library, true);
@@ -179,10 +180,12 @@ void AYRRegionActor::BuildProxies(const yr::World& World, const yr::mesh::Region
 {
 	for (UInstancedStaticMeshComponent* P : {ProxyWalls.Get(), ProxyFloor.Get(), ProxyCeiling.Get(), ProxyLenses.Get()}) P->ClearInstances();
 	if (!bUseLumenProxies) return;
+	const yr::LevelProfile& Profile = yr::LevelOf(World);
+	const bool bTubes = Profile.layout == yr::Layout::Bays;
 	TArray<FTransform> Walls, Floor, Ceiling, Lenses;
 	for (const yr::mesh::Box& X : B.main.collision)
 	{
-		if (X.y0 >= yr::kCeil - 1e-6) SetBoxInstance(Ceiling, X.x0, X.y0, X.z0, X.x1, X.y1, X.z1);
+		if (X.y0 >= Profile.height - 1e-6) SetBoxInstance(Ceiling, X.x0, X.y0, X.z0, X.x1, X.y1, X.z1);
 		else if (X.y1 <= 1e-6 && X.y0 >= -yr::mesh::kFloorDepth - 1e-6) SetBoxInstance(Floor, X.x0, X.y0, X.z0, X.x1, X.y1, X.z1);
 		else if (X.y1 <= yr::mesh::kLidTop + 1e-6) continue; // hole lids: under the floor, not lit
 		else SetBoxInstance(Walls, X.x0, X.y0, X.z0, X.x1, X.y1, X.z1);
@@ -190,18 +193,19 @@ void AYRRegionActor::BuildProxies(const yr::World& World, const yr::mesh::Region
 	const std::vector<yr::Fixture> All = yr::AllFixtures(World.Region(Region).content);
 	for (const yr::Fixture& F : All)
 	{
-		const double Hx = F.alongX ? 0.57 : 0.27, Hz = F.alongX ? 0.27 : 0.57;
-		SetBoxInstance(Lenses, F.x - Hx, yr::kCeil - 0.02, F.z - Hz, F.x + Hx, yr::kCeil - 0.012, F.z + Hz);
+		const double Long = 0.57, Short = bTubes ? 0.02 : 0.27, Hx = F.alongX ? Long : Short, Hz = F.alongX ? Short : Long;
+		const double Y = yr::mesh::LampHeight(World, Region), Y0 = bTubes ? Y : Y - 0.02, Y1 = bTubes ? Y + 0.04 : Y - 0.012;
+		SetBoxInstance(Lenses, F.x - Hx, Y0, F.z - Hz, F.x + Hx, Y1, F.z + Hz);
 	}
 	auto Fill = [&](UInstancedStaticMeshComponent* P, const TArray<FTransform>& T, Surface S)
 	{
 		if (Library) P->SetMaterial(0, Library->Get(S));
 		if (T.Num()) P->AddInstances(T, false, false);
 	};
-	Fill(ProxyWalls, Walls, Surface::Wallpaper);
-	Fill(ProxyFloor, Floor, Surface::Carpet);
-	Fill(ProxyCeiling, Ceiling, Surface::CeilingTile);
-	Fill(ProxyLenses, Lenses, Surface::TrofferLens);
+	Fill(ProxyWalls, Walls, bTubes ? Surface::ConcreteWall : Surface::Wallpaper);
+	Fill(ProxyFloor, Floor, bTubes ? Surface::ConcreteFloor : Surface::Carpet);
+	Fill(ProxyCeiling, Ceiling, bTubes ? Surface::ConcreteCeiling : Surface::CeilingTile);
+	Fill(ProxyLenses, Lenses, B.lens);
 }
 
 void AYRRegionActor::UpdateMotion(const yr::RegionState& Reg)
@@ -220,7 +224,7 @@ void AYRRegionActor::SetFixtureBrightness(const TArray<float>& Brightness)
 	TArray<FLinearColor> Colours;
 	Colours.SetNumUninitialized(static_cast<int32>(Lens.Verts()));
 	for (int32 K = 0; K < Colours.Num(); ++K) Colours[K] = FLinearColor(Lens.col[K * 4], Lens.col[K * 4 + 1], Lens.col[K * 4 + 2], Lens.col[K * 4 + 3]);
-	Surfaces->UpdateMeshSection_LinearColor(static_cast<int32>(Surface::TrofferLens), LensVerts, LensNormals, LensUV0, LensUV1, TArray<FVector2D>(), TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>(), false);
+	Surfaces->UpdateMeshSection_LinearColor(static_cast<int32>(LensSurface), LensVerts, LensNormals, LensUV0, LensUV1, TArray<FVector2D>(), TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>(), false);
 	// the GI proxies follow (instance custom data 0 = brightness)
 	const int32 N = FMath::Min(ProxyLenses->GetInstanceCount(), Brightness.Num());
 	for (int32 K = 0; K < N; ++K) ProxyLenses->SetCustomDataValue(K, 0, Brightness[K], K == N - 1);

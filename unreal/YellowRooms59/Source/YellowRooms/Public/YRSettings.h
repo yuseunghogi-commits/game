@@ -1,9 +1,17 @@
-// Tunables of the Level 0 game layer (Project Settings > Game > Yellow Rooms; Config/DefaultGame.ini).
+// Tunables of the game layer (Project Settings > Game > Yellow Rooms; Config/DefaultGame.ini).
 #pragma once
 
 #include "CoreMinimal.h"
 #include "Engine/DeveloperSettings.h"
 #include "YRSettings.generated.h"
+
+/** Which level Play starts in. */
+UENUM()
+enum class EYRStartLevel : uint8
+{
+	Level0 UMETA(DisplayName = "Level 0"),
+	Level1 UMETA(DisplayName = "Level 1")
+};
 
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Yellow Rooms"))
 class YELLOWROOMS_API UYRSettings : public UDeveloperSettings
@@ -12,7 +20,9 @@ class YELLOWROOMS_API UYRSettings : public UDeveloperSettings
 public:
 	virtual FName GetCategoryName() const override { return TEXT("Game"); }
 
-	/** World seed (Level 0 default). */
+	/** The level Play starts in. There is no way from one to the other yet, so this is how to visit Level 1. */
+	UPROPERTY(Config, EditAnywhere, Category = "World") EYRStartLevel StartLevel = EYRStartLevel::Level0;
+	/** World seed. */
 	UPROPERTY(Config, EditAnywhere, Category = "World") int32 Seed = 20190513;
 	/** Generation time budget per frame (ms); the director's job runs in slices within it. */
 	UPROPERTY(Config, EditAnywhere, Category = "World", meta = (ClampMin = "0.5", ClampMax = "8")) float GenerationBudgetMs = 2.f;
@@ -61,6 +71,17 @@ public:
 	 * Kept just above the carpet, where the real bounce comes from.
 	 */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting") float BounceHeightCm = 10.f;
+
+	// Level 1: bare tubes far apart under a high slab. These take the place of the values above there;
+	// they were set in the offline preview (Docs/STATUS.md), not yet on screen in UE.
+	/** Luminous flux of a full-brightness tube (lm). */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)") float TubeLumens = 8000.f;
+	/** Attenuation radius of a pool light (cm), at most 1100. The tubes hang 8.3 m apart. */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)", meta = (ClampMin = "300", ClampMax = "1100")) float TubeRadiusCm = 1100.f;
+	/** Light the concrete floor sends back up, as a fraction of the tube's flux (see BounceFraction). */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)", meta = (ClampMin = "0", ClampMax = "1")) float TubeBounceFraction = 0.45f;
+	/** Even light everywhere (lux; see AmbientLux). */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)", meta = (ClampMin = "0", ClampMax = "400")) float TubeAmbientLux = 140.f;
 
 	/** Movement speeds (cm/s). */
 	UPROPERTY(Config, EditAnywhere, Category = "Player") float WalkSpeed = 150.f;

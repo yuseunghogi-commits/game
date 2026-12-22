@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <functional>
+#include <string>
 #include <vector>
 
 using namespace yrart;
@@ -22,7 +23,10 @@ struct Reg { Reg(const char* n, std::function<void()> f) { Tests().push_back({n,
 struct Named { const char* name; Image img; bool tiles; };
 static const std::vector<Named>& All() {
   static std::vector<Named> v = {{"wallpaper", Wallpaper(), true}, {"carpet", Carpet(), true}, {"ceiling", CeilingTile(), true},
-                                 {"lens", Lens(), false}, {"macro", Macro(), true}};
+                                 {"lens", Lens(), false}, {"macro", Macro(), true},
+                                 {"floor", ConcreteFloor(), true}, {"paint", RoadPaint(), true}, {"concrete", ConcreteWall(), true},
+                                 {"slab", ConcreteCeiling(), true}, {"marks", ColumnMarks(), false}, {"metal", Metal(), true},
+                                 {"timber", Timber(), true}, {"wet", Wet(), true}};
   return v;
 }
 
@@ -91,6 +95,58 @@ TEST(colours_are_restrained) {
   Stats(CeilingTile(), m, sat);
   std::printf("    ceiling   mean %.0f saturation %.2f\n", m, sat);
   CHECK(m > 170 && sat < 0.25, "off-white tile");
+  // Level 1: grey, neither black nor white, hardly coloured; only the crates are brown
+  for (const Named& n : All()) {
+    const std::string name = n.name;
+    if (name != "floor" && name != "concrete" && name != "slab" && name != "metal" && name != "timber") continue;
+    Stats(n.img, m, sat);
+    std::printf("    %-9s mean %.0f saturation %.2f\n", n.name, m, sat);
+    CHECK(m > 110 && m < 190, "%s mean %.0f", n.name, m);
+    CHECK(name == "timber" ? sat > 0.2 && sat < 0.45 : sat < 0.10, "%s saturation %.2f", n.name, sat);
+  }
+}
+
+/** Paint covers most of a line but not all of it, and where it is gone the floor shows, unbroken. */
+TEST(paint_is_worn_floor) {
+  const Image f = ConcreteFloor(), p = RoadPaint();
+  size_t bare = 0, painted = 0, darker = 0;
+  for (size_t i = 0; i < f.px.size(); i += 3) {
+    const int d = p.px[i] - f.px[i];
+    if (d == 0) ++bare;
+    if (d > 20) ++painted;
+    if (d < -40) ++darker;
+  }
+  const double px = static_cast<double>(f.px.size()) / 3;
+  std::printf("    %.0f%% painted, %.0f%% bare\n", 100 * painted / px, 100 * bare / px);
+  CHECK(painted > 0.45 * px && bare > 0.08 * px && darker == 0, "worn, still a line");
+}
+
+/** 22 characters, all different, each inside its cell; blank paint in the cells after them. */
+TEST(column_marks_sheet) {
+  const Image m = ColumnMarks();
+  using yr::mesh::kMarkCols;
+  using yr::mesh::kMarkRows;
+  const int cw = m.w / kMarkCols, ch = m.h / kMarkRows;
+  std::vector<std::vector<uint8_t>> cells;
+  for (int c = 0; c < kMarkCols * kMarkRows; ++c) {
+    std::vector<uint8_t> px;
+    int ink = 0, rim = 0;
+    for (int y = 0; y < ch; ++y)
+      for (int x = 0; x < cw; ++x) {
+        const uint8_t v = static_cast<uint8_t>(m.At(c % kMarkCols * cw + x, c / kMarkCols * ch + y, 0));
+        px.push_back(v);
+        ink += v > 127;
+        if (x < 4 || y < 4 || x >= cw - 4 || y >= ch - 4) rim += v > 0;
+      }
+    CHECK(rim == 0, "cell %d touches its edge: it would show in the next one", c);
+    CHECK((ink > 0) == (c < yr::mesh::kMarkBlank), "cell %d has %d inked pixels", c, ink);
+    if (c < yr::mesh::kMarkBlank) for (size_t o = 0; o < cells.size(); ++o) {
+      int differ = 0;
+      for (size_t k = 0; k < px.size(); ++k) differ += (px[k] > 127) != (cells[o][k] > 127);
+      CHECK(differ > ink / 12, "characters %zu and %d look alike", o, c);
+    }
+    cells.push_back(px);
+  }
 }
 
 TEST(sounds_valid_and_seamless) {
@@ -106,12 +162,29 @@ TEST(sounds_valid_and_seamless) {
   for (int16_t s : hum.samples) peak = std::max(peak, std::abs(static_cast<int>(s)));
   CHECK(peak < 32767 && peak > 3000, "hum level sane and unclipped (%d)", peak);
   CHECK(buzz.samples.back() == 0, "buzz ends on silence");
+  const Sound hall = GarageLoop(), drip = Drip();
+  maxStep = 0; peak = 0;
+  double low = 0, sum = 0;
+  for (size_t i = 1; i < hall.samples.size(); ++i) {
+    maxStep = std::max(maxStep, std::abs(static_cast<double>(hall.samples[i]) - hall.samples[i - 1]));
+    peak = std::max(peak, std::abs(static_cast<int>(hall.samples[i])));
+    low += std::abs(static_cast<double>(hall.samples[i]));
+    sum += hall.samples[i];
+  }
+  std::printf("    hall loop: wrap step %.0f, largest step %.0f, peak %d, mean level %.0f\n", std::abs(static_cast<double>(hall.samples.front()) - hall.samples.back()), maxStep, peak, low / hall.samples.size());
+  CHECK(hall.loop && hall.samples.size() == static_cast<size_t>(hall.rate * 8), "8 s loop");
+  CHECK(std::abs(static_cast<double>(hall.samples.front()) - hall.samples.back()) <= maxStep, "seamless loop point");
+  CHECK(peak < 32767 && peak > 3000 && maxStep < 2500 && std::abs(sum / hall.samples.size()) < 200, "a low, unclipped rumble (peak %d, step %.0f)", peak, maxStep);
+  peak = 0;
+  for (int16_t s : drip.samples) peak = std::max(peak, std::abs(static_cast<int>(s)));
+  CHECK(!drip.loop && drip.samples.back() == 0 && peak > 3000 && peak < 32767, "drop ends on silence, unclipped (%d)", peak);
   const std::vector<uint8_t> wav = EncodeWav(hum);
   CHECK(wav.size() == 44 + hum.samples.size() * 2 && std::memcmp(wav.data(), "RIFF", 4) == 0 && std::memcmp(&wav[8], "WAVE", 4) == 0, "wav header");
 }
 
 TEST(deterministic) {
   CHECK(Wallpaper().px == Wallpaper().px && Carpet().px == Carpet().px && HumLoop().samples == HumLoop().samples, "same bytes every run");
+  CHECK(ConcreteWall().px == ConcreteWall().px && Timber().px == Timber().px && ColumnMarks().px == ColumnMarks().px && GarageLoop().samples == GarageLoop().samples && Drip().samples == Drip().samples, "Level 1's too");
 }
 
 TEST(repeats_match_mesher) {
@@ -120,6 +193,10 @@ TEST(repeats_match_mesher) {
   CHECK(RepeatMetres(Surface::Wallpaper) == kWallpaperRepeat, "wallpaper repeat");
   CHECK(RepeatMetres(Surface::Carpet) == kCarpetRepeat, "carpet repeat");
   CHECK(RepeatMetres(Surface::CeilingTile) == kCeilingRepeat, "ceiling repeat");
+  CHECK(RepeatMetres(Surface::ConcreteFloor) == kFloorRepeat && RepeatMetres(Surface::RoadPaint) == kFloorRepeat, "floor repeat");
+  CHECK(RepeatMetres(Surface::ConcreteWall) == kConcreteRepeat && RepeatMetres(Surface::ConcreteCeiling) == kConcreteRepeat, "concrete repeat");
+  CHECK(RepeatMetres(Surface::Metal) == kMetalRepeat && RepeatMetres(Surface::Timber) == kTimberRepeat, "metal and timber repeat");
+  CHECK(kWetRepeat / 4.0 == 6.25, "the puddle map's tiling in yr_setup.py is 4 / 25");
   CHECK(yr::mesh::kMacroRepeat == kMacroRepeat, "macro repeat");
   // texel density: 0.5 to 1.5 mm per texel on the big surfaces
   CHECK(kWallpaperRepeat / 1024 < 0.0015 && kCarpetRepeat / 1024 < 0.0015, "texel density");

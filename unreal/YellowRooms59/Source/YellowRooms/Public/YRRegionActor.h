@@ -89,6 +89,7 @@ private:
 	bool bEdgeActive[2] = {false, false};
 
 	/** The lens section as uploaded (engine frame), kept to update its colours alone. */
+	yr::mesh::Surface LensSurface = yr::mesh::Surface::TrofferLens;
 	yr::mesh::Buffer Lens;
 	std::vector<yr::mesh::LensRef> LensRefs;
 	TArray<FVector> LensVerts, LensNormals;

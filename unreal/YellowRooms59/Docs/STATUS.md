@@ -1,4 +1,4 @@
-# Status: UE 5.9 Level 0 foundation
+# Status: UE 5.9, Level 0 and Level 1
 
 **Verified here** means built and run in this environment (Linux, g++ 13 / clang 18, no Unreal, no GPU).
 **Seen in UE** means seen on the user's PC in UE 5.9 (their screenshots and build output).
@@ -19,7 +19,9 @@
 | Reconstruction, phenomena | commits and phenomena **seen in UE** as F3 counters; the visible result has not been checked |
 | Door-and-corridor layout, corridor lights, steady ceiling light, shallow holes | **verified here** (see "Level fixes" below); not seen yet |
 | Non-Euclidean seams | core **verified here**; never crossed in UE (`seams 0`) |
-| Level 1 layout | **verified here** as data (see "Level 1" below). No meshes, materials, light or way in yet: not visible in the game |
+| Level 1: layout, shapes, collision, textures | **verified here** (see "Level 1" below); not seen yet |
+| Level 1: materials, light, sound, *Start Level* setting | written; checked only against stand-ins for the engine (see "Level 1"); not built, not seen |
+| Way from Level 0 to Level 1, Level 1's exit | not made |
 | Save/load, sound playback, unlit section, automation tests | not seen yet |
 | Performance on an integrated GPU | **too slow**: see "GPU cost" below |
 
@@ -30,14 +32,15 @@ See `Docs/test-results.log`.
 | Suite | Tests | Checks | Failures |
 |---|---|---|---|
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
-| `yr_mesh_tests` | 15 | 10,409 | 0 |
+| `yr_mesh_tests` (Level 0) | 15 | 11,433 | 0 |
 | `yr_level_tests` (Level 0) | 7 | 72 | 0 |
 | `yr_level1_tests` (Level 1) | 9 | 78,130 | 0 |
-| `yr_asset_tests` | 6 | 40 | 0 |
+| `yr_level1_mesh_tests` (Level 1) | 13 | 36,954 | 0 |
+| `yr_asset_tests` | 8 | 394 | 0 |
 
-- All five suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
+- All six suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
 - The mesher and generator are also clean under `-Wconversion -Wfloat-conversion`.
-- The mesher, asset and both level suites pass under AddressSanitizer + UndefinedBehaviorSanitizer (g++).
+- The mesher, asset and level suites of both levels pass under AddressSanitizer + UndefinedBehaviorSanitizer (g++).
 - **Mesher facts checked over all 64 regions** (several seeds where noted):
   - every triangle faces along its normal, in the core frame and after `EngineFrame`;
   - every core solid sample is inside a collision box, and no collision stands where the occupancy
@@ -173,11 +176,12 @@ Known and not changed yet:
 Pictures: `Docs/preview/plan-walls-before-after.png` (plan) and `Docs/preview/views-new-layout.jpg` (eye level,
 browser preview with stand-in lights; its dark ceiling is the preview's, not the game's).
 
-## Level 1: the layout
+## Level 1
+
+### The layout
 
 The core can now hold more than one level, and Level 1's layout is built on it (`YRBays.*`; how it works is in
-`ARCHITECTURE.md`). **It is data only.** Nothing draws it yet, the game still builds Level 0, and none of the code has
-been compiled in UE.
+`ARCHITECTURE.md`). None of the code has been compiled in UE.
 
 - **Level 0 is unchanged.** 24 start worlds and three simulated 8-minute walks give the same content, saves and
   director counters, byte for byte, as commit `b90466a` before the core was changed.
@@ -190,12 +194,38 @@ been compiled in UE.
   limit on variations): each one was caught.
 - CPU, here: start world 136 ms (Level 0: 190 ms); one generation slice at most 2.7 ms (Level 0: 3.9 ms).
 
-Pictures: `Docs/preview/level1-plan.png` (at the start and after 20 minutes) and `Docs/preview/level1-views.jpg`. Both
-show the layout this code generates. In the eye-level views the surfaces, beams, pipes, doors, column numbers and
-light come from a small ray tracer written for the concept, not from the game.
+Plan at the start and after 20 minutes: `Docs/preview/level1-plan.png`.
 
-Next: Level 1's meshes (3.3 m ceiling, beams, lintels, crates, doors), materials, light and sound, then the way in from
-Level 0.
+### Shapes, collision, textures: tested here
+
+- About 116,000-120,000 triangles in the whole level, at most 3,572 in a region; 0.12 ms per region on this CPU.
+- Checked on four worlds, one of them after 220 rebuilds: collision stands exactly where the core says something
+  is solid, crates included; floor and slab are closed; every opening has a closed head; nothing drawn in the way
+  can be walked through; the neighbours' stand-ins equal the owner's walls; both ends of every passage look alike.
+- Eight deliberate faults were planted in the mesher. Three got past the first version of the tests, which were
+  then tightened; now each is caught.
+- Level 0's meshes, layout and textures are byte for byte those of commit `e4ba331`.
+
+### The game layer: not compiled
+
+There is no Unreal here. The five changed game-layer files pass a compiler's syntax and type check against
+hand-written stand-ins for the engine's classes, and `yr_setup.py` runs against a stand-in for its Python module. That
+finds slips in our own code. **It does not show that UE 5.9 accepts the calls**, since the stand-ins were written
+from memory. New calls to watch in the first build: `USoundAttenuation` (`Attenuation.FalloffDistance`),
+`PlaySoundAtLocation` with an attenuation, the `UENUM` setting, `CreateMeshSection_LinearColor` with four UV sets for
+the shell, and in `yr_setup.py` the new material nodes.
+
+### Look: previewed here
+
+`Docs/preview/level1-game-views.jpg` shows this level's real meshes, textures, light positions and light values in a small
+ray tracer (direct light only, like the game without Lumen). It is not an Unreal render. `TubeLumens` 8000,
+`TubeAmbientLux` 140 and `TubeBounceFraction` 0.45 were chosen from these pictures. (`level1-views.jpg` is the older concept.)
+
+- Puddles mirror the tubes and nothing else, by choice: no screen or Lumen reflections, to keep the cost down.
+- Speed on the integrated GPU is unknown. Level 1 needs fewer lights than Level 0 (at most 16 at once in the test), but
+  its lights reach further and its views are longer.
+
+Next: build and look at it in UE, then the way in from Level 0 and an exit.
 
 ## GPU cost (integrated GPU laptop)
 
@@ -286,8 +316,9 @@ the look.
 
 1. Build `YellowRoomsEditor` (README). Keep the complete error list if it fails.
 2. Run `import yr_setup; yr_setup.run()`. Check the Output Log for `[yr_setup] done`.
-3. Run `Automation RunTests YellowRooms`. Expected: four tests pass:
+3. Run `Automation RunTests YellowRooms`. Expected: five tests pass:
    - `Region.RebuildLifecycle`
+   - `Region.LevelOne`
    - `Region.CollisionImmediate`
    - `Region.EdgeStandIn`
    - `Core.Conversion`
@@ -303,11 +334,15 @@ the look.
 6. Look for light leaking through walls next to dark rooms. Check the cost with `stat gpu` and
    `stat unit`, and tune `LightBudget` and `ShadowedLights`.
 7. F5, walk away, F9: you should reappear on the floor with the same surroundings.
+8. Level 1: *Start Level* = Level 1, Play. You start in a parking aisle between columns C11 and D11. Look for: a
+   concrete floor with painted lines (not a flat grey: that means step 2 was not repeated), readable column numbers
+   that are not mirrored, tubes that light the ceiling, crates and columns you cannot walk through, doors that stay
+   shut, dark puddles that mirror only the tubes. Then `stat unit`.
 
 ## Not in this milestone
 
 - Light switches and interaction.
-- Level 1 beyond its layout, and the way there; other levels.
+- The way from Level 0 to Level 1, Level 1's exit; other levels.
 - Menus.
 - Packaging.
 - Hardware ray tracing settings.

@@ -24,6 +24,14 @@ constexpr double kGate = 5.5;         // where cars passed, across the line betw
 constexpr double kDoorOff = 1.9;      // doors beside an aisle: this far south of the row of columns
 constexpr double kStrip = 1.8;        // way round a folded passage
 constexpr double kCrateReach = 7.0;   // crates stay this close to the aisle's middle
+// heights (m)
+constexpr double kHeight = 3.3;       // floor to slab
+constexpr double kBeam = 2.7;         // underside of the beams across the aisles, on every row of columns
+constexpr double kRib = 2.88;         // underside of the beams along them
+constexpr double kDoorHead = 2.2;
+constexpr double kGateHead = 2.4;     // openings wider than a door
+constexpr double kLamp = 2.95;        // underside of the tubes over the aisles
+constexpr double kLampLow = 2.62;     // and in the service corridors
 
 /** One part of the building: a block of regions of one kind (parking, storage, service). */
 struct Area { int i = 0, j = 0, w = 1, h = 1; const char* kind = "parking"; bool unlit = false; };

@@ -104,8 +104,8 @@ recorded in `Docs/STATUS.md` and left untouched, as required.
 - A new level: a `yr::LevelProfile` (`YRGenerate.h`): its region grid, what it is built from, which phenomena
   happen. If it is built in a new way, it also gets a `yr::Layout` with its own builder, as Level 1 has. The core
   asks the world (`World::grid`, `World::RegionAt`, `EdgeOwner(world, ...)`), never the constants of Level 0's
-  8 x 8 grid. Still tied to Level 0: the mesher (ceiling height, surfaces), the assets and `UYRWorldSubsystem`,
-  which always builds `yr::Level0()`.
+  8 x 8 grid. The mesher and the material library ask for the world's `Layout`; what a level looks and sounds
+  like is put together in one place, `UYRWorldSubsystem::DressLevel()` (materials, shell, light pool, sounds).
 
 ## Level 1's layout (`YRBays`)
 
@@ -129,3 +129,21 @@ aisle down the middle, a row of two 0.8 m columns, stalls on both sides.
   `DirectorConfig::maxVaried` (8 of 72) bays differ from what they were built as, each for about 4 minutes.
 - `LevelProfile::restBetweenJobs` keeps the pace near Level 0's: a bay is worked out in 2 slices, a Level 0 region
   in about 9, so without a rest Level 1 changed about three times as often.
+
+## Level 1's shapes, light and sound
+
+- **Shapes** are in `YRBayMesh.cpp`, behind the same three functions as Level 0's (`BuildRegion`, `BuildEdge`,
+  `BuildShell`). `YRMeshParts.h` holds what both use. Slab at 3.3 m, beams down to 2.7 m, tubes at 2.95 m (2.62 m
+  in corridors), doors 2.2 m, wide openings 2.4 m.
+- **Every opening has a closed head.** An area's border is solid above its doors, and the neighbour's stand-in
+  contains that head too, so nothing shows through while the owner is not built.
+- **Column numbers.** A column's letter and number follow from its place, its colour from the block of 4 x 4 columns
+  it stands in. About one in eighteen is wrong, always the same ones for a seed.
+- **Passages** are meshed in their own frame, texture coordinates included, so both ends look alike and a
+  crossing does not show.
+- **Puddles** are in the material: a wet map tiled every 25 m, with the vertex alpha holding water back from walls and
+  ledges. They are smooth to the lights only; there are no screen or Lumen reflections.
+- **Light.** The same pool and the same rules, with other numbers (`Tube...` in the settings). Tubes hang 8.3 m apart,
+  so each reaches 11 m, and the pool looks 40 m down the aisles. At most 16 of its 40 lights were wanted at once
+  in 200 random places (`light_pool_covers_the_view`).
+- **Sound.** A low room tone everywhere, the hum only near a tube, a drop of water now and then somewhere around.

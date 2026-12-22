@@ -837,6 +837,8 @@ const LevelProfile& Level1() {
     LevelProfile p;
     p.id = "level1";
     p.layout = Layout::Bays;
+    p.height = bays::kHeight;
+    p.passageLight = 0.5; // as the other narrow corridors
     p.grid = {6, 12}; // one region is one structural bay: 16.7 x 8.3 m
     p.classes = {"concrete:garage,warehouse", "variations:service,unlit"};
     p.archetypes = {{"parking", 5.0}, {"storage", 1.5}, {"service", 1.5}};

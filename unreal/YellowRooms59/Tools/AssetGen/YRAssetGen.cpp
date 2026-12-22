@@ -42,6 +42,18 @@ double Fbm(double x, double y, int basePeriod, int octaves, uint32_t seed) {
   return sum / norm;
 }
 
+/**
+ * Even grain, a texel or two wide, about 0 (deviation 0.11). Fbm this fine shows its lattice as a
+ * weave, like cloth; this has none. Tiles.
+ */
+double Grain(double u, double v, int size, uint32_t seed) {
+  const int x = static_cast<int>(u * size), y = static_cast<int>(v * size);
+  double sum = 0;
+  for (int j = -1; j <= 1; ++j)
+    for (int i = -1; i <= 1; ++i) sum += (i ? 1 : 2) * (j ? 1 : 2) * Hash2((x + i + size) % size, (y + j + size) % size, seed);
+  return sum / 16 - 0.5;
+}
+
 double Smooth(double a, double b, double x) {
   const double t = std::min(1.0, std::max(0.0, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -188,6 +200,179 @@ Image Macro() {
   });
 }
 
+// ------------------------------------------------------------------ textures, Level 1
+namespace {
+
+/** Tileable value noise with its own period each way: long streaks. */
+double Streak(double u, double v, int across, int down, uint32_t seed) {
+  const double x = u * across, y = v * down;
+  const int xi = static_cast<int>(std::floor(x)), yi = static_cast<int>(std::floor(y));
+  const double xf = x - xi, yf = y - yi, a = xf * xf * (3 - 2 * xf), b = yf * yf * (3 - 2 * yf);
+  auto at = [&](int i, int j) { return Hash2(((i % across) + across) % across, ((j % down) + down) % down, seed); };
+  return (at(xi, yi) * (1 - a) + at(xi + 1, yi) * a) * (1 - b) + (at(xi, yi + 1) * (1 - a) + at(xi + 1, yi + 1) * a) * b;
+}
+
+/** Pores and grains, one candidate per cell of an n x n grid: 0 away from them, 1 in their middle. */
+double Specks(double u, double v, int n, double share, double size, uint32_t seed) {
+  const int i = static_cast<int>(u * n), j = static_cast<int>(v * n);
+  if (Hash2(i, j, seed) > share) return 0;
+  const double cx = 0.3 + 0.4 * Hash2(i, j, seed + 1), cy = 0.3 + 0.4 * Hash2(i, j, seed + 2), r = size * (0.5 + 0.5 * Hash2(i, j, seed + 3));
+  return 1 - Smooth(r * 0.6, r, std::hypot(u * n - i - cx, v * n - j - cy));
+}
+
+/** Trowelled concrete, worn matt: the tone of one point of the floor. */
+double FloorTone(double u, double v) {
+  const double soft = Fbm(u, v, 4, 6, 51) - 0.5, fine = Grain(u, v, 1024, 52);
+  double k = 1 + 0.24 * soft + 0.26 * fine;
+  k *= 1 - 0.28 * Specks(u, v, 110, 0.10, 0.34, 53);
+  k *= 1 + 0.16 * Specks(u, v, 150, 0.12, 0.40, 57);
+  return k;
+}
+
+using Line = std::vector<std::pair<double, double>>;
+/** The characters as strokes in a unit box (y down), corners cut as on lettering made with tape. */
+std::vector<Line> Character(int c) {
+  constexpr double e = 0.30, d = 0.12, H = 0.5;
+  const Line ring{{e, 0}, {1 - e, 0}, {1, d}, {1, 1 - d}, {1 - e, 1}, {e, 1}, {0, 1 - d}, {0, d}, {e, 0}};
+  switch (c) {
+    case 0: return {{{0, 1}, {0, d}, {e, 0}, {1 - e, 0}, {1, d}, {1, 1}}, {{0, 0.56}, {1, 0.56}}};
+    case 1: return {{{0, H}, {1 - e, H}, {1, H - d}, {1, d}, {1 - e, 0}, {0, 0}, {0, 1}, {1 - e, 1}, {1, 1 - d}, {1, H + d}, {1 - e, H}}};
+    case 2: return {{{1, 0.22}, {1, d}, {1 - e, 0}, {e, 0}, {0, d}, {0, 1 - d}, {e, 1}, {1 - e, 1}, {1, 1 - d}, {1, 0.78}}};
+    case 3: return {{{0, 0}, {1 - e, 0}, {1, d}, {1, 1 - d}, {1 - e, 1}, {0, 1}, {0, 0}}};
+    case 4: return {{{1, 0}, {0, 0}, {0, 1}, {1, 1}}, {{0, H}, {0.8, H}}};
+    case 5: return {{{1, 0}, {0, 0}, {0, 1}}, {{0, H}, {0.8, H}}};
+    case 6: return {{{1, 0.22}, {1, d}, {1 - e, 0}, {e, 0}, {0, d}, {0, 1 - d}, {e, 1}, {1 - e, 1}, {1, 1 - d}, {1, H}, {0.55, H}}};
+    case 7: return {{{0, 0}, {0, 1}}, {{1, 0}, {1, 1}}, {{0, H}, {1, H}}};
+    case 8: return {{{0.5, 0}, {0.5, 1}}, {{0.2, 0}, {0.8, 0}}, {{0.2, 1}, {0.8, 1}}};
+    case 9: return {{{1, 0}, {1, 1 - d}, {1 - e, 1}, {e, 1}, {0, 1 - d}, {0, 0.74}}};
+    case 10: return {{{0, 0}, {0, 1}}, {{1, 0}, {0, 0.60}}, {{0.32, 0.42}, {1, 1}}};
+    case 11: return {{{0, 0}, {0, 1}, {1, 1}}};
+    case 12: return {ring};
+    case 13: return {{{0.12, 0.17}, {0.55, 0}, {0.55, 1}}, {{0.18, 1}, {0.92, 1}}};
+    case 14: return {{{0, 0.2}, {0, d}, {e, 0}, {1 - e, 0}, {1, d}, {1, 0.38}, {0, 1}, {1, 1}}};
+    case 15: return {{{0, d}, {e, 0}, {1 - e, 0}, {1, d}, {1, H - d}, {1 - e, H}, {0.35, H}}, {{1 - e, H}, {1, H + d}, {1, 1 - d}, {1 - e, 1}, {e, 1}, {0, 1 - d}}};
+    case 16: return {{{0.74, 1}, {0.74, 0}, {0, 0.68}, {1, 0.68}}};
+    case 17: return {{{1, 0}, {0, 0}, {0, 0.44}, {1 - e, 0.44}, {1, 0.44 + d}, {1, 1 - d}, {1 - e, 1}, {e, 1}, {0, 1 - d}}};
+    case 18: return {{{1, d}, {1 - e, 0}, {e, 0}, {0, d}, {0, 1 - d}, {e, 1}, {1 - e, 1}, {1, 1 - d}, {1, H + d}, {1 - e, H}, {0, H}}};
+    case 19: return {{{0, 0}, {1, 0}, {0.36, 1}}};
+    case 20: return {ring, {{0, H}, {1, H}}};
+    case 21: return {{{0, 1 - d}, {e, 1}, {1 - e, 1}, {1, 1 - d}, {1, d}, {1 - e, 0}, {e, 0}, {0, d}, {0, H - d}, {e, H}, {1, H}}};
+    default: return {};
+  }
+}
+
+} // namespace
+
+Image ConcreteFloor() {
+  const int S = 1024;
+  return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
+    const double k = FloorTone(static_cast<double>(x) / S, static_cast<double>(y) / S);
+    r = 137 * k; g = 135 * k; b = 130 * k;
+  });
+}
+
+Image RoadPaint() {
+  const int S = 1024;
+  return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
+    const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S, k = FloorTone(u, v);
+    // worn through where tyres and feet went, and speckled everywhere
+    const double wear = 0.62 * Fbm(u, v, 10, 4, 71) + 0.38 * Fbm(u, v, 90, 2, 72);
+    const double paint = 0.86 * Smooth(0.40, 0.50, wear);
+    r = 137 * k * (1 - paint) + 186 * (0.75 + 0.25 * k) * paint;
+    g = 135 * k * (1 - paint) + 184 * (0.75 + 0.25 * k) * paint;
+    b = 130 * k * (1 - paint) + 174 * (0.75 + 0.25 * k) * paint;
+  });
+}
+
+Image ConcreteWall() {
+  // two form panels, 1.2 x 2.4 m, with the marks of their ties
+  const int S = 1024;
+  const double metre = kConcreteRepeat;
+  return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
+    const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
+    const int panel = u < 0.5 ? 0 : 1;
+    double k = (panel ? 0.985 : 1.015) * (1 + 0.18 * (Fbm(u, v, 5, 6, 81) - 0.5) + 0.18 * Grain(u, v, S, 82));
+    // water has run down it for years
+    const double run = 0.45 * Streak(u, v, 9, 1, 83) + 0.25 * Streak(u, v, 64, 2, 84) + 0.30 * Fbm(u, v, 4, 4, 86);
+    k *= 1 - 0.12 * Smooth(0.50, 0.78, run);
+    k *= 1 - 0.22 * Specks(u, v, 130, 0.05, 0.30, 85); // blowholes
+    const double du = std::min(std::fmod(u, 0.5), 0.5 - std::fmod(u, 0.5)) * metre, dv = std::min(v, 1 - v) * metre;
+    k *= 1 - 0.20 * (1 - Smooth(0.003, 0.008, std::min(du, dv))) - 0.03 * (1 - Smooth(0.01, 0.06, std::min(du, dv)));
+    for (double tu : {0.125, 0.375, 0.625, 0.875})
+      for (double tv : {0.18, 0.50, 0.82}) {
+        const double m = std::hypot(u - tu, v - tv) * metre;
+        k *= 1 - 0.34 * (1 - Smooth(0.011, 0.016, m)) - 0.05 * (1 - Smooth(0.016, 0.035, m));
+      }
+    r = 171 * k; g = 169 * k; b = 164 * k;
+  });
+}
+
+Image ConcreteCeiling() {
+  const int S = 512, boards = 4;
+  return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
+    const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
+    const int board = static_cast<int>(u * boards);
+    const double e = u * boards - board, edge = std::min(e, 1 - e) * kConcreteRepeat / boards;
+    double k = (0.975 + 0.05 * Hash2(board, 0, 91)) * (1 + 0.05 * (Streak(u, v, 160, 6, 92) - 0.5));
+    k *= 1 + 0.14 * (Fbm(u, v, 5, 4, 93) - 0.5) + 0.10 * (Fbm(u, v, 96, 2, 94) - 0.5);
+    k *= 1 - 0.11 * (1 - Smooth(0.003, 0.009, edge));
+    r = 166 * k; g = 164 * k; b = 158 * k;
+  });
+}
+
+Image ColumnMarks() {
+  // a character fills 0.145 x 0.38 m of its 0.2 x 0.6 m cell (yr::mesh: kCharW by the band's height)
+  const int S = 1024, cols = 8, rows = 4;
+  const double cw = 0.2, ch = 0.6, w = 0.145, h = 0.38, half = 0.017;
+  std::vector<std::vector<Line>> all;
+  for (int c = 0; c < cols * rows; ++c) all.push_back(Character(c));
+  return Make(S, S, true, [&](int x, int y, double& r, double& g, double& b) {
+    const int c = x * cols / S, q = y * rows / S;
+    const double px = ((x + 0.5) * cols / S - c) * cw - (cw - w) / 2, py = ((y + 0.5) * rows / S - q) * ch - (ch - h) / 2;
+    double best = 1;
+    for (const Line& l : all[static_cast<size_t>(q * cols + c)])
+      for (size_t i = 0; i + 1 < l.size(); ++i) {
+        const double ax = l[i].first * w, ay = l[i].second * h, dx = l[i + 1].first * w - ax, dy = l[i + 1].second * h - ay;
+        const double t = std::min(1.0, std::max(0.0, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)));
+        best = std::min(best, std::hypot(px - ax - t * dx, py - ay - t * dy));
+      }
+    r = g = b = 255 * (1 - Smooth(half - 0.0012, half + 0.0012, best));
+  });
+}
+
+Image Metal() {
+  // painted long ago, dull, with the first rust showing through
+  const int S = 256;
+  return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
+    const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
+    const double k = 1 + 0.14 * (Fbm(u, v, 6, 4, 101) - 0.5) + 0.08 * (Fbm(u, v, 64, 2, 102) - 0.5);
+    const double rust = 0.6 * Smooth(0.69, 0.80, Fbm(u, v, 9, 4, 103));
+    r = 176 * k * (1 - rust) + 132 * k * rust; g = 178 * k * (1 - rust) + 104 * k * rust; b = 175 * k * (1 - rust) + 78 * k * rust;
+  });
+}
+
+Image Timber() {
+  const int S = 512, boards = 8;
+  return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
+    const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
+    const int board = static_cast<int>(v * boards);
+    const double e = v * boards - board, edge = std::min(e, 1 - e) * kTimberRepeat / boards;
+    double k = 0.86 + 0.22 * Hash2(board, 1, 111);
+    k *= 1 + 0.26 * (Streak(u, v, 5, 220, 112) - 0.5) + 0.16 * (Streak(u, v, 14, 110, 113) - 0.5);
+    k *= 1 + 0.10 * (Fbm(u, v, 8, 3, 114) - 0.5);
+    k *= 1 - 0.40 * Specks(u, v, 16, 0.05, 0.26, 115); // knots
+    k *= 0.42 + 0.58 * Smooth(0.0015, 0.0060, edge);
+    r = 166 * k; g = 143 * k; b = 112 * k;
+  });
+}
+
+Image Wet() {
+  const int S = 512;
+  return Make(S, S, true, [&](int x, int y, double& r, double& g, double& b) {
+    r = g = b = 255 * Fbm(static_cast<double>(x) / S, static_cast<double>(y) / S, 8, 6, 121);
+  });
+}
+
 // ------------------------------------------------------------------ sounds
 Sound HumLoop() {
   // every partial completes whole cycles in 4 s, so the loop point is seamless; the noise bed is
@@ -246,6 +431,61 @@ Sound FlickerBuzz() {
   }
   // end on silence
   for (int i = std::max(0, n - 240); i < n; ++i) s.samples[static_cast<size_t>(i)] = static_cast<int16_t>(s.samples[static_cast<size_t>(i)] * (n - i) / 240);
+  return s;
+}
+
+Sound GarageLoop() {
+  // fans somewhere behind the walls: a low rumble with two faint tones that fit the loop exactly
+  Sound s;
+  s.loop = true;
+  const int n = s.rate * 8, fade = s.rate;
+  uint32_t st = 777;
+  double a = 0, b = 0, air = 0;
+  std::vector<double> raw(static_cast<size_t>(n + fade));
+  for (double& x : raw) {
+    st = st * 1664525u + 1013904223u;
+    const double w = (st >> 8) / 16777216.0 - 0.5;
+    a += 0.011 * (w - a); b += 0.011 * (a - b); // about 85 Hz, twice
+    air += 0.06 * (w - air);
+    x = 16 * b + 0.10 * air;
+  }
+  s.samples.resize(static_cast<size_t>(n));
+  for (int i = 0; i < n; ++i) {
+    const double t = static_cast<double>(i) / s.rate;
+    double v = raw[static_cast<size_t>(i)];
+    if (i < fade) {
+      const double q = static_cast<double>(i) / fade;
+      v = v * std::sqrt(q) + raw[static_cast<size_t>(n + i)] * std::sqrt(1 - q); // two unrelated noises: keep their power
+    }
+    v *= 1 + 0.18 * std::sin(2 * kPi * 0.25 * t);
+    v += 0.10 * std::sin(2 * kPi * 47.5 * t) + 0.05 * std::sin(2 * kPi * 95 * t + 0.6) * (1 + 0.3 * std::sin(2 * kPi * 0.375 * t));
+    s.samples[static_cast<size_t>(i)] = static_cast<int16_t>(std::lround(std::max(-1.0, std::min(1.0, v * 0.55)) * 32767));
+  }
+  return s;
+}
+
+Sound Drip() {
+  Sound s;
+  const int n = s.rate * 14 / 10;
+  std::vector<double> v(static_cast<size_t>(n), 0.0);
+  // the drop, then the hall: the same sound later, duller and quieter
+  const double at[] = {0, 0.083, 0.171, 0.262, 0.391, 0.55}, gain[] = {1, 0.34, 0.25, 0.17, 0.11, 0.06};
+  for (int e = 0; e < 6; ++e) {
+    double phase = 0, lp = 0;
+    const double dull = 1.0 / (1 + e);
+    for (int i = static_cast<int>(at[e] * s.rate), j = 0; i < n; ++i, ++j) {
+      const double t = static_cast<double>(j) / s.rate;
+      phase += 2 * kPi * (880 + 640 * (1 - std::exp(-t * 60))) / s.rate; // the bubble closing
+      const double x = std::sin(phase) * std::exp(-t * 34) * std::min(1.0, j / 60.0);
+      lp += dull * (x - lp);
+      v[static_cast<size_t>(i)] += gain[e] * lp;
+    }
+  }
+  s.samples.resize(static_cast<size_t>(n));
+  for (int i = 0; i < n; ++i) {
+    const double out = i > n - 480 ? (n - 1 - i) / 480.0 : 1; // end on silence
+    s.samples[static_cast<size_t>(i)] = static_cast<int16_t>(std::lround(std::max(-1.0, std::min(1.0, v[static_cast<size_t>(i)] * out * 0.6)) * 32767));
+  }
   return s;
 }
 

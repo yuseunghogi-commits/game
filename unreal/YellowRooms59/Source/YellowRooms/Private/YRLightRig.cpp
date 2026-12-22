@@ -10,7 +10,7 @@ AYRLightRig::AYRLightRig()
 	RootComponent->SetMobility(EComponentMobility::Movable);
 }
 
-void AYRLightRig::CreatePool(int32 Count, int32 Shadowed, float RadiusCm)
+void AYRLightRig::CreatePool(int32 Count, int32 Shadowed, float RadiusCm, const FVector2D& SourceCm)
 {
 	if (Lights.Num()) return;
 	ShadowedCount = FMath::Clamp(Shadowed, 0, Count);
@@ -21,8 +21,8 @@ void AYRLightRig::CreatePool(int32 Count, int32 Shadowed, float RadiusCm)
 		L->SetupAttachment(RootComponent);
 		L->SetMobility(EComponentMobility::Movable);
 		L->SetIntensityUnits(ELightUnits::Lumens);
-		L->SetSourceWidth(110.f);
-		L->SetSourceHeight(50.f);
+		L->SetSourceWidth(static_cast<float>(SourceCm.X));
+		L->SetSourceHeight(static_cast<float>(SourceCm.Y));
 		L->SetBarnDoorAngle(88.f);
 		L->SetBarnDoorLength(4.f);
 		L->SetAttenuationRadius(RadiusCm);
@@ -78,7 +78,7 @@ void AYRLightRig::SetBounce(int32 K, bool bOn, const FVector& Where, float Radiu
 	if (!L->IsVisible()) L->SetVisibility(true);
 }
 
-void AYRLightRig::CreateAmbient(float Lux)
+void AYRLightRig::CreateAmbient(float Lux, const FLinearColor& Colour)
 {
 	if (Ambient.Num() || Lux <= 0.f) return;
 	// A directional light shines along its +X. Every flat surface here faces along an axis, so two
@@ -94,7 +94,7 @@ void AYRLightRig::CreateAmbient(float Lux)
 		L->SetMobility(EComponentMobility::Movable);
 		L->SetWorldRotation(FRotator(FMath::RadiansToDegrees(FMath::Atan2(D.Vert, D.Side)), D.Yaw, 0.f));
 		L->SetIntensity(Lux * FMath::Sqrt(D.Vert * D.Vert + D.Side * D.Side));
-		L->SetLightColor(FLinearColor(1.f, 0.93f, 0.78f));
+		L->SetLightColor(Colour);
 		L->SetCastShadows(false);
 		L->SetSpecularScale(0.f);
 		L->SetAtmosphereSunLight(false);

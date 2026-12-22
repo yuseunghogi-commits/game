@@ -23,6 +23,14 @@ namespace
 		case Surface::HoleDark: return FLinearColor(0.004f, 0.004f, 0.003f);
 		case Surface::TrofferHousing: return FLinearColor(0.72f, 0.70f, 0.64f);
 		case Surface::TrofferLens: return FLinearColor(1.f, 0.97f, 0.88f);
+		case Surface::ConcreteFloor: return FLinearColor(0.25f, 0.24f, 0.22f);
+		case Surface::RoadPaint: return FLinearColor(0.38f, 0.37f, 0.33f);
+		case Surface::ConcreteWall: return FLinearColor(0.38f, 0.37f, 0.34f);
+		case Surface::ConcreteCeiling: return FLinearColor(0.38f, 0.37f, 0.34f);
+		case Surface::ColumnMark: return FLinearColor(0.25f, 0.25f, 0.24f);
+		case Surface::Metal: return FLinearColor(0.42f, 0.43f, 0.41f);
+		case Surface::Timber: return FLinearColor(0.30f, 0.22f, 0.13f);
+		case Surface::TubeLens: return FLinearColor(0.93f, 1.f, 0.95f);
 		default: return FLinearColor::Gray;
 		}
 	}
@@ -30,15 +38,17 @@ namespace
 
 FString UYRMaterialLibrary::MaterialName(yr::mesh::Surface S) { return FString(TEXT("MI_YR")) + UTF8_TO_TCHAR(yr::mesh::SurfaceName(S)); }
 
-void UYRMaterialLibrary::Load()
+void UYRMaterialLibrary::Load(yr::Layout Layout)
 {
 	const FString Root = UYRSettings::Get().AssetRoot;
+	Surfaces.Reset();
 	Surfaces.SetNum(yr::mesh::kSurfaces);
 	bComplete = true;
 	UMaterialInterface* Basic = nullptr;
 	for (int32 K = 0; K < yr::mesh::kSurfaces; ++K)
 	{
 		const yr::mesh::Surface S = static_cast<yr::mesh::Surface>(K);
+		if (!yr::mesh::Used(S, Layout)) continue;
 		const FString Name = MaterialName(S);
 		const FString Path = FString::Printf(TEXT("%s/Materials/%s.%s"), *Root, *Name, *Name);
 		UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_Quiet);
@@ -57,8 +67,12 @@ void UYRMaterialLibrary::Load()
 	}
 	if (!bComplete)
 		UE_LOG(LogYRMaterials, Warning, TEXT("Yellow Rooms materials not found under %s/Materials: using flat stand-ins. Run Content/Python/yr_setup.py in the editor (see README)."), *Root);
-	Hum = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("%s/Audio/S_YRHumLoop.S_YRHumLoop"), *Root), nullptr, LOAD_Quiet);
-	FlickerSound = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("%s/Audio/S_YRFlicker.S_YRFlicker"), *Root), nullptr, LOAD_Quiet);
+	auto Sound = [&Root](const TCHAR* Name) { return LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("%s/Audio/%s.%s"), *Root, Name, Name), nullptr, LOAD_Quiet); };
+	Hum = Sound(TEXT("S_YRHumLoop"));
+	FlickerSound = Sound(TEXT("S_YRFlicker"));
+	const bool bHall = Layout == yr::Layout::Bays;
+	Room = bHall ? Sound(TEXT("S_YRGarageLoop")) : nullptr;
+	DripSound = bHall ? Sound(TEXT("S_YRDrip")) : nullptr;
 	if (!Hum) UE_LOG(LogYRMaterials, Warning, TEXT("Hum loop not found under %s/Audio: the world will be silent."), *Root);
 }
 

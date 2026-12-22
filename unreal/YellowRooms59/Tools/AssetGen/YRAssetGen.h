@@ -30,6 +30,11 @@ constexpr double kWallpaperRepeat = 1.0;
 constexpr double kCarpetRepeat = 0.8;
 constexpr double kCeilingRepeat = 0.6;
 constexpr double kMacroRepeat = 4.0;
+constexpr double kFloorRepeat = 2.0;
+constexpr double kConcreteRepeat = 2.4; // walls and slab: two form panels
+constexpr double kMetalRepeat = 1.5;
+constexpr double kTimberRepeat = 1.12;  // eight boards
+constexpr double kWetRepeat = 25.0;     // used by the material (yr_setup.py), not the mesher
 
 Image Wallpaper();   // 1024 px per kWallpaperRepeat
 Image Carpet();      // 1024 px per kCarpetRepeat
@@ -37,8 +42,20 @@ Image CeilingTile(); // 512 px per tile (0.6 m), no grid (the tees are geometry)
 Image Lens();        // 128 x 256 px, u across the short side, v along the long side
 Image Macro();       // 256 px, linear; R, G, B = three independent low-frequency fields
 
+// Level 1 (original too): a worn concrete car park and warehouse
+Image ConcreteFloor();   // 1024 px per kFloorRepeat
+Image RoadPaint();       // the same floor under a worn white line
+Image ConcreteWall();    // 1024 px per kConcreteRepeat: form panels, tie holes, streaks
+Image ConcreteCeiling(); // 512 px per kConcreteRepeat: board marks
+Image ColumnMarks();     // 1024 px, linear: 8 x 4 characters (A-L, 0-9, the rest blank); R = paint of the character
+Image Metal();           // 256 px per kMetalRepeat
+Image Timber();          // 512 px per kTimberRepeat: boards along u
+Image Wet();             // 512 px per kWetRepeat, linear: where water gathers (R)
+
 Sound HumLoop();     // 4 s seamless loop: ballast hum and tube buzz
 Sound FlickerBuzz(); // short one-shot: a tube stuttering
+Sound GarageLoop();  // 8 s seamless loop: far-off ventilation in a large hall
+Sound Drip();        // one drop into a puddle, with the hall answering
 
 std::vector<uint8_t> EncodePng(const Image& img);
 std::vector<uint8_t> EncodeWav(const Sound& s);
