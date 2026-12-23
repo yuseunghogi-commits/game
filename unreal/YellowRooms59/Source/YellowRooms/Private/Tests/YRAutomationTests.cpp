@@ -11,6 +11,7 @@
 #include "YRCollisionSet.h"
 #include "YRConvert.h"
 #include "YRMaterialLibrary.h"
+#include "YRPipeLevel.h"
 #include "YRRegionActor.h"
 #include "Core/YRExit.h"
 #include "Core/YRGenerate.h"
@@ -210,6 +211,49 @@ bool FYRWayOutTest::RunTest(const FString& Parameters)
 	A->Build(W, W.exit.region == 0 ? 1 : 0, Lib);
 	TestTrue(TEXT("and gone from another region"), !Leaf->GetProcMeshSection(Steel) || Leaf->GetProcMeshSection(Steel)->ProcVertexBuffer.Num() == 0);
 	A->Destroy();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRPipeChunkTest, "YellowRooms.Pipes.Chunk", kFlags)
+bool FYRPipeChunkTest::RunTest(const FString& Parameters)
+{
+	// Level 2: a chunk is solid the moment it is shown, its walls stand where the plan has them (at any
+	// angle), taking a lamp out changes no component, and a parked chunk leaves nothing behind.
+	FYRTestWorld T;
+	const FYRPipeMap Map = UYRPipeLevel::LayOut(20190513);
+	if (!TestTrue(TEXT("Level 2 is laid out"), Map.IsValid())) return false;
+	UYRMaterialLibrary* Lib = Library(T.World, yr::Layout::Pipes);
+	const yr::plan::P2 Eye{Map->start.x, Map->start.z};
+	const int32 Chunk = Map->map.ChunkOf(Map->map.FloorAt(Eye));
+	yr::pipes::Fuses Fuses;
+	AYRPlanChunk* A = T.World->SpawnActor<AYRPlanChunk>();
+	A->Show(yr::mesh::BuildPipeChunk(*Map, Chunk, Fuses), Lib);
+	const int32 Components = A->NumOwnedComponents(), Boxes = A->NumCollisionBoxes();
+	TestTrue(TEXT("has collision"), Boxes > 4);
+
+	int32 Asked = 0, Right = 0;
+	for (int32 K = 0; K < 72; ++K)
+	{
+		const double Angle = 2.0 * UE_DOUBLE_PI * K / 72;
+		const yr::plan::P2 Dir{FMath::Cos(Angle), FMath::Sin(Angle)};
+		const double To = Map->map.Ray(Eye, Dir, 6.0);
+		// only walls of this chunk, and past no machine or shelf (the plan's rays do not see those)
+		if (To >= 5.9 || Map->map.ChunkOf(Map->map.FloorAt(Eye + Dir * (To - 0.05))) != Chunk) continue;
+		++Asked;
+		FHitResult Hit;
+		const FVector From = YRConv::ToUE(Eye.x, Eye.z, 1.9);
+		if (!TraceHit(T.World, From, YRConv::ToUE(Eye.x + Dir.x * (To + 0.2), Eye.z + Dir.z * (To + 0.2), 1.9), Hit)) continue;
+		if ((Hit.ImpactPoint - From).Size2D() < To * YRConv::M + 3.0) ++Right;
+	}
+	TestTrue(TEXT("walls all round were asked for"), Asked > 20);
+	TestEqual(TEXT("every wall stops a trace no later than the plan says"), Right, Asked);
+
+	for (int Lamp : Map->map.chunks[static_cast<size_t>(Chunk)].lamps) if (Map->map.lamps[static_cast<size_t>(Lamp)].within) { Fuses.Turn(Lamp); break; }
+	A->Show(yr::mesh::BuildPipeChunk(*Map, Chunk, Fuses), Lib);
+	TestEqual(TEXT("components after a rebuild"), A->NumOwnedComponents(), Components);
+	TestEqual(TEXT("boxes after a rebuild"), A->NumCollisionBoxes(), Boxes);
+	A->Park();
+	TestEqual(TEXT("nothing solid once parked"), A->NumCollisionBoxes(), 0);
 	return true;
 }
 

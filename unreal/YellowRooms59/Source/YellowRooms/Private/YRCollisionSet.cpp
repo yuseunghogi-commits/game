@@ -3,6 +3,7 @@
 #include "Engine/CollisionProfile.h"
 #include "PhysicsEngine/BodySetup.h"
 #include "PhysicsEngine/BoxElem.h"
+#include "YRConvert.h"
 
 UYRCollisionSet::UYRCollisionSet(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)
 {
@@ -15,24 +16,50 @@ UYRCollisionSet::UYRCollisionSet(const FObjectInitializer& ObjectInitializer) : 
 	SetMobility(EComponentMobility::Movable);
 }
 
-void UYRCollisionSet::SetBoxes(const std::vector<yr::mesh::Box>& Boxes)
+void UYRCollisionSet::Start()
 {
 	// a fresh body setup each time: the old one may still be referenced by the physics scene
 	Setup = NewObject<UBodySetup>(this, NAME_None, RF_Transient);
 	Setup->CollisionTraceFlag = CTF_UseSimpleAsComplex;
 	Setup->bNeverNeedsCookedCollisionData = true;
 	LocalBounds = FBox(ForceInit);
+}
+
+void UYRCollisionSet::AddBox(const FVector& Centre, const FVector& Half, double YawDeg)
+{
+	FKBoxElem E(static_cast<float>(Half.X * 2), static_cast<float>(Half.Y * 2), static_cast<float>(Half.Z * 2));
+	E.Center = Centre;
+	E.Rotation = FRotator(0.0, YawDeg, 0.0);
+	Setup->AggGeom.BoxElems.Add(E);
+	const double C = FMath::Abs(FMath::Cos(FMath::DegreesToRadians(YawDeg))), S = FMath::Abs(FMath::Sin(FMath::DegreesToRadians(YawDeg)));
+	const FVector Reach(Half.X * C + Half.Y * S, Half.X * S + Half.Y * C, Half.Z);
+	LocalBounds += FBox(Centre - Reach, Centre + Reach);
+}
+
+void UYRCollisionSet::Finish()
+{
+	UpdateBounds();
+	if (IsRegistered()) RecreatePhysicsState();
+}
+
+void UYRCollisionSet::SetBoxes(const std::vector<yr::mesh::Box>& Boxes)
+{
+	Start();
 	for (const yr::mesh::Box& B : Boxes)
 	{
 		double C[3], H[3];
 		yr::mesh::EngineBox(B, C, H);
-		FKBoxElem E(static_cast<float>(H[0] * 2), static_cast<float>(H[1] * 2), static_cast<float>(H[2] * 2));
-		E.Center = FVector(C[0], C[1], C[2]);
-		Setup->AggGeom.BoxElems.Add(E);
-		LocalBounds += FBox(FVector(C[0] - H[0], C[1] - H[1], C[2] - H[2]), FVector(C[0] + H[0], C[1] + H[1], C[2] + H[2]));
+		AddBox(FVector(C[0], C[1], C[2]), FVector(H[0], H[1], H[2]), 0.0);
 	}
-	UpdateBounds();
-	if (IsRegistered()) RecreatePhysicsState();
+	Finish();
+}
+
+void UYRCollisionSet::SetTurnedBoxes(const std::vector<yr::mesh::TurnedBox>& Boxes)
+{
+	Start();
+	for (const yr::mesh::TurnedBox& B : Boxes)
+		AddBox(YRConv::ToUE(B.x, B.z, (B.y0 + B.y1) / 2), FVector(B.hx, B.hz, (B.y1 - B.y0) / 2) * YRConv::M, FMath::RadiansToDegrees(B.turn)); // from +x towards +z is from X towards Y
+	Finish();
 }
 
 void UYRCollisionSet::ClearBoxes() { SetBoxes({}); }

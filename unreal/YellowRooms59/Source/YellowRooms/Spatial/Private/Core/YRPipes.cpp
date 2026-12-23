@@ -1249,6 +1249,12 @@ bool Live(const Level& level, const Fuses& fuses, int lamp) {
   return true;
 }
 
+bool PastDoor(const Level& level, double x, double z) {
+  const P2 in{std::cos(level.door.turn), std::sin(level.door.turn)}, d = P2{x, z} - P2{level.door.x, level.door.z};
+  const double along = Dot(d, in), aside = std::abs(d.x * -in.z + d.z * in.x);
+  return along > 1.6 && along < 4.6 && aside < level.door.w;
+}
+
 int LampAimedAt(const Level& level, V3 eye, V3 look) {
   int best = -1;
   double least = .16; // how far off the middle of the lamp the aim may be, by distance
@@ -1261,7 +1267,7 @@ int LampAimedAt(const Level& level, V3 eye, V3 look) {
       const double far = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z), ahead = d.x * look.x + d.y * look.y + d.z * look.z;
       if (far > 1.7 || ahead <= 0) continue;
       const double miss = std::sqrt(std::max(0.0, far * far - ahead * ahead));
-      if (miss < least) { least = miss; best = static_cast<int>(k); }
+      if (miss < least && level.map.Sees({eye.x, eye.z}, {l.x, l.z})) { least = miss; best = static_cast<int>(k); }
     }
   }
   return best;

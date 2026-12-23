@@ -265,6 +265,12 @@ TEST(circuits_and_the_way_out) {
     std::printf("    seed %u: the door is %.0f m from the start, its lamp %.0f m from the door along %.0f m of wire; other lamps darken %d to %d\n", l.seed, start, away, l.wireLength, fewest, most);
     CHECK(l.wireLength > 120 && l.wireLength < 420, "%.0f m of wire", l.wireLength);
     CHECK(m.FloorAt({l.door.x + .2 * std::cos(l.door.turn), l.door.z + .2 * std::sin(l.door.turn)}) >= 0, "a way behind the door");
+    // the way out counts from well inside the dark, where a person still fits, and from nowhere else
+    const auto through = [&](double in) { return plan::P2{l.door.x + in * std::cos(l.door.turn), l.door.z + in * std::sin(l.door.turn)}; };
+    CHECK(!pipes::PastDoor(l, through(-.5).x, through(-.5).z) && !pipes::PastDoor(l, through(.9).x, through(.9).z), "not before the door, nor in its frame");
+    CHECK(pipes::PastDoor(l, through(1.8).x, through(1.8).z) && m.Clear(through(1.8), 1) > .45, "but behind it");
+    CHECK(!pipes::PastDoor(l, l.start.x, l.start.z), "not at the start");
+    for (const pipes::Room& room : l.rooms) CHECK(!pipes::PastDoor(l, room.at.x, room.at.z), "nor in a room");
   }
 }
 

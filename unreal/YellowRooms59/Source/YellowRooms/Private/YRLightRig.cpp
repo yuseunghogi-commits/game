@@ -68,7 +68,7 @@ void AYRLightRig::SetShare(int32 K, float Share)
 	Apply(K);
 }
 
-void AYRLightRig::SetLight(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, bool bAlongX)
+void AYRLightRig::SetLight(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, float TurnDeg)
 {
 	if (!Lights.IsValidIndex(K)) return;
 	URectLightComponent* L = Lights[K];
@@ -76,8 +76,8 @@ void AYRLightRig::SetLight(int32 K, bool bOn, const FVector& Where, float Radius
 	Slots[K].Lumens = Lumens;
 	if (!bOn) { Apply(K); return; }
 	// a rect light emits along its +X: pitch -90 points it down. Its width (the long side) lies along
-	// local Y, which yaw 0 leaves on world Y and yaw 90 turns onto world X.
-	L->SetWorldLocationAndRotation(Where, FRotator(-90.f, bAlongX ? 90.f : 0.f, 0.f));
+	// local Y, which yaw 0 leaves on world Y (a quarter turn on from +X).
+	L->SetWorldLocationAndRotation(Where, FRotator(-90.f, TurnDeg - 90.f, 0.f));
 	L->SetAttenuationRadius(RadiusCm);
 	L->SetLightColor(Colour);
 	Apply(K);
@@ -102,15 +102,21 @@ void AYRLightRig::SetBounce(int32 K, bool bOn, const FVector& Where, float Inner
 	Apply(K);
 }
 
-void AYRLightRig::CreateAmbient(float Lux, const FLinearColor& Colour)
+void AYRLightRig::CreateAmbient(float Lux, const FLinearColor& Colour, bool bAnyAngle)
 {
 	if (Ambient.Num() || Lux <= 0.f) return;
-	// A directional light shines along its +X. Every flat surface here faces along an axis, so two
-	// lights on opposite diagonals reach all six directions, each direction from one light only:
-	// the first lights floors and the walls facing -X and -Y, the second ceilings and the walls
-	// facing +X and +Y. Vert and Side are the parts of Lux that fall on floor/ceiling and across.
+	// A directional light shines along its +X. Vert and Side are the parts of Lux that fall on
+	// floor/ceiling and across.
 	struct FAmbientDir { float Vert, Side, Yaw; };
-	const FAmbientDir Dirs[] = {{-1.f, 0.7f, 45.f}, {0.8f, 0.7f, 225.f}};
+	TArray<FAmbientDir> Dirs;
+	if (bAnyAngle)
+		// three from all round: a wall gets between 0.6 and 0.7 of Lux whichever way it faces
+		Dirs = {{-1.f, 0.7f, 0.f}, {0.8f, 0.7f, 120.f}, {0.f, 0.7f, 240.f}};
+	else
+		// Every flat surface faces along an axis, so two lights on opposite diagonals reach all six
+		// directions, each direction from one light only: the first lights floors and the walls facing
+		// -X and -Y, the second ceilings and the walls facing +X and +Y.
+		Dirs = {{-1.f, 0.7f, 45.f}, {0.8f, 0.7f, 225.f}};
 	for (const FAmbientDir& D : Dirs)
 	{
 		UDirectionalLightComponent* L = NewObject<UDirectionalLightComponent>(this);

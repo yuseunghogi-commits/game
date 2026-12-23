@@ -8,8 +8,8 @@
 #include "YRConvert.h"
 #include "YRMaterialLibrary.h"
 #include "YRSettings.h"
+#include "YRUpload.h"
 #include "Core/YRExit.h"
-#include "Engine/CollisionProfile.h"
 
 bool AYRRegionActor::bUseLumenProxies = true;
 
@@ -17,54 +17,7 @@ namespace
 {
 	using yr::mesh::Surface;
 
-	struct FSection
-	{
-		TArray<FVector> V, N;
-		TArray<int32> I;
-		TArray<FVector2D> UV0, UV1;
-		TArray<FLinearColor> C;
-	};
-
-	/** A core-frame buffer as Unreal section arrays (centimetres, Unreal axes, winding reversed). */
-	void ToSection(const yr::mesh::Buffer& In, FSection& Out)
-	{
-		const yr::mesh::Buffer B = yr::mesh::EngineFrame(In);
-		const int32 Nv = static_cast<int32>(B.Verts());
-		Out.V.SetNumUninitialized(Nv); Out.N.SetNumUninitialized(Nv);
-		Out.UV0.SetNumUninitialized(Nv); Out.UV1.SetNumUninitialized(Nv); Out.C.SetNumUninitialized(Nv);
-		for (int32 K = 0; K < Nv; ++K)
-		{
-			Out.V[K] = FVector(B.pos[K * 3], B.pos[K * 3 + 1], B.pos[K * 3 + 2]);
-			Out.N[K] = FVector(B.nrm[K * 3], B.nrm[K * 3 + 1], B.nrm[K * 3 + 2]);
-			Out.UV0[K] = FVector2D(B.uv0[K * 2], B.uv0[K * 2 + 1]);
-			Out.UV1[K] = FVector2D(B.uv1[K * 2], B.uv1[K * 2 + 1]);
-			Out.C[K] = FLinearColor(B.col[K * 4], B.col[K * 4 + 1], B.col[K * 4 + 2], B.col[K * 4 + 3]);
-		}
-		Out.I.SetNumUninitialized(static_cast<int32>(B.idx.size()));
-		for (int32 K = 0; K < Out.I.Num(); ++K) Out.I[K] = static_cast<int32>(B.idx[static_cast<size_t>(K)]);
-		if (UYRSettings::Get().bFlipWinding)
-			for (int32 K = 0; K + 2 < Out.I.Num(); K += 3) Swap(Out.I[K + 1], Out.I[K + 2]);
-	}
-
-	UProceduralMeshComponent* MakeMesh(AActor* Owner, const TCHAR* Name, USceneComponent* Parent)
-	{
-		UProceduralMeshComponent* C = Owner->CreateDefaultSubobject<UProceduralMeshComponent>(Name);
-		C->SetupAttachment(Parent);
-		// render only: collision comes from the box sets
-		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		C->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
-		C->bUseComplexAsSimpleCollision = false;
-		C->SetCanEverAffectNavigation(false);
-		C->SetMobility(EComponentMobility::Movable);
-		return C;
-	}
-
-	UYRCollisionSet* MakeCollision(AActor* Owner, const TCHAR* Name, USceneComponent* Parent)
-	{
-		UYRCollisionSet* C = Owner->CreateDefaultSubobject<UYRCollisionSet>(Name);
-		C->SetupAttachment(Parent);
-		return C;
-	}
+	using namespace YRUpload;
 
 	UInstancedStaticMeshComponent* MakeProxy(AActor* Owner, const TCHAR* Name, USceneComponent* Parent)
 	{
@@ -140,8 +93,7 @@ void AYRRegionActor::Upload(UProceduralMeshComponent* Mesh, const yr::mesh::Piec
 		if (B.Empty() || (!Material && static_cast<Surface>(S) == Surface::Stain)) { Mesh->ClearMeshSection(S); continue; }
 		FSection Sec;
 		ToSection(B, Sec);
-		Mesh->CreateMeshSection_LinearColor(S, Sec.V, Sec.I, Sec.N, Sec.UV0, Sec.UV1, TArray<FVector2D>(), TArray<FVector2D>(), Sec.C, TArray<FProcMeshTangent>(), false, false);
-		Mesh->SetMaterial(S, Material);
+		ShowSection(Mesh, S, Sec, Material);
 		if (bKeepLens && S == static_cast<int32>(LensSurface))
 		{
 			Lens = B;
@@ -260,10 +212,9 @@ void AYRRegionActor::SetFixtureBrightness(const TArray<float>& Brightness)
 	LastBrightness = Brightness;
 	std::vector<float> V(Brightness.GetData(), Brightness.GetData() + Brightness.Num());
 	yr::mesh::SetLensBrightness(Lens, LensRefs, V);
-	TArray<FLinearColor> Colours;
-	Colours.SetNumUninitialized(static_cast<int32>(Lens.Verts()));
-	for (int32 K = 0; K < Colours.Num(); ++K) Colours[K] = FLinearColor(Lens.col[K * 4], Lens.col[K * 4 + 1], Lens.col[K * 4 + 2], Lens.col[K * 4 + 3]);
-	Surfaces->UpdateMeshSection_LinearColor(static_cast<int32>(LensSurface), LensVerts, LensNormals, LensUV0, LensUV1, TArray<FVector2D>(), TArray<FVector2D>(), Colours, TArray<FProcMeshTangent>(), false);
+	TArray<FLinearColor> Now;
+	Colours(Lens, Now);
+	Surfaces->UpdateMeshSection_LinearColor(static_cast<int32>(LensSurface), LensVerts, LensNormals, LensUV0, LensUV1, TArray<FVector2D>(), TArray<FVector2D>(), Now, TArray<FProcMeshTangent>(), false);
 	// the GI proxies follow (instance custom data 0 = brightness)
 	const int32 N = FMath::Min(ProxyLenses->GetInstanceCount(), Brightness.Num());
 	for (int32 K = 0; K < N; ++K) ProxyLenses->SetCustomDataValue(K, 0, Brightness[K], K == N - 1);

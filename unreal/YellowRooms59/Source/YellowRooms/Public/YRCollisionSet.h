@@ -9,6 +9,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/PrimitiveComponent.h"
+#include "Mesh/YRPipeMesh.h"
 #include "Mesh/YRRegionMesh.h"
 #include "YRCollisionSet.generated.h"
 
@@ -23,6 +24,8 @@ public:
 
 	/** Replace all boxes (core frame, metres) and recreate the physics body now. */
 	void SetBoxes(const std::vector<yr::mesh::Box>& Boxes);
+	/** The same with upright boxes that stand at any angle. */
+	void SetTurnedBoxes(const std::vector<yr::mesh::TurnedBox>& Boxes);
 	void ClearBoxes();
 	int32 NumBoxes() const;
 	/** Turn blocking on or off without discarding the boxes. */
@@ -33,6 +36,10 @@ public:
 	virtual FBoxSphereBounds CalcBounds(const FTransform& LocalToWorld) const override;
 
 private:
+	/** A new body without shapes; Finish creates its physics once they are in. */
+	void Start();
+	void AddBox(const FVector& Centre, const FVector& Half, double YawDeg);
+	void Finish();
 	UPROPERTY(Transient) TObjectPtr<UBodySetup> Setup;
 	FBox LocalBounds = FBox(ForceInit);
 };

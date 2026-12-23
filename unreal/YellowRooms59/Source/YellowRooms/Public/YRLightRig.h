@@ -22,10 +22,13 @@ public:
 	void CreatePool(int32 Count, int32 Shadowed, float RadiusCm, const FVector2D& SourceCm);
 	int32 Num() const { return Lights.Num(); }
 	int32 NumShadowed() const { return ShadowedCount; }
-	/** Place light `K` on a troffer (centre, cm), or switch it off when `bOn` is false. */
-	void SetLight(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, bool bAlongX);
-	/** Even fill from two unshadowed directional lights (created once; Lux 0 creates none). */
-	void CreateAmbient(float Lux, const FLinearColor& Colour);
+	/** Place light `K` on a lamp (centre, cm; TurnDeg: the way its length runs, from +X towards +Y), or switch it off when `bOn` is false. */
+	void SetLight(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, float TurnDeg);
+	/**
+	 * Even fill from unshadowed directional lights (created once; Lux 0 creates none): two where every wall
+	 * runs along an axis, three where walls stand at any angle.
+	 */
+	void CreateAmbient(float Lux, const FLinearColor& Colour, bool bAnyAngle = false);
 	/**
 	 * Place the floor-bounce companion of light `K` (an upward spot light at `Where`), or switch it off.
 	 * Half angles in degrees. It casts no shadow: its cone must stay clear of walls (yr::BounceFor).
@@ -34,6 +37,14 @@ public:
 	/** How much of its full light the lamp that light `K` stands for gives off this moment (0 to 1); its companion follows. Cheap when nothing changed. */
 	void SetShare(int32 K, float Share);
 	int32 NumOn() const;
+
+	/**
+	 * How much brighter a rect light set in lumens showed in UE 5.9 than lumens / pi in candela. Fitted
+	 * to a screenshot: 2.6 in all, of which 1.25 is taken to be exposure, the same for every light.
+	 * The bounce is a spot light set in candela; this keeps it level with the lamps. An estimate
+	 * until seen in UE: if ceilings come out too bright or too dark, change Bounce Fraction.
+	 */
+	static constexpr double RectLightGain = 2.6 / 1.25;
 
 private:
 	UPROPERTY() TArray<TObjectPtr<URectLightComponent>> Lights;

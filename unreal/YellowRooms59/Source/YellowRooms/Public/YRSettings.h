@@ -10,7 +10,8 @@ UENUM()
 enum class EYRStartLevel : uint8
 {
 	Level0 UMETA(DisplayName = "Level 0"),
-	Level1 UMETA(DisplayName = "Level 1")
+	Level1 UMETA(DisplayName = "Level 1"),
+	Level2 UMETA(DisplayName = "Level 2")
 };
 
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Yellow Rooms"))
@@ -20,7 +21,7 @@ class YELLOWROOMS_API UYRSettings : public UDeveloperSettings
 public:
 	virtual FName GetCategoryName() const override { return TEXT("Game"); }
 
-	/** The level Play starts in. There is no way from one to the other yet, so this is how to visit Level 1. */
+	/** The level Play starts in. Level 1's way out leads to Level 2; there is no way from Level 0 to Level 1 yet. */
 	UPROPERTY(Config, EditAnywhere, Category = "World") EYRStartLevel StartLevel = EYRStartLevel::Level0;
 	/** World seed. */
 	UPROPERTY(Config, EditAnywhere, Category = "World") int32 Seed = 20190513;
@@ -84,6 +85,18 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)", meta = (ClampMin = "0", ClampMax = "1")) float TubeBounceFraction = 0.25f;
 	/** Even light everywhere (lux; see AmbientLux). Decides how much can be made out away from the tubes; 0 is black. */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)", meta = (ClampMin = "0", ClampMax = "400")) float TubeAmbientLux = 32.f;
+
+	// Level 2: short tubes under low ceilings in tunnels that turn every which way (set in the offline preview too).
+	/** Luminous flux of a full-brightness tube (lm). */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 2)") float PipeLumens = 3200.f;
+	/** Attenuation radius of a pool light (cm). */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 2)", meta = (ClampMin = "300", ClampMax = "1100")) float PipeRadiusCm = 900.f;
+	/** Light the floor sends back up, as a fraction of the tube's flux (see BounceFraction). */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 2)", meta = (ClampMin = "0", ClampMax = "1")) float PipeBounceFraction = 0.35f;
+	/** Even light everywhere (lux; see AmbientLux), from three lights because the walls stand at any angle. All that is left where a district is dark. */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 2)", meta = (ClampMin = "0", ClampMax = "400")) float PipeAmbientLux = 45.f;
+	/** An unshadowed light cut shorter than this is not used (cm): the tunnels are narrower than Level 0's rooms. */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 2)") float PipeMinUnshadowedRadiusCm = 200.f;
 
 	/** Eye height above the floor, standing and crouched (cm). Next Play. */
 	UPROPERTY(Config, EditAnywhere, Category = "Player", meta = (ClampMin = "110", ClampMax = "175")) float EyeHeightCm = 145.f;

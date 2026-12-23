@@ -19,7 +19,7 @@ struct FYRInputActions
 	UPROPERTY() TObjectPtr<UInputAction> Run;
 	UPROPERTY() TObjectPtr<UInputAction> Crouch;
 	UPROPERTY() TObjectPtr<UInputAction> Jump;
-	UPROPERTY() TObjectPtr<UInputAction> Use;     // press the key of the keypad that is looked at, from close by
+	UPROPERTY() TObjectPtr<UInputAction> Use;     // what is looked at from close by: a key of the keypad, a lamp
 	UPROPERTY() TObjectPtr<UInputAction> Clear; // what was typed on the keypad
 	UPROPERTY() TObjectPtr<UInputAction> ReleaseMouse;
 	UPROPERTY() TObjectPtr<UInputAction> ToggleDebug;
@@ -51,9 +51,9 @@ private:
 	void ToggleDebug(const FInputActionValue&) { bDebug = !bDebug; }
 	void QuickSave(const FInputActionValue&);
 	void QuickLoad(const FInputActionValue&);
-	void Use(const FInputActionValue&) { UseExit(false); }
-	void Clear(const FInputActionValue&) { UseExit(true); }
-	void UseExit(bool bClear);
+	void Use(const FInputActionValue&) { UseAimed(false); }
+	void Clear(const FInputActionValue&) { UseAimed(true); }
+	void UseAimed(bool bClear);
 
 	UPROPERTY() FYRInputActions A;
 	bool bDebug = false;

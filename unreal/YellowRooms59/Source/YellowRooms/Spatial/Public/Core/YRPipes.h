@@ -80,6 +80,8 @@ struct Fuses {
 bool Live(const Level& level, const Fuses& fuses, int lamp);
 /** The lock lets go while the lamp on its circuit is out. */
 inline bool DoorFree(const Level& level, const Fuses& fuses) { return fuses.Has(level.keyLamp); }
+/** Has someone gone through the iron door, into the dark behind it? */
+bool PastDoor(const Level& level, double x, double z);
 /** The lamp within reach that someone looking along `look` (unit, y up) from `eye` means; -1 for none. */
 int LampAimedAt(const Level& level, V3 eye, V3 look);
 

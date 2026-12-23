@@ -36,6 +36,11 @@ namespace
 		case Surface::CarGlass: return FLinearColor(0.02f, 0.025f, 0.025f);
 		case Surface::CarTrim: return FLinearColor(0.02f, 0.02f, 0.02f);
 		case Surface::KeyGlow: return FLinearColor(0.05f, 0.06f, 0.05f);
+		case Surface::PeelPaint: return FLinearColor(0.36f, 0.37f, 0.31f);
+		case Surface::BrickWall: return FLinearColor(0.22f, 0.11f, 0.08f);
+		case Surface::PipeWrap: return FLinearColor(0.45f, 0.43f, 0.37f);
+		case Surface::RustMetal: return FLinearColor(0.17f, 0.085f, 0.045f);
+		case Surface::WarmTube: return FLinearColor(1.f, 0.80f, 0.46f);
 		default: return FLinearColor::Gray;
 		}
 	}
@@ -77,11 +82,16 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 	Hum = Sound(TEXT("S_YRHumLoop"));
 	FlickerSound = Sound(TEXT("S_YRFlicker"));
 	const bool bHall = Layout == yr::Layout::Bays;
-	Room = bHall ? Sound(TEXT("S_YRGarageLoop")) : nullptr;
-	DripSound = bHall ? Sound(TEXT("S_YRDrip")) : nullptr;
+	const bool bPipes = Layout == yr::Layout::Pipes;
+	Room = bHall ? Sound(TEXT("S_YRGarageLoop")) : bPipes ? Sound(TEXT("S_YRPipeLoop")) : nullptr;
+	DripSound = bHall || bPipes ? Sound(TEXT("S_YRDrip")) : nullptr;
 	ExitKeySound = bHall ? Sound(TEXT("S_YRExitKey")) : nullptr;
 	ExitDeniedSound = bHall ? Sound(TEXT("S_YRExitDenied")) : nullptr;
 	ExitOpenSound = bHall ? Sound(TEXT("S_YRExitOpen")) : nullptr;
+	KnockSound = bPipes ? Sound(TEXT("S_YRPipeKnock")) : nullptr;
+	TubeTurnSound = bPipes ? Sound(TEXT("S_YRTubeTurn")) : nullptr;
+	MagnetSound = bPipes ? Sound(TEXT("S_YRMagnetLoop")) : nullptr;
+	IronDoorSound = bPipes ? Sound(TEXT("S_YRIronDoor")) : nullptr;
 	if (!Hum) UE_LOG(LogYRMaterials, Warning, TEXT("Hum loop not found under %s/Audio: the world will be silent."), *Root);
 }
 

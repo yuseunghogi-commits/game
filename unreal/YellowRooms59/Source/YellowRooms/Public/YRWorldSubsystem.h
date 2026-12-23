@@ -9,21 +9,28 @@
 // component depend on): carry the player across passage seams, observe, let the director generate
 // a slice and commit what nobody can see, stream region actors, keep boundary stand-ins complete,
 // turn events into cues, and assign the light pool.
+//
+// From Level 2 on a level is one large map laid out once (YRPlanLevel.h). While the player is in
+// one there is no region world and no director; what is common to all levels stays here: the player's
+// passage from one to the next, folded passages, the fall guard, saving, light pool and post process.
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Async/Future.h"
 #include "Engine/EngineBaseTypes.h"
 #include "Subsystems/WorldSubsystem.h"
 #include "Core/YRDirector.h"
 #include "Core/YRExit.h"
 #include "Core/YRLightField.h"
 #include "Mesh/YRRegionMesh.h"
+#include "YRPipeLevel.h"
 #include "YRWorldSubsystem.generated.h"
 
 class AYRRegionActor;
 class AYRLightRig;
 class UYRMaterialLibrary;
 class UYRCollisionSet;
+class UYRSaveGame;
 class UAudioComponent;
 class APostProcessVolume;
 class USoundAttenuation;
@@ -53,7 +60,7 @@ public:
 
 	/** Build the logical world, materials, shell, light pool and tick (idempotent). The game mode calls it. */
 	void Begin();
-	bool HasBegun() const { return Director.IsValid(); }
+	bool HasBegun() const { return bBegun; }
 	/** Build the regions around a point now (spawn, load): collision exists before the player does. */
 	void PrepareArea(const FVector& Where);
 	FVector StartLocation() const;
@@ -66,12 +73,16 @@ public:
 
 	/** The key of Level 1's keypad the player is looking at from close by; exitpad::kNone away from it and while it takes none. */
 	int32 AimedKey() const;
-	/** Press that key, or clear what has been typed. */
-	void UseExit(bool bClear);
+	/** What a click would do with what the player is looking at from close by, for the bottom of the screen; empty for nothing. */
+	FString AimHint() const;
+	/** Do it: press that key (or clear what has been typed), or whatever this level has to be handled. */
+	void Use(bool bClear);
 
 	/** Region actors currently built (streamed in), by region index. */
 	const TMap<int32, TObjectPtr<AYRRegionActor>>& BuiltRegions() const { return Regions; }
 	const yr::World& LogicalWorld() const { return World; }
+	/** The level laid out once that the player is in; null in Levels 0 and 1. */
+	UYRPlanLevel* PlanLevel() const { return Place; }
 
 	void GameTick(float DeltaSeconds);
 
@@ -80,7 +91,11 @@ public:
 	int32 FallRecoveries = 0, Builds = 0, SeamCrossings = 0;
 
 private:
+	/** Carry the player across a seam or a fold: identical surroundings on both sides, so position, heading and velocity go along. */
 	void HandleSeams(APawn* Pawn);
+	void Carry(APawn* Pawn, const FVector& To, double OldYaw, double NewYaw);
+	void TickRegions(APawn* Pawn, const yr::Camera2D& Cam, float DeltaSeconds);
+	void PressKeypad(bool bClear);
 	void GuardFall(APawn* Pawn);
 	void Stream();
 	void UpdateEdges();
@@ -92,6 +107,13 @@ private:
 	void PoseExit(bool bRebuilt);
 	/** Replace the world and put the player into it. */
 	void EnterWorld(yr::World&& Next, int32 NextSeed, const FVector& Where, const FRotator& Look);
+	/** The same with Level 2; `Saved`: as it was left, else from its start. */
+	void EnterPipes(const FYRPipeMap& Map, int32 NextSeed, const UYRSaveGame* Saved);
+	/** Have Level 2 laid out in the background, so that the way there does not wait for it. */
+	void AskForPipes();
+	/** Remove the present level from the world. */
+	void DropLevel(bool bKeepActors);
+	void PutPlayer(const FVector& Where, const FRotator& Look);
 	void Rebuild(int32 Region);
 	void Release(int32 Region);
 	void MakeDirector(uint32 DirectorSeed);
@@ -115,6 +137,11 @@ private:
 	yr::World World;
 	yr::LevelProfile Level;
 	TUniquePtr<yr::Director> Director;
+	bool bBegun = false;
+	/** The level laid out once that is being played; then World is empty and there is no Director. */
+	UPROPERTY() TObjectPtr<UYRPlanLevel> Place;
+	TFuture<FYRPipeMap> NextMap;
+	int32 NextMapSeed = 0;
 	yr::StartInfo Start{};
 	int32 Seed = 0;
 

@@ -21,7 +21,7 @@ public:
 	/** Null for a surface this level does not use, and for stains whose material is missing: those are left out. */
 	UMaterialInterface* Get(yr::mesh::Surface S) const;
 	USoundBase* HumLoop() const { return Hum; }
-	/** The large hall's own sound; null in Level 0. */
+	/** The sound of the place itself: Level 1's large hall, Level 2's pipes; null in Level 0. */
 	USoundBase* RoomLoop() const { return Room; }
 	/** A drop of water; null in Level 0. */
 	USoundBase* Drip() const { return DripSound; }
@@ -30,6 +30,11 @@ public:
 	USoundBase* ExitKey() const { return ExitKeySound; }
 	USoundBase* ExitDenied() const { return ExitDeniedSound; }
 	USoundBase* ExitOpen() const { return ExitOpenSound; }
+	/** Level 2: a knock somewhere along a pipe, a lamp turned in its holder, the lock's magnet, the iron door letting go. */
+	USoundBase* Knock() const { return KnockSound; }
+	USoundBase* TubeTurn() const { return TubeTurnSound; }
+	USoundBase* MagnetLoop() const { return MagnetSound; }
+	USoundBase* IronDoor() const { return IronDoorSound; }
 	/** True when every surface material came from the project's own assets. */
 	bool IsComplete() const { return bComplete; }
 
@@ -45,5 +50,9 @@ private:
 	UPROPERTY() TObjectPtr<USoundBase> ExitKeySound;
 	UPROPERTY() TObjectPtr<USoundBase> ExitDeniedSound;
 	UPROPERTY() TObjectPtr<USoundBase> ExitOpenSound;
+	UPROPERTY() TObjectPtr<USoundBase> KnockSound;
+	UPROPERTY() TObjectPtr<USoundBase> TubeTurnSound;
+	UPROPERTY() TObjectPtr<USoundBase> MagnetSound;
+	UPROPERTY() TObjectPtr<USoundBase> IronDoorSound;
 	bool bComplete = false;
 };

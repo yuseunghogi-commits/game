@@ -1,0 +1,88 @@
+// Handing yr::mesh buffers to Unreal: shared by everything that shows a piece of a level.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Engine/CollisionProfile.h"
+#include "ProceduralMeshComponent.h"
+#include "YRCollisionSet.h"
+#include "YRMaterialLibrary.h"
+#include "YRSettings.h"
+#include "Mesh/YRRegionMesh.h"
+
+namespace YRUpload
+{
+	struct FSection
+	{
+		TArray<FVector> V, N;
+		TArray<int32> I;
+		TArray<FVector2D> UV0, UV1;
+		TArray<FLinearColor> C;
+	};
+
+	inline void Colours(const yr::mesh::Buffer& B, TArray<FLinearColor>& Out)
+	{
+		Out.SetNumUninitialized(static_cast<int32>(B.Verts()));
+		for (int32 K = 0; K < Out.Num(); ++K) Out[K] = FLinearColor(B.col[K * 4], B.col[K * 4 + 1], B.col[K * 4 + 2], B.col[K * 4 + 3]);
+	}
+
+	/** A core-frame buffer as Unreal section arrays (centimetres, Unreal axes, winding reversed). */
+	inline void ToSection(const yr::mesh::Buffer& In, FSection& Out)
+	{
+		const yr::mesh::Buffer B = yr::mesh::EngineFrame(In);
+		const int32 Nv = static_cast<int32>(B.Verts());
+		Out.V.SetNumUninitialized(Nv); Out.N.SetNumUninitialized(Nv);
+		Out.UV0.SetNumUninitialized(Nv); Out.UV1.SetNumUninitialized(Nv);
+		for (int32 K = 0; K < Nv; ++K)
+		{
+			Out.V[K] = FVector(B.pos[K * 3], B.pos[K * 3 + 1], B.pos[K * 3 + 2]);
+			Out.N[K] = FVector(B.nrm[K * 3], B.nrm[K * 3 + 1], B.nrm[K * 3 + 2]);
+			Out.UV0[K] = FVector2D(B.uv0[K * 2], B.uv0[K * 2 + 1]);
+			Out.UV1[K] = FVector2D(B.uv1[K * 2], B.uv1[K * 2 + 1]);
+		}
+		Colours(B, Out.C);
+		Out.I.SetNumUninitialized(static_cast<int32>(B.idx.size()));
+		for (int32 K = 0; K < Out.I.Num(); ++K) Out.I[K] = static_cast<int32>(B.idx[static_cast<size_t>(K)]);
+		if (UYRSettings::Get().bFlipWinding)
+			for (int32 K = 0; K + 2 < Out.I.Num(); K += 3) Swap(Out.I[K + 1], Out.I[K + 2]);
+	}
+
+	inline void ShowSection(UProceduralMeshComponent* Mesh, int32 S, const FSection& Sec, UMaterialInterface* Material)
+	{
+		Mesh->CreateMeshSection_LinearColor(S, Sec.V, Sec.I, Sec.N, Sec.UV0, Sec.UV1, TArray<FVector2D>(), TArray<FVector2D>(), Sec.C, TArray<FProcMeshTangent>(), false, false);
+		Mesh->SetMaterial(S, Material);
+	}
+
+	/** One section per surface; a stain without its material is left out (it has no opaque stand-in). */
+	inline void ShowPiece(UProceduralMeshComponent* Mesh, const yr::mesh::Piece& Piece, const UYRMaterialLibrary* Library)
+	{
+		for (int32 S = 0; S < yr::mesh::kSurfaces; ++S)
+		{
+			const yr::mesh::Buffer& B = Piece.surf[static_cast<size_t>(S)];
+			UMaterialInterface* Material = Library ? Library->Get(static_cast<yr::mesh::Surface>(S)) : nullptr;
+			if (B.Empty() || (!Material && static_cast<yr::mesh::Surface>(S) == yr::mesh::Surface::Stain)) { Mesh->ClearMeshSection(S); continue; }
+			FSection Sec;
+			ToSection(B, Sec);
+			ShowSection(Mesh, S, Sec, Material);
+		}
+	}
+
+	inline UProceduralMeshComponent* MakeMesh(AActor* Owner, const TCHAR* Name, USceneComponent* Parent)
+	{
+		UProceduralMeshComponent* C = Owner->CreateDefaultSubobject<UProceduralMeshComponent>(Name);
+		C->SetupAttachment(Parent);
+		// render only: collision comes from the box sets
+		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		C->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
+		C->bUseComplexAsSimpleCollision = false;
+		C->SetCanEverAffectNavigation(false);
+		C->SetMobility(EComponentMobility::Movable);
+		return C;
+	}
+
+	inline UYRCollisionSet* MakeCollision(AActor* Owner, const TCHAR* Name, USceneComponent* Parent)
+	{
+		UYRCollisionSet* C = Owner->CreateDefaultSubobject<UYRCollisionSet>(Name);
+		C->SetupAttachment(Parent);
+		return C;
+	}
+}

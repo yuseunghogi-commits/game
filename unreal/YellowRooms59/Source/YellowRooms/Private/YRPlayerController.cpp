@@ -146,10 +146,10 @@ void AYRPlayerController::QuickLoad(const FInputActionValue&)
 	Say(W && W->LoadFromSlot(kSlot) ? TEXT("Loaded") : TEXT("Nothing to load"));
 }
 
-void AYRPlayerController::UseExit(bool bClear)
+void AYRPlayerController::UseAimed(bool bClear)
 {
 	if (bMouseFree) return; // the click belongs to the pointer
-	if (UYRWorldSubsystem* W = GetWorld()->GetSubsystem<UYRWorldSubsystem>()) W->UseExit(bClear);
+	if (UYRWorldSubsystem* W = GetWorld()->GetSubsystem<UYRWorldSubsystem>()) W->Use(bClear);
 }
 
 void AYRPlayerController::Say(const FString& Text, double Seconds)
