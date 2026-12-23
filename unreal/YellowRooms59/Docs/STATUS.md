@@ -279,7 +279,7 @@ the shell, and in `yr_setup.py` the new material nodes.
 ### Look: previewed here
 
 `Docs/preview/level1-game-views.jpg` shows this level's real meshes, textures, light positions and light values in a small
-ray tracer (direct light only, like the game without Lumen). It is not an Unreal render. (`level1-views.jpg` is the older concept.)
+ray tracer (direct light only, like the game without Lumen). It is not an Unreal render.
 
 - **Dark on purpose** (user's review of the first pictures: far too bright, everything could be seen). `TubeLumens`
   went from 8000 to 3500 and then, after a second review ("still bright under the lamps"), to 2200; `TubeBounceFraction` from
@@ -378,8 +378,8 @@ Three seeds are looked at closely, more of them briefly.
 
 ### Shapes and collision: tested here
 
-- 8.5 million triangles over the whole map, but at most 25,210 in one chunk and at most ten chunks at once.
-- A chunk takes 3.6 ms to build at the median and 9.8 ms at most (this container's CPU, while other tests ran).
+- 10.6 million triangles over the whole map, but at most 36,328 in one chunk and at most ten chunks at once.
+- A chunk takes 4.1 ms to build at the median and 9.4 ms at most (this container's CPU, while other tests ran).
 - Checked: triangles face along their normals, nothing is covered twice, every wall has collision where it is drawn
   and none where one can walk, both ends of a folded passage are alike, taking a lamp out changes that lamp only.
 
@@ -430,7 +430,7 @@ Two seeds are looked at closely, six more briefly.
 
 ### Shapes and collision: tested here
 
-- 10.9 million triangles over the whole map, at most 76,286 in one chunk (about 24,000 as a rule), at most ten chunks at once.
+- 16.5 million triangles over the whole map, at most 88,020 in one chunk (about 35,000 as a rule), at most ten chunks at once.
 - A chunk takes 3.7 ms to build at the median and 15 ms at most (this container's CPU, while other tests ran).
 - Checked: every wall, floor and ceiling is covered exactly once, collision stands where walls are drawn and none where one
   can walk, no furniture can be walked through, door numbers read right, both ends of a folded passage are alike.
@@ -467,7 +467,7 @@ A school is a common kind of place in the genre; this one's name, plan, look, tu
 
 ### Shapes and collision: tested here
 
-- 9.4 million triangles over the whole map, at most 66,740 in one chunk, at most 334 collision boxes in one.
+- 12.8 million triangles over the whole map, at most 102,956 in one chunk, at most 386 collision boxes in one.
 - A chunk takes 4.4 ms to build at the median and 15.9 ms at most (this container's CPU).
 
 ### The sun
@@ -494,7 +494,7 @@ out were made for this game.
 
 - 520 x 340 m with about 147,000 m2 of floor: some 3,730 rooms (1,690 shops, 1,700 stores, 310 odd ones), supermarkets, food
   halls, cinema lobbies, small patios, and narrow staff corridors behind the shops.
-- 5,535 doorways, 3,300 shop signs, 1,106 shut rollers, 968 shop windows, 955 windows in the ceiling, 6,018 lamps, about 18,200 things.
+- 5,277 doorways, 3,170 shop signs, 1,128 shut rollers, 950 shop windows, 925 windows in the ceiling, 5,972 lamps, about 25,000 things.
 - Every doorway can be passed, and 99.5 % of the floor a person fits on can be walked to, with and without the folded passages.
 - At most 35 lamps are wanted at once in the first ages (budget 40, 24 of them with shadows); in 3 of 300 places a view wants more than there are.
 
@@ -510,7 +510,7 @@ out were made for this game.
 
 ### Shapes and collision: tested here, for each age
 
-- 4.6 to 5.2 million triangles over the whole map, at most 45,570 in one chunk, at most 454 collision boxes in one.
+- 7.6 to 9.3 million triangles over the whole map, at most 68,028 in one chunk, at most 458 collision boxes in one.
 - A chunk takes 2.5 to 5 ms to build at the median and 19 ms at most (this container's CPU). When the age changes, one chunk is
   built again per frame while the light is low.
 
@@ -530,7 +530,7 @@ plan, houses, street names, signs, tune and way out were made for this game.
 
 - 700 x 700 m with 281 streets (21.1 km): 704 houses that stand alone, 274 of them with rooms one can walk through, and 26
   grown together from 309 more; 3,445 rooms, 5,579 doorways and gaps in fences, 8,286 windows (light in 1,879).
-- 3,478 lengths of fence, wall and hedge, 388 street lamps that burn and 238 that do not, about 19,400 things: trees, cars,
+- 3,478 lengths of fence, wall and hedge, 388 street lamps that burn and 238 that do not, about 23,600 things: trees, cars,
   letter boxes, garden things, furniture.
 - Every doorway can be passed, and 99.6 % of the ground a person fits on can be walked to, with and without the folded passages.
 - 298 signs. From the start to the locked front door it is 340 m, and one is never more than 55 m from the next sign on the way.
@@ -551,7 +551,7 @@ plan, houses, street names, signs, tune and way out were made for this game.
 
 ### Shapes and collision: tested here
 
-- 8.9 million triangles over the whole map, at most 28,096 in one chunk, at most 336 collision boxes in one.
+- 13.6 million triangles over the whole map, at most 45,292 in one chunk, at most 391 collision boxes in one.
 - A chunk takes 1.6 ms to build at the median and 12 ms at most (this container's CPU).
 - What stops the player outdoors can be seen there: of 4,000 looks at a fence, hedge or house wall 47 found nothing drawn at that
   very spot (between two boards, past the rounded corner of a hedge). Rooms are closed all round.
@@ -578,7 +578,7 @@ the genre; this one's name, plan, tiles, water, sounds and way out were made for
 ### The map: tested here
 
 - 500 x 450 m, 195,000 m2 of floor: 4,680 halls, 6,375 doorways (3,581 arched), 2,219 rows of windows, 2,781 columns, 1,613
-  flights of steps, 27 round passages cut through the rest, 10 folded passages, about 4,560 things. No corridors.
+  flights of steps, 27 round passages cut through the rest, 10 folded passages, about 8,460 things. No corridors.
 - 72 % of the floor lies 0.80 m down, under 0.34 m of water. Dry floors are joined to it by steps the player can walk.
 - Every doorway can be passed, and 99.95 % of the floor a person fits on can be walked to. 16 more seeds build as well.
 - From the start to the way out it is 282 m. At most 14 lamps are wanted at once (budget 40).
@@ -594,7 +594,7 @@ the genre; this one's name, plan, tiles, water, sounds and way out were made for
 
 ### Shapes and collision: tested here
 
-- 5.6 million triangles over the whole map, at most 29,035 in one chunk, at most 1,445 collision boxes in one.
+- 8.9 million triangles over the whole map, at most 35,480 in one chunk, at most 1,390 collision boxes in one.
 - A chunk takes 5 ms to build at the median and 46 ms at most (this container's CPU). The slowest ones may be felt as a hitch.
 - Of 74,764 places one could stand on, all lie at the height the map says; 2 of them are within a hand of an edge.
 - The water is drawn exactly where the floor is low, 140,846 m2 of it, and its corners carry the ripples the map says (a few
@@ -619,7 +619,7 @@ windows that all look alike are a common sight in the genre; this one's name, pl
 ### The map: tested here
 
 - 360 x 300 m: 5,732 rooms and corridors on 86,561 m2, 30 yards of together 13,743 m2, each facing another way, 6,794 doorways,
-  12 folded passages, 2,638 lamps, 6,316 things.
+  12 folded passages, 2,647 lamps, 14,574 things.
 - 748 stretches of wall with four windows each, one above the other. On the ground floor 419 have their curtains drawn, 116 are
   open on a room one can see into (and go into, by its door), 149 can have a scene behind them, 64 are gates.
 - Every doorway can be passed. 98.65 % of the floor can be walked to; the rest lies behind the windows with scenes. 6 more seeds build as well.
@@ -640,7 +640,7 @@ windows that all look alike are a common sight in the genre; this one's name, pl
 
 ### Shapes and collision: tested here
 
-- 3.7 million triangles over the whole map, at most 26,692 in one chunk, at most 469 collision boxes in one.
+- 9.0 million triangles over the whole map, at most 53,584 in one chunk, at most 530 collision boxes in one.
 - A chunk takes 3.5 ms to build at the median, 9 ms at most; the windows of a yard 2.5 ms at most (this container's CPU).
 - What a window shows is a room built at its true size, 4.4 to 4.8 m deep, and then pressed into 2.4 m so that from 2 m before the
   window it looks as deep as it is. From the side it looks a little shallower. It has no gaps from any side one can look in from.
@@ -657,6 +657,24 @@ after building. In-engine test: `YellowRooms.Court.Windows`. Pictures: `Docs/pre
 
 What is behind the windows is the same for everyone: it does not look up what this player really did in those levels.
 Sight reaches 75 m here, so that the far side of a yard is always there. Nobody has measured what that costs on an integrated GPU.
+
+## The detail pass (Levels 2 to 8)
+
+After all seven levels stood, each was looked at in random views and what was bare or odd was mended. The user chose:
+moderately fuller rooms (some stay bare), soft wear, the dark places as dark as they were, clear water in Level 7.
+
+- **Level 2**: pipes that ended in the open now run into walls or are capped; boxes, brackets, papers and stains in the tunnels.
+- **Level 3**: chairs at the tables, dressers and wardrobes in guest rooms, linen rooms with shelves full.
+- **Level 4**: rooms that had no use now have one; coats, notices and drawings in the corridors.
+- **Level 5**: goods on the walls of shops, ends on the shelves, papers left in the empty ones.
+- **Level 6**: trees with leaves, kerbs, drains, wires between poles, windows in blank walls; nothing stands before one's eyes at the start.
+- **Level 7**: clear water with the bed's tiles seen wavering through it (painted by the water's material), more in the dry rooms.
+- **Level 8**: rooms with a use each, washing lines in the yards, moss with smaller cushions so that it does not repeat.
+- **All**: stains, cracks, lifted wallpaper, dropped papers; cracks one could see through between walls are closed.
+
+This costs triangles: 1.2 to 2.4 times as many as before. Only `stat unit` on the PC can tell what that means there. The first
+things to try are the distance at which chunks are built (`SightM` in each level's `Take`) and *Shadowed Lights*.
+`Docs/preview/level*-map.jpg` shows each map from above, `Docs/preview/level*-views.jpg` twelve places in it (drawn here, not in Unreal).
 
 ## GPU cost (integrated GPU laptop)
 

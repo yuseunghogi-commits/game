@@ -783,6 +783,11 @@ struct Builder {
   // ---------------------------------------------------------------- lamps
   static constexpr double kHead = 4.9;
   void Lamps() {
+    { // nothing right before the eyes of someone who has just come
+      const P2 at{L.start.x, L.start.z}, look = plan::Facing(L.start.yaw);
+      F.Hold(plan::Oblong(at, 2.4, 2.4, 0));
+      F.Hold(plan::Strip(at, at + look * 7, 1.3));
+    }
     int count = 0;
     for (size_t s = 0; s < L.streets.size(); ++s) {
       const Street& st = L.streets[s];
