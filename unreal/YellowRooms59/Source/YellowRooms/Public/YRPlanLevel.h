@@ -5,7 +5,7 @@
 //   yr::plan::LampField, yr::AssignLights -----------> AYRLightRig (the lamps that matter)
 //
 // What is particular to one level (its shapes, its way out, what can be changed in it) is in a
-// class of its own: UYRPipeLevel, UYRHotelLevel, UYRSchoolLevel, UYRMallLevel, UYRSuburbLevel. YRPlanKinds() lists them in the order they are played.
+// class of its own: UYRPipeLevel, UYRHotelLevel, UYRSchoolLevel, UYRMallLevel, UYRSuburbLevel, UYRPoolsLevel. YRPlanKinds() lists them in the order they are played.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -162,6 +162,8 @@ public:
 	int32 Builds = 0;
 
 protected:
+	/** What lies under the whole map: a floor at 0, where a level has no other. */
+	virtual std::vector<yr::mesh::TurnedBox> GroundBoxes() const;
 	/** What a lamp gives when it burns, 0 to 1; 0 for one without current. */
 	virtual float LampPower(int32 Lamp) const { return 1.f; }
 	/** The share of that it gives at this moment. */

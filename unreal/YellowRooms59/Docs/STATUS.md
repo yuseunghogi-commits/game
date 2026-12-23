@@ -1,4 +1,4 @@
-# Status: UE 5.9, Levels 0 to 3
+# Status: UE 5.9, Levels 0 to 7
 
 **Verified here** means built and run in this environment (Linux, g++ 13 / clang 18, no Unreal, no GPU).
 **Seen in UE** means seen on the user's PC in UE 5.9 (their screenshots and build output).
@@ -34,6 +34,8 @@
 | Level 5: streaming, growing older and younger, bars, handles, escalator gate, music, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 6: map, houses that are one, way out, meshes, collision, textures, sounds, the musical box's tune | **verified here** (see "Level 6" below); not seen yet |
 | Level 6: streaming out of doors, mist, street lamps, flags, front doors, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
+| Level 7: map, ripples and way out, floors at different heights, meshes, collision, textures, sounds | **verified here** (see "Level 7" below); not seen yet |
+| Level 7: streaming, moving water, wading and lapping, windows as lamps, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Way from Level 0 to Level 1 | not made (put off by the user) |
 | Save/load, sound playback, unlit section, automation tests | not seen yet |
 | Performance on an integrated GPU | **too slow**: see "GPU cost" below |
@@ -45,21 +47,23 @@ See `Docs/test-results.log`.
 | Suite | Tests | Checks | Failures |
 |---|---|---|---|
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
-| `yr_mesh_tests` (Level 0) | 15 | 25,769 | 0 |
+| `yr_mesh_tests` (Level 0) | 15 | 26,537 | 0 |
 | `yr_level_tests` (Level 0) | 8 | 455 | 0 |
 | `yr_level1_tests` (Level 1) | 12 | 80,549 | 0 |
-| `yr_level1_mesh_tests` (Level 1) | 20 | 130,114 | 0 |
+| `yr_level1_mesh_tests` (Level 1) | 20 | 135,298 | 0 |
 | `yr_level2_tests` (Level 2) | 13 | 126,394 | 0 |
-| `yr_level2_mesh_tests` (Level 2) | 9 | 103,536 | 0 |
+| `yr_level2_mesh_tests` (Level 2) | 9 | 107,670 | 0 |
 | `yr_level3_tests` (Level 3) | 17 | 175,637 | 0 |
-| `yr_level3_mesh_tests` (Level 3) | 13 | 12,759 | 0 |
+| `yr_level3_mesh_tests` (Level 3) | 13 | 12,783 | 0 |
 | `yr_level4_tests` (Level 4) | 19 | 488,335 | 0 |
-| `yr_level4_mesh_tests` (Level 4) | 15 | 4,079 | 0 |
+| `yr_level4_mesh_tests` (Level 4) | 15 | 4,097 | 0 |
 | `yr_level5_tests` (Level 5) | 21 | 189,223 | 0 |
-| `yr_level5_mesh_tests` (Level 5) | 13 | 3,400,760 | 0 |
+| `yr_level5_mesh_tests` (Level 5) | 13 | 3,400,859 | 0 |
 | `yr_level6_tests` (Level 6) | 21 | 937,347 | 0 |
-| `yr_level6_mesh_tests` (Level 6) | 17 | 942,465 | 0 |
-| `yr_asset_tests` | 15 | 2,232 | 0 |
+| `yr_level6_mesh_tests` (Level 6) | 17 | 942,501 | 0 |
+| `yr_level7_tests` (Level 7) | 19 | 527 | 0 |
+| `yr_level7_mesh_tests` (Level 7) | 15 | 2,312 | 0 |
+| `yr_asset_tests` | 16 | 2,266 | 0 |
 
 - All suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
 - The mesher is also clean under `-Wconversion -Wfloat-conversion`; the generator has a few warnings there (sizes turned into fractions, bytes cut from larger numbers), all meant.
@@ -539,7 +543,7 @@ plan, houses, street names, signs, tune and way out were made for this game.
   front door opens too. Behind that one lies the next place.
 - Other pairs only look alike. In each something differs (a window, the chimney, the porch's rail, a light, the colour of the
   door), and their flags do not follow each other.
-- A save keeps the latch and the flags. The way out leads on: for now back to Level 0.
+- A save keeps the latch and the flags. The way out leads on to Level 7.
 
 ### Shapes and collision: tested here
 
@@ -561,6 +565,46 @@ Everything within 56 m is kept built here, because one sees over fences and betw
 triangles, more than any level before, and street lamps throw long shadows. On an integrated GPU this may well be the
 slowest level so far; nobody has measured it. `SightM` in `UYRSuburbLevel::Take` and *Lighting (Level 6)* are the first things
 to turn down.
+
+## Level 7
+
+Marram Baths: halls of tiles that open into one another, most of them under water. A flooded bath is a common kind of place in
+the genre; this one's name, plan, tiles, water, sounds and way out were made for this game.
+
+### The map: tested here
+
+- 500 x 450 m, 195,000 m2 of floor: 4,680 halls, 6,375 doorways (3,581 arched), 2,219 rows of windows, 2,781 columns, 1,613
+  flights of steps, 27 round passages cut through the rest, 10 folded passages, about 4,560 things. No corridors.
+- 72 % of the floor lies 0.80 m down, under 0.34 m of water. Dry floors are joined to it by steps the player can walk.
+- Every doorway can be passed, and 99.95 % of the floor a person fits on can be walked to. 16 more seeds build as well.
+- From the start to the way out it is 282 m. At most 14 lamps are wanted at once (budget 40).
+
+### The way out (this gives the answer away)
+
+- Ripples start at one place and run on through every opening. Behind a column, on the side away from it, the water lies still
+  (true of all 1,161 columns looked at). So the way to go is the way they come from.
+- In about one place in seven a second set crosses the first: it only comes back off a wall. Where the water does not move at
+  all, nothing leads on.
+- They start in the middle of a dark round basin. Steps with two rails go down there under the water: that is the way out.
+  Nothing has to be found, opened or changed. It leads on: for now back to Level 0.
+
+### Shapes and collision: tested here
+
+- 5.6 million triangles over the whole map, at most 29,035 in one chunk, at most 1,445 collision boxes in one.
+- A chunk takes 5 ms to build at the median and 46 ms at most (this container's CPU). The slowest ones may be felt as a hitch.
+- Of 74,764 places one could stand on, all lie at the height the map says; 2 of them are within a hand of an edge.
+- The water is drawn exactly where the floor is low, 140,846 m2 of it, and its corners carry the ripples the map says (a few
+  dozen places right at a turn of their way do not).
+
+### The game layer: not compiled
+
+First to look at: the water (`M_YRRipple`: whether ripples run, which way, and whether windows show in it the right way up), the
+sun on tiles and on the bed, whether one stands on the floor and not on the water, the steps in and out, the sound of wading,
+and the screen going dark on the steps that lead on. `yr_setup.run()` has to be run once more after building. In-engine test:
+`YellowRooms.Pools.Ground`. Pictures: `Docs/preview/level7-views.jpg` (the small path tracer, not Unreal).
+
+One wades as fast as one walks, and nothing of the water shows round the legs. The water is opaque: the bed is not seen.
+Nobody has measured what this level costs on an integrated GPU.
 
 ## GPU cost (integrated GPU laptop)
 
@@ -677,7 +721,7 @@ the look.
 
 ## Not in this milestone
 
-- The way from Level 0 to Level 1; levels after Level 6.
+- The way from Level 0 to Level 1; levels after Level 7.
 - Levels 0 and 1 at the size of the later ones (500 x 500 m).
 - Menus.
 - Packaging.

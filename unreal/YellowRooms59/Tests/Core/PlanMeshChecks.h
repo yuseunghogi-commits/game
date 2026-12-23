@@ -60,7 +60,7 @@ inline int Backwards(const Buffer& b) {
     double m[3] = {0, 0, 0};
     for (int c = 0; c < 3; ++c) for (int k = 0; k < 3; ++k) m[c] += b.nrm[b.idx[t * 3 + static_cast<size_t>(k)] * 3 + static_cast<size_t>(c)];
     const double area = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-    if (area < 2e-6) continue;
+    if (area < 1e-5) continue;
     bad += (n[0] * m[0] + n[1] * m[1] + n[2] * m[2]) / area < .15;
   }
   return bad;
@@ -171,13 +171,14 @@ inline void BuffersAndSurfaces(const Built& all, yr::Layout layout, const std::v
 
 /** What a level under the open sky has of a room: all of it; a floor only; not even that at the height of 0. */
 enum class Walled : int { Room, Laid, Bare };
-/** Floor under every open spot, a ceiling over it, and every wall covered from its foot to its top, once. `open`: m2 of a wall that are windows; `overhead`: m2 of ceiling that are open. */
-inline void Closed(const Built& all, const std::function<double(int)>& open = nullptr, double overhead = 0, const std::function<Walled(int)>& is = nullptr) {
+/** Floor under every open spot, a ceiling over it, and every wall covered from its foot to its top, once. `open`: m2 of a wall that are windows; `overhead`: m2 of ceiling that are open;
+    `foot`: how high the walls of a shape begin where not at 0, and its floor is then not looked at here. */
+inline void Closed(const Built& all, const std::function<double(int)>& open = nullptr, double overhead = 0, const std::function<Walled(int)>& is = nullptr, const std::function<double(int)>& foot = nullptr) {
   const Plan& m = *all.map;
   double floor = 0, roof = 0, want = 0, over = 0;
   for (size_t k = 0; k < m.shapes.size(); ++k) if (!m.shapes[k].solid) for (const Poly& p : m.Showing(static_cast<int>(k))) {
     const Walled w = is ? is(static_cast<int>(k)) : Walled::Room;
-    if (w != Walled::Bare) want += yr::plan::Area(p);
+    if (w != Walled::Bare && (!foot || foot(static_cast<int>(k)) == 0)) want += yr::plan::Area(p);
     if (w == Walled::Room) over += yr::plan::Area(p);
   }
   int gaps = 0;
@@ -194,7 +195,11 @@ inline void Closed(const Built& all, const std::function<double(int)>& open = nu
         const std::array<double, 3> n = Facing3(q);
         const double a = std::hypot(n[0], n[1], n[2]), up = b.nrm[b.idx[t * 3] * 3 + 1];
         if (a < 1e-9) continue;
-        if (up > .999 && std::abs(q.p[0][1]) + std::abs(q.p[1][1]) + std::abs(q.p[2][1]) < 1e-6) floor += a / 2;
+        if (up > .999 && std::abs(q.p[0][1]) + std::abs(q.p[1][1]) + std::abs(q.p[2][1]) < 1e-6) {
+          const int under = foot ? m.FloorAt({(q.p[0][0] + q.p[1][0] + q.p[2][0]) / 3, (q.p[0][2] + q.p[1][2] + q.p[2][2]) / 3}) : -1;
+          if (under < 0 || foot(under) == 0) floor += a / 2; // and not the top of what stands lower
+        }
+        else if (up < -.999 && foot && m.FloorAt({(q.p[0][0] + q.p[1][0] + q.p[2][0]) / 3, (q.p[0][2] + q.p[1][2] + q.p[2][2]) / 3}) < 0) continue; // the head of a window
         else if (up < -.999 && std::abs(q.p[0][1] - q.p[1][1]) + std::abs(q.p[0][1] - q.p[2][1]) < 1e-6 && heights.count(static_cast<int>(std::lround(q.p[0][1] * 1000)))) roof += a / 2;
         else if (std::abs(up) < .001) {
           const double nx = b.nrm[b.idx[t * 3] * 3], nz = b.nrm[b.idx[t * 3] * 3 + 2], turn = std::atan2(nz, nx);
@@ -207,6 +212,7 @@ inline void Closed(const Built& all, const std::function<double(int)>& open = nu
       if (is && is(w.shape) != Walled::Room) continue;
       const double l = yr::plan::Length(w.b - w.a), turn = std::atan2(w.n.z, w.n.x), off = yr::plan::Dot(w.n, w.a);
       const P2 e = yr::plan::Unit(w.b - w.a);
+      const double low = foot && w.y0 <= 0 ? foot(w.shape) : w.y0;
       double got = 0;
       const int i0 = static_cast<int>(std::floor(turn * 200)), j0 = static_cast<int>(std::floor(off * 50));
       for (int i = i0 - 1; i <= i0 + 1; ++i) for (int j = j0 - 1; j <= j0 + 1; ++j) for (int wrap : {0, 1}) {
@@ -218,13 +224,13 @@ inline void Closed(const Built& all, const std::function<double(int)>& open = nu
           for (int p = 0; p < 3 && on; ++p) {
             const P2 q{t.second.p[p][0], t.second.p[p][2]};
             const double u = yr::plan::Dot(q - w.a, e);
-            on = std::abs(yr::plan::Dot(w.n, q) - off) < 2e-4 && u > -2e-4 && u < l + 2e-4 && t.second.p[p][1] > w.y0 - 2e-4 && t.second.p[p][1] < w.y1 + 2e-4;
+            on = std::abs(yr::plan::Dot(w.n, q) - off) < 2e-4 && u > -2e-4 && u < l + 2e-4 && t.second.p[p][1] > low - 2e-4 && t.second.p[p][1] < w.y1 + 2e-4;
           }
           if (on) { const std::array<double, 3> n = Facing3(t.second); got += std::hypot(n[0], n[1], n[2]) / 2; }
         }
       }
-      const double whole = l * (w.y1 - w.y0) - (open ? open(k) : 0);
-      if (std::abs(got - whole) > .004 + whole * .002) { if (gaps++ < 6) std::printf("      wall at %.2f %.2f to %.2f %.2f, %.2f to %.2f: %.3f m2 of %.3f\n", w.a.x, w.a.z, w.b.x, w.b.z, w.y0, w.y1, got, whole); missing += whole - got; }
+      const double whole = l * (w.y1 - low) - (open ? open(k) : 0);
+      if (std::abs(got - whole) > .004 + whole * .002) { if (gaps++ < 6) std::printf("      wall at %.2f %.2f to %.2f %.2f, %.2f to %.2f: %.3f m2 of %.3f\n", w.a.x, w.a.z, w.b.x, w.b.z, low, w.y1, got, whole); missing += whole - got; }
     }
   }
   CHECK(std::abs(floor - want) < want * 2e-5 + 1 && std::abs(roof + overhead - over) < over * 2e-5 + 1, "%.1f m2 of floor for %.1f, %.1f of ceiling for %.1f", floor, want, roof + overhead, over);

@@ -52,7 +52,7 @@ bool Fitter::Stands(const Poly& p, int shape) const {
     const int s = M.FloorAt(q);
     return s == shape || (s >= 0 && together && together(M.shapes[static_cast<size_t>(s)].kind) && together(M.shapes[static_cast<size_t>(shape)].kind));
   };
-  const double step = together && together(M.shapes[static_cast<size_t>(shape)].kind) ? .05 : .35; // a fence is thin
+  const double step = together && together(M.shapes[static_cast<size_t>(shape)].kind) ? .05 : apart; // a fence is thin
   for (size_t k = 0; k < p.size(); ++k) {
     const P2 a = p[k] + (c - p[k]) * .006, b = p[(k + 1) % p.size()] + (c - p[(k + 1) % p.size()]) * .006;
     const int n = std::max(1, static_cast<int>(plan::Length(b - a) / step));

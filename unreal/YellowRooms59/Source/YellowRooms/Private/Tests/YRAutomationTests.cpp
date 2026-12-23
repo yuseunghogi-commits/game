@@ -15,12 +15,14 @@
 #include "YRMallLevel.h"
 #include "YRSuburbLevel.h"
 #include "YRPipeLevel.h"
+#include "YRPoolsLevel.h"
 #include "YRSchoolLevel.h"
 #include "YRRegionActor.h"
 #include "Core/YRExit.h"
 #include "Core/YRGenerate.h"
 #include "Mesh/YRHotelMesh.h"
 #include "Mesh/YRMallMesh.h"
+#include "Mesh/YRPoolsMesh.h"
 #include "Mesh/YRSuburbMesh.h"
 #include "Mesh/YRRegionMesh.h"
 #include "Mesh/YRSchoolMesh.h"
@@ -389,6 +391,35 @@ bool FYRSuburbDoorTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("open: lets through"), TraceHit(T.World, P0, P1, Hit));
 		Door->Destroy();
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRPoolsGroundTest, "YellowRooms.Pools.Ground", kFlags)
+bool FYRPoolsGroundTest::RunTest(const FString& Parameters)
+{
+	// Level 7's floors lie at different heights: what stops a fall is where the plan has them, under the water and down the steps that lead on.
+	FYRTestWorld T;
+	const FYRMapPtr Made = UYRPoolsLevel::LayOut(20190513);
+	if (!TestTrue(TEXT("Level 7 is laid out"), Made.IsValid())) return false;
+	const yr::pools::Level& Baths = UYRPoolsLevel::In(Made);
+	const yr::plan::P2 Down{FMath::Cos(Baths.door.turn), FMath::Sin(Baths.door.turn)}, Door{Baths.door.x, Baths.door.z};
+	AActor* Ground = T.World->SpawnActor<AActor>();
+	UYRCollisionSet* Floor = NewObject<UYRCollisionSet>(Ground);
+	Ground->SetRootComponent(Floor);
+	Floor->RegisterComponent();
+	Floor->SetTurnedBoxes(yr::mesh::PoolsGround(Baths));
+	for (const yr::plan::P2 At : {yr::plan::P2{Baths.start.x, Baths.start.z}, Door - Down * 1.0, Door + Down * 1.0, Door + Down * 2.4})
+	{
+		const int32 Shape = Baths.map.FloorAt(At);
+		if (!TestTrue(TEXT("there is floor"), Shape >= 0)) continue;
+		AYRPlanChunk* Chunk = T.World->SpawnActor<AYRPlanChunk>();
+		Chunk->Show(yr::mesh::BuildPoolsChunk(Baths, Baths.map.ChunkOf(Shape)), Library(T.World, yr::Layout::Pools));
+		FHitResult Hit;
+		TestTrue(TEXT("it carries"), TraceHit(T.World, YRConv::ToUE(At.x, At.z, 1.0), YRConv::ToUE(At.x, At.z, -4.0), Hit));
+		TestTrue(TEXT("at its height"), FMath::Abs(Hit.ImpactPoint.Z - Baths.FloorHeight(At) * YRConv::M) < 1.0);
+		Chunk->Destroy();
+	}
+	Ground->Destroy();
 	return true;
 }
 

@@ -99,9 +99,10 @@ struct Walk {
   static constexpr double h = .1;
   int nx, nz;
   std::vector<uint8_t> can, got;
+  std::vector<int16_t> high; // cm; empty where the whole floor is level
   const Plan& m;
-  explicit Walk(const Plan& plan, const std::function<bool(const yr::plan::Prop&)>& flat) : nx(static_cast<int>(plan.w / h)), nz(static_cast<int>(plan.d / h)), can(static_cast<size_t>(nx) * nz), got(can.size()), m(plan) {
-    for (size_t k = 0; k < m.shapes.size(); ++k) if (!m.shapes[k].solid) for (const Poly& p : m.Showing(static_cast<int>(k))) Cells(p, [&](size_t c) { can[c] = 1; });
+  explicit Walk(const Plan& plan, const std::function<bool(const yr::plan::Prop&)>& flat, const std::vector<double>* floors = nullptr) : nx(static_cast<int>(plan.w / h)), nz(static_cast<int>(plan.d / h)), can(static_cast<size_t>(nx) * nz), got(can.size()), high(floors ? can.size() : 0), m(plan) {
+    for (size_t k = 0; k < m.shapes.size(); ++k) if (!m.shapes[k].solid) for (const Poly& p : m.Showing(static_cast<int>(k))) Cells(p, [&](size_t c) { can[c] = 1; if (floors) high[c] = static_cast<int16_t>(std::lround((*floors)[k] * 100)); });
     for (const yr::plan::Side& s : m.sides) if (s.y0 <= 0) Cells(yr::plan::Strip(s.a, s.b, 2 * kBody, kBody), [&](size_t c) { if (can[c] && yr::plan::SegmentDistance({(static_cast<double>(c % static_cast<size_t>(nx)) + .5) * h, (static_cast<double>(c / static_cast<size_t>(nx)) + .5) * h}, s.a, s.b) < kBody) can[c] = 0; });
     for (const yr::plan::Prop& p : m.props) if (!flat(p)) Block(p.Foot(kBody));
     for (const yr::plan::Fold& f : m.folds) Block(yr::plan::Oblong({f.x, f.z}, .8, 2, f.turn));
@@ -121,7 +122,7 @@ struct Walk {
     while (!todo.empty()) {
       const int k = todo.back();
       todo.pop_back();
-      for (int d : {-1, 1, -nx, nx}) { const size_t o = static_cast<size_t>(k + d); if (o < can.size() && can[o] && !got[o]) { got[o] = 1; todo.push_back(k + d); } }
+      for (int d : {-1, 1, -nx, nx}) { const size_t o = static_cast<size_t>(k + d); if (o < can.size() && can[o] && !got[o] && (high.empty() || std::abs(high[o] - high[static_cast<size_t>(k)]) <= 31)) { got[o] = 1; todo.push_back(k + d); } }
     }
   }
   bool Reached(P2 q, double within) const {
@@ -242,18 +243,18 @@ inline void WhatLampsLight(const Plan& m, double reach, double far, int atMost) 
   CHECK(slowGet < 20 && slowLook < 60, "%.1f ms, %.1f ms", slowGet, slowLook);
 }
 
-/** From the start one gets to the door, to every place in `places`, through the doorways and to every folded passage; not round the door. */
+/** From the start one gets to the door, to every place in `places`, through the doorways and to every folded passage; not round the door (`wide` 0: nothing shuts it). `floors`: how high each shape lies, where that differs. */
 template <class FlatFn, class Opening>
-void CanBeWalked(const Plan& m, uint32_t seed, FlatFn flat, P2 start, P2 door, double turn, double wide, const std::vector<P2>& places, const std::vector<Opening>& openings) {
-  Walk w(m, flat);
+void CanBeWalked(const Plan& m, uint32_t seed, FlatFn flat, P2 start, P2 door, double turn, double wide, const std::vector<P2>& places, const std::vector<Opening>& openings, const std::vector<double>* floors = nullptr) {
+  Walk w(m, flat, floors);
   const P2 in{std::cos(turn), std::sin(turn)};
-  w.Block(yr::plan::Strip(door - in * .1, door + in * .3, wide)); // shut
+  if (wide > 0) w.Block(yr::plan::Strip(door - in * .1, door + in * .3, wide)); // shut
   CHECK(w.can[static_cast<size_t>(w.At(start))], "seed %u: the start is blocked", seed);
   w.From(start);
   const double alone = w.Share();
   CHECK(w.Reached(door - in * .8, .3), "seed %u: the door", seed);
   for (P2 q : places) CHECK(w.Reached(q, .3), "seed %u: %.1f %.1f cannot be reached", seed, q.x, q.z);
-  CHECK(!w.Reached(door + in * 2, .3), "seed %u: there is a way round the door", seed);
+  CHECK(w.Reached(door + in * 2, .3) == !(wide > 0), "seed %u: there is %s", seed, wide > 0 ? "a way round the door" : "no way on");
   int shut = 0;
   for (const Opening& o : openings) {
     if (w.Reached((o.a + o.b) * .5, .45)) continue;

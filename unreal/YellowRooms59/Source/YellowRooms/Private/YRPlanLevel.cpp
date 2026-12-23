@@ -18,6 +18,7 @@
 #include "YRMallLevel.h"
 #include "YRMaterialLibrary.h"
 #include "YRPipeLevel.h"
+#include "YRPoolsLevel.h"
 #include "YRSchoolLevel.h"
 #include "YRSettings.h"
 #include "YRSuburbLevel.h"
@@ -47,6 +48,7 @@ const TArray<FYRPlanKind>& YRPlanKinds()
 		{TEXT("level4"), TEXT("Level 4"), yr::Layout::School, &UYRSchoolLevel::StaticClass, &UYRSchoolLevel::LayOut},
 		{TEXT("level5"), TEXT("Level 5"), yr::Layout::Mall, &UYRMallLevel::StaticClass, &UYRMallLevel::LayOut},
 		{TEXT("level6"), TEXT("Level 6"), yr::Layout::Suburb, &UYRSuburbLevel::StaticClass, &UYRSuburbLevel::LayOut},
+		{TEXT("level7"), TEXT("Level 7"), yr::Layout::Pools, &UYRPoolsLevel::StaticClass, &UYRPoolsLevel::LayOut},
 	};
 	return Kinds;
 }
@@ -156,6 +158,11 @@ void AYRPlanDoor::Swing(double Open)
 
 // ---------------------------------------------------------------------------------------- the level
 
+std::vector<yr::mesh::TurnedBox> UYRPlanLevel::GroundBoxes() const
+{
+	return {yr::mesh::TurnedBox{Map->w / 2, Map->d / 2, 0.0, Map->w / 2 + 5.0, Map->d / 2 + 5.0, -1.0, 0.0}};
+}
+
 float UYRPlanLevel::LampNow(int32 Lamp) const
 {
 	const yr::plan::Lamp& L = Map->lamps[static_cast<size_t>(Lamp)];
@@ -174,7 +181,7 @@ void UYRPlanLevel::Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAudi
 	Burning.assign(Map->lamps.size(), 0.f);
 	PowerChanged();
 
-	// one floor for the whole map: nothing here has a hole in it, and it never has to be streamed
+	// one floor for the whole map: it never has to be streamed
 	FActorSpawnParameters P;
 	P.Name = MakeUniqueObjectName(GetWorld()->PersistentLevel, AActor::StaticClass(), TEXT("YRGround"));
 	Ground = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, P);
@@ -182,7 +189,7 @@ void UYRPlanLevel::Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAudi
 	UYRCollisionSet* Floor = NewObject<UYRCollisionSet>(Ground, TEXT("Floor"));
 	Ground->SetRootComponent(Floor);
 	Floor->RegisterComponent();
-	Floor->SetBoxes({yr::mesh::Box{-5.0, -1.0, -5.0, Map->w + 5.0, 0.0, Map->d + 5.0}});
+	Floor->SetTurnedBoxes(GroundBoxes());
 
 	if (Style.MistPerM <= 0.f) return;
 	P.Name = MakeUniqueObjectName(GetWorld()->PersistentLevel, AExponentialHeightFog::StaticClass(), TEXT("YRMist"));

@@ -191,7 +191,8 @@ yr::pipes::Level the map of Level 2                               UYRHotelLevel 
 yr::hotel::Level the map of Level 3                               UYRSchoolLevel Level 4: the clock, the sun, the shutters
 yr::school::Level the map of Level 4                             UYRMallLevel   Level 5: the ages, the bars, the handles, the music
 yr::mall::Level  the map of Level 5                               UYRSuburbLevel Level 6: the two houses that are one, flags, the mist
-yr::suburb::Level the map of Level 6
+yr::suburb::Level the map of Level 6                             UYRPoolsLevel  Level 7: wading, the lapping of the water
+yr::pools::Level the map of Level 7
 ```
 
 - **The map** (`Plan`) is a list of polygons, each open floor or solid, later ones over earlier ones. `Finish()` works
@@ -219,6 +220,12 @@ yr::suburb::Level the map of Level 6
   chunk, age)` dresses it, `UYRPlanLevel::LampNow` says which lamps still burn, and `AYRLightRig::SetAmbient` sets the fill light.
 - **What changes** in Level 6 is which flags are up and whether the latch is turned (`suburb::State`); `suburb::Turn` moves both
   halves' flags. The flags about the player are one small mesh of their own; no chunk is ever built again.
+- **Nothing changes** in Level 7. Which way the ripples run (`pools::At`) is worked out from the map and laid into the water's
+  corners; the material moves them. `pools::At` is also what decides how loud the lapping is.
+- **Floors at different heights** (Level 7): `Plan` stays flat, `Level::FloorHeight` says how high each shape lies. Nothing is under the
+  lowest floor but the catch-all; what carries the rest are `pools::Slab`s, spawned with the ground (`UYRPlanLevel::GroundBoxes`).
+- **Water** (`M_YRRipple`) is opaque and works out what it mirrors from the row of windows of its hall and from how light the hall is,
+  because the game runs without traced reflections.
 - **Street lamps** shine over fences: `UYRPlanLevel::GoesOver` makes them candidates wherever they are within sight, and only lights
   with shadows may show them.
 - **Windows** are lamps that shine sideways (`Lamp::side`); their bounce rises from the floor in front of them (`plan::FootOf`).

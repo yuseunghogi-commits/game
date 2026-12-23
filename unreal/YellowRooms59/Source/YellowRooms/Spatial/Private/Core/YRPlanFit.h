@@ -29,6 +29,7 @@ public:
   void Hold(const Poly& p);
   /** Kinds that are one ground to stand on, whatever shapes they are laid in; none when it is not set. */
   std::function<bool(int)> together;
+  double apart = .35; // m between the spots of an outline that are looked at: no wall ends within less
   /** Does all of it lie on this shape's floor, clear of what is held? */
   bool Stands(const Poly& p, int shape) const;
   /** `flat`: it lies on the floor and takes no room. */

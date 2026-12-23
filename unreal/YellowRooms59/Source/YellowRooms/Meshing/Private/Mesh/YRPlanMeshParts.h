@@ -107,8 +107,11 @@ int FoldAt(const plan::Plan& m, plan::P2 q);
 /** What a floor or a ceiling is made of. */
 struct Coat { Surface s; Tint t; float a = 1; };
 /** The floor and the ceiling of what shows of a shape, darker along the walls. `folded`: it is part of a folded passage.
-    `turn`: which way the textures run; `open`: left out of the ceiling. */
-void LayFlat(Piece& p, const plan::Plan& m, int shape, bool folded, const Coat& under, const Coat& over, double turn = 0, const std::vector<plan::Poly>* open = nullptr);
+    `turn`: which way the textures run; `open`: left out of the ceiling; `floor`: how high it lies, kNoFloor for none. */
+constexpr double kNoFloor = -1e6;
+void LayFlat(Piece& p, const plan::Plan& m, int shape, bool folded, const Coat& under, const Coat& over, double turn = 0, const std::vector<plan::Poly>* open = nullptr, double floor = 0);
+/** Some outlines cut along lines `every` metres apart, square to `u` and along it, but for crumbs. */
+void Slice(std::vector<plan::Poly>& parts, plan::P2 u, double every);
 /** A stain, its middle at `at`, `u` and `v` from there to its right edge and its foot; just off the surface. */
 void Mark(Piece& p, int cell, V3 at, V3 u, V3 v, V3 n, double strength);
 /** A raised panel lying on something upright, its grain running up. */
@@ -124,6 +127,10 @@ struct WallLook {
   Tint lowT{1, 1, 1}, midT{1, 1, 1}, trim{1, 1, 1}, top{1, 1, 1};
   double band = .5, skirt = 0, rail = 0, cornice = 0;
   bool upright = false; // the grain of a wooden wall runs up
+  /** Instead of `low` and `mid`: what it is covered with from its foot up, each as far as `to`. */
+  struct Course { double to; Surface s; Tint t; };
+  std::vector<Course> courses;
+  double foot = 0, solid = 0; // where it is seen from, and where what one runs into starts
 };
 /** An opening in a wall: along it from its corner `a`, and up. In order, and apart from each other. */
 struct WallHole { double t0, t1, y0, y1; };
@@ -152,7 +159,7 @@ struct Stock {
 /** The collision `o` has as a box, or `round`. */
 void ThingSolid(ChunkBuild& out, const plan::Prop& o, bool round = false);
 /** The collision of a wall that stands on the floor: it reaches into the wall, but not out of the far side of a sharp corner. */
-void WallSolid(ChunkBuild& out, const plan::Plan& m, const plan::Side& s);
+void WallSolid(ChunkBuild& out, const plan::Plan& m, const plan::Side& s, double foot = 0);
 
 } // namespace parts
 } // namespace mesh

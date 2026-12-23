@@ -78,6 +78,9 @@ namespace
 		case Surface::Crown: return FLinearColor(0.07f, 0.11f, 0.035f);
 		case Surface::Panes: return FLinearColor(0.10f, 0.10f, 0.11f);
 		case Surface::Waysign: return FLinearColor(0.35f, 0.38f, 0.32f);
+		case Surface::PoolTile: return FLinearColor(0.78f, 0.76f, 0.70f);
+		case Surface::Mosaic: return FLinearColor(0.12f, 0.24f, 0.21f);
+		case Surface::Ripple: return FLinearColor(0.018f, 0.055f, 0.042f);
 		default: return FLinearColor::Gray;
 		}
 	}
@@ -90,7 +93,7 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 	const FString Root = UYRSettings::Get().AssetRoot;
 	Surfaces.Reset();
 	Sunlit.Reset();
-	const bool bSun = Layout == yr::Layout::School;
+	const bool bSun = Layout == yr::Layout::School || Layout == yr::Layout::Pools;
 	Surfaces.SetNum(yr::mesh::kSurfaces);
 	bComplete = true;
 	UMaterialInterface* Basic = nullptr;
@@ -154,6 +157,11 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 		for (const TCHAR* Name : {TEXT("S_YRMallMusic"), TEXT("S_YRMallLoop"), TEXT("S_YRMallRuin"), TEXT("S_YRMallTurn"), TEXT("S_YRMallHandle"), TEXT("S_YRMallStuck"), TEXT("S_YRMallBolt"), TEXT("S_YRMallGate")}) Named.Add(Name, Sound(Name));
 	if (Layout == yr::Layout::Suburb)
 		for (const TCHAR* Name : {TEXT("S_YRNightLoop"), TEXT("S_YRMusicBox"), TEXT("S_YRBoxFlag"), TEXT("S_YRDoorRattle"), TEXT("S_YRDoorKnock"), TEXT("S_YRHouseLatch"), TEXT("S_YRHouseDoor")}) Named.Add(Name, Sound(Name));
+	if (Layout == yr::Layout::Pools)
+	{
+		Room = Sound(TEXT("S_YRPoolLoop"));
+		for (const TCHAR* Name : {TEXT("S_YRLapLoop"), TEXT("S_YRWadeA"), TEXT("S_YRWadeB"), TEXT("S_YRWadeC"), TEXT("S_YRPoolDrop"), TEXT("S_YRPoolUnder")}) Named.Add(Name, Sound(Name));
+	}
 	if (!Hum) UE_LOG(LogYRMaterials, Warning, TEXT("Hum loop not found under %s/Audio: the world will be silent."), *Root);
 }
 

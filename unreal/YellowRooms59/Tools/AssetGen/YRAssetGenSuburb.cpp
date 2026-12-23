@@ -285,8 +285,6 @@ Image Waysigns() {
 
 // ------------------------------------------------------------------ sounds
 namespace {
-/** Noise through a narrow band about `hz`, `q` how wide. */
-struct Band { double a = 0, b = 0; double operator()(double x, double hz, double q, int rate) { const double f = 2 * std::sin(kPi * std::min(hz, rate / 6.5) / rate); a += f * (x - q * a - b); b += f * a; return a; } };
 void Level(std::vector<double>& v, double by = .004) { double under = 0; for (double& x : v) { under += by * (x - under); x -= under; } }
 } // namespace
 

@@ -311,6 +311,9 @@ const char* SurfaceName(Surface s) {
     case Surface::Crown: return "Crown";
     case Surface::Panes: return "Panes";
     case Surface::Waysign: return "Waysign";
+    case Surface::PoolTile: return "PoolTile";
+    case Surface::Mosaic: return "Mosaic";
+    case Surface::Ripple: return "Ripple";
     default: return "?";
   }
 }
@@ -343,6 +346,9 @@ double RepeatMetres(Surface s) {
     case Surface::Siding: case Surface::Shingle: case Surface::Paving: case Surface::Hedge: return 1.2;
     case Surface::Asphalt: return 2.4;
     case Surface::Lawn: return 1.6;
+    case Surface::PoolTile: return 1.2;
+    case Surface::Mosaic: return 0.6;
+    case Surface::Ripple: return kRippleRepeat;
     default: return 1.0;
   }
 }
@@ -373,6 +379,12 @@ bool Used(Surface s, Layout layout) {
         case Surface::Plaster: case Surface::Tile: case Surface::Cloth: case Surface::Gloss: case Surface::ShadeGlass: case Surface::Plate: case Surface::FloorTile: case Surface::Books:
         case Surface::Ground: case Surface::Foliage: return true;
         default: return s >= Surface::Siding && s <= Surface::Waysign;
+      }
+    case Layout::Pools:
+      switch (s) {
+        case Surface::TubeLens: case Surface::Wood: case Surface::Plaster: case Surface::Cloth: case Surface::Gloss: case Surface::ShadeGlass: case Surface::Plate:
+        case Surface::Louvre: case Surface::WindowGlass: return true;
+        default: return s >= Surface::PoolTile && s <= Surface::Ripple;
       }
     default: break;
   }
@@ -489,6 +501,7 @@ bool Sunlit(Surface s) {
   switch (s) {
     case Surface::Timber: case Surface::Panelling: case Surface::Parquet: case Surface::Wood: case Surface::Plaster: case Surface::Cloth: case Surface::Gloss: case Surface::Plate:
     case Surface::FloorTile: case Surface::Louvre: case Surface::Books: case Surface::Ground: case Surface::Chalk: case Surface::WindowGlass: return true;
+    case Surface::PoolTile: case Surface::Mosaic: case Surface::Ripple: return true;
     default: return false;
   }
 }

@@ -98,6 +98,10 @@ enum class Surface : uint8_t {
   Crown,          // leaves on their twigs and nothing between them, both sides drawn: UV0 picks from a 2 x 2 sheet
   Panes,          // a window as it is seen from outside, 4 x 2 pictures; vertex colour alpha = how lit
   Waysign,        // the boards of signposts, 2 x 9; vertex colour alpha = how lit
+  // Level 7 and later
+  PoolTile,       // glazed, 10 cm, tinted; vertex colour alpha = how much light the water throws on it
+  Mosaic,         // 2.5 cm, tinted; alpha as well
+  Ripple,         // the top of water that moves: vertex colour = two sets of ripples, UV0 = how far they have come (RippleCode)
   Count
 };
 constexpr int kSurfaces = static_cast<int>(Surface::Count);
@@ -165,6 +169,13 @@ constexpr int kPaneCols = 4, kPaneRows = 2;
 constexpr int kPaneBare = 7; // nothing drawn before it
 constexpr int kWayCols = 2, kWayRows = 9, kWayTwins = 16, kWaySwings = 17; // the names of the streets come first
 constexpr double kWayAspect = 4;
+
+/**
+ * What a vertex of moving water carries. UV0: how far each of two sets of ripples has come, over kRippleRepeat, so
+ * that whole repeats may be taken off; colour: the way each runs times how high it is, from -1..1 to 0..1; UV1: how
+ * light the walls round it are (0..1), and its colour (0 green .. 1 black); its sun is that of any other floor.
+ */
+constexpr double kRippleRepeat = 2.4;
 
 /** An axis-aligned collision box (core frame, metres; y up). */
 struct Box { double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0; };

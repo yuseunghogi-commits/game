@@ -17,6 +17,7 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Audio/S_YRSchool*      Level 4: its corridors, far-off children, a reed organ, the clock, the bell, the shutters
     Audio/S_YRMall*        Level 5: the music, the air, the ruin, the turn of an age, the handles, the bolts, the gate
     Audio/S_YRNightLoop, S_YRMusicBox, S_YRBoxFlag, S_YRDoorRattle, S_YRDoorKnock, S_YRHouseLatch, S_YRHouseDoor   Level 6
+    Audio/S_YRPool*, S_YRLapLoop, S_YRWade*   Level 7: its halls, moving water, steps in it, a drop, going under
     Materials/M_YRSurface  master: BaseTex * Tint * vertex colour * macro variation (UV1)
     Materials/M_YRLens     master: lens texture, emissive scaled by vertex colour red and
                            per-instance custom data 0 (brightness, driven at runtime)
@@ -34,6 +35,8 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Materials/M_YRMoss     master, Level 5: moss, cut out where the texture's fourth channel and vertex alpha say it has grown
     Materials/M_YRLeaf     master, Level 5: cut-out plants; M_YRCrown the same for Level 6's trees, hedges and wire
     Materials/M_YRLit      master, Level 5: signs and shop windows (Level 6: windows of houses, street signs); vertex alpha is how brightly they are lit from inside
+    Materials/M_YRPool     master, Level 7: as M_YRSunlit, with the light that moving water throws back up on it
+    Materials/M_YRRipple   master, Level 7: the water; it works out itself what it mirrors
     Materials/MI_YR<Surface>Sun  their instances, one per yr::mesh::Sunlit surface
     Materials/MI_YR<Surface> one instance per yr::mesh::Surface (names must match the C++)
 
@@ -97,7 +100,9 @@ def import_textures():
                        ("T_YRDisplays", True), ("T_YRSigns", True), ("T_YRInlays", False), ("T_YRPosters", True), ("T_YRWater", True),
                        # Level 6
                        ("T_YRSiding", True), ("T_YRShingle", True), ("T_YRAsphalt", True), ("T_YRPaving", True), ("T_YRLawn", True),
-                       ("T_YRHedge", True), ("T_YRCrown", True), ("T_YRPanes", True), ("T_YRWaysigns", True)):
+                       ("T_YRHedge", True), ("T_YRCrown", True), ("T_YRPanes", True), ("T_YRWaysigns", True),
+                       # Level 7
+                       ("T_YRPoolTile", True), ("T_YRMosaic", True), ("T_YRWaterLight", False)):
         t = import_file(name + ".png", ROOT + "/Textures")
         t.set_editor_property("srgb", srgb)
         t.set_editor_property("compression_settings",
@@ -114,7 +119,8 @@ def import_sounds():
                  "S_YRInnLoop.wav", "S_YRInnWaltz.wav",
                  "S_YRSchoolLoop.wav", "S_YRSchoolChildren.wav", "S_YRSchoolOrgan.wav",
                  "S_YRMallMusic.wav", "S_YRMallLoop.wav", "S_YRMallRuin.wav",
-                 "S_YRNightLoop.wav", "S_YRMusicBox.wav"):
+                 "S_YRNightLoop.wav", "S_YRMusicBox.wav",
+                 "S_YRPoolLoop.wav", "S_YRLapLoop.wav"):
         loop = import_file(name, ROOT + "/Audio")
         loop.set_editor_property("looping", True)
         EAL.save_loaded_asset(loop)
@@ -123,7 +129,8 @@ def import_sounds():
                  "S_YRInnTidy.wav", "S_YRInnSwitch.wav", "S_YRInnLever.wav", "S_YRInnBolt.wav",
                  "S_YRSchoolBell.wav", "S_YRSchoolStrike.wav", "S_YRSchoolWheel.wav", "S_YRSchoolDoors.wav",
                  "S_YRMallTurn.wav", "S_YRMallHandle.wav", "S_YRMallStuck.wav", "S_YRMallBolt.wav", "S_YRMallGate.wav",
-                 "S_YRBoxFlag.wav", "S_YRDoorRattle.wav", "S_YRDoorKnock.wav", "S_YRHouseLatch.wav", "S_YRHouseDoor.wav"):
+                 "S_YRBoxFlag.wav", "S_YRDoorRattle.wav", "S_YRDoorKnock.wav", "S_YRHouseLatch.wav", "S_YRHouseDoor.wav",
+                 "S_YRWadeA.wav", "S_YRWadeB.wav", "S_YRWadeC.wav", "S_YRPoolDrop.wav", "S_YRPoolUnder.wav"):
         import_file(name, ROOT + "/Audio")
 
 
@@ -149,8 +156,8 @@ def link(a, a_out, b, b_in):
         raise RuntimeError("could not connect %s.%s -> %s.%s" % (a.get_name(), a_out, b.get_name(), b_in))
 
 
-def build_surface_master(white, macro, sun=False):
-    mat = new_material("M_YRSunlit" if sun else "M_YRSurface")
+def build_surface_master(white, macro, sun=False, ripples=None):
+    mat = new_material("M_YRPool" if ripples else "M_YRSunlit" if sun else "M_YRSurface")
     mat.set_editor_property("used_with_instanced_static_meshes", True)  # Lumen proxies
     uv0 = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1200, -200, coordinate_index=0)
     uv1 = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1200, 200, coordinate_index=1)
@@ -185,7 +192,7 @@ def build_surface_master(white, macro, sun=False):
     link(one, "", m3, "B")
     MEL.connect_material_property(m3, "", unreal.MaterialProperty.MP_BASE_COLOR)
     if sun:
-        sunlight(mat, m3)
+        sunlight(mat, m3, ripples)
     rough = expr(mat, unreal.MaterialExpressionScalarParameter, -350, 500, parameter_name="Roughness", default_value=0.85)
     spec = expr(mat, unreal.MaterialExpressionScalarParameter, -350, 600, parameter_name="Specular", default_value=0.35)
     MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
@@ -297,8 +304,8 @@ def vector(mat, x, y, name, value):
     return expr(mat, unreal.MaterialExpressionVectorParameter, x, y, parameter_name=name, default_value=unreal.LinearColor(*value))
 
 
-def custom(mat, x, y, code, inputs):
-    """A node of written shader code with one number as its result; `inputs`: name, node, output."""
+def custom(mat, x, y, code, inputs, size=1):
+    """A node of written shader code with `size` numbers as its result; `inputs`: name, node, output."""
     e = expr(mat, unreal.MaterialExpressionCustom, x, y)
     pins = []
     for name, _, _ in inputs:
@@ -306,7 +313,8 @@ def custom(mat, x, y, code, inputs):
         pin.set_editor_property("input_name", name)
         pins.append(pin)
     e.set_editor_property("inputs", pins)
-    e.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+    e.set_editor_property("output_type", (unreal.CustomMaterialOutputType.CMOT_FLOAT1, unreal.CustomMaterialOutputType.CMOT_FLOAT2,
+                                          unreal.CustomMaterialOutputType.CMOT_FLOAT3)[size - 1])
     e.set_editor_property("code", code)
     for name, node, out in inputs:
         link(node, out, e, name)
@@ -324,8 +332,22 @@ def sun_params(mat, x, y):
     return vector(mat, x, y, "SunTo", (-0.98, 0.09, 0.14, 0)), vector(mat, x, y + 150, "SunLight", (680.0, 245.0, 66.0, 0))
 
 
-def sunlight(mat, base):
-    """Adds the sun that falls on the surface as light it gives off itself: base colour / pi x lux."""
+def moving(mat, x, y, ripples, lies, scale=1.0):
+    """The net of light under ripples: two of them drifting over each other, and light where both are. 0.25 is as much as without ripples."""
+    time = expr(mat, unreal.MaterialExpressionTime, x, y + 100)
+    nets = []
+    for k, (size, u, v) in enumerate(((scale, 0.031, 0.017), (scale * 0.9, -0.023, 0.029))):
+        at = custom(mat, x + 200, y + 250 * k, "return Lies * %.4f + Time * float2(%.4f, %.4f);" % (size, u, v), (("Lies", lies, ""), ("Time", time, "")), 2)
+        net = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, x + 400, y + 250 * k, parameter_name="RippleTex", texture=ripples,
+                   sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+        link(at, "", net, "UVs")
+        nets.append(net)
+    return custom(mat, x + 700, y, "return min(A, B);", (("A", nets[0], "R"), ("B", nets[1], "R")))
+
+
+def sunlight(mat, base, ripples=None):
+    """Adds the sun that falls on the surface as light it gives off itself: base colour / pi x lux.
+    `ripples`: also what the water sends on to it, as much as vertex alpha says; it comes from below, the way the sun went down."""
     MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract
     lies = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1200, 1000, coordinate_index=2)
     windows = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1200, 1100, coordinate_index=3)
@@ -342,8 +364,79 @@ def sunlight(mat, base):
     # in a yard there is the sky instead, half of it hidden by the walls
     open_sky = custom(mat, -700, 1450, "float code = length(Q); return (code > 0.1 && code < 0.5) ? 0.17 * (1.0 + N.z) * (0.6 + 0.4 * saturate(Y / 7.0)) : 0.0;", (("Q", windows, ""), ("N", normal, ""), ("Y", height, "")))
     sky = math2(mat, MUL, -450, 1400, vector(mat, -700, 1600, "SkyLight", (200.0, 150.0, 108.0, 0)), open_sky)
+    if ripples:
+        net = moving(mat, -2100, 1900, ripples, macro_uv(mat, -2300, 1900), 2.4)
+        thrown = custom(mat, -1100, 1900, "return length(Q) > 0.5 ? 0.0318 * Much * saturate(dot(N, To * float3(1, 1, -1))) * exp(-max(P.y, 0.0) / 10.0) * min(2.5, 7.0 * Net) : 0.0;",
+                        (("P", lies, ""), ("Q", windows, ""), ("N", normal, ""), ("To", masked(mat, -1300, 2000, to, "rgb"), ""),
+                         ("Much", expr(mat, unreal.MaterialExpressionVertexColor, -1300, 2100), "A"), ("Net", net, "")))
+        sun = math2(mat, ADD, -350, 1050, sun, math2(mat, MUL, -900, 1900, light, thrown))
     lit = math2(mat, MUL, -200, 1100, base, math2(mat, ADD, -300, 1200, sun, sky))
     MEL.connect_material_property(lit, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+
+
+# How the water slopes (its normal, z up). Where: how far the ripples of each of two sets have come, in lengths of 2.4 m;
+# Ways: which way each goes, times how high, 0.5 for none (yr::mesh::LayWater). Within a length there are waves of three
+# sizes, whole numbers of each. Part: the place within 8 m, for the shiver that water never quite loses.
+RIPPLE_CODE = """
+float t0 = Time * 0.55 / 2.4;
+float2 a = 6.2831853 * (Where - t0);
+float2 high = 0.050 * cos(2.0 * a) + 0.055 * cos(3.0 * a + 1.7) + 0.040 * cos(5.0 * a + 4.1);
+float2 slope = (First * 2.0 - 1.0) * high.x + (Second * 2.0 - 1.0) * high.y;
+float2 q = 6.2831853 * Part;
+slope.x += 0.0045 * (sin(6.0 * q.x + 3.0 * q.y + 1.1 * Time) + sin(-5.0 * q.x + 8.0 * q.y + 1.4 * Time));
+slope.y += 0.0045 * (cos(4.0 * q.x - 6.0 * q.y + 1.2 * Time) + sin(8.0 * q.x + 4.0 * q.y - 0.9 * Time));
+return normalize(float3(-slope, 1.0));
+"""
+
+
+def build_ripple_master(ripples):
+    """Level 7's water. The game runs without reflections traced through the scene, so the surface works out what it mirrors: the row of
+    windows of its hall, the sun in it, and for the rest an even light as bright as the hall is there (UV1)."""
+    MUL, ADD = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd
+    mat = new_material("M_YRRipple")
+    mat.set_editor_property("tangent_space_normal", False)
+    time = expr(mat, unreal.MaterialExpressionTime, -2400, -500)
+    vcol = expr(mat, unreal.MaterialExpressionVertexColor, -2400, -400)
+    second = custom(mat, -2150, -300, "return float2(B, A);", (("B", vcol, "B"), ("A", vcol, "A")), 2)
+    part = expr(mat, unreal.MaterialExpressionFrac, -2150, -150)
+    link(math2(mat, MUL, -2300, -150, masked(mat, -2450, -150, expr(mat, unreal.MaterialExpressionWorldPosition, -2600, -150), "rg"), 1.0 / 800.0), "", part, "")
+    normal = custom(mat, -1900, -400, RIPPLE_CODE, (("Where", expr(mat, unreal.MaterialExpressionTextureCoordinate, -2150, -600, coordinate_index=0), ""),
+                                                    ("First", masked(mat, -2150, -400, vcol, "rg"), ""), ("Second", second, ""), ("Part", part, ""), ("Time", time, "")), 3)
+    eye = expr(mat, unreal.MaterialExpressionCameraVectorWS, -1900, 0)
+    lies = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1900, 300, coordinate_index=2)
+    windows = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1900, 400, coordinate_index=3)
+    room = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1900, 200, coordinate_index=1)
+    to_param, light = sun_params(mat, -1900, 600)
+    to = masked(mat, -1700, 600, to_param, "rgb")
+    sky = vector(mat, -1900, 900, "SkyLight", (300.0, 285.0, 252.0, 0))
+    level = scalar(mat, -1900, 500, "Level", -0.46)
+    ray = custom(mat, -1500, -100, "float3 r = reflect(-Eye, N); r.z = max(r.z, 0.01); return normalize(r);", (("Eye", eye, ""), ("N", normal, "")), 3)
+    # what the ray meets: a window, or a wall, the paler the lower it goes
+    opened = custom(mat, -1100, 100, SUN_CODE, (("P", lies, ""), ("Q", windows, ""), ("Y", level, ""), ("N", ray, ""), ("To", ray, "")))
+    falls = custom(mat, -1100, 400, SUN_CODE, (("P", lies, ""), ("Q", windows, ""), ("Y", level, ""), ("N", expr(mat, unreal.MaterialExpressionVertexNormalWS, -1300, 500), ""), ("To", to, "")))
+    pane = custom(mat, -1100, 700, "return Sky + Sun * (Share * saturate(-dot(To.xy, Q) / max(length(Q), 0.001)));",
+                  (("Sky", masked(mat, -1300, 900, sky, "rgb"), ""), ("Sun", masked(mat, -1300, 750, light, "rgb"), ""), ("To", to, ""), ("Q", windows, ""),
+                   ("Share", scalar(mat, -1300, 1000, "PaneShare", 0.3), "")), 3)
+    seen = custom(mat, -700, 100,
+                  "float3 wall = float3(1.0, 0.93, 0.80) * (Room.x * Walls * (1.2 - 0.85 * saturate((R.z - 0.08) / 0.6)));\n"
+                  "float3 all = lerp(wall, Pane, Open) + Sun * (24.0 * Falls / max(To.z, 0.05) * pow(max(dot(R, To), 0.0001), 260.0));\n"
+                  "return all * (0.02 + 0.98 * pow(1.0 - saturate(dot(N, Eye)), 5.0));",
+                  (("Room", room, ""), ("Walls", scalar(mat, -900, -100, "Walls", 95.0), ""), ("R", ray, ""), ("Pane", pane, ""), ("Open", opened, ""),
+                   ("Sun", masked(mat, -900, 750, light, "rgb"), ""), ("Falls", falls, ""), ("To", to, ""), ("N", normal, ""), ("Eye", eye, "")), 3)
+    body = custom(mat, -700, -300, "return lerp(Shallow, Deep, saturate(Room.y));",
+                  (("Shallow", masked(mat, -900, -450, vector(mat, -1100, -450, "Shallow", (0.020, 0.060, 0.045, 0)), "rgb"), ""),
+                   ("Deep", masked(mat, -900, -300, vector(mat, -1100, -300, "Deep", (0.012, 0.034, 0.040, 0)), "rgb"), ""), ("Room", room, "")), 3)
+    net = moving(mat, -1900, 1300, ripples, lies, 0.6)
+    lit = custom(mat, -700, 500, "return Body * Sun * (Falls * 0.3183 * (0.5 + min(3.0, 8.0 * Net)));",
+                 (("Body", body, ""), ("Sun", masked(mat, -900, 850, light, "rgb"), ""), ("Falls", falls, ""), ("Net", net, "")), 3)
+    MEL.connect_material_property(body, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(normal, "", unreal.MaterialProperty.MP_NORMAL)
+    MEL.connect_material_property(math2(mat, ADD, -300, 200, seen, lit), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    MEL.connect_material_property(scalar(mat, -300, 400, "Roughness", 0.22), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(scalar(mat, -300, 500, "Specular", 0.25), "", unreal.MaterialProperty.MP_SPECULAR)
+    MEL.recompile_material(mat)
+    EAL.save_loaded_asset(mat)
+    return mat
 
 
 def build_chalk_master(chalk, sun=False):
@@ -668,6 +761,15 @@ def run():
     instance("MI_YRCrown", build_cutout_master("M_YRCrown", tex["T_YRCrown"], tex["T_YRMacro"], False), None, {"MacroAmount": 0.15, "Roughness": 0.66, "Specular": 0.25})
     instance("MI_YRPanes", lit, {"BaseTex": tex["T_YRPanes"]}, {"Luminance": 70.0, "Roughness": 0.10})
     instance("MI_YRWaysign", lit, {"BaseTex": tex["T_YRWaysigns"]}, {"Luminance": 60.0, "Roughness": 0.45})
+    # Level 7: glazed tiles and the water they stand in
+    pool = build_surface_master(white, tex["T_YRMacro"], sun=True, ripples=tex["T_YRWaterLight"])
+    for name in ("PoolTile", "Mosaic"):
+        wet = {"Roughness": 0.20 if name == "PoolTile" else 0.24, "Specular": 0.5, "MacroAmount": 0.05}
+        instance("MI_YR" + name, surface, {"BaseTex": tex["T_YR" + name]}, wet)
+        instance("MI_YR%sSun" % name, pool, {"BaseTex": tex["T_YR" + name]}, wet)
+    ripple = build_ripple_master(tex["T_YRWaterLight"])
+    instance("MI_YRRipple", ripple)
+    instance("MI_YRRippleSun", ripple)
     log("done: textures, sounds and materials under " + ROOT)
 
 

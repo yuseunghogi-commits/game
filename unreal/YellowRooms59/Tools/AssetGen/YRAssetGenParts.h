@@ -200,6 +200,8 @@ inline Sound Shut(std::vector<double> v, int rate, double level) {
   return s;
 }
 
+/** What lies round one pitch of a noise; `q` small for a narrow band. */
+struct Band { double a = 0, b = 0; double operator()(double x, double hz, double q, int rate) { const double f = 2 * std::sin(kPi * std::min(hz, rate / 6.5) / rate); a += f * (x - q * a - b); b += f * a; return a; } };
 struct Whiten { uint32_t st; double operator()() { st = st * 1664525u + 1013904223u; return (st >> 8) / 16777216.0 - .5; } };
 /** The same again and again out of a large, far room, round the end of the loop. */
 inline void Far(std::vector<double>& v, int rate, double soft, double wet) {

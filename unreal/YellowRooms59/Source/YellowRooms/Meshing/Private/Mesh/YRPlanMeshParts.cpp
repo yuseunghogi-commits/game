@@ -172,7 +172,27 @@ int FoldAt(const plan::Plan& m, P2 q) {
   return -1;
 }
 
-void LayFlat(Piece& p, const plan::Plan& m, int shape, bool folded, const Coat& under, const Coat& over, double turn, const std::vector<Poly>* open) {
+void Slice(std::vector<Poly>& parts, P2 u, double every) {
+  for (int k = 0; k < 2; ++k) {
+    const P2 across = k ? plan::Left(u) : u, dir = plan::Left(across) * -1;
+    std::vector<Poly> next;
+    for (const Poly& q : parts) {
+      double lo = 1e9, hi = -1e9;
+      for (P2 c : q) { lo = std::min(lo, plan::Dot(c, across)); hi = std::max(hi, plan::Dot(c, across)); }
+      Poly left = q;
+      for (double at = (std::floor(lo / every + .02) + 1) * every; at < hi - .02 * every && left.size() > 2; at += every) {
+        // seen along `across`, what comes first lies to the left of a line that runs the other way over
+        Poly a = plan::LeftOf(left, across * at, dir * -1);
+        left = plan::LeftOf(left, across * at, dir);
+        if (a.size() > 2 && plan::Area(a) > 1e-5) next.push_back(std::move(a));
+      }
+      if (left.size() > 2 && plan::Area(left) > 1e-5) next.push_back(std::move(left));
+    }
+    parts = std::move(next);
+  }
+}
+
+void LayFlat(Piece& p, const plan::Plan& m, int shape, bool folded, const Coat& under, const Coat& over, double turn, const std::vector<Poly>* open, double level) {
   const plan::Shape& s = m.shapes[static_cast<size_t>(shape)];
   const P2 u = plan::Unit(s.p[1] - s.p[0]), v = plan::Left(u);
   const int fold = folded ? FoldAt(m, s.p[0]) : -1;
@@ -207,11 +227,11 @@ void LayFlat(Piece& p, const plan::Plan& m, int shape, bool folded, const Coat& 
     above = std::move(next);
   }
   const double tc = std::cos(turn), ts = std::sin(turn);
-  for (int e = 0; e < 2; ++e) {
+  for (int e = level > kNoFloor ? 0 : 1; e < 2; ++e) {
     for (const Poly& q : e ? above : parts) {
       Writer& w = e ? slab : floor;
       const V3 n{0, e ? -1.0 : 1.0, 0};
-      const double y = e ? s.height : 0;
+      const double y = e ? s.height : level;
       const uint32_t base = static_cast<uint32_t>(w.b.Verts());
       for (P2 c : q) { const P2 t = fold >= 0 ? plan::ToFold(m.folds[static_cast<size_t>(fold)], c) : turn == 0 ? c : P2{c.x * tc + c.z * ts, c.z * tc - c.x * ts}; w.Push({c.x, y, c.z}, n, t.x, t.z, Contact(m.Clear(c, .55))); }
       for (uint32_t k = 1; k + 1 < q.size(); ++k) {
@@ -235,7 +255,7 @@ void Mark(Piece& p, int cell, V3 at, V3 u, V3 v, V3 n, double strength) {
   for (int i = 0; i < 4; ++i) { uv[i * 2] = static_cast<float>(us[i] / kStainCols); uv[i * 2 + 1] = static_cast<float>(vs[i] / kStainRows); }
 }
 
-void WallSolid(ChunkBuild& out, const plan::Plan& m, const plan::Side& s) {
+void WallSolid(ChunkBuild& out, const plan::Plan& m, const plan::Side& s, double foot) {
   if (s.y0 > 0) return;
   const P2 e = plan::Unit(s.b - s.a);
   const double l = plan::Length(s.b - s.a);
@@ -248,7 +268,7 @@ void WallSolid(ChunkBuild& out, const plan::Plan& m, const plan::Side& s) {
   const auto box = [&](double from_, double to, double deep) {
     if (to - from_ < 1e-4) return;
     const P2 c = s.a + e * ((from_ + to) / 2) - s.n * (deep / 2);
-    out.solid.push_back({c.x, c.z, std::atan2(e.z, e.x), (to - from_) / 2, deep / 2, 0, s.y1});
+    out.solid.push_back({c.x, c.z, std::atan2(e.z, e.x), (to - from_) / 2, deep / 2, foot, s.y1});
   };
   t0 = std::min(t0, l);
   t1 = std::max(t1, t0);
@@ -302,7 +322,7 @@ void DressWall(ChunkBuild& out, const plan::Plan& m, int side, const WallLook& f
     else Face(w, c, n, {from + t0, -y0, from + t1, -y0, from + t1, -y1, from + t0, -y1}, {k0, k0, k1, k1});
   };
   const auto part = [&](Surface what, Tint t, bool up, double y0, double y1, float k0, float k1) {
-    y0 = std::max(y0, s.y0);
+    y0 = std::max(y0, s.y0 > 0 ? s.y0 : f.foot);
     y1 = std::min(y1, s.y1);
     if (y1 - y0 < 1e-6) return;
     Writer w = W(out.main, what);
@@ -324,11 +344,25 @@ void DressWall(ChunkBuild& out, const plan::Plan& m, int side, const WallLook& f
     }
   };
   constexpr double foot = .34;
-  const double head = std::max(high - .55, f.band + .02);
-  part(f.low, f.lowT, f.upright, 0, foot, .60f, .96f);
-  part(f.low, f.lowT, f.upright, foot, f.band, .96f, 1);
-  part(f.mid, f.midT, false, f.band, head, 1, 1);
-  part(f.mid, f.midT, false, head, high, 1, .74f);
+  if (f.courses.empty()) {
+    const double head = std::max(high - .55, f.band + .02);
+    part(f.low, f.lowT, f.upright, 0, foot, .60f, .96f);
+    part(f.low, f.lowT, f.upright, foot, f.band, .96f, 1);
+    part(f.mid, f.midT, false, f.band, head, 1, 1);
+    part(f.mid, f.midT, false, head, high, 1, .74f);
+  } else {
+    const double low = f.foot + foot, head = std::max(high - .55, low + .02);
+    const auto Shade = [&](double y) { return static_cast<float>(y < low ? .60 + .36 * (y - f.foot) / foot : y < head ? .96 + .04 * (y - low) / (head - low) : 1 - .26 * (y - head) / std::max(.01, high - head)); };
+    double from_ = f.foot;
+    for (const WallLook::Course& c : f.courses) {
+      const double to = std::min(c.to, high);
+      std::vector<double> at{from_};
+      for (double y : {low, head}) if (y > from_ + 1e-6 && y < to - 1e-6) at.push_back(y);
+      at.push_back(to);
+      for (size_t k = 0; k + 1 < at.size(); ++k) part(c.s, c.t, false, at[k], at[k + 1], Shade(at[k]), Shade(at[k + 1]));
+      from_ = std::max(from_, to);
+    }
+  }
   // what runs along it
   const V3 x{e.x, 0, e.z};
   const float one[4] = {1, 1, 1, 1};
@@ -354,7 +388,7 @@ void DressWall(ChunkBuild& out, const plan::Plan& m, int side, const WallLook& f
     const V3 p[4] = {{s.a.x, y0, s.a.z}, {s.b.x, y0, s.b.z}, Add({s.a.x + e.x * u1, high, s.a.z + e.z * u1}, n, deep), Add({s.a.x + e.x * u0, high, s.a.z + e.z * u0}, n, deep)};
     Face(w, p, Norm({n.x * drop, -deep, n.z * drop}), {from, 0, from + l, 0, from + u1, .2, from + u0, .2}, {.72f, .72f, .9f, .9f});
   }
-  WallSolid(out, m, s);
+  WallSolid(out, m, s, f.solid);
 }
 
 void Beams(Piece& p, const plan::Shape& s, Tint wood) {
