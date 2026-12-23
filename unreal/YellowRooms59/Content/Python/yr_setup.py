@@ -19,6 +19,7 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Audio/S_YRNightLoop, S_YRMusicBox, S_YRBoxFlag, S_YRDoorRattle, S_YRDoorKnock, S_YRHouseLatch, S_YRHouseDoor   Level 6
     Audio/S_YRPool*, S_YRLapLoop, S_YRWade*   Level 7: its halls, moving water, steps in it, a drop, going under
     Audio/S_YRCourt*       Level 8: its yards, climbing in at a window, curtains drawn somewhere
+    Audio/S_YRDrift*       Level 0.5: its air, a leap, a landing, the pieces of a picture that find their places
     Materials/M_YRSurface  master: BaseTex * Tint * vertex colour * macro variation (UV1)
     Materials/M_YRLens     master: lens texture, emissive scaled by vertex colour red and
                            per-instance custom data 0 (brightness, driven at runtime)
@@ -39,6 +40,10 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Materials/M_YRLit      master, Level 5: signs and shop windows (Level 6: windows of houses, street signs; Level 8: curtains with a light behind them); vertex alpha is how brightly they are lit from inside
     Materials/M_YRPool     master, Level 7: as M_YRSunlit, with the light that moving water throws back up on it
     Materials/M_YRRipple   master, Level 7: the water; it works out itself what it mirrors
+    Materials/M_YRDrift, M_YRDriftPaper  masters, Level 0.5: unlit; the light that falls on a surface comes with the mesh
+                           (UV2, UV3), and the mist between it and the eye is worked out in the material
+    Materials/M_YRMist     master, Level 0.5: the mist itself, where nothing stands before it
+    Materials/MI_YR<Surface>Adrift  their instances
     Materials/MI_YR<Surface>Sun  their instances, one per yr::mesh::Sunlit surface
     Materials/MI_YR<Surface> one instance per yr::mesh::Surface (names must match the C++)
 
@@ -107,6 +112,8 @@ def import_textures():
                        ("T_YRPoolTile", True), ("T_YRMosaic", True), ("T_YRWaterLight", False),
                        # Level 8
                        ("T_YRMossBed", True), ("T_YRLimeWall", True), ("T_YRDrape", True),
+                       # Level 0.5
+                       ("T_YRPileCarpet", True),
                        # every later level
                        ("T_YRPapers", True)):
         t = import_file(name + ".png", ROOT + "/Textures")
@@ -126,7 +133,7 @@ def import_sounds():
                  "S_YRSchoolLoop.wav", "S_YRSchoolChildren.wav", "S_YRSchoolOrgan.wav",
                  "S_YRMallMusic.wav", "S_YRMallLoop.wav", "S_YRMallRuin.wav",
                  "S_YRNightLoop.wav", "S_YRMusicBox.wav",
-                 "S_YRPoolLoop.wav", "S_YRLapLoop.wav", "S_YRCourtLoop.wav"):
+                 "S_YRPoolLoop.wav", "S_YRLapLoop.wav", "S_YRCourtLoop.wav", "S_YRDriftLoop.wav"):
         loop = import_file(name, ROOT + "/Audio")
         loop.set_editor_property("looping", True)
         EAL.save_loaded_asset(loop)
@@ -137,7 +144,8 @@ def import_sounds():
                  "S_YRMallTurn.wav", "S_YRMallHandle.wav", "S_YRMallStuck.wav", "S_YRMallBolt.wav", "S_YRMallGate.wav",
                  "S_YRBoxFlag.wav", "S_YRDoorRattle.wav", "S_YRDoorKnock.wav", "S_YRHouseLatch.wav", "S_YRHouseDoor.wav",
                  "S_YRWadeA.wav", "S_YRWadeB.wav", "S_YRWadeC.wav", "S_YRPoolDrop.wav", "S_YRPoolUnder.wav",
-                 "S_YRCourtClimb.wav", "S_YRCourtRail.wav"):
+                 "S_YRCourtClimb.wav", "S_YRCourtRail.wav",
+                 "S_YRDriftLeap.wav", "S_YRDriftLand.wav", "S_YRDriftWhole.wav"):
         import_file(name, ROOT + "/Audio")
 
 
@@ -279,6 +287,9 @@ def saturate(mat, x, y, a):
 def scalar(mat, x, y, name, value):
     return expr(mat, unreal.MaterialExpressionScalarParameter, x, y, parameter_name=name, default_value=value)
 
+
+# The same number as yr::drift::kMistPerM (C++).
+MIST_PER_M = 0.0165
 
 # How much of the sun gets to a point of a room through the row of windows it is in: 0 to 1. The same sum as
 # yr::school::SunThrough (C++), which its tests check. P: metres along the windows' wall to the left of its normal,
@@ -698,6 +709,60 @@ def build_lit_master(picture):
     return mat
 
 
+# How brightly the mist glows: yr::drift::Glow and MistColour (C++). High: how high up in it the eye is, m (set at runtime);
+# V: from the pixel to the eye. What stands in the mist is lost in one tone of it; the mist itself is paler above and on one side.
+MIST_CODE = """
+float level = 0.86 + 0.34 * clamp((High - V.z * 20.0) / 60.0, -1.0, 1.0);
+return Base * level;
+"""
+SKY_CODE = """
+float level = 0.86 + 0.34 * clamp(High / 60.0, -1.0, 1.0);
+return Base * level * (1.0 - dot(V, float3(0.13, -0.09, 0.34)));
+"""
+
+
+def mist_colour(mat, x, y, code):
+    return custom(mat, x + 350, y, code, (("Base", masked(mat, x + 200, y, vector(mat, x, y, "MistColour", (13.16, 18.236, 21.808, 1)), "rgb"), ""),
+                                          ("High", scalar(mat, x, y + 200, "EyeHigh", 0.0), ""), ("V", expr(mat, unreal.MaterialExpressionCameraVectorWS, x, y + 320), "")), 3)
+
+
+def build_drift_master(white, cutout=None):
+    """Level 0.5. All of its light is worked out before one gets there and comes with the mesh, so that the thousands of lamps cost nothing."""
+    MUL = unreal.MaterialExpressionMultiply
+    mat = new_material("M_YRDriftPaper" if cutout else "M_YRDrift")
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    if cutout:
+        mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        mat.set_editor_property("opacity_mask_clip_value", 0.3333)
+        mat.set_editor_property("two_sided", True)
+    tex = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -900, -200, parameter_name="BaseTex", texture=cutout or white)
+    red_green = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1200, 0, coordinate_index=2)
+    blue = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1200, 120, coordinate_index=3)
+    light = custom(mat, -900, 50, "return float3(A.x, A.y, B.x);", (("A", red_green, ""), ("B", blue, "")), 3)
+    seen = math2(mat, MUL, -600, -100, tex, light, "RGB")
+    # how much mist there is before it: none over the first MistClear metres
+    way = expr(mat, unreal.MaterialExpressionDistance, -1100, 350)
+    link(expr(mat, unreal.MaterialExpressionWorldPosition, -1300, 300), "", way, "A")
+    link(expr(mat, unreal.MaterialExpressionCameraPositionWS, -1300, 420), "", way, "B")
+    thick = custom(mat, -750, 450, "return (1.0 - exp(-Per * max(0.0, Way * 0.01 - Clear))) * B.y;",
+                   (("Per", scalar(mat, -1000, 700, "MistPerM", MIST_PER_M), ""), ("Way", way, ""), ("Clear", scalar(mat, -1000, 560, "MistClear", 0.0), ""), ("B", blue, "")))
+    MEL.connect_material_property(lerp(mat, -200, 0, seen, mist_colour(mat, -1200, 900, MIST_CODE), thick), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    if cutout:
+        MEL.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+    MEL.recompile_material(mat)
+    EAL.save_loaded_asset(mat)
+    return mat
+
+
+def build_mist_master():
+    mat = new_material("M_YRMist")
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    MEL.connect_material_property(mist_colour(mat, -900, 0, SKY_CODE), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    MEL.recompile_material(mat)
+    EAL.save_loaded_asset(mat)
+    return mat
+
+
 def instance(name, parent, textures=None, scalars=None, vectors=None):
     path = ROOT + "/Materials/" + name
     mi = EAL.load_asset(path) if EAL.does_asset_exist(path) else TOOLS.create_asset(
@@ -826,6 +891,14 @@ def run():
         instance("MI_YR" + name, concrete, {"BaseTex": tex["T_YR" + name]},
                  {"MacroAmount": macro, "Broad": broad, "PaintLine": -10.0, "Roughness": rough, "Specular": spec, "DampTone": 1.0, "Puddles": 0.0})
     instance("MI_YRDrape", lit, {"BaseTex": tex["T_YRDrape"]}, {"Luminance": 150.0, "Roughness": 0.92, "Specular": 0.2}, {"Glow": (1.0, 0.80, 0.50, 1)})
+    # Level 0.5, and the corridor in Level 0 that turns into it
+    instance("MI_YRPileCarpet", surface, {"BaseTex": tex["T_YRPileCarpet"]}, {"Roughness": 0.97, "Specular": 0.2, "MacroAmount": 0.12})
+    drift = build_drift_master(white)
+    for name, base in (("Wallpaper", "T_YRWallpaper"), ("Carpet", "T_YRCarpet"), ("CeilingTile", "T_YRCeilingTile"), ("TrofferLens", "T_YRLens"),
+                       ("ConcreteWall", "T_YRConcreteWall"), ("Wood", "T_YRWood"), ("Plaster", "T_YRPlaster"), ("PileCarpet", "T_YRPileCarpet")):
+        instance("MI_YR%sAdrift" % name, drift, {"BaseTex": tex[base]})
+    instance("MI_YRPaperAdrift", build_drift_master(white, tex["T_YRPapers"]))
+    instance("MI_YRMist", build_mist_master())
     # all the later levels: what is printed and written, and where walls have let go of their paper
     for sun in (False, True):
         name = "Sun" if sun else ""

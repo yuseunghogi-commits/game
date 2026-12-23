@@ -112,6 +112,13 @@ struct ExitLock {
   bool open = false;
 };
 
+/** Where Level 0 comes to its end (YRSeam.h): the region it is reached from, the side of the map (+x, -x, +z, -z) and how far along it. */
+struct SeamPlace {
+  int region = -1; // -1: none
+  int side = 0;
+  double at = 0;
+};
+
 enum class Persistence : uint8_t {
   Ordinary,     // ordinary reconstruction may replace it
   Overwritable, // kept until a later special phenomenon targets it

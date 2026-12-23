@@ -233,6 +233,7 @@ std::string World::Serialize() const {
   }
   o << topology.Serialize() << '#';
   if (exit.region >= 0) o << exit.region << ',' << exit.side << ',' << exit.tries << ',' << exit.open << ',';
+  if (seam.region >= 0) { o << "seam," << seam.region << ',' << seam.side << ','; Num(o, seam.at); }
   return o.str();
 }
 
@@ -271,8 +272,14 @@ bool World::Deserialize(const std::string& s) {
   RebuildOcc();
   topology.Deserialize(topo);
   topology.Sync(PassageIds());
-  if (rd.pos == s.size()) { ChooseExit(*this, 0); return true; } // no way out in this level, or saved before there was one
   exit = ExitLock();
+  seam = SeamPlace();
+  if (rd.pos == s.size()) { ChooseExit(*this, 0); return true; } // no way out in this level, or saved before there was one
+  if (s.compare(rd.pos, 5, "seam,") == 0) {
+    rd.pos += 5;
+    seam.region = static_cast<int>(rd.I()); seam.side = static_cast<int>(rd.I()); seam.at = rd.D();
+    return rd.ok && seam.region >= 0 && seam.region < grid.Count() && seam.side >= 0 && seam.side < 4;
+  }
   exit.region = static_cast<int>(rd.I()); exit.side = static_cast<int>(rd.I());
   exit.tries = static_cast<int>(rd.I()); exit.open = rd.I() != 0;
   return rd.ok && exit.region >= 0 && exit.region < grid.Count();

@@ -87,6 +87,7 @@ void AYRPlayerController::CreateActions()
 	C->MapKey(A.Crouch, EKeys::LeftControl);
 	C->MapKey(A.Crouch, EKeys::Gamepad_FaceButton_Right);
 	C->MapKey(A.Jump, EKeys::SpaceBar);
+	C->MapKey(A.Jump, EKeys::Gamepad_RightShoulder);
 	C->MapKey(A.Use, EKeys::LeftMouseButton);
 	C->MapKey(A.Use, EKeys::E);
 	C->MapKey(A.Use, EKeys::Gamepad_FaceButton_Bottom);
@@ -109,6 +110,12 @@ void AYRPlayerController::BeginPlay()
 	SetInputMode(FInputModeGameOnly());
 	SetShowMouseCursor(false);
 	Say(TEXT("WASD move   Mouse look   Shift run   C crouch   Esc/Tab release mouse   F5/F9 save/load   F3 info"), 8.0);
+}
+
+void AYRPlayerController::UpdateRotation(float DeltaTime)
+{
+	const UYRWorldSubsystem* W = GetWorld()->GetSubsystem<UYRWorldSubsystem>();
+	if (!W || !W->IsAfloat()) Super::UpdateRotation(DeltaTime);
 }
 
 void AYRPlayerController::SetupInputComponent()

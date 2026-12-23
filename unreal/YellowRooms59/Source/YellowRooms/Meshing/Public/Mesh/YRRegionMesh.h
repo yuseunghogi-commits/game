@@ -108,6 +108,8 @@ enum class Surface : uint8_t {
   Drape,          // curtains: coarse linen; vertex colour alpha = how much light comes through from behind
   // Every later level
   Paper,          // what was printed or written, and gaps in walls, and nothing round them: UV0 picks from an 8 x 4 sheet
+  // Level 0.5, and the corridor that leads there
+  PileCarpet,     // cut pile, tinted
   Count
 };
 constexpr int kSurfaces = static_cast<int>(Surface::Count);
@@ -243,6 +245,12 @@ struct PadLook {
 Piece BuildExitPad(const World& w, const PadLook& look);
 /** The outer shell on the map edge (four walls, owner -1): built once, never rebuilt. */
 Piece BuildShell(const World& w);
+/**
+ * The corridor that leads out of Level 0 (Core/YRSeam.h): BuildShell leaves its mouth open. `mist`: what is seen past
+ * the end of its walls; it glows by itself and has no texture.
+ */
+struct SeamBuild { Piece main; Buffer mist; std::vector<Fixture> lamps; };
+SeamBuild BuildSeam(const World& w);
 /** Vertical dimensions (m) shared with the game and the tests. */
 constexpr double kHoleDepth = 1.6;
 /** The highest step the player walks up (the character's MaxStepHeight). */

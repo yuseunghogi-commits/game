@@ -203,6 +203,14 @@ Sound CourtLoop();   // 16 s seamless loop: a yard where nothing moves
 Sound CourtClimb();  // one-shot: through a curtain, over the sill and down
 Sound CourtRail();   // one-shot: curtains drawn somewhere behind one
 
+// ---- Level 0.5
+constexpr double kPileRepeat = 0.8;
+Image PileCarpet();   // 1024 px per kPileRepeat: cut pile, without a colour of its own
+Sound DriftLoop();    // 16 s seamless loop: air in a very large place
+Sound DriftLeap();    // one-shot: off the carpet, and away
+Sound DriftLand();    // one-shot: both feet on carpet
+Sound DriftWhole();   // one-shot: pieces that find their places
+
 // For all the later levels (original too)
 Image Papers();          // 2048 x 1024 px, with a fourth channel (cover): 8 x 4 things of paper and gaps in walls (yr::mesh::kSheetNotice and the others)
 

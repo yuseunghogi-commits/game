@@ -1,4 +1,4 @@
-# Yellow Rooms — Unreal Engine 5.9 (Levels 0 to 4)
+# Yellow Rooms — Unreal Engine 5.9 (Levels 0 to 8 and 0.5)
 
 Yellow Rooms is an original liminal-space game, inspired by the general mood of "Backrooms" Level 0.
 It is not a reconstruction of any existing work. This folder holds the UE 5.9-native game layer:
@@ -10,9 +10,12 @@ prototype (`src/yellowrooms/`) are unchanged.
 > **Status:** builds and runs in UE 5.9 (walking around a generated Level 0). It is still slow on
 > integrated GPUs, and several systems have not been tried in the engine yet. See `Docs/STATUS.md`.
 >
-> **Level 1** (concrete car park and warehouse) is complete enough to walk through, but it has **not been
-> built or seen in UE yet**. Play starts in Level 0; see "Walking the later levels" below. There is no way from
-> Level 0 to Level 1 yet. Level 1 has a way out (see `Docs/STATUS.md`, which gives the answer away).
+> **Level 0.5** (some 400 x 400 x 115 m of blue blocks adrift in mist, where any face can be the floor) can be crossed and
+> left, but it has **not been built or seen in UE yet**. One corridor of Level 0 leads there; its own way out leads to Level 1.
+>
+> **Level 1** (concrete car park and warehouse) is complete enough to walk through and leave, but it too has **not been
+> built or seen in UE yet**. Play starts in Level 0; see "Walking the later levels" below. `Docs/STATUS.md` says how
+> each level is left, and so gives the answers away.
 >
 > **Level 2** (some 500 x 500 m of pipe tunnels, machine rooms and stores) can be walked and left, but it too has
 > **not been built or seen in UE yet**. Level 1's way out leads there.
@@ -43,7 +46,7 @@ YellowRooms59/
   Source/
     YellowRooms/                  the one game module
       Spatial/                    spatial core, C++17, no Unreal types (copy of the 5.4 project's YRSpatial; what differs on purpose is listed in Tools/check_core_sync.sh)
-      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh and YRCarMesh (Level 1), YRPipeMesh (Level 2), YRHotelMesh (Level 3), YRSchoolMesh (Level 4), YRMallMesh (Level 5), YRSuburbMesh (Level 6), YRPoolsMesh (Level 7), YRCourtMesh (Level 8); YRPlanMeshParts, YRFurniture and YRDressing (wear, papers, what hangs on walls) are shared by the later ones
+      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh and YRCarMesh (Level 1), YRPipeMesh (Level 2), YRHotelMesh (Level 3), YRSchoolMesh (Level 4), YRMallMesh (Level 5), YRSuburbMesh (Level 6), YRPoolsMesh (Level 7), YRCourtMesh (Level 8), YRDriftMesh (Level 0.5); YRPlanMeshParts, YRFurniture and YRDressing (wear, papers, what hangs on walls) are shared by the later ones
       Public/, Private/           the Unreal game layer (new, UE 5.9)
   Tests/Core/                     standalone CMake build: core tests (24, unchanged), mesher and level tests of every level, asset tests
   Tools/AssetGen/                 generator of the textures (PNG) and sounds (WAV), C++17
@@ -69,7 +72,7 @@ When `Content/SourceArt` or `yr_setup.py` changed, as with every new level, run 
 
 ## Walking the later levels
 
-Project Settings → Game → **Yellow Rooms** → World → **Start Level** = *Level 1* to *Level 8*, then Play. Set it back to
+Project Settings → Game → **Yellow Rooms** → World → **Start Level** = *Level 1* to *Level 8*, or *Level 0.5* (last in the list), then Play. Set it back to
 *Level 0* the same way. F5 / F9 keep one save for all; loading it goes to the level it was made in.
 
 ## First build (Windows, UE 5.9.0)
@@ -110,12 +113,13 @@ calls that were most likely to have changed by 5.9.
 | Shift (hold) | run |
 | C or Left Ctrl | crouch (toggle) |
 | Left click or E | from close by: press the key of a keypad that is looked at; in Level 2, take a tunnel's lamp out of its holder or put it back; in Level 3, put a wall lamp out or light it, tilt or straighten a picture, pull the lever; in Level 4, turn one of the clock's two wheels; in Level 5, turn one of the two handles; in Level 6, raise or lower the flag of a letter box, try a front door, turn a latch |
+| Space | in Level 0.5 (and in the last steps of the corridor that leads there): tap to hop; hold, look where to go and let go to leap there. On a gamepad: right shoulder |
 | Right click or Q | on a keypad, from close by: clear what was typed |
 | Esc or Tab | release / recapture the mouse (in the editor, Esc ends Play-In-Editor: use Tab) |
 | F3 | world statistics overlay |
 | F5 / F9 | quick save / quick load |
 
-Jumping is disabled in Level 0 (the level profile does not allow it).
+In Level 0.5, C or Ctrl switches to treading carefully and back: slower, lower, and never over an edge. Jumping is disabled in all other levels.
 
 ## Tests without Unreal
 

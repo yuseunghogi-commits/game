@@ -21,10 +21,12 @@
 #include "YRPlayerController.h"
 #include "YRRegionActor.h"
 #include "YRSaveGame.h"
+#include "YRSeamCorridor.h"
 #include "YRSettings.h"
 #include "Core/YRLightField.h"
 #include "Core/YRLighting.h"
 #include "Core/YRPassage.h"
+#include "Core/YRSeam.h"
 #include "Core/YRTube.h"
 #include "Mesh/YRRegionMesh.h"
 
@@ -39,6 +41,12 @@ namespace
 	/** Through the way out: how long the picture takes to go dark, and how long until the next place. */
 	constexpr float kFadeSeconds = 1.2f;
 	constexpr double kLeaveSeconds = 1.8;
+	/** The same into the mist, at the end of Level 0. */
+	constexpr float kMistSeconds = 0.8f;
+	constexpr double kMistLeave = 1.0;
+	const FLinearColor kPale(0.42f, 0.52f, 0.58f);
+	/** Level 0.5 takes some seconds to lay out: it is asked for this far from the way there (m). */
+	constexpr double kSeamAskM = 45.0, kSeamWakeM = 26.0;
 	double Ms(double Since) { return (FPlatformTime::Seconds() - Since) * 1000.0; }
 }
 
@@ -104,6 +112,12 @@ void UYRWorldSubsystem::Begin()
 		const yr::ExitDoor Way = yr::ExitDoorOf(World);
 		UE_LOG(LogYRWorld, Log, TEXT("The way out: region %d at (%.0f, %.0f), opens on %s"), World.exit.region, Way.x * YRConv::M, Way.z * YRConv::M, UTF8_TO_TCHAR(yr::ColumnText(yr::ExitCode(World)).c_str()));
 	}
+	else if (Chosen.layout == yr::Layout::Partitions)
+	{
+		yr::ChooseSeam(World, static_cast<uint32>(FMath::RandRange(0, 1 << 20)));
+		const yr::SeamLine Way = yr::SeamOf(World);
+		UE_LOG(LogYRWorld, Log, TEXT("The way out: at (%.0f, %.0f) in the outer wall, %.0f m from the start"), Way.x * YRConv::M, Way.z * YRConv::M, FMath::Sqrt(FMath::Square(Way.x - Start.x) + FMath::Square(Way.z - Start.z)));
+	}
 	MakeDirector(static_cast<uint32>(Seed) ^ 0xA5A5u);
 	DressLevel();
 }
@@ -124,7 +138,7 @@ void UYRWorldSubsystem::DressLevel()
 	const float RadiusCm = Place ? Place->GetStyle().RadiusCm : bHall ? Cfg.TubeRadiusCm : Cfg.LightRadiusCm;
 	if (Rig)
 	{
-		Rig->CreatePool(Cfg.LightBudget, Cfg.ShadowedLights, RadiusCm, Place ? Place->GetStyle().SourceCm : bHall ? FVector2D(120.0, 8.0) : FVector2D(110.0, 50.0));
+		Rig->CreatePool(Place && Place->GetStyle().bOwnLight ? 0 : Cfg.LightBudget, Cfg.ShadowedLights, RadiusCm, Place ? Place->GetStyle().SourceCm : bHall ? FVector2D(120.0, 8.0) : FVector2D(110.0, 50.0));
 		if (Place) Rig->CreateAmbient(Place->GetStyle().AmbientLux, Place->GetStyle().Ambient, true);
 		else Rig->CreateAmbient(bHall ? Cfg.TubeAmbientLux : Cfg.AmbientLux, bHall ? FLinearColor(0.93f, 1.f, 0.94f) : FLinearColor(1.f, 0.93f, 0.78f));
 	}
@@ -132,7 +146,12 @@ void UYRWorldSubsystem::DressLevel()
 	PendingReach.Reset();
 	SlotFixture.Reset();
 	// Level 0's troffers stay slightly warm on camera; Level 1's tubes are left as they are
-	if (PostProcess) PostProcess->Settings.WhiteTemp = Place ? Place->GetStyle().WhiteTemp : bHall ? 6500.f : 5400.f;
+	if (PostProcess)
+	{
+		FPostProcessSettings& S = PostProcess->Settings;
+		S.WhiteTemp = Place ? Place->GetStyle().WhiteTemp : bHall ? 6500.f : 5400.f;
+		S.AutoExposureMinBrightness = S.AutoExposureMaxBrightness = Place && Place->GetStyle().ExposureEV100 > 0.f ? Place->GetStyle().ExposureEV100 : Cfg.ExposureEV100;
+	}
 
 	for (UAudioComponent* Old : {Hum.Get(), RoomTone.Get()}) if (Old) Old->Stop();
 	Hum = nullptr;
@@ -157,9 +176,17 @@ void UYRWorldSubsystem::DressLevel()
 
 void UYRWorldSubsystem::BuildShell()
 {
-	// the outer shell: built once per level, never rebuilt
+	// the outer shell and Level 0's way out through it: built once per world, never rebuilt
 	if (Shell) Shell->Destroy();
+	if (Seam) Seam->Destroy();
+	Seam = nullptr;
 	FActorSpawnParameters P;
+	if (yr::HasSeam(World))
+	{
+		P.Name = MakeUniqueObjectName(GetWorld()->PersistentLevel, AYRSeamCorridor::StaticClass(), TEXT("YRSeam"));
+		Seam = GetWorld()->SpawnActor<AYRSeamCorridor>(AYRSeamCorridor::StaticClass(), FTransform::Identity, P);
+		if (Seam) Seam->Build(World, Library);
+	}
 	P.Name = MakeUniqueObjectName(GetWorld()->PersistentLevel, AActor::StaticClass(), TEXT("YRShell"));
 	Shell = GetWorld()->SpawnActor<AActor>(AActor::StaticClass(), FTransform::Identity, P);
 	if (!Shell) return;
@@ -301,8 +328,13 @@ void UYRWorldSubsystem::GameTick(float DeltaSeconds)
 	APawn* Pawn = Player();
 	if (!Pawn || !(Director || Place)) return;
 	HookPawn(Pawn);
-	HandleSeams(Pawn);
-	GuardFall(Pawn);
+	if (!IsAfloat())
+	{
+		HandleSeams(Pawn);
+		GuardFall(Pawn);
+		TickSeam(Pawn);
+	}
+	else SetWalking(Pawn, false); // a new pawn would fall
 	TickExit(Pawn, DeltaSeconds); // may put the player into another level: before anything looks around
 
 	// the viewpoint is read after any seam or recovery teleport, so the director never judges
@@ -318,6 +350,7 @@ void UYRWorldSubsystem::GameTick(float DeltaSeconds)
 	float HFov = 90.f;
 	if (PC && PC->PlayerCameraManager) HFov = PC->PlayerCameraManager->GetFOVAngle();
 	Cam.hfov = FMath::DegreesToRadians(HFov);
+	if (SeamWay > 0) yr::IntoMap(Cam.x, Cam.z); // the director and the lamps only know what is inside the outer wall
 	if (Place) Place->Tick(Pawn, Cam, DeltaSeconds);
 	else TickRegions(Pawn, Cam, DeltaSeconds);
 }
@@ -412,6 +445,33 @@ void UYRWorldSubsystem::Carry(APawn* Pawn, const FVector& To, double OldYaw, dou
 		Ch->GetCharacterMovement()->Velocity = FRotator(0.0, NewYaw - OldYaw, 0.0).RotateVector(Ch->GetCharacterMovement()->Velocity);
 	++SeamCrossings;
 	LastPlayerPos = To;
+}
+
+void UYRWorldSubsystem::SetWalking(APawn* Pawn, bool bWalking)
+{
+	ACharacter* Ch = Cast<ACharacter>(Pawn);
+	UCharacterMovementComponent* M = Ch ? Ch->GetCharacterMovement() : nullptr;
+	if (!M) return;
+	if (Pawn->GetActorEnableCollision() != bWalking) Pawn->SetActorEnableCollision(bWalking);
+	if (!bWalking) { if (M->MovementMode != MOVE_None) M->DisableMovement(); }
+	else if (M->MovementMode == MOVE_None) M->SetMovementMode(MOVE_Walking);
+}
+
+void UYRWorldSubsystem::TickSeam(APawn* Pawn)
+{
+	double X, Z;
+	YRConv::FromUE(Pawn->GetActorLocation(), X, Z);
+	SeamWay = Place ? 0.0 : yr::SeamDepth(World, X, Z);
+	if (ACharacter* Ch = Cast<ACharacter>(Pawn); Ch && Ch->GetCharacterMovement())
+	{
+		const float Weight = static_cast<float>(yr::SeamWeight(SeamWay));
+		if (Ch->GetCharacterMovement()->GravityScale != Weight) Ch->GetCharacterMovement()->GravityScale = Weight;
+	}
+	if (Place || !yr::HasSeam(World)) return;
+	const yr::SeamLine Way = yr::SeamOf(World);
+	const double Away = SeamWay > 0 ? 0.0 : FMath::Sqrt(FMath::Square(Way.x - X) + FMath::Square(Way.z - Z));
+	if (Seam) Seam->Wake(Away < kSeamWakeM);
+	if (Away < kSeamAskM) AskForPlan(kYRDriftKind);
 }
 
 void UYRWorldSubsystem::GuardFall(APawn* Pawn)
@@ -820,33 +880,37 @@ void UYRWorldSubsystem::PoseExit(bool bRebuilt)
 
 void UYRWorldSubsystem::TickExit(APawn* Pawn, float DeltaSeconds)
 {
-	if (!Place && !yr::HasExit(World)) return;
+	const bool bSeam = !Place && yr::HasSeam(World), bPad = !Place && yr::HasExit(World);
+	if (!Place && !bSeam && !bPad) return;
 	ExitTime += DeltaSeconds;
-	if (!Place)
+	if (bPad)
 	{
 		PressedFor += DeltaSeconds;
 		if (ExitShow == EExitShow::Refusing && ExitTime >= yr::ExitPause(World)) ExitShow = EExitShow::Still;
 		if (ExitShow == EExitShow::Opening && ExitTime >= yr::kExitSwingTo) ExitShow = EExitShow::Still;
 		PoseExit(false);
 	}
-	else if (Place->IsWayOutOpen() && YRPlanKinds().IsValidIndex(PlaceKind + 1)) AskForPlan(PlaceKind + 1);
+	// Level 0 leads to 0.5, that to 1, that to 2 and so on; the last one back to the first of all
+	const int32 NextKind = bSeam ? kYRDriftKind : bPad ? 0 : PlaceKind + 1 < kYRDriftKind ? PlaceKind + 1 : -1;
+	if (Place && Place->IsWayOutOpen() && NextKind >= 0) AskForPlan(NextKind);
 
 	APlayerController* PC = Cast<APlayerController>(Pawn->GetController());
 	if (ExitShow != EExitShow::Leaving)
 	{
 		double X, Z;
 		YRConv::FromUE(Pawn->GetActorLocation(), X, Z);
-		if (!(Place ? Place->IsPastWayOut(Pawn->GetActorLocation()) : yr::PastExit(World, X, Z))) return;
+		if (!(Place ? Place->IsPastWayOut(Pawn->GetActorLocation()) : bSeam ? SeamWay > yr::seam::kPast : yr::PastExit(World, X, Z))) return;
 		ExitShow = EExitShow::Leaving;
 		ExitTime = 0;
-		if (PC && PC->PlayerCameraManager) PC->PlayerCameraManager->StartCameraFade(0.f, 1.f, kFadeSeconds, FLinearColor::Black, false, true);
+		LeavingInto = bSeam ? kPale : FLinearColor::Black;
+		if (PC && PC->PlayerCameraManager) PC->PlayerCameraManager->StartCameraFade(0.f, 1.f, bSeam ? kMistSeconds : kFadeSeconds, LeavingInto, false, true);
 		return;
 	}
-	if (ExitTime < kLeaveSeconds) return;
-	const FString From = Place ? FString(YRPlanKinds()[PlaceKind].Name) : FString(TEXT("Level 1"));
-	const int32 NextKind = Place ? PlaceKind + 1 : 0;
+	if (ExitTime < (bSeam ? kMistLeave : kLeaveSeconds)) return;
+	const FString From = Place ? FString(YRPlanKinds()[PlaceKind].Name) : FString(bSeam ? TEXT("Level 0") : TEXT("Level 1"));
+	const bool bFirst = PlaceKind == kYRDriftKind; // on to Level 1
 	FYRMapPtr Map;
-	if (YRPlanKinds().IsValidIndex(NextKind))
+	if (NextKind >= 0)
 	{
 		AskForPlan(NextKind);
 		if (!NextMap.IsReady()) return; // it stays dark until the next place is there
@@ -854,17 +918,21 @@ void UYRWorldSubsystem::TickExit(APawn* Pawn, float DeltaSeconds)
 		NextMap = TFuture<FYRMapPtr>();
 	}
 	if (Map) EnterPlan(NextKind, Map, Seed, nullptr);
-	else
-	{
-		// There is no level after the last one, so it leads back to the first of all.
-		yr::World Next;
-		yr::StartInfo There{};
-		if (!yr::BuildStartingWorld(Next, static_cast<uint32>(Seed), There, yr::Level0()))
-			UE_LOG(LogYRWorld, Error, TEXT("Starting world failed to build after the way out (seed %d)"), Seed);
-		Start = There;
-		EnterWorld(MoveTemp(Next), Seed, YRConv::ToUE(There.x, There.z, 1.0), FRotator(0.0, YRConv::YawToUE(There.yaw), 0.0));
-	}
+	else EnterRegions(bFirst ? yr::Level1() : yr::Level0());
 	if (AYRPlayerController* YRPC = Cast<AYRPlayerController>(PC)) YRPC->Say(TEXT("You got out of ") + From, 6.0);
+}
+
+void UYRWorldSubsystem::EnterRegions(const yr::LevelProfile& Which)
+{
+	yr::World Next;
+	yr::StartInfo There{};
+	if (!yr::BuildStartingWorld(Next, static_cast<uint32>(Seed), There, Which))
+		UE_LOG(LogYRWorld, Error, TEXT("Starting world failed to build after the way out (%s, seed %d)"), UTF8_TO_TCHAR(Which.id.c_str()), Seed);
+	const uint32 Pick = static_cast<uint32>(FMath::RandRange(0, 1 << 20));
+	if (yr::HasExit(Next)) yr::ChooseExit(Next, Pick);
+	else yr::ChooseSeam(Next, Pick);
+	Start = There;
+	EnterWorld(MoveTemp(Next), Seed, YRConv::ToUE(There.x, There.z, 1.0), FRotator(0.0, YRConv::YawToUE(There.yaw), 0.0));
 }
 
 void UYRWorldSubsystem::AskForPlan(int32 Kind)
@@ -902,6 +970,7 @@ bool UYRWorldSubsystem::LoadFromSlot(const FString& Slot)
 	}
 	yr::World Loaded;
 	if (!Loaded.Deserialize(TCHAR_TO_UTF8(*S->WorldBlob))) return false;
+	if (!yr::HasSeam(Loaded)) yr::ChooseSeam(Loaded, 0); // Level 0 saved before it had a way out
 	EnterWorld(MoveTemp(Loaded), static_cast<int32>(S->Seed), S->PlayerLocation, S->PlayerRotation);
 	return true;
 }
@@ -943,7 +1012,11 @@ void UYRWorldSubsystem::EnterWorld(yr::World&& Next, int32 NextSeed, const FVect
 	Seed = NextSeed;
 	MakeDirector(static_cast<uint32>(Seed) ^ 0xA5A5u);
 	if (bOtherLevel) DressLevel();
-	else NextDrip = World.time + 8.0;
+	else
+	{
+		if (Level.layout == yr::Layout::Partitions) BuildShell(); // its way out may lie somewhere else
+		NextDrip = World.time + 8.0;
+	}
 	PutPlayer(Where, Look);
 }
 
@@ -954,6 +1027,8 @@ void UYRWorldSubsystem::EnterPlan(int32 Kind, const FYRMapPtr& Map, int32 NextSe
 	World = yr::World();
 	if (Shell) Shell->Destroy();
 	Shell = nullptr;
+	if (Seam) Seam->Destroy();
+	Seam = nullptr;
 	Seed = NextSeed;
 	Level = yr::LevelProfile();
 	Level.id = TCHAR_TO_UTF8(What.Id);
@@ -981,14 +1056,21 @@ void UYRWorldSubsystem::PutPlayer(const FVector& Where, const FRotator& Look)
 	if (ACharacter* Ch = Cast<ACharacter>(P))
 	{
 		Ch->UnCrouch();
-		if (Ch->GetCharacterMovement()) Ch->GetCharacterMovement()->StopMovementImmediately();
+		if (Ch->GetCharacterMovement())
+		{
+			Ch->GetCharacterMovement()->StopMovementImmediately();
+			Ch->GetCharacterMovement()->GravityScale = 1.f;
+		}
 	}
+	SeamWay = 0;
+	SetWalking(P, !IsAfloat());
 	P->SetActorLocation(Where, false, nullptr, ETeleportType::TeleportPhysics);
 	if (AController* C = P->GetController()) C->SetControlRotation(Look);
+	if (IsAfloat()) Place->PosePlayer(P);
 	LastPlayerPos = Where;
 	bHavePos = true;
 	const APlayerController* PC = Cast<APlayerController>(P->GetController());
-	if (bDark && PC && PC->PlayerCameraManager) PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, kFadeSeconds, FLinearColor::Black);
+	if (bDark && PC && PC->PlayerCameraManager) PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, kFadeSeconds, LeavingInto);
 }
 
 FString UYRWorldSubsystem::DebugText() const
@@ -996,7 +1078,9 @@ FString UYRWorldSubsystem::DebugText() const
 	const TCHAR* StandIn = Library && !Library->IsComplete() ? TEXT(" | STAND-IN MATERIALS (run yr_setup.py)") : TEXT("");
 	if (Place) return Place->DebugText() + FString::Printf(TEXT(" | folds %d | fall recoveries %d%s"), SeamCrossings, FallRecoveries, StandIn);
 	if (!Director) return FString();
-	return FString::Printf(TEXT("%s\nbuilt %d (pool %d) | builds %d, last %.2f ms | seams %d | director %.2f ms  streaming %.2f ms  lights %.2f ms (%d on) | fall recoveries %d%s"),
-		UTF8_TO_TCHAR(Director->DebugLine().c_str()), Regions.Num(), Pool.Num(), Builds, LastBuildMs, SeamCrossings, LastDirectorMs, LastStreamingMs, LastLightingMs,
+	const yr::SeamLine Line = yr::SeamOf(World);
+	const FString Way = yr::HasSeam(World) ? FString::Printf(TEXT("the way out (%.0f, %.0f), %.1f m into it | "), Line.x * YRConv::M, Line.z * YRConv::M, SeamWay) : FString();
+	return FString::Printf(TEXT("%s\n%sbuilt %d (pool %d) | builds %d, last %.2f ms | seams %d | director %.2f ms  streaming %.2f ms  lights %.2f ms (%d on) | fall recoveries %d%s"),
+		UTF8_TO_TCHAR(Director->DebugLine().c_str()), *Way, Regions.Num(), Pool.Num(), Builds, LastBuildMs, SeamCrossings, LastDirectorMs, LastStreamingMs, LastLightingMs,
 		Rig ? Rig->NumOn() : 0, FallRecoveries, StandIn);
 }

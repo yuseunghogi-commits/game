@@ -3,6 +3,8 @@
 #   ./build/core/yr_core_tests   # spatial core (the validated 24 tests, unchanged)
 #   ./build/core/yr_mesh_tests   # mesh and collision construction
 #   ./build/core/yr_level_tests  # Level 0: walls, lights and holes, and the light pool's view of them
+#   ./build/core/yr_level05_tests # Level 0.5: the blocks, moving in every direction, the pictures in pieces, the light
+#   ./build/core/yr_level05_mesh_tests # Level 0.5: what is drawn, and the corridor that leads there
 #   ./build/core/yr_level1_tests # Level 1: the layout, at the start and while it changes
 #   ./build/core/yr_level1_mesh_tests # Level 1: meshes and collision, at the start and while it changes
 #   ./build/core/yr_level2_tests # later levels' maps, and Level 2's layout, circuits and way out
@@ -41,6 +43,10 @@ add_executable(yr_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/MeshTests.cpp)
 target_link_libraries(yr_mesh_tests PRIVATE yr_mesh)
 add_executable(yr_level_tests ${CMAKE_CURRENT_SOURCE_DIR}/LevelTests.cpp)
 target_link_libraries(yr_level_tests PRIVATE yr_mesh)
+add_executable(yr_level05_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level05Tests.cpp)
+target_link_libraries(yr_level05_tests PRIVATE yr_core)
+add_executable(yr_level05_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level05MeshTests.cpp)
+target_link_libraries(yr_level05_mesh_tests PRIVATE yr_mesh)
 add_executable(yr_level1_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level1Tests.cpp)
 target_link_libraries(yr_level1_tests PRIVATE yr_core)
 add_executable(yr_level1_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level1MeshTests.cpp)
@@ -74,7 +80,7 @@ target_link_libraries(yr_level7_mesh_tests PRIVATE yr_mesh)
 add_executable(yr_level8_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level8MeshTests.cpp)
 target_link_libraries(yr_level8_mesh_tests PRIVATE yr_mesh)
 
-foreach(t yr_core yr_mesh yr_core_tests yr_mesh_tests yr_level_tests yr_level1_tests yr_level1_mesh_tests yr_level2_tests yr_level2_mesh_tests
+foreach(t yr_core yr_mesh yr_core_tests yr_mesh_tests yr_level_tests yr_level05_tests yr_level05_mesh_tests yr_level1_tests yr_level1_mesh_tests yr_level2_tests yr_level2_mesh_tests
         yr_level3_tests yr_level3_mesh_tests yr_level4_tests yr_level4_mesh_tests
         yr_level5_tests yr_level5_mesh_tests yr_level6_tests yr_level6_mesh_tests
         yr_level7_tests yr_level7_mesh_tests yr_level8_tests yr_level8_mesh_tests)

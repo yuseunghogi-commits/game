@@ -82,6 +82,7 @@ enum class Layout : uint8_t {
   Suburb,     // Level 6: the same, a housing estate at night (YRSuburb)
   Pools,      // Level 7: the same, tiled halls under water (YRPools)
   Court,      // Level 8: the same, yards walled in by windows (YRCourt)
+  Drift,      // Level 0.5: blocks adrift in mist, any of whose faces can be the floor (YRDrift)
 };
 
 /**

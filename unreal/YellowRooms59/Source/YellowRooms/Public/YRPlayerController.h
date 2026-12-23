@@ -36,6 +36,8 @@ public:
 	/** The actions, created on first use (the pawn binds them when possessed). */
 	const FYRInputActions& Actions();
 	bool IsDebugShown() const { return bDebug; }
+	/** Where the level moves the player it turns the view too, any way up: the engine would keep the head upright. */
+	virtual void UpdateRotation(float DeltaTime) override;
 	/** A short line at the bottom of the screen. */
 	void Say(const FString& Text, double Seconds = 2.5);
 	double MessageUntil = 0;

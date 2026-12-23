@@ -85,6 +85,7 @@ namespace
 		case Surface::LimeWall: return FLinearColor(0.52f, 0.54f, 0.51f);
 		case Surface::Drape: return FLinearColor(0.27f, 0.36f, 0.28f);
 		case Surface::Paper: return FLinearColor(0.60f, 0.54f, 0.42f);
+		case Surface::PileCarpet: return FLinearColor(0.06f, 0.16f, 0.26f);
 		default: return FLinearColor::Gray;
 		}
 	}
@@ -97,6 +98,9 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 	const FString Root = UYRSettings::Get().AssetRoot;
 	Surfaces.Reset();
 	Sunlit.Reset();
+	Adrift.Reset();
+	MistMaterial = nullptr;
+	const bool bAdrift = Layout == yr::Layout::Drift;
 	const bool bSun = Layout == yr::Layout::School || Layout == yr::Layout::Pools;
 	Surfaces.SetNum(yr::mesh::kSurfaces);
 	bComplete = true;
@@ -106,7 +110,7 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 		const yr::mesh::Surface S = static_cast<yr::mesh::Surface>(K);
 		if (!yr::mesh::Used(S, Layout)) continue;
 		const bool bLit = bSun && yr::mesh::Sunlit(S);
-		const FString Name = MaterialName(S) + (bLit ? TEXT("Sun") : TEXT(""));
+		const FString Name = MaterialName(S) + (bLit ? TEXT("Sun") : bAdrift ? TEXT("Adrift") : TEXT(""));
 		const FString Path = FString::Printf(TEXT("%s/Materials/%s.%s"), *Root, *Name, *Name);
 		UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_Quiet);
 		if (!M)
@@ -122,13 +126,19 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 				M = D;
 			}
 		}
-		else if (bLit)
+		else if (bLit || bAdrift)
 		{
 			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, this);
-			Sunlit.Add(D);
+			(bLit ? Sunlit : Adrift).Add(D);
 			M = D;
 		}
 		Surfaces[K] = M;
+	}
+	if (bAdrift || Layout == yr::Layout::Partitions)
+	{
+		UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/Materials/MI_YRMist.MI_YRMist"), *Root), nullptr, LOAD_Quiet);
+		if (M) MistMaterial = UMaterialInstanceDynamic::Create(M, this);
+		else bComplete = false;
 	}
 	if (!bComplete)
 		UE_LOG(LogYRMaterials, Warning, TEXT("Yellow Rooms materials not found under %s/Materials: using flat stand-ins. Run Content/Python/yr_setup.py in the editor (see README)."), *Root);
@@ -172,6 +182,11 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 		// and what is heard at the windows: the places behind them
 		for (const TCHAR* Name : {TEXT("S_YRCourtClimb"), TEXT("S_YRCourtRail"), TEXT("S_YRPipeLoop"), TEXT("S_YRInnLoop"), TEXT("S_YRSchoolLoop"), TEXT("S_YRMallLoop"), TEXT("S_YRNightLoop")}) Named.Add(Name, Sound(Name));
 	}
+	if (bAdrift)
+	{
+		Room = Sound(TEXT("S_YRDriftLoop"));
+		for (const TCHAR* Name : {TEXT("S_YRDriftLeap"), TEXT("S_YRDriftLand"), TEXT("S_YRDriftWhole")}) Named.Add(Name, Sound(Name));
+	}
 	if (!Hum) UE_LOG(LogYRMaterials, Warning, TEXT("Hum loop not found under %s/Audio: the world will be silent."), *Root);
 }
 
@@ -184,6 +199,17 @@ void UYRMaterialLibrary::SetSun(const FVector& Towards, const FLinearColor& Lux,
 		M->SetVectorParameterValue(TEXT("SunLight"), Lux);
 		M->SetVectorParameterValue(TEXT("SkyLight"), Sky);
 	}
+}
+
+void UYRMaterialLibrary::SetMist(double EyeHigh, double Clear)
+{
+	for (UMaterialInstanceDynamic* M : Adrift)
+	{
+		if (!M) continue;
+		M->SetScalarParameterValue(TEXT("EyeHigh"), static_cast<float>(EyeHigh));
+		M->SetScalarParameterValue(TEXT("MistClear"), static_cast<float>(Clear));
+	}
+	if (MistMaterial) MistMaterial->SetScalarParameterValue(TEXT("EyeHigh"), static_cast<float>(EyeHigh));
 }
 
 USoundBase* UYRMaterialLibrary::Find(const TCHAR* Name) const

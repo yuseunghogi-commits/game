@@ -18,6 +18,9 @@ public:
 	UPROPERTY() TArray<int32> LampsOut;
 	/** From Level 3 on: what has been changed, as the level numbers it, in the order it was. */
 	UPROPERTY() TArray<int32> Changed;
+	/** Level 0.5: how one stands (feet, which way is down, heading, how far up one looks), and how far each picture has come together. */
+	UPROPERTY() TArray<double> Stance;
+	UPROPERTY() TArray<double> Pictures;
 	UPROPERTY() FVector PlayerLocation = FVector::ZeroVector;
 	UPROPERTY() FRotator PlayerRotation = FRotator::ZeroRotator;
 };

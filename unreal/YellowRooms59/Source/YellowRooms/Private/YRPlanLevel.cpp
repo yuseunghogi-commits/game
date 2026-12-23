@@ -14,6 +14,7 @@
 #include "YRCollisionSet.h"
 #include "YRConvert.h"
 #include "YRCourtLevel.h"
+#include "YRDriftLevel.h"
 #include "YRHotelLevel.h"
 #include "YRLightRig.h"
 #include "YRMallLevel.h"
@@ -51,6 +52,7 @@ const TArray<FYRPlanKind>& YRPlanKinds()
 		{TEXT("level6"), TEXT("Level 6"), yr::Layout::Suburb, &UYRSuburbLevel::StaticClass, &UYRSuburbLevel::LayOut},
 		{TEXT("level7"), TEXT("Level 7"), yr::Layout::Pools, &UYRPoolsLevel::StaticClass, &UYRPoolsLevel::LayOut},
 		{TEXT("level8"), TEXT("Level 8"), yr::Layout::Court, &UYRCourtLevel::StaticClass, &UYRCourtLevel::LayOut},
+		{TEXT("level0.5"), TEXT("Level 0.5"), yr::Layout::Drift, &UYRDriftLevel::StaticClass, &UYRDriftLevel::LayOut},
 	};
 	return Kinds;
 }

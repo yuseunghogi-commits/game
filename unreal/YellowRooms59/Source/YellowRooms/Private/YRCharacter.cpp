@@ -57,11 +57,27 @@ void AYRCharacter::SetupPlayerInputComponent(UInputComponent* Input)
 	E->BindAction(A.Run, ETriggerEvent::Completed, this, &AYRCharacter::RunOff);
 	E->BindAction(A.Crouch, ETriggerEvent::Started, this, &AYRCharacter::ToggleCrouch);
 	E->BindAction(A.Jump, ETriggerEvent::Started, this, &AYRCharacter::TryJump);
+	E->BindAction(A.Jump, ETriggerEvent::Completed, this, &AYRCharacter::JumpOff);
+}
+
+bool AYRCharacter::IsAfloat() const
+{
+	const UYRWorldSubsystem* W = GetWorld() ? GetWorld()->GetSubsystem<UYRWorldSubsystem>() : nullptr;
+	return W && W->IsAfloat();
+}
+
+yr::drift::Wish AYRCharacter::TakeWish()
+{
+	yr::drift::Wish Now = Asked;
+	Now.run = bRun;
+	Asked.ahead = Asked.side = Asked.turn = Asked.lift = 0; // asked for again each frame; the rest is held
+	return Now;
 }
 
 void AYRCharacter::Move(const FInputActionValue& V)
 {
 	const FVector2D In = V.Get<FVector2D>();
+	if (IsAfloat()) { Asked.ahead = In.Y; Asked.side = In.X; return; }
 	if (!Controller) return;
 	const FRotator Yaw(0.f, Controller->GetControlRotation().Yaw, 0.f);
 	AddMovementInput(FRotationMatrix(Yaw).GetUnitAxis(EAxis::X), In.Y);
@@ -71,19 +87,29 @@ void AYRCharacter::Move(const FInputActionValue& V)
 void AYRCharacter::Look(const FInputActionValue& V)
 {
 	const FVector2D In = V.Get<FVector2D>();
+	if (IsAfloat())
+	{
+		// as far, and the same way, as the controller would turn for it (its input scales are 2.5 and -2.5 degrees)
+		Asked.turn += FMath::DegreesToRadians(In.X * 2.5);
+		Asked.lift -= FMath::DegreesToRadians(In.Y * 2.5);
+		return;
+	}
 	AddControllerYawInput(In.X);
 	AddControllerPitchInput(In.Y);
 }
 
 void AYRCharacter::ToggleCrouch(const FInputActionValue&)
 {
+	if (IsAfloat()) { Asked.careful = !Asked.careful; return; }
+	Asked.careful = false;
 	if (bIsCrouched) UnCrouch(); else Crouch();
 }
 
 void AYRCharacter::TryJump(const FInputActionValue&)
 {
 	const UYRWorldSubsystem* W = GetWorld() ? GetWorld()->GetSubsystem<UYRWorldSubsystem>() : nullptr;
-	if (W && W->IsJumpAllowed()) Jump();
+	if (W && W->IsAfloat()) Asked.jump = true;
+	else if (W && W->IsJumpAllowed()) Jump();
 }
 
 void AYRCharacter::OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust)

@@ -27,6 +27,7 @@ public:
   OccGrid occ;
   std::set<int> blackout;   // regions whose troffers are dead (the limited unlit section)
   ExitLock exit;            // Level 1's way out
+  SeamPlace seam;           // Level 0's
   uint32_t seed = 20190513;
   double time = 0;
 

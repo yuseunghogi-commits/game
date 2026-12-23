@@ -3,6 +3,7 @@
 #include "Core/YRGeom.h"
 #include "Core/YRBays.h"
 #include "Core/YRPassage.h"
+#include "Core/YRSeam.h"
 #include "YRMeshParts.h"
 
 #include <algorithm>
@@ -318,6 +319,7 @@ const char* SurfaceName(Surface s) {
     case Surface::LimeWall: return "LimeWall";
     case Surface::Drape: return "Drape";
     case Surface::Paper: return "Paper";
+    case Surface::PileCarpet: return "PileCarpet";
     default: return "?";
   }
 }
@@ -356,6 +358,7 @@ double RepeatMetres(Surface s) {
     case Surface::MossBed: return 2.3;
     case Surface::LimeWall: return 2.4;
     case Surface::Drape: return 0.6;
+    case Surface::PileCarpet: return 0.8;
     default: return 1.0;
   }
 }
@@ -385,6 +388,13 @@ double SheetMetres(int cell) {
 }
 
 bool Used(Surface s, Layout layout) {
+  if (layout == Layout::Drift)
+    switch (s) {
+      case Surface::Wallpaper: case Surface::Carpet: case Surface::CeilingTile: case Surface::TrofferLens: case Surface::ConcreteWall:
+      case Surface::Wood: case Surface::Plaster: case Surface::Paper: case Surface::PileCarpet: return true;
+      default: return false;
+    }
+  if (s == Surface::PileCarpet) return layout == Layout::Partitions;
   if (s == Surface::HoleDark) return true;
   if (s == Surface::Paper) return layout != Layout::Partitions && layout != Layout::Bays;
   switch (layout) {
@@ -491,8 +501,100 @@ Piece BuildEdge(const World& w, int region, int side) {
 Piece BuildShell(const World& w) {
   if (LevelOf(w).layout == Layout::Bays) return BuildBayShell(w);
   Piece p;
-  for (const Solid& s : w.ShellSolids()) SolidBlock(p, RectOf(s), false);
+  if (!HasSeam(w)) {
+    for (const Solid& s : w.ShellSolids()) SolidBlock(p, RectOf(s), false);
+    return p;
+  }
+  const SeamLine line = SeamOf(w);
+  for (const Solid& s : w.ShellSolids()) {
+    Rect r = RectOf(s);
+    // the wall the corridor goes through, in two parts
+    if (line.dx != 0 ? s.x0 == s.x1 && s.x0 == line.x : s.z0 == s.z1 && s.z0 == line.z) {
+      Rect q = r;
+      if (line.dx != 0) { r.z1 = line.z - seam::kHalf; q.z0 = line.z + seam::kHalf; }
+      else { r.x1 = line.x - seam::kHalf; q.x0 = line.x + seam::kHalf; }
+      SolidBlock(p, q, false);
+    }
+    SolidBlock(p, r, false);
+  }
   return p;
+}
+
+SeamBuild BuildSeam(const World& w) {
+  SeamBuild out;
+  if (!HasSeam(w)) return out;
+  const SeamLine line = SeamOf(w);
+  constexpr double half = seam::kHalf, last = seam::kLong - seam::kBare;
+  // `in` along it, `across` to the right
+  const auto P = [&](double in, double across, double y) { return V3{line.x + line.dx * in - line.dz * across, y, line.z + line.dz * in + line.dx * across}; };
+  const auto R = [&](double in0, double a0, double in1, double a1) {
+    const V3 p = P(in0, a0, 0), q = P(in1, a1, 0);
+    return Rect{std::min(p.x, q.x), std::min(p.z, q.z), std::max(p.x, q.x), std::max(p.z, q.z)};
+  };
+  Piece& m = out.main;
+  // the walls start inside the outer wall and end one after the other
+  constexpr double t = kWallT;
+  SolidBlock(m, R(t / 2, -half - t, last + 0.9, -half), false);
+  SolidBlock(m, R(t / 2, half, last, half + t), false);
+  // lamps a little farther apart than anywhere else, and the last of them dead
+  for (double in : {2.4, 6.6, 11.4}) {
+    const V3 c = P(in, 0, 0);
+    Fixture f;
+    f.x = c.x; f.z = c.z; f.alongX = line.dx != 0;
+    f.warmth = 0.5 - in * 0.04;
+    f.intensity = in > 11 ? 0.55 : 1;
+    out.lamps.push_back(f);
+  }
+  std::vector<Rect> troffers;
+  for (const Fixture& f : out.lamps) troffers.push_back(FixtureRect(f));
+  CeilingPiece(m, R(0, -half, last - 0.5, half), troffers);
+  std::vector<LensRef> lenses;
+  for (size_t k = 0; k < out.lamps.size(); ++k) TrofferPiece(m, out.lamps[k], static_cast<int>(k), lenses);
+  std::vector<float> bright;
+  for (const Fixture& f : out.lamps) bright.push_back(static_cast<float>(f.intensity));
+  SetLensBrightness(m.surf[static_cast<int>(Surface::TrofferLens)], lenses, bright);
+
+  // the carpet: from Level 0's brown to the blue of what comes after
+  Writer pile = W(m, Surface::PileCarpet);
+  constexpr double brown[3] = {0.51, 0.38, 0.20}, blue[3] = {0.25, 0.47, 1.0}; // over the pile's own colour
+  const auto Dye = [&](double in) {
+    const double k = SeamBlue(in);
+    pile.r = static_cast<float>(brown[0] + (blue[0] - brown[0]) * k);
+    pile.g = static_cast<float>(brown[1] + (blue[1] - brown[1]) * k);
+    pile.bl = static_cast<float>(brown[2] + (blue[2] - brown[2]) * k);
+  };
+  const V3 up{0, 1, 0};
+  constexpr int steps = 20;
+  for (int k = 0; k < steps; ++k) {
+    const double a = seam::kLong * k / steps, b = seam::kLong * (k + 1) / steps;
+    const V3 q[4] = {P(a, -half, 0), P(b, -half, 0), P(b, half, 0), P(a, half, 0)};
+    for (int c = 0; c < 4; ++c) { Dye(c == 1 || c == 2 ? b : a); pile.Vert(q[c], up); }
+    pile.Close(q[0], q[1], q[2], up);
+  }
+  // its bare end hangs over nothing: the slab under it, seen from nowhere but the end
+  const Rect floor = R(0, -half - t, seam::kLong, half + t);
+  Collide(m, floor, -0.5, 0);
+  Collide(m, R(seam::kLong, -half - t, seam::kLong + 0.3, half + t), 0, kCeil);
+  Collide(m, R(last, half, seam::kLong, half + t), 0, kCeil);
+  Collide(m, R(last + 0.9, -half - t, seam::kLong, -half), 0, kCeil);
+  Collide(m, R(0, -half, seam::kLong, half), kCeil, kCeil + 0.2);
+
+  // and round it the mist: a box of it, seen from inside
+  Writer mist{out.mist, 1.0};
+  constexpr double wide = 7, near = last - 0.6, far = seam::kLong + 6;
+  const V3 to = V3{line.dx, 0, line.dz}, right = V3{-line.dz, 0, line.dx};
+  const V3 back{-to.x, 0, -to.z}, left{-right.x, 0, -right.z};
+  mist.Quad(P(far, -wide, -wide), P(far, wide, -wide), P(far, wide, wide), P(far, -wide, wide), back);
+  mist.Quad(P(near, -wide, -wide), P(far, -wide, -wide), P(far, -wide, wide), P(near, -wide, wide), right);
+  mist.Quad(P(near, wide, -wide), P(far, wide, -wide), P(far, wide, wide), P(near, wide, wide), left);
+  mist.Quad(P(near, -wide, wide), P(far, -wide, wide), P(far, wide, wide), P(near, wide, wide), {0, -1, 0});
+  mist.Quad(P(near, -wide, -wide), P(far, -wide, -wide), P(far, wide, -wide), P(near, wide, -wide), up);
+  // its near side, round the corridor: seen between the end of one wall and of the other
+  const double lo = half + t, hi = kCeil;
+  mist.Quad(P(near, -wide, -wide), P(near, -lo, -wide), P(near, -lo, wide), P(near, -wide, wide), to);
+  mist.Quad(P(near, lo, -wide), P(near, wide, -wide), P(near, wide, wide), P(near, lo, wide), to);
+  mist.Quad(P(near, -lo, hi), P(near, lo, hi), P(near, lo, wide), P(near, -lo, wide), to);
+  return out;
 }
 
 void SetLensBrightness(Buffer& lens, const std::vector<LensRef>& refs, const std::vector<float>& brightness) {

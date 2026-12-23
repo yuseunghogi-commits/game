@@ -28,6 +28,7 @@
 
 class AYRRegionActor;
 class AYRLightRig;
+class AYRSeamCorridor;
 class UYRMaterialLibrary;
 class UYRCollisionSet;
 class UYRSaveGame;
@@ -65,7 +66,11 @@ public:
 	void PrepareArea(const FVector& Where);
 	FVector StartLocation() const;
 	FRotator StartRotation() const;
-	bool IsJumpAllowed() const { return Level.allowJump; }
+	bool IsJumpAllowed() const { return Level.allowJump || SeamWay > kHopFromM; }
+	/** The level itself moves the player and turns the view, any way up (Level 0.5). */
+	bool IsAfloat() const { return Place && Place->MovesPlayer(); }
+	/** How far the player is into the corridor that leads out of Level 0 (m); 0 anywhere else. */
+	double WayIntoSeam() const { return SeamWay; }
 
 	bool SaveToSlot(const FString& Slot);
 	bool LoadFromSlot(const FString& Slot);
@@ -96,6 +101,12 @@ private:
 	void Carry(APawn* Pawn, const FVector& To, double OldYaw, double NewYaw);
 	void TickRegions(APawn* Pawn, const yr::Camera2D& Cam, float DeltaSeconds);
 	void PressKeypad(bool bClear);
+	/** Level 0's way out: weight goes, bit by bit, and what comes next is made ready. */
+	void TickSeam(APawn* Pawn);
+	/** The engine moves the pawn (or the level does): its movement and its capsule on or off. */
+	void SetWalking(APawn* Pawn, bool bWalking);
+	/** Lay out one of the first two levels anew and put the player at its start. */
+	void EnterRegions(const yr::LevelProfile& Which);
 	void GuardFall(APawn* Pawn);
 	void Stream();
 	void UpdateEdges();
@@ -152,6 +163,10 @@ private:
 	/** Released region actors, hidden and kept for reuse (no spawn/destroy churn while streaming). */
 	UPROPERTY() TArray<TObjectPtr<AYRRegionActor>> Pool;
 	UPROPERTY() TObjectPtr<AActor> Shell;
+	UPROPERTY() TObjectPtr<AYRSeamCorridor> Seam;
+	double SeamWay = 0;
+	/** So far into the corridor one is light enough to hop (m). */
+	static constexpr double kHopFromM = 5.0;
 	UPROPERTY() TObjectPtr<AYRLightRig> Rig;
 	UPROPERTY() TObjectPtr<UAudioComponent> Hum;
 	UPROPERTY() TObjectPtr<UAudioComponent> RoomTone;
@@ -163,6 +178,7 @@ private:
 	enum class EExitShow : uint8 { Still, Refusing, Opening, Leaving };
 	EExitShow ExitShow = EExitShow::Still;
 	double ExitTime = 0;
+	FLinearColor LeavingInto = FLinearColor::Black; // what the picture goes to, and comes from
 	std::string Tried;             // the number last tried, on the display while it is refused or lets one out
 	int32 PressedKey = yr::exitpad::kNone;
 	double PressedFor = 0;

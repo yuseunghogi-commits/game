@@ -1,4 +1,4 @@
-# Status: UE 5.9, Levels 0 to 8
+# Status: UE 5.9, Levels 0 to 8 and 0.5
 
 **Verified here** means built and run in this environment (Linux, g++ 13 / clang 18, no Unreal, no GPU).
 **Seen in UE** means seen on the user's PC in UE 5.9 (their screenshots and build output).
@@ -38,7 +38,9 @@
 | Level 7: streaming, moving water, wading and lapping, windows as lamps, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 8: map, windows, scenes behind them, way out, meshes, collision, textures, sounds | **verified here** (see "Level 8" below); not seen yet |
 | Level 8: streaming, windows that change, climbing in, what is heard at them, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
-| Way from Level 0 to Level 1 | not made (put off by the user) |
+| Level 0.5: map, moving with any face as the floor, door in pieces, light, meshes, collision, textures, sounds | **verified here** (see "Level 0.5" below); not seen yet |
+| Level 0.5: streaming, camera, mist, input, pieces setting solid, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
+| Way out of Level 0: a corridor whose carpet turns blue | place, shape, collision and save **verified here**; its lamps, the lighter step and the fade checked only against stand-ins; not seen yet |
 | Save/load, sound playback, unlit section, automation tests | not seen yet |
 | Performance on an integrated GPU | **too slow**: see "GPU cost" below |
 
@@ -49,26 +51,30 @@ See `Docs/test-results.log`.
 | Suite | Tests | Checks | Failures |
 |---|---|---|---|
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
-| `yr_mesh_tests` (Level 0) | 15 | 27,305 | 0 |
+| `yr_mesh_tests` (Level 0) | 15 | 27,817 | 0 |
 | `yr_level_tests` (Level 0) | 8 | 455 | 0 |
+| `yr_level05_tests` (Level 0.5 and the corridor to it) | 19 | 6,336,641 | 0 |
+| `yr_level05_mesh_tests` (Level 0.5) | 9 | 27,969 | 0 |
 | `yr_level1_tests` (Level 1) | 12 | 80,549 | 0 |
-| `yr_level1_mesh_tests` (Level 1) | 20 | 140,482 | 0 |
-| `yr_level2_tests` (Level 2) | 13 | 126,394 | 0 |
-| `yr_level2_mesh_tests` (Level 2) | 9 | 111,804 | 0 |
-| `yr_level3_tests` (Level 3) | 17 | 175,637 | 0 |
-| `yr_level3_mesh_tests` (Level 3) | 13 | 12,807 | 0 |
-| `yr_level4_tests` (Level 4) | 19 | 488,335 | 0 |
-| `yr_level4_mesh_tests` (Level 4) | 15 | 4,115 | 0 |
-| `yr_level5_tests` (Level 5) | 21 | 189,223 | 0 |
-| `yr_level5_mesh_tests` (Level 5) | 13 | 3,400,958 | 0 |
-| `yr_level6_tests` (Level 6) | 21 | 937,347 | 0 |
-| `yr_level6_mesh_tests` (Level 6) | 17 | 942,537 | 0 |
-| `yr_level7_tests` (Level 7) | 19 | 529 | 0 |
-| `yr_level7_mesh_tests` (Level 7) | 15 | 2,312 | 0 |
-| `yr_level8_tests` (Level 8) | 18 | 10,806 | 0 |
-| `yr_level8_mesh_tests` (Level 8) | 15 | 9,852 | 0 |
-| `yr_asset_tests` | 17 | 2,292 | 0 |
+| `yr_level1_mesh_tests` (Level 1) | 20 | 143,939 | 0 |
+| `yr_level2_tests` (Level 2) | 13 | 126,750 | 0 |
+| `yr_level2_mesh_tests` (Level 2) | 9 | 114,560 | 0 |
+| `yr_level3_tests` (Level 3) | 17 | 171,923 | 0 |
+| `yr_level3_mesh_tests` (Level 3) | 13 | 12,825 | 0 |
+| `yr_level4_tests` (Level 4) | 19 | 486,374 | 0 |
+| `yr_level4_mesh_tests` (Level 4) | 15 | 4,184 | 0 |
+| `yr_level5_tests` (Level 5) | 21 | 187,195 | 0 |
+| `yr_level5_mesh_tests` (Level 5) | 13 | 4,894,905 | 0 |
+| `yr_level6_tests` (Level 6) | 21 | 929,005 | 0 |
+| `yr_level6_mesh_tests` (Level 6) | 17 | 951,337 | 0 |
+| `yr_level7_tests` (Level 7) | 19 | 534 | 0 |
+| `yr_level7_mesh_tests` (Level 7) | 15 | 2,337 | 0 |
+| `yr_level8_tests` (Level 8) | 18 | 10,842 | 0 |
+| `yr_level8_mesh_tests` (Level 8) | 15 | 10,076 | 0 |
+| `yr_asset_tests` | 18 | 2,906 | 0 |
 
+- One check of Level 8 measures time. It failed once (4.04 ms instead of at most 3) while pictures were being drawn on the
+  same machine; alone, it passed three times in a row (0.02 ms).
 - All suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
 - The mesher is also clean under `-Wconversion -Wfloat-conversion`; the generator has a few warnings there (sizes turned into fractions, bytes cut from larger numbers), all meant.
 - The mesher, asset and level suites of Levels 0 and 1 pass under AddressSanitizer + UndefinedBehaviorSanitizer (g++).
@@ -234,6 +240,76 @@ Known and not changed yet:
 
 Pictures: `Docs/preview/plan-walls-before-after.png` (plan) and `Docs/preview/views-new-layout.jpg` (eye level,
 browser preview with stand-in lights; its dark ceiling is the preview's, not the game's).
+
+## Level 0's way out
+
+Level 0 now leads somewhere: one corridor leaves the map through its outer wall. It is 1.5 m wide and 16 m long, and lies
+outside the grid of regions, so nothing the director does can touch it. The region it leaves from never changes again.
+
+- **What one sees:** the carpet turns from ochre to blue, step by step; the lamps grow fewer; over the last 2.4 m walls and
+  ceiling are gone and there is only mist. **What one feels:** steps carry a little farther, down to three tenths of one's weight.
+- **Tested here:** it can be walked into on every seed tried, shows no gap to the outside, changes little by little, and is
+  saved. A save from before there was one is given one when it is loaded.
+- **Not compiled:** its three lamps, the cool light from the end (`AYRSeamCorridor`), the change of weight, the pale fade.
+  In-engine test: `YellowRooms.Seam`. Picture: `Docs/preview/level0-way-out.jpg` (the small path tracer, not Unreal).
+- Nothing says where it is. It is on the outer wall, so whoever keeps to that wall finds it.
+
+## Level 0.5
+
+Blocks covered in blue carpet that hang in mist, with a weak pull toward whichever face is near. A place of that kind is known
+in the genre; this one's plan, look, rules of moving, sounds, door and way out were made for this game.
+
+### The map: tested here
+
+- 389 x 387 x 115 m (seed 20190512): 589 blocks, 24 of them hollow, the largest 33 m. In those lie 1,840 cells, a maze in three dimensions: a hole
+  in one floor is a doorway for whoever stands on the next wall. Every cell can be reached.
+- About 1,200 yellow rooms, like Level 0's, stand on the faces of blocks and inside them: on floors, walls and ceilings.
+  Each can be entered, and stood in on its own floor.
+- Six more seeds build as well, and can be crossed. Laying it out takes about a second, its light about ten (both on threads of their own).
+
+### Moving: tested here (`YRDriftWalk`)
+
+- Any of six directions can be down. The pull reaches 3 m from a face, at three tenths of the usual strength.
+- A tap of the jump is a hop: 1.5 m high, two seconds long. Held for a quarter of a second and let go it is a leap in a
+  straight line to where one looks; the face it ends on is the floor from then on. Walking over an edge takes one round it.
+- Whoever misses drifts, and after three seconds the mist carries them to the nearest block. Nobody is hurt or lost: 32 people
+  at random for 160 minutes made 852 leaps; the longest in the air was 23 s, and no eye was ever inside a wall.
+- When the floor changes the view turns by at most 4.7 degrees a frame (at 60 frames a second) and nothing jumps. Whether that
+  makes anyone dizzy can only be found out by playing.
+
+### The way out (this gives the answer away)
+
+- The door hangs in the air in 44 pieces, 9 to 27 m off. From one spot, and only from there, they lie before one another
+  as a whole door in a wall. A step beside it 91 % still fit, which is what shows that one is near, and which way they are off
+  shows which way to move.
+- That spot is on the underside of a block: one stands there with the head towards the ground.
+- Stand still there and look at it for a moment, and the pieces set: the door is solid, and stairs with a tube light lie behind.
+- Two smaller pictures teach this before: the corridor one arrives by falls apart as one leaves it, and a chair before a wall,
+  in sight of the start, comes together from a spot nearby.
+- Loose papers in the mist drift toward the way out, slowly.
+- For somebody who knows the way it takes 11 leaps and 3 minutes (seed 20190512), 32 leaps and 6 minutes (seed 7).
+
+### Shapes, light and collision: tested here
+
+- 407,540 triangles in 192 cells of the map, at most 22,632 vertices in one section.
+- There are no lamps for the engine here: the light of all 1,209 lamps and of the mist is worked out beforehand for 1.1 million
+  places and stored in the corners of the mesh. So this level needs none of the light budget.
+- Surfaces have no slits between them: of 239,000 edges asked, 13 have a hair's breadth, all in the corners of skirtings. (The
+  mist is bright and dark rooms showed dotted lines before this was tested.)
+- All 1,070 chairs of two seeds stand on something, whichever way that is.
+- The same seed gives the same map with g++ and clang (`Tools/check_compilers.sh`). At first it did not: the order in which two
+  random numbers inside one call are drawn is up to the compiler.
+- Rooms no lamp and no mist reaches are dark, but walls and doorways can still be told apart.
+
+### The game layer: not compiled
+
+First to look at: whether the mist is there and thickens with distance (`Mist…` in `yr_setup.py`), whether blue carpet is blue
+and not grey (then `yr_setup.run()` was not run again), the turn of the view on landing, whether looking up and down is the right
+way round, the hop and the leap, stepping round an edge, the pieces of the door, and arriving in Level 1. In-engine test:
+`YellowRooms.Drift`. Pictures: `Docs/preview/level0.5-views.jpg`, map: `Docs/preview/level0.5-map.jpg` (drawn here, not Unreal).
+
+The engine's own movement is off here; `UYRDriftLevel` moves the player and the camera. Saves hold the pose, the floor one
+stands on and which pictures are whole. Nobody has measured what this level costs on an integrated GPU.
 
 ## Level 1
 
@@ -765,12 +841,8 @@ the look.
 
 1. Build `YellowRoomsEditor` (README). Keep the complete error list if it fails.
 2. Run `import yr_setup; yr_setup.run()`. Check the Output Log for `[yr_setup] done`.
-3. Run `Automation RunTests YellowRooms`. Expected: five tests pass:
-   - `Region.RebuildLifecycle`
-   - `Region.LevelOne`
-   - `Region.CollisionImmediate`
-   - `Region.EdgeStandIn`
-   - `Core.Conversion`
+3. Run `Automation RunTests YellowRooms`. Expected: all 15 tests pass, from
+   `Region.RebuildLifecycle` to `Core.Conversion`, one or more for each level.
 4. Play:
    - you start standing on carpet, facing an opening;
    - walls are visible from inside;
@@ -791,7 +863,7 @@ the look.
 
 ## Not in this milestone
 
-- The way from Level 0 to Level 1; levels after Level 8.
+- Levels after Level 8.
 - Levels 0 and 1 at the size of the later ones (500 x 500 m).
 - Menus.
 - Packaging.

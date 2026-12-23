@@ -9,6 +9,7 @@
 #include "Core/YRSchool.h"
 #include "Core/YRPools.h"
 #include "Core/YRCourt.h"
+#include "Core/YRDrift.h"
 #include "Core/YRSuburb.h"
 
 #include <cstdio>
@@ -46,6 +47,15 @@ int main() {
   for (uint32_t seed : {20190513u, 7u, 3u}) {
     World("level0", seed, yr::Level0());
     World("level1", seed, yr::Level1());
+    {
+      yr::drift::Map m;
+      const bool ok = yr::drift::Build(m, seed);
+      Sum s;
+      for (const auto& b : m.solids) s.Add(b.b.lo.x, b.b.lo.y, b.b.lo.z, b.b.hi.x, b.b.hi.y, b.b.hi.z);
+      for (const auto& f : m.facets) s.Add(f.o.x, f.o.y, f.o.z, f.w, f.h, f.dir, static_cast<int>(f.look));
+      s.Add(m.start.feet.x, m.WayOut().eye.o.y, static_cast<double>(yr::drift::PrintOf(m)));
+      Say("level0.5", seed, ok, s);
+    }
     { yr::pipes::Level l; const bool ok = yr::pipes::Build(l, seed); Sum s; Map(s, l.map); for (const auto& f : l.fittings) s.Add(f.at.x, f.at.z); Say("level2", seed, ok, s); }
     { yr::hotel::Level l; const bool ok = yr::hotel::Build(l, seed); Sum s; Map(s, l.map); for (const auto& p : l.pictures) s.Add(p.at.x, p.w, p.look); for (const auto& p : l.shuts) s.Add(p.at.x, p.number); for (const auto& o : l.openings) s.Add(o.a.x); Say("level3", seed, ok, s); }
     { yr::school::Level l; const bool ok = yr::school::Build(l, seed); Sum s; Map(s, l.map); for (const auto& w : l.windows) s.Add(w.at.x, w.at.z, w.count, w.sun); for (const auto& h : l.hung) s.Add(h.at.x, h.y, h.look); for (const auto& p : l.shuts) s.Add(p.at.x, p.number); for (int e : l.week.ends) s.Add(e); Say("level4", seed, ok, s); }

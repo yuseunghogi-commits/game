@@ -5,7 +5,8 @@
 //   yr::plan::LampField, yr::AssignLights -----------> AYRLightRig (the lamps that matter)
 //
 // What is particular to one level (its shapes, its way out, what can be changed in it) is in a
-// class of its own: UYRPipeLevel, UYRHotelLevel, UYRSchoolLevel, UYRMallLevel, UYRSuburbLevel, UYRPoolsLevel, UYRCourtLevel. YRPlanKinds() lists them in the order they are played.
+// class of its own: UYRPipeLevel, UYRHotelLevel, UYRSchoolLevel, UYRMallLevel, UYRSuburbLevel, UYRPoolsLevel, UYRCourtLevel.
+// UYRDriftLevel (Level 0.5) has neither a plan nor chunks and replaces all of it but the frame.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -90,6 +91,8 @@ struct FYRPlanLook
 	float MistPerM = 0.f;       // how fast things are lost in the mist (share per metre, at the ground); 0 for none
 	float MistHalfM = 10.f;     // it is half as thick this much higher up
 	FLinearColor Mist = FLinearColor::Black; // how bright it is by itself (cd/m2)
+	bool bOwnLight = false;     // its light comes with its meshes: the engine lights nothing (Level 0.5)
+	float ExposureEV100 = 0.f;  // of the camera; 0: as in the settings
 	double DropM = 0.03;        // the light hangs this far below the middle of its lamp
 	FVector2D SourceCm = FVector2D(116.0, 8.0);
 	FLinearColor Cold = FLinearColor::White, Warm = FLinearColor::White, Floor = FLinearColor::White, Ambient = FLinearColor::White;
@@ -139,9 +142,14 @@ public:
 	/** Remove everything that was put into the world. */
 	virtual void Close();
 	/** Build what lies within `WithinM` of a point now: walls exist, with collision, before the player does. The rest follows a chunk per frame. */
-	void Prepare(const FVector& Where, double WithinM);
+	virtual void Prepare(const FVector& Where, double WithinM);
 	/** Each frame, after any teleport: stream, follow the lamps, choose the lights, make the sounds. */
 	virtual void Tick(APawn* Pawn, const yr::Camera2D& Cam, float DeltaSeconds);
+
+	/** The level itself moves the player and turns the view (Level 0.5): its Tick does, and the engine's own movement rests. */
+	virtual bool MovesPlayer() const { return false; }
+	/** There: put the pawn and the view where they belong. */
+	virtual void PosePlayer(APawn* Pawn) const {}
 
 	virtual FVector StartLocation() const { return FVector::ZeroVector; }
 	virtual FRotator StartRotation() const { return FRotator::ZeroRotator; }
@@ -226,7 +234,7 @@ private:
 	double NextStrike = 0;
 };
 
-/** The levels of this kind, in the order they are played: Level 2 first. */
+/** The levels of this kind: Level 2 to 8 in the order they are played, then Level 0.5, which lies between the first two (kYRDriftKind). */
 struct FYRPlanKind
 {
 	const TCHAR* Id;       // as saves name it
@@ -236,3 +244,4 @@ struct FYRPlanKind
 	FYRMapPtr (*LayOut)(uint32 Seed);
 };
 const TArray<FYRPlanKind>& YRPlanKinds();
+constexpr int32 kYRDriftKind = 7;

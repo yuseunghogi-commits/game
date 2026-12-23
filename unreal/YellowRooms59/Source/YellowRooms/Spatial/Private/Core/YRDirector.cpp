@@ -514,7 +514,7 @@ void Director::KeepVariationsRare(int region, Recipe& rc, Persistence& persisten
       if (it != q->recipes.end() && !it->second.Has("keep-interior")) g = FeelOf(it->second.archetype, it->second.source);
     }
     same += g == f;
-    permanent += o.persistence == Persistence::Permanent;
+    permanent += o.persistence == Persistence::Permanent && o.index != world.seam.region; // the way out's room is not one of them
   }
   if (same >= (f == Feel::Hall ? cfg_.maxHalls : cfg_.maxPillarZones)) {
     rc.archetype = r() < 0.55 ? "office" : "dense";

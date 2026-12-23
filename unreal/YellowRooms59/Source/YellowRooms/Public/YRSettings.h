@@ -17,7 +17,8 @@ enum class EYRStartLevel : uint8
 	Level5 UMETA(DisplayName = "Level 5"),
 	Level6 UMETA(DisplayName = "Level 6"),
 	Level7 UMETA(DisplayName = "Level 7"),
-	Level8 UMETA(DisplayName = "Level 8")
+	Level8 UMETA(DisplayName = "Level 8"),
+	Level0_5 UMETA(DisplayName = "Level 0.5") // after the others, so that what was chosen before keeps its number
 };
 
 /** How the lamps of one of the later levels light it. What each value does is told at Level 2's. */
@@ -48,7 +49,7 @@ class YELLOWROOMS_API UYRSettings : public UDeveloperSettings
 public:
 	virtual FName GetCategoryName() const override { return TEXT("Game"); }
 
-	/** The level Play starts in. Level 1's way out leads to Level 2; there is no way from Level 0 to Level 1 yet. */
+	/** The level Play starts in. Level 0's way out leads to Level 0.5, that one's to Level 1, and so on; the last leads back to Level 0. */
 	UPROPERTY(Config, EditAnywhere, Category = "World") EYRStartLevel StartLevel = EYRStartLevel::Level0;
 	/** World seed. */
 	UPROPERTY(Config, EditAnywhere, Category = "World") int32 Seed = 20190513;

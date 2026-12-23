@@ -251,3 +251,20 @@ yr::court::Level the map of Level 8
 A further level of this kind needs: a builder that fills a `Plan` (`YRPlanKit` has the common parts), a `Build…Chunk` in
 `Meshing/` (`YRPlanMeshParts`), a subclass of `UYRPlanLevel` for what is particular to it, and a line in `YRPlanKinds()`.
 `Tests/Core/PlanChecks.h` and `PlanMeshChecks.h` hold the checks every such level has to pass.
+
+## Level 0.5 (`YRDrift…`), where any face can be the floor
+
+It shares the frame of the later levels (`UYRPlanLevel`: streaming, saves, start level, ways out) but not their `Plan`, which is flat.
+
+- **Map** (`YRDrift`, `YRDriftKit`): solids are boxes. `Kit::Finish` cuts away every part of a face that another box covers and
+  keeps the rest as `Facet`s, down to half a millimetre: what is dropped would be a slit one could see the bright mist through.
+- **Light** (`YRDriftLight`): worked out once per seed on four threads: lamps, the mist, three bounces. Stored in the mesh's UV2 and
+  UV3; the materials ending in *Adrift* add it as emission. So no engine lights are used, and `Style.bOwnLight` keeps the rig dark.
+- **Mist** is part of the same materials, by the true distance of each point, thinner indoors. No fog actor and no translucency.
+- **Moving** (`YRDriftWalk`): `Walker::Step(map, wish, dt)` is the whole of it, tested without Unreal. `AYRCharacter` passes on what is
+  pressed (`TakeWish`), `UYRDriftLevel::PosePlayer` puts body and camera where it says. The engine's movement, the capsule's
+  collision and the controller's own turning are off meanwhile (`IsAfloat`). Collision boxes are still there, for whatever else moves.
+- **Pictures** (`Picture`, `Shard`, `Gaze`): each shard is a part of the whole moved along the line from the one spot, and made larger
+  by as much. `Gaze` watches where one stands and looks; `Picture::set` runs from 0 to 1 while the shards slide home.
+- **The way there** (`YRSeam`, `AYRSeamCorridor`) belongs to Level 0's `World` and is saved with it, but is no region: `SeamDepth` says how
+  far in one is, and weight, colour and the moment of leaving follow from that number.

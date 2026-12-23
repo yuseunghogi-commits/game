@@ -11,6 +11,7 @@
 #include "YRCollisionSet.h"
 #include "YRConvert.h"
 #include "YRMaterialLibrary.h"
+#include "YRDriftLevel.h"
 #include "YRHotelLevel.h"
 #include "YRMallLevel.h"
 #include "YRSuburbLevel.h"
@@ -19,8 +20,11 @@
 #include "YRCourtLevel.h"
 #include "YRSchoolLevel.h"
 #include "YRRegionActor.h"
+#include "YRSaveGame.h"
+#include "YRSeamCorridor.h"
 #include "Core/YRExit.h"
 #include "Core/YRGenerate.h"
+#include "Core/YRSeam.h"
 #include "Mesh/YRHotelMesh.h"
 #include "Mesh/YRMallMesh.h"
 #include "Mesh/YRPoolsMesh.h"
@@ -234,6 +238,7 @@ bool FYRPlanChunkTest::RunTest(const FString& Parameters)
 	FYRTestWorld T;
 	for (const FYRPlanKind& Kind : YRPlanKinds())
 	{
+		if (Kind.Layout == yr::Layout::Drift) continue; // has no plan: YellowRooms.Drift
 		const auto Say = [&Kind](const TCHAR* What) { return FString(Kind.Name) + TEXT(": ") + What; };
 		const FYRMapPtr Made = Kind.LayOut(20190513);
 		if (!TestTrue(Say(TEXT("laid out")), Made.IsValid())) return false;
@@ -272,6 +277,74 @@ bool FYRPlanChunkTest::RunTest(const FString& Parameters)
 		TestEqual(Say(TEXT("nothing solid once parked")), A->NumCollisionBoxes(), 0);
 		A->Destroy();
 	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRDriftTest, "YellowRooms.Drift", kFlags)
+bool FYRDriftTest::RunTest(const FString& Parameters)
+{
+	// Level 0.5: the pawn's eye is where the walker's is, whichever way is down; a save brings back the same stance.
+	FYRTestWorld T;
+	const FYRMapPtr Made = UYRDriftLevel::LayOut(20190513);
+	if (!TestTrue(TEXT("Level 0.5 is laid out"), Made.IsValid())) return false;
+	FYRDriftMap& Drift = UYRDriftLevel::In(Made);
+	TestEqual(TEXT("a mesh for every cell"), static_cast<int32>(Drift.Built.size()), Drift.Cells.Count());
+	yr::drift::Walker Walker;
+	int32 Tried = 0;
+	for (const yr::drift::Picture& P : Drift.Level.pictures)
+	{
+		// where it is whole from, as one stands there
+		yr::drift::Pose3 Stand;
+		Stand.down = yr::drift::Opposite(P.eye.y);
+		Stand.feet = P.eye.o + yr::drift::DirOf(Stand.down) * yr::drift::kEye;
+		Stand.yaw = 0.7;
+		Walker.Put(Stand);
+		for (int32 K = 0; K < 30; ++K) Walker.Step(Drift.Level, yr::drift::Wish(), 1.0 / 60.0);
+		UYRSaveGame* Kept = NewObject<UYRSaveGame>(T.World);
+		UYRDriftLevel::Pack(Drift.Level, Walker, *Kept);
+		yr::drift::Walker Back;
+		TestTrue(TEXT("a save of this map fits it"), UYRDriftLevel::Unpack(*Kept, Drift.Level, Back));
+		TestTrue(TEXT("the eye is back where it was"), Length(Back.EyeAtRest() - Walker.EyeAtRest()) < 0.01);
+		TestTrue(TEXT("it looks the same way"), Length(Back.LookAtRest() - Walker.LookAtRest()) < 0.001);
+		const FVector F(Back.Forward().x, Back.Forward().z, Back.Forward().y), U(Back.Up().x, Back.Up().z, Back.Up().y);
+		const FRotator R = FRotationMatrix::MakeFromXZ(F, U).Rotator();
+		TestTrue(TEXT("the camera looks where the walker does"), R.Vector().Equals(F, 0.001));
+		TestTrue(TEXT("and is the same way up"), R.RotateVector(FVector(0, 0, 1)).Equals(U, 0.001));
+		Kept->MapPrint ^= 1;
+		TestFalse(TEXT("a save of another map does not fit"), UYRDriftLevel::Unpack(*Kept, Drift.Level, Back));
+		++Tried;
+	}
+	TestTrue(TEXT("there are several pictures"), Tried > 4);
+	AYRDriftBlocks* Blocks = T.World->SpawnActor<AYRDriftBlocks>();
+	Blocks->Begin(Drift.Cells.Count(), static_cast<int32>(Drift.Level.pictures.size()), Library(T.World, yr::Layout::Drift));
+	Blocks->ShowCell(3, Drift.Built[3]);
+	TestTrue(TEXT("a cell handed over is there"), Blocks->Has(3));
+	TestEqual(TEXT("and only that one"), Blocks->NumShown(), 1);
+	Blocks->Destroy();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRSeamTest, "YellowRooms.Seam", kFlags)
+bool FYRSeamTest::RunTest(const FString& Parameters)
+{
+	// Level 0's way out: one can walk in as far as it leads, and nowhere else.
+	FYRTestWorld T;
+	yr::World W = StartWorld();
+	yr::ChooseSeam(W, 11);
+	if (!TestTrue(TEXT("there is a way out"), yr::HasSeam(W))) return false;
+	AYRSeamCorridor* Seam = T.World->SpawnActor<AYRSeamCorridor>();
+	Seam->Build(W, Library(T.World));
+	TestTrue(TEXT("has collision"), Seam->NumCollisionBoxes() > 3);
+	const yr::SeamLine L = yr::SeamOf(W);
+	const auto At = [&L](double Along, double Aside) { return YRConv::ToUE(L.x + L.dx * Along - L.dz * Aside, L.z + L.dz * Along + L.dx * Aside, 1.2); };
+	FHitResult Hit;
+	TestFalse(TEXT("open as far as one goes"), TraceHit(T.World, At(0.3, 0), At(yr::seam::kPast + 0.2, 0), Hit));
+	for (double Along = 1.0; Along < yr::seam::kPast; Along += 1.5)
+	{
+		TestTrue(TEXT("closed on one side"), TraceHit(T.World, At(Along, 0), At(Along, 2.0), Hit));
+		TestTrue(TEXT("closed on the other"), TraceHit(T.World, At(Along, 0), At(Along, -2.0), Hit));
+	}
+	Seam->Destroy();
 	return true;
 }
 

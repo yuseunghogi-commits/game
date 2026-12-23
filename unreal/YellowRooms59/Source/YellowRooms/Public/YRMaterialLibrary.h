@@ -47,12 +47,22 @@ public:
 	 */
 	void SetSun(const FVector& Towards, const FLinearColor& Lux, const FLinearColor& Sky);
 
+	/**
+	 * Level 0.5 is drawn without a single light: what falls on a surface comes with its mesh, and the material puts the mist before it.
+	 * EyeHigh: how high up in it the eye is; Clear: how far off it begins (m).
+	 */
+	void SetMist(double EyeHigh, double Clear);
+	/** The mist itself, where nothing stands before it; loaded for Level 0.5 and for the corridor in Level 0 that leads there. Null when it is missing. */
+	UMaterialInstanceDynamic* Mist() const { return MistMaterial; }
+
 	/** Asset name of a surface's material instance, e.g. MI_YRWallpaper. */
 	static FString MaterialName(yr::mesh::Surface S);
 
 private:
 	UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> Surfaces;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Sunlit;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Adrift;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MistMaterial;
 	UPROPERTY() TObjectPtr<USoundBase> Hum;
 	UPROPERTY() TObjectPtr<USoundBase> Room;
 	UPROPERTY() TObjectPtr<USoundBase> DripSound;
