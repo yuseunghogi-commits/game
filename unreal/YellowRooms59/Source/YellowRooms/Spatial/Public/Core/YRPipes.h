@@ -16,7 +16,7 @@ namespace yr {
 namespace pipes {
 
 enum Kind : int { Tunnel, Boiler, Tank, Electric, Store, Brick, Doorway, Folded, WayOut, Mass };
-enum class Thing : int { Boiler, Tank, Pump, Cabinet, Shelf, Barrel, Crate };
+enum class Thing : int { Boiler, Tank, Pump, Cabinet, Shelf, Barrel, Crate, Workbench, Locker, Spool, Steps, Desk, Stool, Sacks, Trolley };
 enum class Look : uint8_t { Lagging, Foil, Rust, Grey, Green, Dark, Red }; // of a pipe
 
 struct Zone { double x = 0, z = 0, turn = 0, width = 2, step = 8; int kind = Boiler; bool warm = false; };
@@ -30,7 +30,8 @@ struct V3 { double x = 0, y = 0, z = 0; };
 /** A straight length of pipe; `bendA`/`bendB`: an elbow at that end. */
 struct Pipe { V3 a, b; double r = 0.05; Look look = Look::Grey; bool bendA = false, bendB = false; };
 /** Something fixed to a pipe or a wall, facing n. */
-struct Fitting { enum Kind : uint8_t { Wheel, Gauge, Hanger } kind = Wheel; V3 at; plan::P2 n; double size = 0.1; };
+/** `n`: out of the wall; of a hanger along its pipe, of a cap the way the pipe would have gone on. */
+struct Fitting { enum Kind : uint8_t { Wheel, Gauge, Hanger, Cap } kind = Wheel; V3 at; plan::P2 n; double size = 0.1; };
 
 constexpr int kBracketShapes = 5;
 /** A wire under the ceiling from one end to the other, on brackets of one shape all the way. */

@@ -1,7 +1,7 @@
 #include "Mesh/YRPoolsMesh.h"
 
 #include "Core/YRSchool.h"
-#include "YRPlanMeshParts.h"
+#include "YRDressing.h"
 
 #include <map>
 
@@ -17,7 +17,7 @@ using pools::Thing;
 namespace {
 
 constexpr double kDip = .02; // m a wall goes on under the water
-constexpr Tint kCream{1.f, .97f, .90f}, kSteel{.56f, .58f, .58f}, kIron{.13f, .15f, .15f}, kWhite{.93f, .92f, .88f};
+constexpr Tint kCream{1.f, .97f, .90f}, kSteel{.56f, .58f, .58f}, kIron{.13f, .15f, .15f}, kPale{.93f, .92f, .88f};
 
 struct Decor { Tint tile, line, deep, cloth; }; // of the walls, of bands and edges, of a hall that is all of that, of what lies about
 const Decor& DecorOf(const Level& L, int zone) {
@@ -140,6 +140,8 @@ void LayWater(Piece& p, const Level& L, int shape, int room, const Look& look) {
   std::vector<Poly> parts = L.map.Showing(shape);
   Slice(parts, P2{1, 0}, kWaterGrid);
   const Glow glow(L, room, look);
+  const double turn = L.map.shapes[static_cast<size_t>(room)].zone >= 0 ? L.zones[static_cast<size_t>(L.map.shapes[static_cast<size_t>(room)].zone)].turn : 0;
+  const int way = static_cast<int>(std::lround((turn / (kPi / 2) - std::floor(turn / (kPi / 2))) * kBedTurns)) % kBedTurns;
   Buffer& b = p.surf[static_cast<size_t>(Surface::Ripple)];
   struct Known { uint32_t id; int from; };
   std::map<std::array<long, 3>, Known> had; // corners are shared: the ripples of each are worked out once
@@ -156,7 +158,7 @@ void LayWater(Piece& p, const Level& L, int shape, int room, const Look& look) {
     b.pos.insert(b.pos.end(), {f(q.x), f(pools::kWater), f(q.z)});
     b.nrm.insert(b.nrm.end(), {0.f, 1.f, 0.f});
     b.uv0.insert(b.uv0.end(), {f(r.first.gone / kRippleRepeat), f(r.second.gone / kRippleRepeat)});
-    b.uv1.insert(b.uv1.end(), {f(glow.At(q)), f(look.hue)});
+    b.uv1.insert(b.uv1.end(), {f(way / 10 + .9 * glow.At(q)), f(way % 10 + .9 * look.hue)});
     const auto c = [&](double v) { return f(std::min(1.0, std::max(0.0, .5 + .5 * v))); };
     b.col.insert(b.col.end(), {c(r.first.way.x * r.first.high), c(r.first.way.z * r.first.high), c(r.second.way.x * r.second.high), c(r.second.way.z * r.second.high)});
     const Known k{id, r.from};
@@ -176,6 +178,43 @@ void LayWater(Piece& p, const Level& L, int shape, int room, const Look& look) {
       const auto On = [&](uint32_t v) { return P2{b.pos[v * 3], b.pos[v * 3 + 2]}; };
       if (std::abs(plan::Cross(On(at[k]) - On(at[0]), On(at[k + 1]) - On(at[0]))) > 2e-5) b.idx.insert(b.idx.end(), {at[0], at[k + 1], at[k]}); // thinner than a hair: left out
     }
+  }
+}
+
+/**
+ * Where something goes down into the water: its foot shows through as a shade that fades with every step away from it.
+ * From `a` to `b`, fading along `na` at the one and `nb` at the other.
+ */
+void Sunk(Piece& p, P2 a, P2 b, P2 na, P2 nb, double wide, double strong) {
+  Writer m = W(p, Surface::Stain);
+  m.r = static_cast<float>(strong);
+  m.g = m.bl = 1;
+  const auto At = [&](P2 q, P2 n, double off) { const P2 o = q + n * off; return V3{o.x, pools::kWater + .0025, o.z}; };
+  const double cu = (kStainShade % kStainCols + .5) / kStainCols, cv = (kStainShade / kStainCols + .5) / kStainRows, far = .46 / kStainRows;
+  const V3 up{0, 1, 0}, p0 = At(b, nb, wide), p1 = At(a, na, wide), p2 = At(a, na, 0);
+  const bool fan = plan::Length(b - a) < 1e-9; // round a corner
+  if (fan) {
+    const uint32_t first = static_cast<uint32_t>(m.b.Verts());
+    const bool flip = Dot(Cross(Sub(p1, p0), Sub(p2, p0)), up) < 0;
+    for (V3 q : {p0, p1, p2}) m.Vert(q, up);
+    m.b.idx.insert(m.b.idx.end(), {first, first + (flip ? 2 : 1), first + (flip ? 1 : 2)});
+  }
+  else m.Quad(p0, p1, p2, At(b, nb, 0), up);
+  const int n = fan ? 3 : 4;
+  float* uv = &m.b.uv0[(m.b.Verts() - static_cast<size_t>(n)) * 2];
+  for (int i = 0; i < n; ++i) { uv[i * 2] = static_cast<float>(cu); uv[i * 2 + 1] = static_cast<float>(cv + (i < 2 ? far : 0)); }
+}
+/** The same along a wall, and round its end where the water goes on past it. */
+void SunkWall(Piece& p, const Level& L, const plan::Side& s) {
+  constexpr double kFade = .36, kDark = .95;
+  const P2 e = plan::Unit(s.b - s.a);
+  Sunk(p, s.a, s.b, s.n, s.n, kFade, kDark);
+  for (int k = 0; k < 2; ++k) {
+    const P2 end = k ? s.b : s.a, on = k ? e : e * -1;
+    const auto Wet = [&](P2 q) { const int f = L.map.FloorAt(q); return f >= 0 && L.floor[static_cast<size_t>(f)] < pools::kWater; };
+    if (!Wet(end + on * .05 + s.n * .05) || !Wet(end + on * .05 - s.n * .05)) continue;
+    const P2 half = plan::Unit(s.n + on); // the wall round the corner does the other half
+    if (k) Sunk(p, end, end, s.n, half, kFade, kDark); else Sunk(p, end, end, half, s.n, kFade, kDark);
   }
 }
 
@@ -308,6 +347,13 @@ void FlightPiece(ChunkBuild& out, const Level& L, const pools::Flight& f, const 
     Bar(w, b, -half, foot, z0, half, top, z1, false, 4 | 8 | 16);
     Bar(n, b, -half, top - .05, z1 - .05, half, top + .004, z1 + .003, false, 1 | 2 | 4 | 16); // seen from above, each has a dark edge
   }
+  { // the last of them, seen through the water
+    int k = 0;
+    while (k < f.count && pools::kBed * (k + 1) / (f.count + 1) > foot) ++k;
+    const P2 e = plan::Left(f.n) * half, at = f.at + f.n * (k * f.run);
+    Sunk(p, at + e, at - e, f.n, f.n, .30, .8);
+    if (k < f.count) Sunk(p, at + f.n * (f.run - .03) + e, at + f.n * (f.run - .03) - e, f.n, f.n, .22, .8);
+  }
   if (!f.rails) return;
   Paint(g, kSteel);
   const double down = f.count * f.run + .10, x = half - .07;
@@ -350,6 +396,11 @@ void ColumnPiece(ChunkBuild& out, const Level& L, const pools::Column& c) {
     w.Close(q[0], q[1], q[2], Norm(Add(n0, n1)));
   }
   Lathe(n, b, {{r + .012, foot}, {r + .012, foot + .16}, {r, foot + .16}}, sides);
+  if (floor < pools::kWater) for (int i = 0; i < sides; ++i) {
+    const double t0 = 2 * kPi * i / sides, t1 = 2 * kPi * (i + 1) / sides;
+    const V3 a = b.Dir(std::cos(t0), 0, std::sin(t0)), c1 = b.Dir(std::cos(t1), 0, std::sin(t1));
+    Sunk(out.main, c.at + P2{a.x, a.z} * r, c.at + P2{c1.x, c1.z} * r, {a.x, a.z}, {c1.x, c1.z}, .34, .9);
+  }
   for (int i = 0; i < c.sides / 2; ++i) out.solid.push_back({c.at.x, c.at.z, c.turn + 2 * kPi * i / c.sides, c.r, c.r * std::tan(kPi / c.sides), floor < 0 ? pools::kBed - .05 : 0, high});
 }
 
@@ -387,7 +438,7 @@ struct Maker : Stock {
     Slats(-u, u, -v, v, .40, 5, {.60f, .46f, .30f});
   }
   void Lounger() { // it lies along z, its head towards +z
-    Writer m = Of(Surface::Gloss, kWhite, .95), c = Of(Surface::Cloth, d.cloth);
+    Writer m = Of(Surface::Gloss, kPale, .95), c = Of(Surface::Cloth, d.cloth);
     const double up = .30, knee = .28, rise = r.Range(.22, .62);
     for (double s : {-1.0, 1.0}) {
       const double x = s * (u - .03);
@@ -402,7 +453,8 @@ struct Maker : Stock {
     Sheet(c, {b.At(-u + .05, up + .004, knee), b.At(u - .05, up + .004, knee), b.At(u - .05, up + rise * .72 + .004, v - .07), b.At(-u + .05, up + rise * .72 + .004, v - .07)});
   }
   void Chair() { // moulded in one piece
-    Writer c = Of(Surface::Gloss, r.Chance(.8) ? kWhite : d.cloth, r.Range(.86, 1));
+    const Tint tone = r.Chance(.8) ? kPale : d.cloth;
+    Writer c = Of(Surface::Gloss, tone, r.Range(.86, 1));
     for (double sx : {-1.0, 1.0}) for (double sz : {-1.0, 1.0}) Bar(c, b, sx * (u - .05) - .022, 0, sz * (v - .06) - .022, sx * (u - .05) + .022, .43, sz * (v - .06) + .022, true, 4 | 8);
     Soft(c, b, -u + .02, .425, -v + .02, u - .02, .455, v - .03, .010);
     for (int k = 0; k < 5; ++k) { const double x = -u + .06 + (o.w - .12) * (k + .5) / 5; Bar(c, b, x - .034, .455, v - .055, x + .034, .77, v - .035, true, 4 | 8); }
@@ -413,7 +465,8 @@ struct Maker : Stock {
     static const Tint all[] = {{.10f, .30f, .52f}, {.72f, .58f, .16f}, {.58f, .16f, .12f}, {.80f, .78f, .72f}};
     const int n = std::max(2, static_cast<int>(o.h / .055));
     for (int k = 0; k < n; ++k) {
-      Writer c = Of(Surface::Plaster, all[r.Int(4)], r.Range(.8, 1));
+      const Tint tone = all[r.Int(4)];
+      Writer c = Of(Surface::Plaster, tone, r.Range(.8, 1));
       const double x = r.Range(-.03, .03), a = r.Range(-.08, .08);
       Base q = b.On(x, k * .055, 0).Turned(a);
       Soft(c, q, -u + .05, 0, -v + .05, u - .05, .050, v - .05, .012);
@@ -432,7 +485,7 @@ struct Maker : Stock {
     Lathe(m, b.On(0, .95, v - .03).Tip(-kPi / 2), {{.045, -.03}, {.045, .02}, {.025, .035}, {0, .04}}, 12);
   }
   void Block() { // to dive from: its lower edge is towards the water
-    Writer t = Of(Surface::PoolTile, kCream), s = Of(Surface::Mosaic, d.line), m = Of(Surface::Gloss, kSteel), k = Of(Surface::Plate, kWhite);
+    Writer t = Of(Surface::PoolTile, kCream), s = Of(Surface::Mosaic, d.line), m = Of(Surface::Gloss, kSteel), k = Of(Surface::Plate, kPale);
     t.a = s.a = 0;
     Bar(t, b, -u + .02, 0, -v + .02, u - .02, .54, v - .02, true, 4 | 8);
     Bar(s, b, -u, .54, -v, u, .60, v, false, 0);
@@ -441,7 +494,7 @@ struct Maker : Stock {
     Cell(k, b.At(0, .30, -v + .0195), b.Dir(-.055, 0, 0), b.Dir(0, -.09, 0), b.Dir(0, 0, -1), kMarkDigits + 1 + static_cast<int>(o.look % 8), kMarkCols, kMarkRows, .72, .92);
   }
   void Clock() {
-    Writer g = Of(Surface::Gloss, kIron), f = Of(Surface::Plaster, kWhite), h = Of(Surface::Gloss, {.05f, .05f, .05f});
+    Writer g = Of(Surface::Gloss, kIron), f = Of(Surface::Plaster, kPale), h = Of(Surface::Gloss, {.05f, .05f, .05f});
     const double rad = .40, y = 2.02;
     const Base q = Fore(0, y, v - .004), out = q.Tip(kPi / 2);
     Lathe(g, out, {{rad, 0}, {rad, .04}, {rad * .95, .05}, {rad * .92, .03}}, 28);
@@ -465,7 +518,7 @@ struct Maker : Stock {
   }
   void Ring() { // for swimming; nobody is in it
     static const Tint all[] = {{.78f, .20f, .13f}, {.86f, .62f, .16f}, {.16f, .40f, .55f}};
-    Writer c = Of(Surface::Gloss, all[r.Int(3)]), e = Of(Surface::Gloss, kWhite);
+    Writer c = Of(Surface::Gloss, all[r.Int(3)]), e = Of(Surface::Gloss, kPale);
     constexpr int round = 20, about = 10;
     const double R = u - .11, t = .11;
     b.o.y = pools::kWater + .05;
@@ -479,14 +532,14 @@ struct Maker : Stock {
     }
   }
   void Rope() { // floats on a line, across a basin
-    Writer c = Of(Surface::Gloss, {.62f, .14f, .10f}), e = Of(Surface::Gloss, kWhite);
+    Writer c = Of(Surface::Gloss, {.62f, .14f, .10f}), e = Of(Surface::Gloss, kPale);
     b.o.y = pools::kWater + .012;
     const int n = static_cast<int>(o.w / .15);
     for (int k = 0; k < n; ++k) { const double x = -u + o.w * (k + .5) / n; Tube(k / 6 % 2 ? e : c, b.At(x - .062, 0, 0), b.At(x + .062, 0, 0), .040, .040, 6); for (double s : {-1.0, 1.0}) Disc(k / 6 % 2 ? e : c, b.At(x + s * .062, 0, 0), b.Dir(s, 0, 0), .040, 6); }
   }
   void Bin() { Writer m = Of(Surface::Gloss, {.40f, .42f, .40f}), k = Of(Surface::Gloss, kIron); Lathe(m, b, {{u * .82, 0}, {u * .95, .66}, {u * .98, .70}, {u * .80, .76}, {u * .42, .79}}, 16); Disc(k, b.At(0, .7905, 0), {0, 1, 0}, u * .42, 16); }
   void Locker() {
-    Writer m = Of(Surface::Gloss, d.deep, 1.0), l = Of(Surface::Louvre, d.deep, .8), k = Of(Surface::Plate, kWhite);
+    Writer m = Of(Surface::Gloss, d.deep, 1.0), l = Of(Surface::Louvre, d.deep, .8), k = Of(Surface::Plate, kPale);
     Bar(m, b, -u, .10, -v + .02, u, o.h, v, true, 16);
     Bar(m, b, -u + .02, 0, -v + .06, u - .02, .10, v, true, 8 | 16);
     for (int i = 0; i < 3; ++i) for (int j = 0; j < 2; ++j) {
@@ -497,12 +550,184 @@ struct Maker : Stock {
       Cell(k, b.At(x, y1 - .23, -v - .0012), b.Dir(-.022, 0, 0), b.Dir(0, -.032, 0), b.Dir(0, 0, -1), kMarkDigits + r.Int(10), kMarkCols, kMarkRows, .72, .92);
     }
   }
+  void Palm() { // it never needed watering
+    Writer t = Of(Surface::Gloss, d.line, 1.3), e = Of(Surface::Plaster, {.16f, .13f, .10f}), s = Of(Surface::Wood, {.40f, .30f, .20f}), l = Of(Surface::Cloth, {.16f, .30f, .13f});
+    Lathe(t, b, {{u * .62, 0}, {u * .84, .40}, {u * .90, .41}, {u * .90, .45}, {u * .78, .45}, {u * .78, .40}}, 16);
+    Disc(e, b.At(0, .405, 0), {0, 1, 0}, u * .79, 14);
+    const double high = o.h * .62;
+    V3 at = b.At(0, .40, 0);
+    for (int k = 1; k <= 5; ++k) { const double y = .40 + (high - .40) * k / 5; const V3 to = b.At(.05 * std::sin(k * .7), y, .03 * k / 5.0); Tube(s, at, to, .034 - .003 * k, .032 - .003 * k, 7); at = to; }
+    const int n = 9 + r.Int(4);
+    for (int k = 0; k < n; ++k) {
+      const double a = 2 * kPi * k / n + r.Range(-.2, .2), up = r.Range(.10, .75), len = r.Range(.42, .60);
+      const double out = std::cos(up), lift = std::sin(up);
+      V3 p0 = at;
+      double w0 = .012;
+      for (int j = 1; j <= 4; ++j) { // each hangs over with its own weight
+        const double f = len * j / 4, sag = 1.35 * f * f, x = std::min(f * out, u + .06), w1 = j == 4 ? .004 : .052 - .008 * std::abs(j - 2);
+        const V3 q = Add(Add(at, b.Dir(std::cos(a), 0, std::sin(a)), x), V3{0, f * lift - sag, 0});
+        const V3 side = b.Dir(-std::sin(a), 0, std::cos(a));
+        Sheet(l, {Add(p0, side, -w0), Add(p0, side, w0), Add(q, side, w1), Add(q, side, -w1)});
+        p0 = q;
+        w0 = w1;
+      }
+    }
+  }
+  void Towel(const Base& q, double w, double deep, double h) {
+    static const Tint all[] = {{.86f, .84f, .78f}, {.80f, .82f, .80f}, {.46f, .58f, .56f}, {.74f, .62f, .44f}};
+    const Tint tone = r.Chance(.6) ? all[r.Int(4)] : d.cloth;
+    Writer c = Of(Surface::Cloth, tone, r.Range(.85, 1));
+    const int n = std::max(1, static_cast<int>(h / .035));
+    for (int k = 0; k < n; ++k) { const double in = r.Range(0, .012); Soft(c, q, -w / 2 + in, k * .035, -deep / 2 + in, w / 2 - in, k * .035 + .033, deep / 2, .012); }
+  }
+  void Shelf() {
+    Writer m = Of(Surface::Gloss, kPale, .92);
+    for (double x : {-1.0, 1.0}) for (double z : {-1.0, 1.0}) Bar(m, b, x * (u - .02) - .015, 0, z * (v - .02) - .015, x * (u - .02) + .015, o.h, z * (v - .02) + .015, true, 4);
+    for (int k = 0; k < 4; ++k) {
+      const double y = .16 + k * (o.h - .22) / 3;
+      Bar(m, b, -u + .005, y, -v + .005, u - .005, y + .022, v - .005, false, 0);
+      if (k == 3) continue;
+      for (int i = 0; i < 3; ++i) { const double x = -u + o.w * (i + .5) / 3, h = r.Range(.07, .30); if (r.Chance(.62)) Towel(b.On(x, y + .022, 0), o.w / 3 - .05, o.d - .08, h); }
+    }
+  }
+  void Basket() { // for what was used
+    Writer m = Of(Surface::Gloss, kSteel, .9), c = Of(Surface::Cloth, {.58f, .57f, .50f});
+    for (double x : {-1.0, 1.0}) for (double z : {-1.0, 1.0}) { Tube(m, b.At(x * (u - .03), .06, z * (v - .03)), b.At(x * (u - .03), o.h, z * (v - .03)), .012, .012, 6); Ball(m, b.At(x * (u - .03), .035, z * (v - .03)), .034, 8, 5); }
+    for (double y : {.14, o.h}) for (double s : {-1.0, 1.0}) { Tube(m, b.At(-u + .03, y, s * (v - .03)), b.At(u - .03, y, s * (v - .03)), .012, .012, 6); Tube(m, b.At(s * (u - .03), y, -v + .03), b.At(s * (u - .03), y, v - .03), .012, .012, 6); }
+    Bar(c, b, -u + .04, .15, -v + .04, u - .04, o.h - .03, v - .04, true, 0);
+    for (int k = 0; k < 4; ++k) { const double x = r.Range(-.10, .10), z = r.Range(-.10, .10), a = r.Range(0, 3); Towel(b.On(x, o.h - .04 + k * .012, z).Turned(a), .34, .26, .06); }
+  }
+  void Perch() { // it looks out over the water; at its back the wall
+    Writer m = Of(Surface::Gloss, kPale, .95);
+    const double seat = 1.36, top = o.h;
+    for (double s : {-1.0, 1.0}) {
+      const double x = s * (u - .05), x1 = s * (u - .14);
+      Tube(m, b.At(x, 0, -v + .05), b.At(x1, seat, -.12), .024, .024, 8);
+      Tube(m, b.At(x, 0, v - .05), b.At(x1, top, .30), .024, .024, 8);
+      Tube(m, b.At(x1, seat + .22, -.12), b.At(x1, seat + .24, .27), .018, .018, 8);
+      Tube(m, b.At(x1, seat, -.12), b.At(x1, seat + .22, -.12), .018, .018, 8);
+    }
+    for (int k = 1; k < 5; ++k) { const double y = k * .27, f = y / seat, x = (u - .05) + (.05 - .14) * f, z = (-v + .05) + (-.12 + v - .05) * f; Bar(m, b, -x, y - .012, z - .035, x, y + .012, z + .035, false, 0); }
+    Slats(-u + .10, u - .10, -.16, .28, seat, 4, {.62f, .48f, .32f});
+    Writer w = Of(Surface::Wood, {.62f, .48f, .32f});
+    for (int k = 0; k < 3; ++k) { const double y = seat + .20 + k * .13; Bar(w, b, -u + .13, y, .262, u - .13, y + .09, .285, false, 0); }
+    if (r.Chance(.5)) { const double x = r.Range(-.1, .1); Towel(b.On(x, seat + .028, .05), .40, .26, .05); }
+  }
+  void Float() { // drifting, with nobody holding on to it
+    static const Tint all[] = {{.10f, .30f, .52f}, {.72f, .58f, .16f}, {.58f, .16f, .12f}, {.80f, .78f, .72f}};
+    const Tint tone = all[r.Int(4)];
+    Writer c = Of(Surface::Plaster, tone, r.Range(.85, 1));
+    b.o.y = pools::kWater - .015;
+    Soft(c, b.Tip(r.Range(-.05, .05)), -u, 0, -v, u, .045, v, .012);
+  }
 };
+/** A lifebelt on its hook. */
+void Belt(Piece& p, const Base& b, Tint t) {
+  Writer c = W(p, Surface::Gloss), e = W(p, Surface::Gloss), k = W(p, Surface::Gloss);
+  Paint(c, t);
+  Paint(e, kPale);
+  Paint(k, kSteel);
+  constexpr int round = 20, about = 8;
+  const double R = .25, tube = .055;
+  for (int i = 0; i < round; ++i) for (int j = 0; j < about; ++j) {
+    const auto At = [&](int a, int q, V3& n) { const double x = 2 * kPi * a / round, y = 2 * kPi * q / about; n = b.Dir(std::cos(x) * std::cos(y), std::sin(x) * std::cos(y), std::sin(y)); return b.At(std::cos(x) * (R + tube * std::cos(y)), std::sin(x) * (R + tube * std::cos(y)), tube + .012 + tube * std::sin(y)); };
+    V3 q[4], n[4];
+    for (int s = 0; s < 4; ++s) q[s] = At(i + (s == 1 || s == 2), j + (s > 1), n[s]);
+    Writer& w = i % 5 == 0 ? e : c;
+    for (int s = 0; s < 4; ++s) w.Push(q[s], n[s], (i + (s == 1 || s == 2)) * .1, (j + (s > 1)) * .06);
+    w.Close(q[0], q[1], q[2], Norm(Add(Add(n[0], n[1]), Add(n[2], n[3]))));
+  }
+  Tube(k, b.At(0, .20, 0), b.At(0, .20, .15), .010, .010, 6);
+  Tube(k, b.At(0, .20, .15), b.At(0, .235, .16), .010, .010, 6);
+}
+/** A long pole with a net at its end, for what falls into the water; it hangs level. */
+void Net(Piece& p, const Base& b, double w) {
+  Writer m = W(p, Surface::Gloss), c = W(p, Surface::Cloth);
+  Paint(m, {.62f, .64f, .62f});
+  Paint(c, {.18f, .28f, .32f});
+  Tube(m, b.At(-w / 2, 0, .07), b.At(w / 2 - .34, 0, .07), .013, .013, 8);
+  for (double x : {-w * .32, w * .18}) { Bar(m, b, x - .012, -.03, 0, x + .012, -.014, .085, false, 16); Bar(m, b, x - .012, -.014, .078, x + .012, .012, .086, false, 0); }
+  V3 last = b.At(w / 2 - .34, 0, .07);
+  std::vector<V3> rim;
+  for (int k = 0; k <= 12; ++k) { const double a = kPi + 2 * kPi * k / 12; const V3 q = b.At(w / 2 - .17 + .17 * std::cos(a), .13 * std::sin(a), .07); if (k) Tube(m, last, q, .008, .008, 6); last = q; if (k < 12) rim.push_back(q); }
+  const V3 deep = b.At(w / 2 - .17, -.05, .025);
+  for (size_t k = 0; k < rim.size(); ++k) { const V3 a = rim[k], q = rim[(k + 1) % rim.size()]; Sheet(c, {a, q, deep, deep}); }
+}
+/** What hangs on the walls of the baths, and what water and time have done to them. */
+void OnTheWall(Piece& p, const Level& L, int side, const Look& look, const std::vector<WallHole>& holes, const std::vector<int>& props) {
+  const plan::Side& s = L.map.sides[static_cast<size_t>(side)];
+  const plan::Shape& o = L.map.shapes[static_cast<size_t>(s.shape)];
+  if (s.y0 > 0 || o.kind == pools::Doorway || o.kind == pools::Folded || o.kind == pools::WayOut || o.kind == pools::Island || o.kind == pools::Step || o.kind == pools::Basin) return;
+  WallSpace w(L.map, side);
+  if (w.l < .8) return;
+  Rng r(Hash(static_cast<uint32_t>(side), 7, 731));
+  const Decor& d = DecorOf(L, o.zone);
+  const double floor = L.floor[static_cast<size_t>(s.shape)];
+  const bool wet = floor < pools::kWater, dark = o.kind == pools::Dark || o.kind == pools::Source, tiled = look.wall.courses.back().s == Surface::PoolTile;
+  for (const WallHole& h : holes) w.Take(w.Spot((h.t0 + h.t1) / 2), (h.t1 - h.t0) / 2 + .12, h.y0 - .10, h.y1 + .1);
+  w.TakeThings(props);
+  Wear age;
+  age.damp = wet ? .42 : .30;
+  age.cracks = .20;
+  age.strong = .34;
+  if (tiled) { age.gaps = .09; age.gap[0] = age.gap[1] = kSheetTiles; age.bare = {.86f, .82f, .74f}; age.from = .35; age.to = std::min(2.5, w.high - .4); }
+  AgeWall(p, w, r, age);
+  Gaps(p, w, r, age);
+  if (dark) return;
+  const bool way = o.kind == pools::Walk || o.kind == pools::Ring;
+  static const Tint cork{.44f, .32f, .19f};
+  double t = 0;
+  for (int k = std::max(1, static_cast<int>(w.l / (wet ? 4.2 : 2.4))); k > 0; --k) {
+    if (r.Chance(way ? .45 : .30)) continue;
+    const double x = r();
+    if (x < .16) { if (w.Find(r, .62, .98, 1.72, &t)) Belt(p, w.At(t, 1.35), r.Chance(.6) ? Tint{.70f, .16f, .10f} : d.cloth); }
+    else if (x < .30) { const double size = SheetMetres(kSheetNoRunning); if (w.Find(r, size, 1.45, 1.45 + size, &t)) Leaflet(p, w.At(t, 1.45 + size / 2, .004), r.Chance(.6) ? kSheetNoRunning : kSheetWet); }
+    else if (x < .38) { if (wet && w.Find(r, .5, 1.5, 2.0, &t)) Leaflet(p, w.At(t, 1.75, .004), kSheetDeep, .5); }
+    else if (x < .52) { const double vw = r.Range(.5, .9), y = w.high - .42; if (w.Find(r, vw + .1, y - .2, y + .2, &t)) Vent(p, w.At(t, y), vw, .28, Near(d.tile, .82)); }
+    else if (x < .62) { if (w.Find(r, .14, pools::kWater, w.high - .10, &t)) { Base f = w.Foot(t, 0); f.o.y = std::max(floor, pools::kWater - kDip); Riser(p, f, w.high - .02 - f.o.y, .034, Near(d.tile, .90)); } }
+    else if (x < .72) { const double nw = r.Range(2.0, 2.7); if (w.Find(r, nw + .1, 1.42, 1.80, &t)) Net(p, w.At(t, 1.62), nw); }
+    else if (wet) continue;
+    else if (x < .84) { const double hw = r.Range(.8, 1.7); if (w.Find(r, hw + .1, .74, 1.62, &t)) Hooks(p, w.At(t, 1.48), hw, Near(d.line, 1.6), .28, r); }
+    else if (x < .90) { if (w.Find(r, 1.1, 1.22, 1.98, &t)) NoticeBoard(p, w.At(t, 1.60), 1.0, .68, Near(d.line, 1.4), cork, r, {kSheetNotice, kSheetNote, kSheetHours, kSheetRules, kSheetMenu, kSheetCard}); }
+    else if (x < .95) { if (w.Find(r, .32, 0, 1.5, &t)) { Broom(p, w.Foot(t, 0), {.52f, .42f, .28f}); if (w.Find(r, .32, 0, .34, &t)) Bucket(p, w.Foot(t, .02), d.cloth); } }
+    else if (w.Find(r, .72, .95, 1.85, &t)) BlindMirror(p, w.At(t, 1.42), .55, .75, kSteel);
+  }
+}
+/** Where dry floors let the water go: small gratings, and a mark round each. */
+void Drains(Piece& p, const Level& L, int shape) {
+  const plan::Shape& s = L.map.shapes[static_cast<size_t>(shape)];
+  if (s.kind != pools::Dry && s.kind != pools::Deck) return;
+  P2 lo{1e9, 1e9}, hi{-1e9, -1e9};
+  for (P2 q : s.p) { lo = {std::min(lo.x, q.x), std::min(lo.z, q.z)}; hi = {std::max(hi.x, q.x), std::max(hi.z, q.z)}; }
+  Rng r(Hash(static_cast<uint32_t>(shape), 3, 733));
+  const double turn = s.zone >= 0 ? L.zones[static_cast<size_t>(s.zone)].turn : 0;
+  for (int k = 1 + static_cast<int>(plan::Area(s.p) / 24); k > 0; --k) {
+    const double x = r.Range(lo.x, hi.x), z = r.Range(lo.z, hi.z), out = r.Range(.22, .36);
+    if (L.map.TopAt({x, z}) != shape || L.map.Clear({x, z}, .6) < .4) continue;
+    const Base b = Standing(x, z, turn);
+    Mark(p, kStainRing, {x, 0, z}, b.Dir(out, 0, 0), b.Dir(0, 0, out), {0, 1, 0}, .5);
+    Writer m = W(p, Surface::Gloss), g = W(p, Surface::Louvre);
+    Paint(m, kSteel, .8);
+    Paint(g, {.26f, .28f, .28f});
+    Bar(m, b, -.085, 0, -.085, .085, .008, .085, false, 4);
+    Face(g, {b.At(-.07, .0085, -.07), b.At(.07, .0085, -.07), b.At(.07, .0085, .07), b.At(-.07, .0085, .07)}, {0, 1, 0}, {0, 0, .14, 0, .14, .14, 0, .14}, {1, 1, 1, 1});
+  }
+}
 void Furnish(ChunkBuild& out, const Level& L, const plan::Prop& o) {
   const double floor = L.floor[static_cast<size_t>(o.shape)];
   Maker m(out.main, o, DecorOf(L, L.map.shapes[static_cast<size_t>(o.shape)].zone), floor);
   switch (static_cast<Thing>(o.kind)) {
-    case Thing::Bench: m.Bench(); break;
+    case Thing::Bench: {
+      m.Bench();
+      const double x = m.r.Range(-.5, .5) * o.w, at = std::max(-o.w / 2 + .22, std::min(o.w / 2 - .22, x));
+      if (m.r.Chance(.35)) m.Towel(m.b.On(at, .428, 0), .36, .30, .10);
+      break;
+    }
+    case Thing::Palm: m.Palm(); break;
+    case Thing::Shelf: m.Shelf(); break;
+    case Thing::Basket: m.Basket(); break;
+    case Thing::Perch: m.Perch(); break;
+    case Thing::Board: m.Float(); return;
     case Thing::Lounger: m.Lounger(); break;
     case Thing::Chair: m.Chair(); break;
     case Thing::Stack: m.Stack(); break;
@@ -516,7 +741,7 @@ void Furnish(ChunkBuild& out, const Level& L, const plan::Prop& o) {
     case Thing::Locker: m.Locker(); break;
   }
   const size_t from = out.solid.size();
-  ThingSolid(out, o, o.kind == static_cast<int>(Thing::Bin));
+  ThingSolid(out, o, o.kind == static_cast<int>(Thing::Bin) || o.kind == static_cast<int>(Thing::Palm));
   for (size_t k = from; k < out.solid.size(); ++k) { out.solid[k].y0 += floor; out.solid[k].y1 += floor; }
 }
 
@@ -539,6 +764,12 @@ ChunkBuild BuildPoolsChunk(const Level& L, int chunk) {
     const double turn = s.kind == pools::Folded ? 0 : L.zones[static_cast<size_t>(s.zone)].turn;
     LayFlat(out.main, L.map, k, s.kind == pools::Folded, f.floor, f.ceiling, turn, nullptr, floor >= pools::kWater ? floor : kNoFloor);
     if (floor < pools::kWater) LayWater(out.main, L, k, room, f);
+    else if (s.kind == pools::Dry || s.kind == pools::Deck || s.kind == pools::Walk) {
+      AgeFloor(out.main, L.map, k, 26, .30);
+      Drains(out.main, L, k);
+      if (s.kind != pools::Walk) Litter(out.main, L.map, k, 34, {kSheetNote, kSheetReceipt, kSheetCard, kSheetCrumpled, kSheetTag}, 732);
+    }
+    if (s.kind != pools::Folded && s.kind != pools::Doorway && k == room) AgeCeiling(out.main, L.map, k, 34, .36);
     tag.To(room);
   }
   for (int k : c.sides) {
@@ -557,6 +788,9 @@ ChunkBuild BuildPoolsChunk(const Level& L, int chunk) {
     DressWall(out, L.map, k, f.wall, HolesOf(L, s), L.map.shapes[static_cast<size_t>(s.shape)].kind == pools::Folded);
     // the light the water throws at it fades on the way up
     for (int e = 0; e < 2; ++e) { Buffer& b = out.main.surf[static_cast<size_t>(e ? Surface::Mosaic : Surface::PoolTile)]; for (size_t v = from[e]; v < b.Verts(); ++v) b.col[v * 4 + 3] = static_cast<float>(f.shimmer * std::min(1.0, std::max(.25, 1 - .3 * (b.pos[v * 3 + 1] - pools::kWater)))); }
+    // under it the wall goes on down to the bed
+    if (s.y0 <= 0 && floor < pools::kWater) SunkWall(out.main, L, s);
+    OnTheWall(out.main, L, k, f, HolesOf(L, s), c.props);
     tag.To(room);
   }
   for (int k : d.columns) { ColumnPiece(out, L, L.columns[static_cast<size_t>(k)]); tag.To(RoomOf(L, L.columns[static_cast<size_t>(k)].shape)); }

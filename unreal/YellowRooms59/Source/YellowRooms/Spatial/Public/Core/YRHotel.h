@@ -19,7 +19,7 @@ namespace yr {
 namespace hotel {
 
 enum Kind : int { Hall, Back, Guest, Bath, Staff, Odd, Lounge, Dining, Ball, Doorway, Folded, WayOut };
-enum class Thing : int { Bed, Nightstand, Wardrobe, Desk, Chair, Armchair, Sofa, Table, RoundTable, Rug, Tub, Basin, Toilet, Linen, Trolley, Plant, Phonograph, Counter, Column, Radiator };
+enum class Thing : int { Bed, Nightstand, Wardrobe, Desk, Chair, Armchair, Sofa, Table, RoundTable, Rug, Tub, Basin, Toilet, Linen, Trolley, Plant, Phonograph, Counter, Column, Radiator, Dresser, Floorlamp, SideTable, Trunk, Screen, Sideboard, Bookcase, Basket, Ironing, Console, Cartons };
 
 struct V3 { double x = 0, y = 0, z = 0; };
 

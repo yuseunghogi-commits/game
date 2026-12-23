@@ -106,6 +106,8 @@ enum class Surface : uint8_t {
   MossBed,        // ground with nothing but moss on it
   LimeWall,       // white concrete under old limewash
   Drape,          // curtains: coarse linen; vertex colour alpha = how much light comes through from behind
+  // Every later level
+  Paper,          // what was printed or written, and gaps in walls, and nothing round them: UV0 picks from an 8 x 4 sheet
   Count
 };
 constexpr int kSurfaces = static_cast<int>(Surface::Count);
@@ -174,12 +176,22 @@ constexpr int kPaneBare = 7; // nothing drawn before it
 constexpr int kWayCols = 2, kWayRows = 9, kWayTwins = 16, kWaySwings = 17; // the names of the streets come first
 constexpr double kWayAspect = 4;
 
+/** Cells of the Paper sheet, and how large each one is as a whole (SheetMetres). */
+constexpr int kSheetCols = 8, kSheetRows = 4;
+constexpr int kSheetNotice = 0, kSheetNote = 1, kSheetCalendar = 2, kSheetPlan = 3, kSheetGroup = 4, kSheetDiploma = 5, kSheetHours = 6, kSheetPhoto = 7,
+              kSheetNews = 8, kSheetSpread = 9, kSheetTorn = 10, kSheetTornTall = 11, kSheetBricks = 12, kSheetTiles = 13, kSheetPostcard = 14, kSheetLetter = 15,
+              kSheetMenu = 16, kSheetMind = 17, kSheetNoRunning = 18, kSheetArrow = 19, kSheetWet = 20, kSheetMusic = 21, kSheetMap = 22, kSheetPlant = 23,
+              kSheetMagazine = 24, kSheetShreds = 25, kSheetReceipt = 26, kSheetCard = 27, kSheetTag = 28, kSheetCrumpled = 29, kSheetRules = 30, kSheetDeep = 31;
+double SheetMetres(int cell);
+
 /**
  * What a vertex of moving water carries. UV0: how far each of two sets of ripples has come, over kRippleRepeat, so
  * that whole repeats may be taken off; colour: the way each runs times how high it is, from -1..1 to 0..1; UV1: how
- * light the walls round it are (0..1), and its colour (0 green .. 1 black); its sun is that of any other floor.
+ * light the walls round it are, and its colour (0 clear .. 1 black), each 0..1 times 0.9 and on top of a digit: together
+ * the two digits say which way the tiles of the bed lie, in hundredths of a right angle. Its sun is that of any other floor.
  */
 constexpr double kRippleRepeat = 2.4;
+constexpr int kBedTurns = 100;
 
 /** An axis-aligned collision box (core frame, metres; y up). */
 struct Box { double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0; };

@@ -861,6 +861,56 @@ struct Builder {
     L.boxes.push_back({at, L.houses[house].turn, static_cast<int>(house), shape});
     L.map.props.back().look = static_cast<uint32_t>(L.boxes.size()) - 1;
   }
+  /** Poles along one side of a street, where there is room behind the pavement. `look`: the street, and which pole along it. */
+  void Poles() {
+    for (size_t s = 0; s < L.streets.size(); ++s) {
+      const Street& t = L.streets[s];
+      if (H01(static_cast<int>(s), 64) > .72) continue;
+      const int side = H01(static_cast<int>(s), 65) < .5 ? 1 : -1;
+      double gone = 0, next = 4 + 10 * H01(static_cast<int>(s), 66);
+      uint32_t n = 0;
+      for (size_t k = 0; k + 1 < t.line.size(); ++k) {
+        const P2 e = plan::Unit(t.line[k + 1] - t.line[k]);
+        const double l = plan::Length(t.line[k + 1] - t.line[k]);
+        for (double at = 0; at < l; at += 1.1) {
+          if (gone + at < next) continue;
+          for (double off : {.22, .5, -.30}) {
+            const P2 q = t.line[k] + e * at + plan::Left(e) * (side * (t.w / 2 + kPavement + off));
+            const int o = L.map.FloorAt(q);
+            if (o < 0 || (KindAt(q) != Lawn && KindAt(q) != Pave) || L.map.Clear(q, .5) < .30) continue;
+            if (!Put(Thing::Pole, q, std::atan2(e.z, e.x), .28, .28, kPoleHigh, o)) continue;
+            L.map.props.back().look = static_cast<uint32_t>(s) << 12 | n++;
+            next = gone + at + 27 + 9 * H01(static_cast<int>(s * 97 + k), 67);
+            break;
+          }
+        }
+        gone += l;
+      }
+    }
+  }
+  /** The wires between those that are left. */
+  void Wires() {
+    L.wires.clear();
+    const plan::Prop* last = nullptr;
+    for (const plan::Prop& p : L.map.props) {
+      if (p.kind != static_cast<int>(Thing::Pole)) continue;
+      const P2 a = last ? P2{last->x, last->z} : P2{}, b{p.x, p.z};
+      if (last && last->look >> 12 == p.look >> 12 && plan::Length(b - a) < 60) {
+        const double l = plan::Length(b - a), sag = l * l * .00042;
+        constexpr int n = 9;
+        for (int w = 0; w < 4; ++w) {
+          const double x = w < 3 ? -.72 + .72 * w : .06, y = w == 3 ? 5.9 : w == 1 ? kPoleHigh + .13 : kPoleHigh - .30, more = w == 3 ? 1.5 : 1;
+          const auto End = [&](const plan::Prop& o) { const P2 v = plan::Left(P2{std::cos(o.turn), std::sin(o.turn)}); return P2{o.x, o.z} + v * x; };
+          const P2 from = End(*last), to = End(p);
+          for (int k = 0; k < n; ++k) {
+            const auto At3 = [&](double u) { const P2 q = from + (to - from) * u; return V3{q.x, y - sag * more * 4 * u * (1 - u), q.z}; };
+            L.wires.push_back({At3(static_cast<double>(k) / n), At3((k + 1.0) / n)});
+          }
+        }
+      }
+      last = &p;
+    }
+  }
   void Outside() {
     for (size_t k = 0; k < L.posts.size(); ++k) if (Put(Thing::Signpost, L.posts[k].at, L.posts[k].turn, .12, .12, 2.9, L.posts[k].shape)) L.map.props.back().look = static_cast<uint32_t>(k);
     // letter boxes, and the bins beside them
@@ -882,10 +932,11 @@ struct Builder {
       if (h.garage && H01(static_cast<int>(i), 62) < .62) { const P2 q = At(h, h.garageU, -h.d / 2 - 3.1); Put(Thing::Car, q, h.turn + kPi / 2, 4.3, 1.8, 1.45, L.map.FloorAt(q)); }
       for (double u = -h.w / 2 + .7; u < h.w / 2 - .5; u += 1.15) if (std::abs(u - h.doorU) > 1.7 && (!h.garage || std::abs(u - h.garageU) > 2) && Hash(h.look, static_cast<uint32_t>(std::lround(u * 10) + 400), 63) % 100u < 46) Out(Thing::Bush, At(h, u, -h.d / 2 - .62), h.turn, .95, .75, .9);
     }
+    Poles();
     // cars left at the kerb
     for (const Street& s : L.streets)
       for (size_t k = 1; k + 1 < s.line.size(); ++k) {
-        if (!r.Chance(.13)) continue;
+        if (!r.Chance(.24)) continue;
         const P2 e = plan::Unit(s.line[k + 1] - s.line[k]);
         const int side = r.Chance(.5) ? 1 : -1;
         const P2 at = s.line[k] + e * 2.2 + plan::Left(e) * (side * (s.w / 2 - 1.05));
@@ -913,7 +964,7 @@ struct Builder {
       const auto Spot = [&](double u0, double u1, double v0, double v1) { const double u = r.Range(u0, u1), v = r.Range(v0, v1); return At(h, u, v); };
       const int trees = r.Int(3);
       for (int k = 0; k < trees; ++k) { const P2 q = Spot(-h.w / 2 - 4, h.w / 2 + 4, h.d / 2 + 2, h.d / 2 + 11); const double high = r.Range(5.5, 9.5), turn = r.Range(0, 6); Out(Thing::Tree, q, turn, .36, .36, high); }
-      const int n = 1 + r.Int(3);
+      const int n = 3 + r.Int(4);
       for (int k = 0; k < n; ++k) {
         const P2 q = Spot(-h.w / 2 - 2, h.w / 2 + 2, h.d / 2 + 1.6, h.d / 2 + 8);
         const double turn = r.Range(0, 2 * kPi);
@@ -952,7 +1003,9 @@ struct Builder {
       switch (o.kind) {
         case Hall:
           if (r.Chance(.45)) Against(Thing::Stair, .95, 2.6, 2.3, s, true);
-          if (r.Chance(.6)) Against(Thing::Shelf, .8, .34, 1.0, s);
+          if (r.Chance(.75)) Against(Thing::Shelf, .8, .34, 1.0, s);
+          if (r.Chance(.4)) Against(Thing::SideTable, .44, .44, .60, s, true);
+          if (r.Chance(.4)) Against(Thing::Pot, .4, .4, 1.0, s, true);
           if (r.Chance(.3)) Against(Thing::Clock, .46, .3, 2.0, s);
           break;
         case Living: {
@@ -963,6 +1016,9 @@ struct Builder {
           if (r.Chance(.7)) Against(Thing::Shelf, 1.1, .36, 1.9, s);
           if (r.Chance(.6)) Against(Thing::Floorlamp, .36, .36, 1.6, s, true);
           if (r.Chance(.5)) Against(Thing::Pot, .4, .4, 1.0, s, true);
+          if (area > 14) Against(Thing::Sideboard, 1.5, .44, .86, s);
+          if (r.Chance(.6)) Against(Thing::SideTable, .46, .46, .60, s, true);
+          if (area > 20) Against(Thing::Shelf, 1.1, .36, 1.9, s);
           break;
         }
         case Kitchen: {
@@ -979,12 +1035,17 @@ struct Builder {
           Against(Thing::Wardrobe, 1.2, .58, 2.0, s);
           if (r.Chance(.6)) Against(Thing::Shelf, .5, .4, .55, s);
           if (r.Chance(.4)) Against(Thing::Chair, .42, .44, .88, s);
+          if (r.Chance(.7)) Against(Thing::Dresser, 1.0, .48, .84, s);
+          if (r.Chance(.35)) Against(Thing::Basket, .46, .40, .60, s, true);
+          if (r.Chance(.3)) Against(Thing::Cartons, .6, .5, .8, s, true);
           break;
         case Bath:
           Against(Thing::Tub, 1.6, .72, .58, s, true);
           Against(Thing::Basin, .55, .45, .88, s);
+          if (r.Chance(.7)) Against(Thing::Basket, .46, .40, .60, s, true);
           break;
         case Store:
+          for (int k = 1 + r.Int(3); k > 0; --k) Against(Thing::Cartons, .7, .5, .95, s, true);
           for (int k = 2 + r.Int(4); k > 0; --k) { const double a = r.Range(.4, .8), h = r.Range(.35, .9); Against(Thing::Box, a, .5, h, s); }
           if (r.Chance(.6)) Against(Thing::Shelf, 1.1, .4, 1.9, s);
           break;
@@ -1064,7 +1125,7 @@ struct Builder {
             const double t = -l / 2 + l * (k + .5) / count, wide = .8 + .5 * (((h.look >> 11) + static_cast<uint32_t>(f)) & 1u);
             const uint32_t x = Hash(h.look, static_cast<uint32_t>(f * 64 + floor * 16 + k), 71);
             ++n;
-            if (x % 100u < (f < 2 ? 12u : 45u)) continue;
+            if (x % 100u < (f < 2 ? 10u : 22u)) continue;
             bool clash = false;
             if (!floor) for (const auto& o : doors) clash = clash || (o.first == f && std::abs(o.second - t) < wide / 2 + (h.garage && std::abs(o.second - h.garageU) < .01 && f == Front ? 1.55 : .72));
             if (clash) continue;
@@ -1161,6 +1222,8 @@ struct Builder {
     for (size_t k = 0; k < L.houses.size(); ++k) { Dressing& d = Of(L.houses[k].at); d.houses.push_back(static_cast<int>(k)); L.houses[k].chunk = static_cast<int>(&d - L.dressing.data()); }
     for (size_t k = 0; k < L.windows.size(); ++k) L.dressing[static_cast<size_t>(L.houses[static_cast<size_t>(L.windows[k].house)].chunk)].windows.push_back(static_cast<int>(k));
     for (size_t k = 0; k < L.openings.size(); ++k) Of((L.openings[k].a + L.openings[k].b) * .5).openings.push_back(static_cast<int>(k));
+    Wires();
+    for (size_t k = 0; k < L.wires.size(); ++k) Of({(L.wires[k].a.x + L.wires[k].b.x) / 2, (L.wires[k].a.z + L.wires[k].b.z) / 2}).wires.push_back(static_cast<int>(k));
     for (size_t k = 0; k < L.fences.size(); ++k) Of((L.fences[k].a + L.fences[k].b) * .5).fences.push_back(static_cast<int>(k));
     for (size_t k = 0; k < L.sheds.size(); ++k) Of(L.sheds[k].at).sheds.push_back(static_cast<int>(k));
     for (size_t k = 0; k < L.posts.size(); ++k) Of(L.posts[k].at).posts.push_back(static_cast<int>(k));
@@ -1192,6 +1255,7 @@ bool Build(Level& level, uint32_t seed) {
   b.Breaks();
   b.Paths();
   b.Insides();
+  for (const Shed& s : level.sheds) b.K.kept.push_back(plan::Oblong(s.at, s.w + .1, s.d + .1, s.turn)); // no gap in a fence leads into a shed
   b.K.Join(Doorway, HighOf(Doorway), [&](const kit::Space& x, const kit::Space& y, const Kit&) { return b.RuleOf(x, y); });
   b.Heights();
   b.TheDoors();

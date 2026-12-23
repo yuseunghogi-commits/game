@@ -24,7 +24,9 @@ constexpr bool Outdoors(int kind) { return kind <= Gap; }
 enum class Thing : int {
   Tree, Bush, Letterbox, Signpost, Streetlamp, Car, Bin, Swing, Washing, Statue, Grill, Porchpost, GardenTable, GardenChair, // outside
   Sofa, Armchair, Tv, Table, Chair, Bed, Shelf, Wardrobe, Cooker, Fridge, Sink, Tub, Basin, Stair, Box, Floorlamp, Pot, Clock,
-  Rail // of a porch
+  Rail, // of a porch
+  Pole, // that carries the wires
+  Dresser, Sideboard, SideTable, Cartons, Basket // inside
 };
 enum class Line : int { Boards, Hedge, Bricks, Wire, Pickets };
 
@@ -72,10 +74,13 @@ struct Board { Shows what = Shows::Street; double turn = 0; int name = 0; };
 struct Post { plan::P2 at; double turn = 0; std::vector<Board> boards; int shape = 0; };
 struct Letterbox { plan::P2 at; double turn = 0; int house = 0; int shape = 0; }; // `turn`: the way its door looks
 
+/** A piece of the wires between two poles. */
+struct WireBit { V3 a, b; };
+
 struct Street { std::vector<plan::P2> line; double w = 6; int name = 0; };
 constexpr int kNames = 16;
 
-struct Dressing { std::vector<int> houses, windows, openings, fences, sheds, posts, boxes; }; // of one chunk
+struct Dressing { std::vector<int> houses, windows, openings, fences, sheds, posts, boxes, wires; }; // of one chunk
 
 struct DoorOut { double x = 0, z = 0, turn = 0; double w = 1.16, h = 2.1; }; // the middle of its sill; it is entered along +turn
 
@@ -97,6 +102,7 @@ struct Level {
   std::vector<Shed> sheds;
   std::vector<Post> posts;
   std::vector<Letterbox> boxes;
+  std::vector<WireBit> wires;
   std::vector<Dressing> dressing;
   std::vector<int> boxOf; // by house: its letter box, -1 for none
   plan::Pose start;
@@ -110,6 +116,7 @@ struct Level {
 
 constexpr double kSide = 700.0;
 constexpr double kSky = 12.0;
+constexpr double kPoleHigh = 7.6;
 double HighOf(int kind);
 /** False when this seed gives no valid level; the caller takes another. */
 bool Build(Level& level, uint32_t seed);

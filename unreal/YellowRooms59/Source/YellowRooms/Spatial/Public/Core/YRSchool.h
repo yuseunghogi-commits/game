@@ -20,7 +20,7 @@ namespace yr {
 namespace school {
 
 enum Kind : int { Hall, Class, Store, Odd, Staff, Clock, Library, Gym, Assembly, Yard, Doorway, Folded, WayOut };
-enum class Thing : int { Desk, SmallDesk, TeacherDesk, Cupboard, Shelf, Bench, Rail, Chair, Table, Horse, Bars, Organ, Stove, Tree, Radiator, Globe, Piled, Trough };
+enum class Thing : int { Desk, SmallDesk, TeacherDesk, Cupboard, Shelf, Bench, Rail, Chair, Table, Horse, Bars, Organ, Stove, Tree, Radiator, Globe, Piled, Trough, Pigeonholes, Easel, Showcase, Stacked, WasteBin, Cartons };
 
 struct V3 { double x = 0, y = 0, z = 0; };
 struct Zone { double turn = 0; int look = 0; };

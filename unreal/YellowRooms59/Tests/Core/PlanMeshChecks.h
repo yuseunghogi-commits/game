@@ -189,6 +189,7 @@ inline void Closed(const Built& all, const std::function<double(int)>& open = nu
     for (int k : chunk.shapes) if (!is || is(k) == Walled::Room) heights.insert(static_cast<int>(std::lround(m.shapes[static_cast<size_t>(k)].height * 1000)));
     std::map<std::pair<int, int>, std::vector<std::pair<int, Tri>>> upright; // by direction and distance of their plane
     for (int s = 0; s < yr::mesh::kSurfaces; ++s) {
+      if (static_cast<Surface>(s) == Surface::Stain) continue; // lies on what is there
       const Buffer& b = c.main.surf[s];
       for (size_t t = 0; t < b.Tris(); ++t) {
         const Tri q = TriAt(b, t);

@@ -80,10 +80,11 @@ namespace
 		case Surface::Waysign: return FLinearColor(0.35f, 0.38f, 0.32f);
 		case Surface::PoolTile: return FLinearColor(0.78f, 0.76f, 0.70f);
 		case Surface::Mosaic: return FLinearColor(0.12f, 0.24f, 0.21f);
-		case Surface::Ripple: return FLinearColor(0.018f, 0.055f, 0.042f);
+		case Surface::Ripple: return FLinearColor(0.12f, 0.34f, 0.31f);
 		case Surface::MossBed: return FLinearColor(0.10f, 0.12f, 0.04f);
 		case Surface::LimeWall: return FLinearColor(0.52f, 0.54f, 0.51f);
 		case Surface::Drape: return FLinearColor(0.27f, 0.36f, 0.28f);
+		case Surface::Paper: return FLinearColor(0.60f, 0.54f, 0.42f);
 		default: return FLinearColor::Gray;
 		}
 	}
@@ -112,7 +113,7 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 		{
 			bComplete = false;
 			// these only darken, or are cut out of, what is behind them: no opaque stand-in
-			if (S == yr::mesh::Surface::Stain || S == yr::mesh::Surface::Moss || S == yr::mesh::Surface::Foliage || S == yr::mesh::Surface::Crown || S == yr::mesh::Surface::Inlay) continue;
+			if (S == yr::mesh::Surface::Stain || S == yr::mesh::Surface::Moss || S == yr::mesh::Surface::Foliage || S == yr::mesh::Surface::Crown || S == yr::mesh::Surface::Inlay || S == yr::mesh::Surface::Paper) continue;
 			if (!Basic) Basic = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 			if (Basic)
 			{

@@ -40,7 +40,7 @@ Image MossBed() {
   const int S = 1024;
   struct Cushion { double x, y, r, shade, warm; };
   std::vector<Cushion> all;
-  for (int k = 0; k < 340; ++k) all.push_back({Hash2(k, 0, 961), Hash2(k, 1, 961), .022 + .062 * std::pow(Hash2(k, 2, 961), 2.2), Hash2(k, 3, 961), Hash2(k, 4, 961)});
+  for (int k = 0; k < 560; ++k) all.push_back({Hash2(k, 0, 961), Hash2(k, 1, 961), .018 + .040 * std::pow(Hash2(k, 2, 961), 2.0), Hash2(k, 3, 961), Hash2(k, 4, 961)});
   constexpr int cells = 8;
   std::vector<std::vector<int>> near(cells * cells);
   for (int k = 0; k < static_cast<int>(all.size()); ++k) for (int j = 0; j < cells; ++j) for (int i = 0; i < cells; ++i)
@@ -52,16 +52,14 @@ Image MossBed() {
       const Cushion& c = all[static_cast<size_t>(k)];
       const double d = std::hypot(Around(wu - c.x), Around(wv - c.y)) / c.r;
       if (d >= 1) continue;
-      const double h = (.35 + .65 * std::min(1.0, c.r / .06)) * std::sqrt(1 - d * d) + .12 * c.shade;
+      const double h = (.35 + .65 * std::min(1.0, c.r / .042)) * std::sqrt(1 - d * d) + .12 * c.shade;
       if (h > high) { high = h; shade = c.shade; warm = c.warm; }
     }
-    // the tips: little stars close together
-    const double tip = std::max(Specks(u, v, 210, .95, .52, 964), .85 * Specks(u + .5 / 210, v + .5 / 210, 210, .9, .46, 965)), fine = Fbm(u, v, 128, 2, 966);
-    double k = .34 + .46 * std::pow(high, .8) + .26 * (tip - .45) + .20 * (fine - .5) + .07 * (shade - .5);
-    k *= .90 + .20 * Fbm(u, v, 4, 2, 967);
+    // the tips: little stars close together. Nothing larger than a cushion: it would be seen again and again from afar
+    const double tip = std::max(Specks(u, v, 300, .95, .52, 964), .85 * Specks(u + .5 / 300, v + .5 / 300, 300, .9, .46, 965)), fine = Fbm(u, v, 128, 2, 966);
+    double k = .47 + .30 * std::pow(high, .8) + .26 * (tip - .45) + .20 * (fine - .5) + .07 * (shade - .5);
     Rgb c = Mix({102, 114, 60}, {140, 143, 76}, .75 * warm + .25 * tip);
-    c = Mix(c, {116, 96, 58}, .55 * Smooth(.66, .82, Fbm(u, v, 7, 3, 968))); // here and there it has dried
-    const double fleck = Specks(u, v, 46, .10, .13, 969); // spores on their stalks, seen from above
+    const double fleck = Specks(u, v, 66, .10, .13, 969); // spores on their stalks, seen from above
     c = Mix(c, {158, 106, 54}, .7 * fleck);
     r = c.r * k * 1.35; g = c.g * k * 1.35; b = c.b * k * 1.35;
   });

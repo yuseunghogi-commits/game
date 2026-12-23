@@ -1,6 +1,6 @@
 #include "Mesh/YRMallMesh.h"
 
-#include "YRPlanMeshParts.h"
+#include "YRFurniture.h"
 
 namespace yr {
 namespace mesh {
@@ -16,7 +16,7 @@ using plan::Poly;
 namespace {
 
 // ------------------------------------------------------------------ colours
-constexpr Tint kWhite{.88f, .86f, .80f}, kPaper{.90f, .87f, .78f}, kIron{.090f, .095f, .10f}, kSteel{.52f, .53f, .52f}, kRust{.30f, .16f, .085f}, kLeaf{.62f, .78f, .42f}, kDry{.60f, .47f, .28f}, kMould{.17f, .19f, .13f};
+constexpr Tint kPaint{.88f, .86f, .80f}, kPaper{.90f, .87f, .78f}, kIron{.090f, .095f, .10f}, kSteel{.52f, .53f, .52f}, kRust{.30f, .16f, .085f}, kLeaf{.62f, .78f, .42f}, kDry{.60f, .47f, .28f}, kMould{.17f, .19f, .13f};
 constexpr float kOne[4] = {1, 1, 1, 1};
 
 /** What a quarter was fitted out in: floor, the band along it, walls, what frames things, and the shade its frames have. */
@@ -178,9 +178,9 @@ Finish FinishOf(const Level& L, int shape, int age) {
   w.band = .5;
   w.skirt = .13;
   w.trim = Aged(d.trim, age);
-  w.top = Aged(kWhite, age);
+  w.top = Aged(kPaint, age);
   f.under = {Surface::Terrazzo, Aged(d.floor, age)};
-  f.over = {Surface::Panels, Aged(kWhite, age)};
+  f.over = {Surface::Panels, Aged(kPaint, age)};
   f.tiles = true;
   const auto Staff = [&] {
     static const Tint low[] = {{.36f, .45f, .40f}, {.42f, .44f, .46f}, {.50f, .42f, .32f}};
@@ -194,11 +194,21 @@ Finish FinishOf(const Level& L, int shape, int age) {
     f.tiles = false;
   };
   switch (s.kind) {
-    case mall::Walk: w.cornice = .16; w.band = 2.86; w.lowT = Aged(Near(d.wall, .93), age); break;
-    case mall::Ring: w.cornice = .22; f.over = {Surface::Plaster, Aged(kWhite, age)}; f.tiles = false; w.band = 2.86; break;
-    case mall::Well: w.low = Surface::Terrazzo; w.lowT = Aged(Near(d.edge, 1.35), age); w.band = 1.15; w.cornice = .26; f.over = {Surface::Plaster, Aged(kWhite, age)}; f.tiles = false; break;
-    case mall::Patio: w.low = Surface::Terrazzo; w.lowT = Aged(Near(d.edge, 1.3), age); w.band = .9; w.cornice = .22; f.over = {Surface::Plaster, Aged(kWhite, age)}; f.tiles = false; break;
-    case mall::Gate: w.low = w.mid = Surface::Terrazzo; w.lowT = w.midT = Aged(Near(d.edge, 1.35), age); w.skirt = 0; f.under = {Surface::Terrazzo, Aged(d.edge, age)}; f.over = {Surface::Plaster, Aged(kWhite, age)}; f.tiles = false; break;
+    case mall::Walk: // each quarter had its own idea of what a wall can take
+      w.cornice = .16;
+      w.lowT = Aged(Near(d.wall, .93), age);
+      switch (s.zone < 0 ? 0 : L.zones[static_cast<size_t>(s.zone)].look % 5) {
+        case 0: w.low = Surface::Terrazzo; w.lowT = Aged(Near(d.edge, 1.5), age); w.band = .92; w.rail = .05; break;
+        case 1: w.low = Surface::Tile; w.lowT = Aged(Near(d.edge, 1.9), age); w.band = 1.35; w.rail = .04; break;
+        case 2: w.lowT = Aged(Near(d.edge, 1.55), age); w.band = 1.10; w.rail = .06; break;
+        case 3: w.low = Surface::Panelling; w.lowT = Aged({.46f, .30f, .18f}, age); w.band = kPanelHigh; w.rail = .045; break;
+        default: w.band = 2.86; break;
+      }
+      break;
+    case mall::Ring: w.cornice = .22; f.over = {Surface::Plaster, Aged(kPaint, age)}; f.tiles = false; w.band = 2.86; break;
+    case mall::Well: w.low = Surface::Terrazzo; w.lowT = Aged(Near(d.edge, 1.35), age); w.band = 1.15; w.cornice = .26; f.over = {Surface::Plaster, Aged(kPaint, age)}; f.tiles = false; break;
+    case mall::Patio: w.low = Surface::Terrazzo; w.lowT = Aged(Near(d.edge, 1.3), age); w.band = .9; w.cornice = .22; f.over = {Surface::Plaster, Aged(kPaint, age)}; f.tiles = false; break;
+    case mall::Gate: w.low = w.mid = Surface::Terrazzo; w.lowT = w.midT = Aged(Near(d.edge, 1.35), age); w.skirt = 0; f.under = {Surface::Terrazzo, Aged(d.edge, age)}; f.over = {Surface::Plaster, Aged(kPaint, age)}; f.tiles = false; break;
     case mall::Back: case mall::Stock: case mall::Folded: Staff(); break;
     case mall::WayOut:
       w.low = w.mid = Surface::Plaster; w.lowT = w.midT = {.26f, .27f, .26f}; w.skirt = 0; // the same at every age
@@ -209,7 +219,7 @@ Finish FinishOf(const Level& L, int shape, int age) {
       if (Narrow(s)) { Staff(); w.lowT = w.midT; break; }
       w.lowT = w.midT = Aged(Near(d.wall, .9), age);
       f.under = {Surface::Terrazzo, Aged(d.edge, age)};
-      f.over = {Surface::Plaster, Aged(kWhite, age)};
+      f.over = {Surface::Plaster, Aged(kPaint, age)};
       f.tiles = false;
       break;
     case mall::Market: w.low = Surface::Tile; w.lowT = Aged({.86f, .88f, .84f}, age); w.band = 1.6; w.rail = .05; w.trim = Aged({.24f, .42f, .30f}, age); f.under = {Surface::Terrazzo, Aged({.92f, .92f, .88f}, age)}; break;
@@ -355,7 +365,7 @@ void SignPiece(Piece& p, const Site& s, const mall::Sign& o) {
   Writer m = W(p, Surface::Gloss);
   if (age >= 2 && h < .16) { // gone: its brackets are left, and the wall is paler there
     Writer w = W(p, Surface::Plaster);
-    Paint(w, Near(kWhite, .92));
+    Paint(w, Near(kPaint, .92));
     Face(w, {b.At(-half, -kSignHigh / 2, .003), b.At(half, -kSignHigh / 2, .003), b.At(half, kSignHigh / 2, .003), b.At(-half, kSignHigh / 2, .003)}, b.z, {0, 0, o.w, 0, o.w, -.4, 0, -.4}, kOne);
     Paint(m, kRust);
     for (double x : {-.7, .7}) Bar(m, b, x * half - .02, -.12, 0, x * half + .02, .12, .06, true, 16);
@@ -465,7 +475,7 @@ void SkyPiece(Piece& p, const Site& s, const mall::Sky& o) {
   const Poly q = HoleOf(o);
   const bool day = s.age == 3;
   Writer c = W(p, o.hole ? Surface::ConcreteCeiling : Surface::Plaster), g = W(p, Surface::WindowGlass);
-  Paint(c, Aged(o.hole ? Tint{.60f, .57f, .50f} : kWhite, s.age));
+  Paint(c, Aged(o.hole ? Tint{.60f, .57f, .50f} : kPaint, s.age));
   for (size_t k = 0; k < q.size(); ++k) {
     const P2 a = q[k], b = q[(k + 1) % q.size()], e = plan::Unit(b - a), in = plan::Left(e);
     Face(c, {V3{a.x, y, a.z}, V3{b.x, y, b.z}, V3{b.x, top, b.z}, V3{a.x, top, a.z}}, {in.x, 0, in.z}, {0, -y, plan::Length(b - a), -y, plan::Length(b - a), -top, 0, -top}, {1, 1, .8f, .8f});
@@ -546,7 +556,7 @@ void MissingPanels(Piece& p, const Site& s, int shape, const std::vector<Poly>& 
     if (Hash01(i, j, 133) < .3) { // it hangs by one edge
       const double a = .9 + .6 * Hash01(i, j, 134), l = .57;
       Writer w = W(p, Surface::Panels);
-      Paint(w, Aged(kWhite, s.age, .2));
+      Paint(w, Aged(kPaint, s.age, .2));
       const Base e = b.On(0, -.01, -.285).Turned((Hash01(i, j, 135) - .5) * .1);
       Sheet(w, {e.At(-.285, 0, 0), e.At(.285, 0, 0), e.At(.285, -l * std::sin(a), l * std::cos(a)), e.At(-.285, -l * std::sin(a), l * std::cos(a))});
     }
@@ -645,7 +655,7 @@ void Litter(Piece& p, const Site& s, int shape) {
     Bush(p, {q.x, 0, q.z}, .20 + .34 * h, 2, h > .7 ? kLeafFern : kLeafGrass, Near(kLeaf, .8 + .4 * h), a, .3);
   });
 }
-void Wear(Piece& p, const Site& s, int side) {
+void Stains(Piece& p, const Site& s, int side) {
   const plan::Side& w = s.L.map.sides[static_cast<size_t>(side)];
   const plan::Shape& o = s.L.map.shapes[static_cast<size_t>(w.shape)];
   const double l = plan::Length(w.b - w.a);
@@ -673,6 +683,175 @@ void Wear(Piece& p, const Site& s, int side) {
   }
 }
 
+/** Goods on a shelf, seen from the front at `z`; `row` of their sheet, -1 for any of them, -2 for books. */
+void Goods(Piece& p, const Base& q, double x0, double x1, double y, double high, double z, int row, int age, Rng& r) {
+  constexpr double kFull[4] = {.97, .80, .22, .06};
+  const double luck = r(), from = r.Range(0, 1.2), tone = r.Range(.86, 1.05);
+  const int other = r.Int(kGoodsRows);
+  if (luck > kFull[age]) return;
+  Writer w = W(p, row == -2 ? Surface::Books : Surface::Goods);
+  Paint(w, Aged({.96f, .94f, .90f}, age), tone);
+  if (row == -1) row = other;
+  const double h = std::min(high, .295), v1 = (row == -2 ? other + 1 : row + 1) * .3, v0 = v1 - h, l = x1 - x0;
+  Face(w, {q.At(x0, y, z), q.At(x1, y, z), q.At(x1, y + h, z), q.At(x0, y + h, z)}, q.z, {from, v1, from + l, v1, from + l, v0, from, v0}, {.80f, .80f, 1, 1});
+  // a top, so that it is not a picture
+  if (row != -2) Face(w, {q.At(x0, y + h * .74, z), q.At(x1, y + h * .74, z), q.At(x1, y + h * .74, z - .12), q.At(x0, y + h * .74, z - .12)}, {0, 1, 0}, {from, v1 - .06, from + l, v1 - .06, from + l, v1 - .10, from, v1 - .10}, {.5f, .5f, .3f, .3f});
+}
+
+// ------------------------------------------------------------------ on the walls
+constexpr Tint kWares[] = {{.52f, .20f, .20f}, {.20f, .28f, .42f}, {.66f, .60f, .46f}, {.24f, .36f, .28f}, {.72f, .70f, .66f}, {.16f, .15f, .17f}, {.62f, .42f, .22f}};
+/** A shirt on its hanger, flat against what is behind it; `b` at the hook. */
+void Garment(Piece& p, const Base& b, double l, Tint t) {
+  Writer c = W(p, Surface::Cloth), m = W(p, Surface::Gloss);
+  Paint(m, kSteel);
+  Tube(m, b.At(0, 0, .02), b.At(0, -.07, .02), .004, .004, 4);
+  Paint(c, t);
+  Soft(c, b, -.19, -.08 - l, .004, .19, -.075, .055, .024);
+  for (double e : {-1.0, 1.0}) { const Base q = b.On(e * .165, -.085, .004).Roll(e * .30); Soft(c, q, -.055, -.44, 0, .055, 0, .045, .02); }
+}
+/** A board on the wall of a shop with grooves for hooks and shelves, and what is sold on it. `b` in the middle of its foot, on the floor. */
+void ShopWall(Piece& p, const Base& b, double w, double y0, double y1, Trade trade, Tint t, int age, Rng& r) {
+  Writer g = W(p, Surface::Gloss), k = W(p, Surface::HoleDark), m = W(p, Surface::Gloss);
+  const double u = w / 2;
+  Paint(g, Aged(t, age), r.Range(.92, 1.05));
+  Bar(g, b, -u, y0, 0, u, y1, .022, true, 16);
+  for (double y = y0 + .14; y < y1 - .05; y += .16) Face(k, {b.At(-u + .004, y, .0226), b.At(u - .004, y, .0226), b.At(u - .004, y + .010, .0226), b.At(-u + .004, y + .010, .0226)}, b.z, {-u, -y, u, -y, u, -y - .01, -u, -y - .01}, {1, 1, 1, 1});
+  const auto Ledge = [&](double y, double deep) {
+    Paint(m, Aged({.80f, .79f, .74f}, age));
+    Bar(m, b, -u + .02, y - .018, .022, u - .02, y, .022 + deep, false, 16);
+    for (double e : {-1.0, 1.0}) Bar(m, b, e * (u - .12) - .006, y - .09, .022, e * (u - .12) + .006, y - .018, .022 + deep * .7, true, 8 | 16);
+  };
+  if (trade == Trade::Clothes) {
+    constexpr double kHung[4] = {.95, .8, .35, .12};
+    const int n = static_cast<int>((w - .2) / .46);
+    for (int row = 0; row < 2; ++row) for (int i = 0; i < n; ++i) {
+      const double x = -u + .10 + (w - .2) * (i + .5) / n, y = y1 - .10 - row * .98, luck = r(), l = r.Range(.56, .74);
+      const int what = r.Int(7);
+      if (luck > kHung[age] || y - l - .1 < y0) continue;
+      Garment(p, b.On(x, y, .024), l, Aged(kWares[what], age));
+    }
+    return;
+  }
+  const int n = 4;
+  for (int i = 0; i < n; ++i) {
+    const double y = y0 + .10 + (y1 - y0 - .14) * i / n, luck = r();
+    if (age == 3 && luck < .4) continue; // it has come down
+    const double deep = y > 1.0 ? .20 : .26;
+    Ledge(y, deep);
+    switch (trade) {
+      case Trade::Books: case Trade::Sound: Goods(p, b, -u + .04, u - .04, y + .001, .3, deep - .02, -2, age, r); break;
+      case Trade::Food: Goods(p, b, -u + .04, u - .04, y + .001, .3, deep - .02, i % 2, age, r); break;
+      case Trade::Toys: Goods(p, b, -u + .04, u - .04, y + .001, .3, deep - .02, i % 2 ? 3 : 2, age, r); break;
+      case Trade::Shoes: {
+        constexpr double kPairs[4] = {.95, .75, .25, .08};
+        for (double x = -u + .16; x < u - .12; x += .27) {
+          const double gone = r(), turn = r.Range(-.12, .12);
+          const int what = r.Int(7);
+          if (gone > kPairs[age]) continue;
+          Writer c = W(p, Surface::Cloth);
+          Paint(c, Aged(kWares[what], age), .7);
+          for (double e : {-.045, .045}) { const Base q = b.On(x + e, y, .022 + deep * .55).Turned(turn); Soft(c, q, -.036, .002, -.10, .036, .045, .10, .016); Soft(c, q, -.034, .04, -.10, .034, .085, .0, .016); }
+        }
+        break;
+      }
+      default: if (age < 3) Clutter(p, b.On(0, y + .001, .022 + deep / 2), -u + .10, u - .10, deep * .7, age < 2 ? .85 : .3, r); break;
+    }
+  }
+}
+/** What a wall that is not a shop front carries. The places are the same in every age; what is still there is not. */
+void OnTheWall(Piece& p, const Site& s, int side, const mall::Dressing& d, const std::vector<int>& props) {
+  const Level& L = s.L;
+  const plan::Side& w0 = L.map.sides[static_cast<size_t>(side)];
+  const plan::Shape& o = L.map.shapes[static_cast<size_t>(w0.shape)];
+  if (w0.y0 > 0) return;
+  switch (o.kind) { case mall::Walk: case mall::Shop: case mall::Back: case mall::Stock: case mall::Odd: case mall::Market: case mall::Food: break; default: return; }
+  WallSpace w(L.map, side);
+  if (w.l < .9) return;
+  Rng r(Hash(static_cast<uint32_t>(side), 5, 547));
+  for (int k : d.shuts) { const mall::Shut& i = L.shuts[static_cast<size_t>(k)]; w.Take(i.at, i.w / 2 + .22, 0, 3.0, .1); }
+  for (int k : d.signs) { const mall::Sign& i = L.signs[static_cast<size_t>(k)]; w.Take(i.at, i.w / 2 + .1, i.y - .4, i.y + .4, .1); }
+  for (int k = 0; k < 2; ++k) w.Take({L.handle[k].x, L.handle[k].z}, 1.3, 0, 3, .4);
+  w.TakeThings(props);
+  const int age = s.age;
+  const Trade trade = o.kind == mall::Shop ? static_cast<Trade>(L.tradeOf[static_cast<size_t>(w0.shape)]) : Trade::Empty;
+  constexpr double kKept[4] = {1, .96, .62, .34};
+  const Tint metal = Aged({.62f, .62f, .58f}, age), wood = Aged({.46f, .31f, .19f}, age), cork = Aged({.52f, .38f, .22f}, age), red = Aged({.52f, .13f, .10f}, age);
+  double t = 0;
+  // the boards with the goods first: they need the most room
+  if (o.kind == mall::Shop && trade != Trade::Empty && trade != Trade::Cafe && trade != Trade::Home) {
+    static const Tint paint[] = {{.84f, .82f, .76f}, {.60f, .46f, .30f}, {.72f, .72f, .70f}, {.50f, .56f, .52f}};
+    const Tint board = paint[Hash(static_cast<uint32_t>(w0.shape), 3, 548) % 4];
+    for (int k = static_cast<int>(w.l / 2.0); k > 0; --k) {
+      const double wide = r.Chance(.5) ? 2.3 : 1.5, skip = r();
+      if (skip < .22 || !w.Find(r, wide, .30, 2.42, &t, .25)) continue;
+      Rng own(Hash(static_cast<uint32_t>(side), static_cast<uint32_t>(k), 549));
+      ShopWall(p, w.Foot(t, 0), wide - .06, .34, 2.36, trade, board, age, own);
+    }
+  }
+  const double each = o.kind == mall::Walk ? 1.9 : o.kind == mall::Back ? 2.2 : 1.7;
+  for (int k = std::max(1, static_cast<int>(w.l / each)); k > 0; --k) {
+    const double pass = r(), x = r(), luck = r(), a = r(), roll = r.Range(-.03, .03) * (1 + 2 * age);
+    if (pass < .18) continue;
+    Rng own(Hash(static_cast<uint32_t>(side), static_cast<uint32_t>(k), 550));
+    const bool kept = luck < kKept[age];
+    const int poster = static_cast<int>(a * 12);
+    const auto Poster = [&](int n) {
+      if (!w.Find(r, n * 1.02, 1.12, 2.38, &t)) return;
+      for (int j = 0; j < n; ++j) if (own.Chance(kKept[age])) PosterAt(p, w.At(t + (j - (n - 1) / 2.0) * 1.0, 1.75).Roll(roll).On(0, -1.75, 0), 1.75, 0, poster + j * 5, age, own());
+    };
+    switch (o.kind) {
+      case mall::Walk: case mall::Food: case mall::Market:
+        if (x < .40) Poster(a < .5 ? 1 : a < .8 ? 2 : 3);
+        else if (x < .52) { if (w.Find(r, .32, .85, 1.55, &t) && kept) Extinguisher(p, w.At(t, 1.15)); }
+        else if (x < .60) { if (w.Find(r, .70, .95, 1.75, &t) && kept) HoseReel(p, w.At(t, 1.35), red); }
+        else if (x < .74) { const double vw = .4 + .4 * a; if (w.Find(r, vw + .06, w.high - .85, w.high - .42, &t)) Vent(p, w.At(t, w.high - .62), vw, .30, metal); }
+        else if (x < .82) { if (w.Find(r, .12, .26, .40, &t)) Outlet(p, w.At(t, .33), metal); }
+        else if (x < .93) { if (w.Find(r, 1.3, 1.10, 1.98, &t) && kept) NoticeBoard(p, w.At(t, 1.54), 1.2, .80, metal, cork, own, {kSheetNotice, kSheetNews, kSheetMap, kSheetCard, kSheetPostcard, kSheetRules, kSheetMenu}); }
+        else if (w.Find(r, .72, .72, 2.28, &t)) BlindMirror(p, w.At(t, 1.50), .60, 1.46, metal);
+        break;
+      case mall::Back:
+        if (x < .26) { if (w.Find(r, .14, 0, w.high - .02, &t)) { const double rad = .02 + .03 * a; Riser(p, w.Foot(t, 0), w.high, rad, Aged({.56f, .54f, .48f}, age)); } }
+        else if (x < .38) { if (w.Find(r, .32, .85, 1.55, &t) && kept) Extinguisher(p, w.At(t, 1.15)); }
+        else if (x < .50) { const double vw = .3 + .3 * a; if (w.Find(r, vw + .06, w.high - .55, w.high - .15, &t)) Vent(p, w.At(t, w.high - .35), vw, .24, metal); }
+        else if (x < .60) { if (w.Find(r, .92, 1.10, 1.86, &t) && kept) NoticeBoard(p, w.At(t, 1.48), .82, .60, metal, cork, own, {kSheetNotice, kSheetRules, kSheetCalendar, kSheetNote, kSheetHours}); }
+        else if (x < .70) { if (w.Find(r, .12, 1.16, 1.32, &t, .08)) Switch(p, w.At(t, 1.24), metal); }
+        else if (x < .80) { if (w.Find(r, .30, 0, 1.5, &t) && kept) Broom(p, w.Foot(t, 0), Aged({.52f, .42f, .28f}, age)); }
+        else if (x < .90) { if (w.Find(r, .32, 0, .34, &t) && kept) Bucket(p, w.Foot(t, .02), Aged({.40f, .46f, .50f}, age)); }
+        else if (w.Find(r, .5, 0, .4, &t)) PaperPile(p, w.Foot(t, .03), .10 + .2 * a, own);
+        break;
+      case mall::Stock:
+        if (x < .34) { const double bw = .8 + .8 * a; if (w.Find(r, bw + .1, 1.40, 1.98, &t) && kept) WallShelf(p, w.At(t, 1.58), bw, .24, metal, age < 2 ? .85 : .3, own); }
+        else if (x < .5) { if (w.Find(r, .30, 0, 1.5, &t) && kept) Broom(p, w.Foot(t, 0), Aged({.52f, .42f, .28f}, age)); }
+        else if (x < .64) { if (w.Find(r, .5, 0, .4, &t)) PaperPile(p, w.Foot(t, .03), .10 + .3 * a, own); }
+        else if (x < .78) { if (w.Find(r, .9, .74, 1.76, &t) && kept) Hooks(p, w.At(t, 1.62), .8, wood, .6, own); }
+        else if (x < .90) { if (w.Find(r, .14, 0, w.high - .02, &t)) Riser(p, w.Foot(t, 0), w.high, .03, metal); }
+        else if (w.Find(r, .12, 1.16, 1.32, &t, .08)) Switch(p, w.At(t, 1.24), metal);
+        break;
+      default: // shops
+        if (trade == Trade::Cafe || trade == Trade::Home) {
+          if (x < .22) Poster(1);
+          else if (x < .44) { const double bw = 1.0 + .7 * a; if (w.Find(r, bw + .1, 1.44, 2.02, &t) && kept) WallShelf(p, w.At(t, 1.60), bw, .22, wood, age < 2 ? .9 : .3, own); }
+          else if (x < .62) { if (w.Find(r, .72, 1.20, 2.10, &t) && kept) FramedSheet(p, w.At(t, 1.66).Roll(roll), trade == Trade::Cafe ? kSheetMenu : a < .5 ? kSheetPlant : kSheetPostcard, trade == Trade::Cafe || a < .5 ? .52 : .66, trade == Trade::Cafe || a < .5 ? .74 : .46, wood); }
+          else if (x < .74) { if (w.Find(r, .5, 1.72, 2.16, &t) && kept) WallClock(p, w.At(t, 1.94), .18, wood, own); }
+          else if (x < .86) { if (w.Find(r, .92, .95, 2.05, &t)) BlindMirror(p, w.At(t, 1.50), .80, 1.00, wood); }
+          else if (w.Find(r, 1.0, .74, 1.76, &t) && kept) Hooks(p, w.At(t, 1.62), .9, wood, .3, own);
+          break;
+        }
+        if (x < .30) Poster(a < .6 ? 1 : 2);
+        else if (x < .44) { if (w.Find(r, .72, .60, 2.12, &t)) BlindMirror(p, w.At(t, 1.36), .60, 1.42, metal); }
+        else if (x < .58) { const double vw = .4 + .3 * a; if (w.Find(r, vw + .06, w.high - .60, w.high - .20, &t)) Vent(p, w.At(t, w.high - .40), vw, .28, metal); }
+        else if (x < .70) { if (w.Find(r, .12, .26, .40, &t)) Outlet(p, w.At(t, .33), metal); }
+        else if (x < .80) { if (w.Find(r, .12, 1.16, 1.32, &t, .08)) Switch(p, w.At(t, 1.24), metal); }
+        else if (trade == Trade::Empty) { // what is left where shelves were
+          const double sw = 1.2 + a, sh = 1.7;
+          if (w.Find(r, sw, .25, .25 + sh, &t)) { const V3 at{w.Spot(t, .002).x, .25 + sh / 2, w.Spot(t, .002).z}; Mark(p, kStainPatch, at, {w.x.x * sw / 2, 0, w.x.z * sw / 2}, {0, -sh / 2, 0}, w.n, .5); }
+        }
+        else if (w.Find(r, .42, 1.42, 1.96, &t) && kept) FramedSheet(p, w.At(t, 1.70).Roll(roll), kSheetDiploma, .34, .46, metal);
+        break;
+    }
+  }
+}
+
 /** Turned like Lathe, but pressed flat: the frame's z is shorter than 1. */
 void Flat(Writer& w, const Base& b, const std::vector<Ring>& outline, int sides) {
   const size_t from = w.b.nrm.size();
@@ -693,19 +872,7 @@ struct Maker : Stock {
       kind(site.L.map.shapes[static_cast<size_t>(prop.shape)].kind), age(site.age) {}
 
   Writer Old(Surface what, Tint t, double k = 1) const { return Of(what, Aged(t, age), k); }
-  /** Goods on a shelf, seen from the front at `z`; `row` of their sheet, -1 for what this trade sells. */
-  void Row(const Base& q, double x0, double x1, double y, double high, double z, int row) {
-    constexpr double kFull[4] = {.97, .80, .22, .06};
-    const double luck = r(), from = r.Range(0, 1.2), tone = r.Range(.86, 1.05);
-    const int other = r.Int(kGoodsRows);
-    if (luck > kFull[age]) return;
-    Writer w = Old(row == -2 ? Surface::Books : Surface::Goods, {.96f, .94f, .90f}, tone);
-    if (row == -1) row = other;
-    const double h = std::min(high, .295), v1 = (row == -2 ? other + 1 : row + 1) * .3, v0 = v1 - h, l = x1 - x0;
-    Face(w, {q.At(x0, y, z), q.At(x1, y, z), q.At(x1, y + h, z), q.At(x0, y + h, z)}, q.z, {from, v1, from + l, v1, from + l, v0, from, v0}, {.80f, .80f, 1, 1});
-    // a top, so that it is not a picture
-    if (row != -2) Face(w, {q.At(x0, y + h * .74, z), q.At(x1, y + h * .74, z), q.At(x1, y + h * .74, z - .12), q.At(x0, y + h * .74, z - .12)}, {0, 1, 0}, {from, v1 - .06, from + l, v1 - .06, from + l, v1 - .10, from, v1 - .10}, {.5f, .5f, .3f, .3f});
-  }
+  void Row(const Base& q, double x0, double x1, double y, double high, double z, int row) { Goods(p, q, x0, x1, y, high, z, row, age, r); }
   int Sells() const {
     const int t = s.L.tradeOf[static_cast<size_t>(o.shape)];
     if (kind == mall::Stock) return 2;
@@ -728,6 +895,20 @@ struct Maker : Stock {
         if (e > 0 && !both) continue;
         const Base q = e < 0 ? Fore(0, 0, 0) : b;
         Row(q, -u + .035, u - .035, y + .001, high, v - .05 - (store ? .10 : 0), sells);
+      }
+    }
+    if (!store && sells != -2 && o.h > 1.1) { // its ends: a frame round a pressed panel, a strip for prices, sometimes a bill
+      const double wide = o.d - .10, y0 = .16, y1 = o.h - .10;
+      const uint32_t bill = r.Int(5);
+      Writer f = Old(Surface::Gloss, Near(d.trim, 1.0)), in = Old(Surface::Gloss, {.80f, .79f, .74f}, .80);
+      for (double e : {-1.0, 1.0}) {
+        const Base q = b.On(e * u, 0, 0).Turned(e > 0 ? kPi / 2 : -kPi / 2); // -z looks away from the shelf
+        for (double x : {-1.0, 1.0}) Bar(f, q, x * wide / 2 - .018, y0 - .06, -.012, x * wide / 2 + .018, y1 + .05, 0, true, 32);
+        for (double y : {y0 - .05, o.h * .52, y1 + .04}) Bar(f, q, -wide / 2 + .018, y - .018, -.010, wide / 2 - .018, y + .018, 0, false, 1 | 2 | 32);
+        const int ribs = std::max(2, static_cast<int>(wide / .16));
+        for (int k = 1; k < ribs; ++k) { const double x = -wide / 2 + wide * k / ribs; Bar(in, q, x - .006, y0, -.006, x + .006, o.h * .52 - .03, 0, false, 32); }
+        const int cell = bill == 0 ? kSheetMenu : bill == 1 ? kSheetNotice : kSheetCard;
+        if (bill < 3 && wide > .34) Leaflet(p, q.On(0, o.h * .76, -.004).Turned(kPi), cell, std::min(wide * .94, SheetMetres(cell)), {.90f, .86f, .74f});
       }
     }
     if (kind == mall::Market && both && r.Chance(.5)) { Writer t = Old(Surface::Gloss, {.80f, .28f, .20f}); Bar(t, b, -u, o.h, -v + .1, u, o.h + .02, v - .1, false, 0); }
@@ -1066,7 +1247,7 @@ void Gallery(Piece& p, const Site& s, const plan::Side& w) {
   const Base b = Hanging((w.a + w.b) * .5, 0, w.n, 2);
   const double half = l / 2, y = 3.82, deep = .55;
   Writer c = W(p, Surface::Plaster), m = W(p, Surface::Gloss);
-  Paint(c, Aged(kWhite, s.age));
+  Paint(c, Aged(kPaint, s.age));
   Bar(c, b, -half, y, 0, half, y + .36, deep, false, 1 | 2 | 16);
   Paint(m, Aged(d.frame, s.age));
   Bar(m, b, -half, y + .02, deep, half, y + .09, deep + .012, false, 1 | 2 | 16);
@@ -1179,7 +1360,8 @@ ChunkBuild BuildMallChunk(const Level& L, int chunk, int age) {
     const plan::Side& w = L.map.sides[static_cast<size_t>(k)];
     const plan::Shape& o = L.map.shapes[static_cast<size_t>(w.shape)];
     DressWall(out, L.map, k, FinishOf(L, w.shape, s.age).wall, {}, o.kind == mall::Folded);
-    Wear(out.main, s, k);
+    Stains(out.main, s, k);
+    OnTheWall(out.main, s, k, d, c.props);
     MossWall(out.main, s, w);
     Edging(out.main, s, w);
     if (o.kind == mall::Well) Gallery(out.main, s, w);

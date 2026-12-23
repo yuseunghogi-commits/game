@@ -1,7 +1,7 @@
 #include "Mesh/YRHotelMesh.h"
 
 #include "Core/YRRng.h"
-#include "YRHousehold.h"
+#include "YRFurniture.h"
 
 namespace yr {
 namespace mesh {
@@ -323,7 +323,7 @@ struct Maker : Household {
     Lilies(0, o.h, 0);
     Writer g = Of(Surface::Gloss, kChina);
     for (int k = 0; k < 4; ++k) { // laid for four who are not coming
-      const double t = kPi / 4 + k * kPi / 2, x = .38 * std::cos(t), z = .38 * std::sin(t);
+      const double t = k * kPi / 2, x = .38 * std::cos(t), z = .38 * std::sin(t);
       Lathe(g, b.On(x, o.h, z), {{.055, .002}, {.115, .013}, {.112, .016}, {.062, .006}, {0, .006}}, 12);
     }
   }
@@ -461,9 +461,100 @@ void Thing(ChunkBuild& out, const Level& L, const plan::Prop& o) {
     case Thing::Phonograph: k.Phonograph(); break;
     case Thing::Counter: k.Counter(); break;
     case Thing::Radiator: k.Radiator(); break;
+    case Thing::Dresser: Dresser(k, o.look % 3 != 0); break;
+    case Thing::Floorlamp: Floorlamp(k); round = true; break;
+    case Thing::SideTable: SideTable(k); round = true; break;
+    case Thing::Trunk: Trunk(k); break;
+    case Thing::Screen: Screen(k); break;
+    case Thing::Sideboard: Sideboard(k); break;
+    case Thing::Bookcase: Bookcase(k, .8); break;
+    case Thing::Basket: Basket(k); round = true; break;
+    case Thing::Ironing: Ironing(k); break;
+    case Thing::Console: Console(k); break;
+    case Thing::Cartons: Cartons(k); break;
     case Thing::Column: break;
   }
   ThingSolid(out, o, round);
+}
+
+// ------------------------------------------------------------------ on the walls, and what years do to them
+/** Where something hung for years the paper has kept its colour. */
+void Faded(Piece& p, const Level& L, const plan::Side& s, double t, double y, double w, double h) {
+  const Finish f = FinishOf(L, L.map.shapes[static_cast<size_t>(s.shape)].zone, L.map.shapes[static_cast<size_t>(s.shape)].kind);
+  const P2 e = plan::Unit(s.b - s.a), a = s.a + e * (t - w / 2) + s.n * .0025, b = s.a + e * (t + w / 2) + s.n * .0025;
+  const double from = plan::Dot(s.a, e) + t - w / 2;
+  Writer g = W(p, f.mid);
+  Paint(g, {f.midT.r * .80f, f.midT.g * .74f, f.midT.b * .76f});
+  Face(g, {{a.x, y - h / 2, a.z}, {b.x, y - h / 2, b.z}, {b.x, y + h / 2, b.z}, {a.x, y + h / 2, a.z}}, {s.n.x, 0, s.n.z}, {from, h / 2 - y, from + w, h / 2 - y, from + w, -y - h / 2, from, -y - h / 2}, {1, 1, 1, 1});
+}
+void OnTheWall(Piece& p, const Level& L, int side, const hotel::Dressing& d, const std::vector<int>& props) {
+  const plan::Side& s = L.map.sides[static_cast<size_t>(side)];
+  const plan::Shape& o = L.map.shapes[static_cast<size_t>(s.shape)];
+  if (s.y0 > 0 || o.kind == hotel::Folded || o.kind == hotel::Doorway || o.kind == hotel::WayOut) return;
+  WallSpace w(L.map, side);
+  if (w.l < .6 || Pillar(L.map, s)) return;
+  Rng r(Hash(L.seed, static_cast<uint32_t>(side), 331));
+  const Finish f = FinishOf(L, o.zone, o.kind);
+  const Decor& c = DecorOf(L, o.zone);
+  for (int k : d.pictures) { const hotel::Picture& i = L.pictures[static_cast<size_t>(k)]; w.Take(i.at, i.w / 2 + .14, i.y - i.h / 2 - .12, i.y + i.h / 2 + .12, .1); }
+  for (int k : d.shuts) w.Take(L.shuts[static_cast<size_t>(k)].at, .60, 0, 2.2, .1);
+  w.Take({L.lever.x, L.lever.z}, 1.1, 0, 2.7, .4);
+  w.Take({L.door.x, L.door.z}, 1.4, 0, 2.7, .4);
+  w.TakeThings(props);
+  const bool staff = o.kind == hotel::Staff || o.kind == hotel::Back, paper = f.mid == Surface::BellPaper, room = o.kind == hotel::Guest || o.kind == hotel::Lounge || o.kind == hotel::Odd;
+  Wear age;
+  age.damp = o.kind == hotel::Bath ? .15 : .34;
+  age.cracks = paper ? .05 : .28;
+  age.scuffs = staff ? .45 : .16;
+  age.strong = .40;
+  age.gaps = paper ? .13 : staff ? .07 : 0;
+  if (!paper) { age.gap[0] = age.gap[1] = kSheetBricks; age.bare = {.86f, .80f, .74f}; }
+  age.from = std::max(.45, f.band + .4);
+  age.to = std::min(f.rail, w.high) - .45;
+  if (o.kind == hotel::Bath) { age.gap[0] = age.gap[1] = kSheetTiles; age.gaps = .16; age.from = .4; age.to = 1.15; }
+  AgeWall(p, w, r, age);
+  double t = 0;
+  // what a room is given first, then what turns up along any wall
+  if (room && w.l > 2.2) {
+    if (r.Chance(.24)) { const double cw = r.Range(1.2, 1.7), h = f.dado ? 1.2 : 1.55, y = 2.36 - h; if (w.Find(r, cw + .4, y - .02, 2.46, &t, .3)) { static const Tint cloths[] = {{.40f, .11f, .12f}, {.17f, .27f, .19f}, {.52f, .38f, .18f}, {.22f, .26f, .36f}}; const double open = r.Chance(.7) ? 0 : r.Range(.08, .3); Curtains(p, w.At(t, y), cw, h, r.Chance(.5) ? c.cloth : cloths[r.Int(4)], kBrass, open); } }
+    if (r.Chance(o.kind == hotel::Lounge ? .4 : .10)) { const double fw = r.Range(1.3, 1.6); if (w.Find(r, fw + .3, 0, 1.75, &t, .3)) { Fireplace(p, w.Foot(t, 0), fw, 1.12, {.62f, .58f, .50f}, c.wood, r); if (r.Chance(.6)) BlindMirror(p, w.At(t, 1.52 + .2), .8, .56, c.wood); } }
+  }
+  Gaps(p, w, r, age);
+  for (int k = std::max(1, static_cast<int>(w.l / (staff || room ? 1.7 : 2.6))); k > 0; --k) {
+    if (r.Chance(.30)) continue;
+    const double x = r();
+    if (staff) {
+      if (x < .16) { const double bw = r.Range(.7, 1.3); if (w.Find(r, bw + .1, .72, 1.76, &t)) Hooks(p, w.At(t, 1.68), bw, {.40f, .34f, .26f}, o.kind == hotel::Staff ? .7 : .3, r); }
+      else if (x < .30) { const double bw = r.Range(.7, 1.3); if (w.Find(r, bw + .1, 1.40, 1.98, &t)) WallShelf(p, w.At(t, 1.58), bw, .24, {.44f, .37f, .28f}, .85, r); }
+      else if (x < .42) { if (w.Find(r, .90, 1.10, 1.86, &t)) NoticeBoard(p, w.At(t, 1.48), .80, .60, {.40f, .34f, .26f}, {.46f, .33f, .19f}, r, {kSheetNotice, kSheetNote, kSheetHours, kSheetCalendar, kSheetRules, kSheetPostcard, kSheetMenu, kSheetCard}); }
+      else if (x < .50) { if (w.Find(r, .36, 1.2, 1.76, &t)) { const double roll = r.Range(-.05, .05); Leaflet(p, w.At(t, 1.48, .004).Roll(roll), r.Chance(.5) ? kSheetCalendar : kSheetRules, 0, {.86f, .83f, .74f}); } }
+      else if (x < .57) { if (w.Find(r, .32, .85, 1.55, &t)) Extinguisher(p, w.At(t, 1.15)); }
+      else if (x < .66) { if (w.Find(r, .30, 0, 1.5, &t)) Broom(p, w.Foot(t, 0), {.52f, .42f, .28f}); }
+      else if (x < .75) { if (w.Find(r, .32, 0, .34, &t)) Bucket(p, w.Foot(t, .02), {.44f, .46f, .44f}); }
+      else if (x < .84) { if (w.Find(r, .12, 0, w.high - .02, &t)) { const double rad = r.Range(.018, .034); Riser(p, w.Foot(t, 0), w.high, rad, {.66f, .62f, .52f}); } }
+      else if (x < .92) { const double vw = r.Range(.3, .5); if (w.Find(r, vw + .06, w.high - .55, w.high - .2, &t)) Vent(p, w.At(t, w.high - .38), vw, .22, {.60f, .57f, .48f}); }
+      else if (w.Find(r, .42, 1.9, 2.4, &t)) WallClock(p, w.At(t, 2.14), .17, {.30f, .20f, .13f}, r);
+      continue;
+    }
+    if (o.kind == hotel::Bath) {
+      if (x < .3) { if (w.Find(r, .56, 1.12, 1.9, &t)) BlindMirror(p, w.At(t, 1.52), .42, .56, {.62f, .60f, .52f}); }
+      else if (x < .5) { if (w.Find(r, .7, .75, 1.7, &t)) Hooks(p, w.At(t, 1.62), .5, {.60f, .58f, .50f}, .6, r); }
+      else if (x < .7) { if (w.Find(r, .12, 0, w.high - .02, &t)) Riser(p, w.Foot(t, 0), w.high, .022, {.66f, .60f, .46f}); }
+      else if (x < .85) { if (w.Find(r, .34, w.high - .5, w.high - .2, &t)) Vent(p, w.At(t, w.high - .36), .28, .2, {.60f, .57f, .48f}); }
+      else if (w.Find(r, .5, 1.3, 1.8, &t)) WallShelf(p, w.At(t, 1.45), .42, .14, {.62f, .60f, .52f}, .8, r);
+      continue;
+    }
+    if (x < .34) { const bool tall = r.Chance(.5); const double fw = r.Range(.32, .62), fh = tall ? r.Range(.44, .66) : r.Range(.30, .46), y = std::max(1.62, f.band + .12 + fh / 2); if (paper && y + fh / 2 < std::min(f.rail, w.high) - .15 && w.Find(r, fw, y - fh / 2, y + fh / 2, &t)) Faded(p, L, s, t, y, fw, fh); }
+    else if (x < .44) { if (w.Find(r, .10, 1.16, 1.30, &t, .08)) Switch(p, w.At(t, 1.23), {.80f, .72f, .52f}); }
+    else if (x < .52) { if (w.Find(r, .12, .24, .38, &t)) Outlet(p, w.At(t, .31, f.dado ? .004 : 0), {.80f, .72f, .52f}); }
+    else if (room && x < .62) { const double gw = r.Range(.5, .8), gh = r.Range(.6, .95); if (w.Find(r, gw + .1, 1.62 - gh / 2 - .05, 1.62 + gh / 2 + .05, &t)) BlindMirror(p, w.At(t, 1.62), gw, gh, c.wood); }
+    else if (room && x < .72) { const double bw = r.Range(.5, .9); if (w.Find(r, bw + .1, .72, 1.76, &t)) Hooks(p, w.At(t, 1.68), bw, c.wood, .55, r); }
+    else if (room && x < .82) { if (w.Find(r, .72, 0, .55, &t)) Suitcase(p, w.Foot(t, .01), r.Chance(.5) ? Tint{.30f, .18f, .11f} : Tint{.22f, .26f, .22f}, r); }
+    else if (room && x < .88) { const double bw = r.Range(.6, 1.0); if (w.Find(r, bw + .1, 1.42, 1.96, &t)) WallShelf(p, w.At(t, 1.58), bw, .20, c.wood, .75, r); }
+    else if (room && x < .93) { if (w.Find(r, .3, 0, .4, &t)) Boots(p, w.Foot(t, .02), {.16f, .10f, .07f}); }
+    else if (x < .97) { const bool one = r.Chance(room ? .5 : .16); if (w.Find(r, one ? .44 : .7, one ? 1.95 : 0, one ? 2.4 : .8, &t)) { if (one) WallClock(p, w.At(t, 2.16), .18, c.wood, r); else if (room) LeaningFrames(p, w.Foot(t, .01), c.wood, r); } }
+    else if (room) { if (w.Find(r, .5, 0, .62, &t)) Umbrellas(p, w.Foot(t, .02), r); }
+  }
 }
 
 /** The sign of the house, in brass: on the way out, and on the lever that opens it. */
@@ -499,6 +590,14 @@ ChunkBuild BuildHotelChunk(const Level& L, int chunk, const hotel::Keeper& keepe
     if (s.kind == hotel::Lounge || s.kind == hotel::Dining || s.kind == hotel::Ball) Beams(out.main, s, f.wood);
   }
   for (int k : c.sides) Upright(out, L, k);
+  for (int k : c.sides) OnTheWall(out.main, L, k, d, c.props);
+  for (int k : c.shapes) {
+    const plan::Shape& s = L.map.shapes[static_cast<size_t>(k)];
+    if (s.solid || s.kind == hotel::Folded || s.kind == hotel::Doorway || s.kind == hotel::WayOut) continue;
+    AgeCeiling(out.main, L.map, k, s.kind == hotel::Hall ? 26 : 34, .42);
+    AgeFloor(out.main, L.map, k, 22, s.kind == hotel::Staff || s.kind == hotel::Back ? .55 : .34);
+    if (s.kind == hotel::Staff) Litter(out.main, L.map, k, 22, {kSheetNote, kSheetReceipt, kSheetNews, kSheetTag}, 332); // the rest is swept
+  }
   for (int k : c.props) Thing(out, L, L.map.props[static_cast<size_t>(k)]);
   for (int k : c.lamps) LampPiece(out, L, k);
   for (int k : d.openings) Casing(out.main, L, L.openings[static_cast<size_t>(k)]);

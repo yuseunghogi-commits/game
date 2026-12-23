@@ -317,6 +317,7 @@ const char* SurfaceName(Surface s) {
     case Surface::MossBed: return "MossBed";
     case Surface::LimeWall: return "LimeWall";
     case Surface::Drape: return "Drape";
+    case Surface::Paper: return "Paper";
     default: return "?";
   }
 }
@@ -352,19 +353,44 @@ double RepeatMetres(Surface s) {
     case Surface::PoolTile: return 1.2;
     case Surface::Mosaic: return 0.6;
     case Surface::Ripple: return kRippleRepeat;
-    case Surface::MossBed: return 1.6;
+    case Surface::MossBed: return 2.3;
     case Surface::LimeWall: return 2.4;
     case Surface::Drape: return 0.6;
     default: return 1.0;
   }
 }
 
+double SheetMetres(int cell) {
+  switch (cell) {
+    case kSheetNote: case kSheetLetter: case kSheetMagazine: return .28;
+    case kSheetPhoto: case kSheetPostcard: case kSheetReceipt: return .16;
+    case kSheetCard: return .11;
+    case kSheetTag: return .13;
+    case kSheetPlan: return .75;
+    case kSheetHours: case kSheetGroup: return .55;
+    case kSheetNews: return .46;
+    case kSheetSpread: return .80;
+    case kSheetTorn: case kSheetTornTall: case kSheetBricks: return 1.0;
+    case kSheetTiles: return .435; // of tiles 0.1 m wide
+    case kSheetMind: case kSheetNoRunning: return .40;
+    case kSheetWet: return .62;
+    case kSheetMenu: return .80;
+    case kSheetMap: return 1.30;
+    case kSheetPlant: return .90;
+    case kSheetShreds: return .80;
+    case kSheetRules: return .52;
+    case kSheetDeep: return .60;
+    default: return .34; // a page
+  }
+}
+
 bool Used(Surface s, Layout layout) {
   if (s == Surface::HoleDark) return true;
+  if (s == Surface::Paper) return layout != Layout::Partitions && layout != Layout::Bays;
   switch (layout) {
     case Layout::Partitions: return s < Surface::ConcreteFloor;
     case Layout::Bays: return s >= Surface::ConcreteFloor && s < Surface::PeelPaint;
-    case Layout::Inn: return (s >= Surface::BellPaper && s <= Surface::Plate) || s == Surface::Metal || s == Surface::Timber || s == Surface::KeyGlow || s == Surface::TubeLens;
+    case Layout::Inn: return (s >= Surface::BellPaper && s <= Surface::Plate) || s == Surface::Metal || s == Surface::Timber || s == Surface::KeyGlow || s == Surface::TubeLens || s == Surface::Stain;
     case Layout::School:
       switch (s) {
         case Surface::Timber: case Surface::TubeLens: case Surface::Stain: case Surface::Panelling: case Surface::Parquet: case Surface::Wood: case Surface::Plaster:
@@ -389,7 +415,7 @@ bool Used(Surface s, Layout layout) {
     case Layout::Pools:
       switch (s) {
         case Surface::TubeLens: case Surface::Wood: case Surface::Plaster: case Surface::Cloth: case Surface::Gloss: case Surface::ShadeGlass: case Surface::Plate:
-        case Surface::Louvre: case Surface::WindowGlass: return true;
+        case Surface::Louvre: case Surface::WindowGlass: case Surface::Stain: return true;
         default: return s >= Surface::PoolTile && s <= Surface::Ripple;
       }
     case Layout::Court:
@@ -405,7 +431,7 @@ bool Used(Surface s, Layout layout) {
   }
   switch (s) {
     case Surface::ConcreteFloor: case Surface::ConcreteCeiling: case Surface::Metal: case Surface::Timber: case Surface::TubeLens:
-    case Surface::Stain: case Surface::CarTrim: case Surface::KeyGlow: return true;
+    case Surface::Stain: case Surface::CarTrim: case Surface::KeyGlow: case Surface::Wood: case Surface::Plaster: case Surface::Cloth: case Surface::Gloss: return true;
     default: return s >= Surface::PeelPaint && s <= Surface::WarmTube;
   }
 }
@@ -516,7 +542,7 @@ bool Sunlit(Surface s) {
   switch (s) {
     case Surface::Timber: case Surface::Panelling: case Surface::Parquet: case Surface::Wood: case Surface::Plaster: case Surface::Cloth: case Surface::Gloss: case Surface::Plate:
     case Surface::FloorTile: case Surface::Louvre: case Surface::Books: case Surface::Ground: case Surface::Chalk: case Surface::WindowGlass: return true;
-    case Surface::PoolTile: case Surface::Mosaic: case Surface::Ripple: return true;
+    case Surface::PoolTile: case Surface::Mosaic: case Surface::Ripple: case Surface::Paper: return true;
     default: return false;
   }
 }

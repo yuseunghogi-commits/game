@@ -37,7 +37,8 @@ static const std::vector<Named>& All() {
                                  {"siding", Siding(), true}, {"shingle", Shingle(), true}, {"asphalt", Asphalt(), true}, {"paving", Paving(), true}, {"lawn", Lawn(), true}, {"hedge", Hedge(), true},
                                  {"crown", Crown(), false}, {"panes", Panes(), false}, {"waysigns", Waysigns(), false},
                                  {"pooltile", PoolTile(), true}, {"mosaic", Mosaic(), true}, {"waterlight", WaterLight(), true},
-                                 {"mossbed", MossBed(), true}, {"limewall", LimeWall(), true}, {"drape", Drape(), true}};
+                                 {"mossbed", MossBed(), true}, {"limewall", LimeWall(), true}, {"drape", Drape(), true},
+                                 {"papers", Papers(), false}};
   return v;
 }
 
@@ -315,6 +316,7 @@ TEST(deterministic) {
   CHECK(Terrazzo().px == Terrazzo().px && Foliage().px == Foliage().px && Displays().px == Displays().px && SignBoxes().px == SignBoxes().px && MallMusic().samples == MallMusic().samples && MallRuin().samples == MallRuin().samples && MallGate().samples == MallGate().samples, "and Level 5's");
   CHECK(Siding().px == Siding().px && Lawn().px == Lawn().px && Crown().px == Crown().px && Panes().px == Panes().px && Waysigns().px == Waysigns().px && NightLoop().samples == NightLoop().samples && MusicBox().samples == MusicBox().samples && HouseDoor().samples == HouseDoor().samples, "and Level 6's");
   CHECK(PoolTile().px == PoolTile().px && Mosaic().px == Mosaic().px && WaterLight().px == WaterLight().px && PoolLoop().samples == PoolLoop().samples && WadeA().samples == WadeA().samples && PoolUnder().samples == PoolUnder().samples, "and Level 7's");
+  CHECK(Papers().px == Papers().px, "papers");
   CHECK(MossBed().px == MossBed().px && LimeWall().px == LimeWall().px && Drape().px == Drape().px && CourtLoop().samples == CourtLoop().samples && CourtClimb().samples == CourtClimb().samples && CourtRail().samples == CourtRail().samples, "and Level 8's");
 }
 
@@ -385,6 +387,33 @@ TEST(mall_sheets) {
     int least = 255, most = 0;
     for (int x = 1; x < 8; ++x) { least = std::min<int>(least, signs.At(x0 + x, y, 0)); most = std::max<int>(most, signs.At(x0 + x, y, 0)); }
     CHECK(most - least < 16, "%s: its margin is plain", ShopName(k));
+  }
+}
+
+/** What lies about and hangs on walls, and what is seen where a wall has lost its skin: each cell shows one thing that keeps to it, none like another, on paper that has aged. */
+TEST(paper_sheet) {
+  const Image m = Papers();
+  using yr::mesh::kSheetCols;
+  using yr::mesh::kSheetRows;
+  const int cw = m.w / kSheetCols, ch = m.h / kSheetRows;
+  CHECK(cw * kSheetCols == m.w && ch * kSheetRows == m.h && m.channels == 4, "cells of whole pixels, with a cover");
+  std::vector<std::vector<double>> small;
+  for (int c = 0; c < kSheetCols * kSheetRows; ++c) {
+    std::vector<double> s(12 * 12 * 4, 0.0);
+    double cover = 0, rim = 0, white = 0;
+    for (int y = 0; y < ch; ++y) for (int x = 0; x < cw; ++x) {
+      const int px = c % kSheetCols * cw + x, py = c / kSheetCols * ch + y;
+      const double a = m.At(px, py, 3) / 255.0;
+      cover += a / (cw * ch);
+      if (x == 0 || y == 0 || x == cw - 1 || y == ch - 1) rim = std::max(rim, a);
+      white += a > .5 && std::min({m.At(px, py, 0), m.At(px, py, 1), m.At(px, py, 2)}) > 247;
+      for (int k = 0; k < 4; ++k) s[static_cast<size_t>((y * 12 / ch * 12 + x * 12 / cw) * 4 + k)] += (k < 3 ? a * m.At(px, py, k) : a * 255) * 144.0 / (cw * ch);
+    }
+    CHECK(cover > .06 && cover < .97, "sheet %d covers %.2f of its cell", c, cover);
+    CHECK(rim < .5, "sheet %d reaches the edge of its cell (%.2f)", c, rim);
+    CHECK(white < .05 * cw * ch, "sheet %d is as white as new", c);
+    for (size_t o = 0; o < small.size(); ++o) { double d = 0; for (size_t k = 0; k < s.size(); ++k) d += std::abs(s[k] - small[o][k]) / static_cast<double>(s.size()); CHECK(d > 4, "sheets %zu and %d look alike (%.1f)", o, c, d); }
+    small.push_back(s);
   }
 }
 

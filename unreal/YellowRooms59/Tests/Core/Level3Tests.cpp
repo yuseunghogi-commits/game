@@ -33,7 +33,7 @@ TEST(chunks_hold_everything) {
     CHECK(o == l.openings.size() && s == l.shuts.size() && p == l.pictures.size(), "each doorway, door and picture once");
   }
 }
-TEST(what_lamps_light) { WhatLampsLight(Samples()[0].map, 9, 40, 34); }
+TEST(what_lamps_light) { WhatLampsLight(Samples()[0].map, 9, 40, 40); }
 
 TEST(the_inn_is_large_and_varied) {
   for (const Level& l : Samples()) {
@@ -67,8 +67,8 @@ TEST(doorways_join_two_rooms) { for (const Level& l : Samples()) DoorwaysJoin(l.
 
 TEST(furniture_stands_clear) {
   for (const Level& l : Samples()) {
-    const std::vector<int> kinds = StandsClear(l.map, l.seed, Flat, static_cast<int>(hotel::Thing::Radiator) + 1);
-    for (int k = 0; k <= static_cast<int>(hotel::Thing::Radiator); ++k) if (k != static_cast<int>(hotel::Thing::Column)) CHECK(kinds[static_cast<size_t>(k)] > 0, "none of thing %d", k);
+    const std::vector<int> kinds = StandsClear(l.map, l.seed, Flat, static_cast<int>(hotel::Thing::Cartons) + 1);
+    for (int k = 0; k <= static_cast<int>(hotel::Thing::Cartons); ++k) if (k != static_cast<int>(hotel::Thing::Column)) CHECK(kinds[static_cast<size_t>(k)] > 0, "none of thing %d", k);
     CHECK(kinds[0] > 1500 && l.music.size() >= 8, "%d beds, %zu phonographs", kinds[0], l.music.size());
   }
 }

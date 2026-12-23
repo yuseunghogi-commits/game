@@ -1,6 +1,6 @@
 #include "Mesh/YRCourtMesh.h"
 
-#include "YRHousehold.h"
+#include "YRFurniture.h"
 
 namespace yr {
 namespace mesh {
@@ -421,6 +421,24 @@ struct Maker : Household {
     for (double z : {-1.0, 1.0}) for (int k = 0; k < 3; ++k) { const double y = .02 + k * (o.h - .02) / 3; Bar(t, b, -u, y + .008, z < 0 ? -v : v - .013, u, y + (o.h - .02) / 3 - .006, z < 0 ? -v + .013 : v, false, 0); }
     for (double x : {-1.0, 1.0}) for (double z : {-1.0, 1.0}) Bar(t, b, x * (u - .03) - .025, 0, z * (v - .03) - .025, x * (u - .03) + .025, o.h, z * (v - .03) + .025, true, 4);
   }
+  void LinePiece() { // sheets, dry for a long time
+    Writer w = Of(Surface::Wood, {.42f, .37f, .30f}), k = Of(Surface::Gloss, {.62f, .60f, .54f});
+    for (double x : {-1.0, 1.0}) { Bar(w, b, x * (u - .04) - .035, 0, -.035, x * (u - .04) + .035, o.h - .06, .035, true, 4); Bar(w, b, x * (u - .04) - .03, o.h - .10, -v, x * (u - .04) + .03, o.h - .05, v, false, 0); }
+    for (double z : {-v + .03, v - .03}) for (int i = 0; i < 6; ++i) { // the cords hang through
+      const auto At = [&](int j) { const double t = j / 6.0; return b.At((-u + .04) * (1 - t) + (u - .04) * t, o.h - .04 - .10 * 4 * t * (1 - t), z); };
+      Tube(k, At(i), At(i + 1), .004, .004, 5);
+    }
+    for (int side = 0; side < 2; ++side) {
+      double x = -u + r.Range(.15, .45);
+      while (x < u - .6) {
+        const double wide = std::min(r.Range(.5, 1.3), u - .12 - x), high = r.Range(.55, 1.45), t = (x + wide / 2 + u) / (2 * u), top = o.h - .045 - .10 * 4 * t * (1 - t), phase = r() * 6;
+        static const Tint all[] = {{.78f, .77f, .70f}, {.80f, .80f, .76f}, {.66f, .72f, .66f}, {.76f, .68f, .58f}};
+        Writer c = Of(Surface::Drape, all[r.Int(4)]);
+        Hang(c, b.On(0, 0, side ? v - .03 : -v + .03), x, x + wide, top - high, top, std::max(2, static_cast<int>(wide / .28)), .012, phase, 0, true);
+        x += wide + r.Range(.12, .7);
+      }
+    }
+  }
   void RugPiece() {
     Writer c = Of(Surface::WovenCarpet, Fabric());
     Bar(c, b, -u, 0, -v, u, .009, v, false, 4);
@@ -447,6 +465,68 @@ struct Maker : Household {
     }
   }
 };
+/** What hangs on the walls of the rooms and stands at their feet, and what age has done to them. */
+void OnTheWall(Piece& p, const Level& L, int side, const Finish& f, const std::vector<int>& props) {
+  const plan::Side& s = L.map.sides[static_cast<size_t>(side)];
+  const plan::Shape& o = L.map.shapes[static_cast<size_t>(s.shape)];
+  if (s.y0 > 0 || (o.kind != court::Hall && o.kind != court::Cell && o.kind != court::Odd && o.kind != court::Front)) return;
+  WallSpace w(L.map, side);
+  if (w.l < .6) return;
+  Rng r(Hash(static_cast<uint32_t>(side), 9, 811));
+  const int look = LookOf(L, s.shape) % 6; // painted, papered, tiled, peeling, panelled, bare
+  const Decor& c = DecorOf(look);
+  if (o.kind == court::Front) for (const Bay& b : L.bays) if (b.room == s.shape && plan::Dot(b.n, s.n) < -.9) w.Take(b.at, 1.3, 0, 2.7, .7); // the window, and its curtains
+  w.TakeThings(props);
+  const bool hall = o.kind == court::Hall, paper = look == 1, good = look == 1 || look == 4, tiled = look == 2, rough = look == 3 || look == 5;
+  Wear age;
+  age.damp = rough ? .30 : .36;
+  age.cracks = paper || tiled ? .06 : .30;
+  age.scuffs = hall ? .42 : .22;
+  age.strong = .40;
+  age.gaps = paper ? .15 : tiled ? .10 : look == 3 ? 0 : .06;
+  if (tiled) { age.gap[0] = age.gap[1] = kSheetTiles; age.from = .35; age.to = 1.05; }
+  else {
+    if (!paper) { age.gap[0] = age.gap[1] = kSheetBricks; age.bare = {.84f, .80f, .76f}; }
+    age.from = std::max(.45, f.wall.band + .4);
+    age.to = w.high - .5;
+  }
+  AgeWall(p, w, r, age);
+  double t = 0;
+  if (!hall && !tiled && w.l > 2.2 && r.Chance(.16)) { // curtains, and no window behind them
+    const double cw = r.Range(1.2, 1.7);
+    if (w.Find(r, cw + .4, .5, 2.46, &t, .3)) { const double open = r.Range(0, .35); Curtains(p, w.At(t, .55, .002), cw, 1.80, CurtainOf(Hash(static_cast<uint32_t>(side), 4, 812)), kBrass, open); }
+  }
+  if (!hall && good && w.l > 2.4 && r.Chance(.10)) { const double fw = r.Range(1.2, 1.5); if (w.Find(r, fw + .3, 0, 1.75, &t, .3)) { Fireplace(p, w.Foot(t, 0), fw, 1.08, {.62f, .60f, .54f}, c.wood, r); if (r.Chance(.6)) BlindMirror(p, w.At(t, 1.62), .62, .70, c.wood); } }
+  Gaps(p, w, r, age);
+  static const Tint cork{.46f, .33f, .19f};
+  static const int kViews[] = {kSheetGroup, kSheetPostcard, kSheetPlant, kSheetMap, kSheetPhoto, kSheetDiploma, kSheetPlan};
+  for (int k = std::max(1, static_cast<int>(w.l / (hall ? 2.6 : 1.6))); k > 0; --k) {
+    if (r.Chance(hall ? .42 : .30)) continue;
+    const double x = r();
+    if (x < .10) { if (w.Find(r, .10, 1.16, 1.30, &t, .08)) Switch(p, w.At(t, 1.23), {.66f, .64f, .56f}); }
+    else if (x < .16) { if (w.Find(r, .12, .24, .38, &t)) Outlet(p, w.At(t, .31, look == 4 ? .004 : 0), {.66f, .64f, .56f}); }
+    else if (x < .26) { if (w.Find(r, .12, 0, w.high - .02, &t)) { const double rad = r.Range(.016, .034); Riser(p, w.Foot(t, 0), w.high, rad, Near(f.wall.midT, .85)); } }
+    else if (x < .42) {
+      if (rough) { if (w.Find(r, .30, 0, 1.5, &t)) Broom(p, w.Foot(t, 0), {.52f, .42f, .28f}); }
+      else if (tiled) { if (w.Find(r, .56, 1.24, 1.98, &t)) BlindMirror(p, w.At(t, 1.62), .42, .56, {.56f, .56f, .50f}); }
+      else {
+        const int cell = kViews[r.Int(7)];
+        const double fw = r.Range(.30, .56), fh = fw * r.Range(.72, 1.3), y = std::max(1.62, f.wall.band + .14 + fh / 2);
+        if (y + fh / 2 < w.high - .15 && w.Find(r, fw + .12, y - fh / 2 - .06, y + fh / 2 + .06, &t)) { const double roll = r.Chance(.2) ? r.Range(-.12, .12) : 0; FramedSheet(p, w.At(t, y).Roll(roll), cell, fw, fh, c.wood); }
+      }
+    }
+    else if (x < .54) { const double bw = r.Range(.6, 1.2); if (w.Find(r, bw + .1, .72, 1.76, &t)) Hooks(p, w.At(t, 1.66), bw, c.wood, hall ? .30 : .5, r); }
+    else if (x < .66) { const double bw = r.Range(.6, 1.1); if (!hall && w.Find(r, bw + .1, 1.42, 1.98, &t)) WallShelf(p, w.At(t, 1.58), bw, .21, c.wood, rough ? .5 : .8, r); }
+    else if (x < .74) { if (!good && w.Find(r, .90, 1.24, 1.94, &t)) NoticeBoard(p, w.At(t, 1.60), .80, .58, c.wood, cork, r, {kSheetNotice, kSheetNote, kSheetHours, kSheetCalendar, kSheetRules, kSheetPostcard, kSheetCard}); }
+    else if (x < .80) { const double vw = r.Range(.3, .5); if (w.Find(r, vw + .06, w.high - .52, w.high - .2, &t)) Vent(p, w.At(t, w.high - .36), vw, .20, {.56f, .56f, .50f}); }
+    else if (x < .84) { if (w.Find(r, .42, 1.92, 2.36, &t)) WallClock(p, w.At(t, 2.14), .17, c.wood, r); }
+    else if (hall) { if (x < .92 && w.Find(r, .5, 0, .62, &t)) Umbrellas(p, w.Foot(t, .02), r); }
+    else if (x < .88) { if (w.Find(r, .72, 0, .55, &t)) Suitcase(p, w.Foot(t, .01), r.Chance(.5) ? Tint{.30f, .18f, .11f} : Tint{.22f, .26f, .22f}, r); }
+    else if (x < .92) { if (w.Find(r, .32, 0, .34, &t)) Bucket(p, w.Foot(t, .02), {.44f, .46f, .44f}); }
+    else if (x < .96) { if (w.Find(r, .7, 0, .8, &t)) LeaningFrames(p, w.Foot(t, .01), c.wood, r); }
+    else if (w.Find(r, .5, 0, .4, &t)) PaperPile(p, w.Foot(t, .03), r.Range(.08, .30), r);
+  }
+}
 void Furnish(ChunkBuild& out, const Level& L, const plan::Prop& o) {
   if (static_cast<Thing>(o.kind) == Thing::Bed) { // it stands with its side to the wall
     plan::Prop q = o;
@@ -467,7 +547,21 @@ void Furnish(ChunkBuild& out, const Level& L, const plan::Prop& o) {
     case Thing::Chair: m.Chair(); break;
     case Thing::Table: m.TablePiece(); break;
     case Thing::Wardrobe: m.Wardrobe(); break;
-    case Thing::Shelf: m.ShelfPiece(); break;
+    case Thing::Shelf: if (o.look % 5 < 2) Bookcase(m, .7); else m.ShelfPiece(); break;
+    case Thing::Armchair: m.Seat(1); break;
+    case Thing::Sofa: m.Seat(2); break;
+    case Thing::Dresser: Dresser(m, o.look % 3 != 0); break;
+    case Thing::Nightstand: m.Nightstand(); break;
+    case Thing::Trunk: Trunk(m); break;
+    case Thing::Cartons: Cartons(m); break;
+    case Thing::SideTable: SideTable(m); round = true; break;
+    case Thing::Screen: Screen(m); break;
+    case Thing::Basket: Basket(m); round = true; break;
+    case Thing::Tub: m.Tub(); break;
+    case Thing::Toilet: m.Toilet(); break;
+    case Thing::Floorlamp: Floorlamp(m); round = true; break;
+    case Thing::Sideboard: Sideboard(m); break;
+    case Thing::Line: m.LinePiece(); break;
     case Thing::Stove: m.StovePiece(); break;
     case Thing::Sink: m.SinkPiece(); break;
     case Thing::Crate: m.CratePiece(); break;
@@ -1017,13 +1111,21 @@ ChunkBuild BuildCourtChunk(const Level& L, int chunk) {
     const Finish f = FinishOf(L, k);
     const double turn = s.kind == court::Folded ? 0 : s.p.size() == 4 ? std::atan2(s.p[1].z - s.p[0].z, s.p[1].x - s.p[0].x) : 0;
     LayFlat(out.main, L.map, k, s.kind == court::Folded, f.floor, f.ceiling, turn, nullptr, L.floor[static_cast<size_t>(k)]);
-    if (s.kind == court::Yard) YardBeams(out.main, s);
+    if (s.kind == court::Yard) { YardBeams(out.main, s); AgeFloor(out.main, L.map, k, 16, .55); }
+    if (s.kind == court::Hall || s.kind == court::Cell || s.kind == court::Odd || s.kind == court::Front) {
+      const bool hall = s.kind == court::Hall;
+      AgeCeiling(out.main, L.map, k, 26, .42);
+      AgeFloor(out.main, L.map, k, 20, .36);
+      Litter(out.main, L.map, k, hall ? 26 : 15, {kSheetNote, kSheetLetter, kSheetPostcard, kSheetCard, kSheetCrumpled, kSheetNews, kSheetPhoto, kSheetReceipt}, 813);
+    }
   }
   for (int k : c.sides) {
     const plan::Side& s = L.map.sides[static_cast<size_t>(k)];
     const int kind = L.map.shapes[static_cast<size_t>(s.shape)].kind;
     if (kind == court::Niche) continue;
-    DressWall(out, L.map, k, FinishOf(L, s.shape).wall, HolesOf(L, s), kind == court::Folded);
+    const Finish f = FinishOf(L, s.shape);
+    DressWall(out, L.map, k, f.wall, HolesOf(L, s), kind == court::Folded);
+    OnTheWall(out.main, L, k, f, c.props);
   }
   for (int k : d.bays) BayPiece(out, L, L.bays[static_cast<size_t>(k)]);
   for (int k : d.openings) Casing(out.main, L, L.openings[static_cast<size_t>(k)]);

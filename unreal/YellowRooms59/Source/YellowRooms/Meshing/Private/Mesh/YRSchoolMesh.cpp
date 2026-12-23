@@ -1,6 +1,6 @@
 #include "Mesh/YRSchoolMesh.h"
 
-#include "YRPlanMeshParts.h"
+#include "YRFurniture.h"
 
 namespace yr {
 namespace mesh {
@@ -306,7 +306,8 @@ void HungPiece(Piece& p, const Level& L, const school::OnWall& o, int minutes) {
       Bar(f, b, -w, -h - .012, .001, w, -h + .010, .085, false, 16); // the ledge for the chalk
       const Tint chalk{.86f, .86f, .80f}, faint{.40f, .42f, .39f};
       Drawn(p, b, w - .27, h - .25, .30, .30, .0150, kChalkDay + L.week.today, chalk); // which day it is
-      Drawn(p, b, r.Range(-.4, .4) * w, r.Range(-.2, .2) * h, std::min(w * 1.2, 1.5), .8, .0145, kChalkSmear, faint);
+      const double sx = r.Range(-.4, .4) * w, sy = r.Range(-.2, .2) * h;
+      Drawn(p, b, sx, sy, std::min(w * 1.2, 1.5), .8, .0145, kChalkSmear, faint);
       const double room = 2 * w - .75;
       for (int k = 0, n = static_cast<int>(room / .8); k < n; ++k) if (r.Chance(.6)) { const double x = -w + .5 + .8 * k; const bool sums = r.Chance(.35); const double y = r.Range(-.10, .14); Drawn(p, b, x, y, .72, .62, .0155, sums ? kChalkSums : kChalkWriting, Near(chalk, r.Range(.55, .95))); }
       Paint(s, {.92f, .92f, .88f});
@@ -666,7 +667,8 @@ struct Maker : Stock {
   }
   void Heap() { // desks and chairs somebody piled up
     for (int k = 0; k < 2; ++k) {
-      Base q = b.On(k ? r.Range(-.03, .06) : 0, k ? .78 : 0, 0).Turned(k ? r.Range(-.12, .12) : 0);
+      const double off = k ? r.Range(-.03, .06) : 0, turn = k ? r.Range(-.12, .12) : 0;
+      Base q = b.On(off, k ? .78 : 0, 0).Turned(turn);
       const double u0 = u, v0 = v;
       u = .56; v = .44;
       const double h = .74;
@@ -687,6 +689,76 @@ struct Maker : Stock {
     u = u0; v = v0;
     Writer c = Of(Surface::Timber, {.60f, .50f, .37f});
     Bar(c, b, u - .42, 0, v - .40, u - .06, .30, v - .06, false);
+  }
+  /** Pigeonholes for shoes, bags and boxes. */
+  void Pigeonholes() {
+    static const Tint things[] = {{.18f, .22f, .30f}, {.36f, .16f, .13f}, {.28f, .30f, .22f}, {.44f, .34f, .20f}, {.52f, .48f, .40f}};
+    Writer w = Of(Surface::Wood, wood, r.Range(.85, 1.05));
+    const int cols = std::max(3, static_cast<int>(o.w / .27)), rows = std::max(2, static_cast<int>((o.h - .1) / .27));
+    const double cw = (o.w - .04) / cols, rh = (o.h - .11) / rows;
+    Bar(w, b, -u, o.h - .028, -v, u, o.h, v, false, 0);
+    for (int k = 0; k <= cols; ++k) { const double x = -u + .012 + k * cw; Bar(w, b, x - .010, .06, -v + .012, x + .014, o.h - .028, v - .012, true, 4 | 8 | 16); }
+    for (int k = 0; k <= rows; ++k) { const double y = .06 + k * rh; if (k < rows) Bar(w, b, -u + .012, y, -v + .014, u - .012, y + .016, v - .014, false, 1 | 2 | 16); }
+    Bar(w, b, -u + .02, 0, -v + .03, u - .02, .06, v - .02, false, 4 | 8 | 16);
+    Paint(w, wood, .35);
+    Bar(w, b, -u + .012, .06, v - .026, u - .012, o.h - .028, v - .012, true, 1 | 2 | 4 | 8 | 16);
+    for (int i = 0; i < cols; ++i) for (int j = 0; j < rows; ++j) {
+      if (!r.Chance(.42)) continue;
+      const double x = -u + .017 + (i + .5) * cw, y = .06 + j * rh + .016;
+      const int what = r.Int(3);
+      Writer c = Of(Surface::Cloth, things[r.Int(5)]);
+      if (what == 0) for (double e : {-.042, .042}) Soft(c, b, x + e - .034, y, -v + .06, x + e + .034, y + .06, v - .08, .018);
+      else if (what == 1) { const double h = r.Range(.10, .17); Soft(c, b, x - cw * .38, y, -v + .05, x + cw * .38, y + h, v - .06, .03); }
+      else { Writer q = Of(Surface::Timber, {.60f, .50f, .36f}, r.Range(.8, 1.05)); const double h = r.Range(.07, .15); Bar(q, b, x - cw * .36, y, -v + .04, x + cw * .36, y + h, v - .06, false, 4 | 16); }
+    }
+  }
+  /** An easel with a sheet nobody finished. */
+  void Easel() {
+    Writer w = Of(Surface::Wood, wood, r.Range(.85, 1.1));
+    for (double e : {-1.0, 1.0}) Tube(w, b.At(e * (u - .06), 0, -v + .05), b.At(e * .05, o.h, -.02), .016, .014, 6);
+    Tube(w, b.At(0, 0, v - .04), b.At(0, o.h - .06, .01), .016, .014, 6);
+    Bar(w, b, -u + .02, .62, -v + .10, u - .02, .65, -v + .20, false, 0);
+    const Base q = b.On(0, .66, -v + .14).Tip(.12);
+    Bar(w, q, -.30, 0, 0, .30, .78, .012, true, 0);
+    const Base front = Fore(0, 0, 0);
+    Base sheet = q.On(0, .40, -.003);
+    sheet.x = front.x;
+    sheet.z = {-q.z.x, -q.z.y, -q.z.z};
+    Sheet1(p, sheet, .50, .66, kPaper, .002);
+    const int cell = kChalkDrawing + r.Int(kDrawings);
+    if (r.Chance(.7)) Drawn(p, sheet, 0, .02, .42, .42, .0035, cell, Crayon(r));
+  }
+  /** Behind glass, what the lower classes were shown: jars, shells, a stuffed bird. */
+  void Showcase() {
+    Writer w = Of(Surface::Wood, wood, r.Range(.8, .95));
+    const bool tall = o.h > 1.5;
+    const double foot = tall ? .55 : .30, top = o.h - .05;
+    Bar(w, b, -u, 0, -v, u, foot, v, true, 4);
+    Panel(w, Fore(-u / 2, foot / 2, -v), u / 2 - .05, foot / 2 - .05, .010);
+    Panel(w, Fore(u / 2, foot / 2, -v), u / 2 - .05, foot / 2 - .05, .010);
+    Bar(w, b, -u - .01, top, -v, u + .01, o.h, v, false, 0);
+    for (double e : {-1.0, 0.0, 1.0}) Bar(w, b, e * (u - .018) - .018, foot, -v + .002, e * (u - .018) + .018, top, -v + .026, true, 4 | 8);
+    for (double e : {-1.0, 1.0}) Bar(w, b, e < 0 ? -u : u - .02, foot, -v + .026, e < 0 ? -u + .02 : u, top, v, true, 4 | 8);
+    Paint(w, {.56f, .52f, .42f});
+    Bar(w, b, -u + .02, foot, v - .03, u - .02, top, v - .012, true, 1 | 2 | 4 | 8 | 16);
+    const int n = tall ? 3 : 1;
+    for (int k = 0; k < n; ++k) {
+      const double y = foot + (top - foot) * k / n;
+      Paint(w, wood, .9);
+      if (k) Bar(w, b, -u + .02, y - .018, -v + .03, u - .02, y, v - .03, false, 1 | 2);
+      Clutter(p, b.On(0, y + .001, .01), -u + .10, u - .10, o.d * .55, .9, r);
+    }
+  }
+  /** Chairs stood one in the other. */
+  void Stacked() {
+    const int n = std::max(2, static_cast<int>((o.h - .86) / .13));
+    for (int k = 0; k < n; ++k) { const double lean = r.Range(-.03, .03); SchoolChair(b.On(0, k * .13, -.05 + k * .008).Turned(lean)); }
+  }
+  void WasteBin() {
+    Writer w = Of(Surface::Timber, {.62f, .48f, .30f});
+    Lathe(w, b, {{.100, 0}, {.135, .30}, {.142, .315}, {.135, .33}, {.125, .315}, {.095, .03}, {0, .028}}, 12);
+    Writer c = Of(Surface::Plaster, kPaper, .9);
+    for (int k = r.Int(5); k > 0; --k) { const double x = r.Range(-.05, .05), z = r.Range(-.05, .05), h = r.Range(.10, .24); Ball(c, b.At(x, h, z), r.Range(.03, .045), 6, 4); }
   }
   void TroughPiece() {
     Writer s = Of(Surface::Plaster, kStone), m = Of(Surface::Gloss, {.36f, .34f, .28f}), t = Of(Surface::FloorTile, {.86f, .90f, .92f});
@@ -729,38 +801,101 @@ void Furnish(ChunkBuild& out, const Level& L, const plan::Prop& o) {
     case Thing::Globe: k.Sphere(.19, .82); round = true; break;
     case Thing::Piled: k.Heap(); break;
     case Thing::Trough: k.TroughPiece(); break;
+    case Thing::Pigeonholes: k.Pigeonholes(); break;
+    case Thing::Easel: k.Easel(); break;
+    case Thing::Showcase: k.Showcase(); break;
+    case Thing::Stacked: k.Stacked(); break;
+    case Thing::WasteBin: k.WasteBin(); round = true; break;
+    case Thing::Cartons: { Household h(out.main, o, k.wood, k.wood); Cartons(h); break; }
   }
   ThingSolid(out, o, round);
 }
 
 // ------------------------------------------------------------------ wear
-/** Stains on the plaster, paper on the floor: nothing that tells anything. */
-void Wear(Piece& p, const Level& L, int side) {
+/** Chalk dust, stains, what is pinned up and left hanging. None of it tells anything, and no clock hangs here that is not on the works. */
+void OnTheWall(Piece& p, const Level& L, int side, const school::Dressing& d, const std::vector<WallHole>& holes, const std::vector<int>& props) {
   const plan::Side& s = L.map.sides[static_cast<size_t>(side)];
   const plan::Shape& o = L.map.shapes[static_cast<size_t>(s.shape)];
-  const double l = plan::Length(s.b - s.a);
-  if (s.y0 > 0 || l < 2 || o.kind == school::Doorway || o.kind == school::Folded || o.kind == school::WayOut || !HolesOf(L, s).empty()) return;
+  if (s.y0 > 0 || o.kind == school::Doorway || o.kind == school::Folded || o.kind == school::WayOut) return;
+  WallSpace w(L.map, side);
+  if (w.l < .8) return;
   Rng r(Hash(static_cast<uint32_t>(side), 5, 341));
-  const P2 e = plan::Unit(s.b - s.a);
-  const V3 n{s.n.x, 0, s.n.z}, x{e.x, 0, e.z};
-  const auto On = [&](int cell, double t, double y, double w, double h, double k) { const V3 at{s.a.x + e.x * t + n.x * .002, y, s.a.z + e.z * t + n.z * .002}; Mark(p, cell, at, {x.x * w / 2, 0, x.z * w / 2}, {0, -h / 2, 0}, n, k); };
-  if (r.Chance(.34)) { const double w = r.Range(.8, 1.7), h = r.Range(.7, 1.3), k = r.Range(.2, .5); On(r.Chance(.5) ? kStainPatch : kStainRun, r.Range(w / 2, l - w / 2), o.height - .16 - h / 2, w, h, k); }
-  if (r.Chance(.30)) { const double w = r.Range(.5, 1.2), k = r.Range(.2, .5); On(kStainCrack, r.Range(w / 2, l - w / 2), r.Range(1.8, 2.3), w, w, k); }
-  if (r.Chance(.40)) { const double w = r.Range(.7, 1.5), k = r.Range(.2, .45); On(kStainScuff, r.Range(w / 2, l - w / 2), .45, w, .6, k); }
-}
-void Litter(Piece& p, const Level& L, int shape) {
-  const plan::Shape& s = L.map.shapes[static_cast<size_t>(shape)];
-  if (s.kind != school::Hall && s.kind != school::Class && s.kind != school::Odd && s.kind != school::Library) return;
-  Rng r(Hash(static_cast<uint32_t>(shape), 6, 342));
-  if (!r.Chance(.45)) return;
-  P2 lo{1e9, 1e9}, hi{-1e9, -1e9};
-  for (P2 q : s.p) { lo.x = std::min(lo.x, q.x); lo.z = std::min(lo.z, q.z); hi.x = std::max(hi.x, q.x); hi.z = std::max(hi.z, q.z); }
-  Writer c = W(p, Surface::Plaster);
-  for (int k = 1 + r.Int(6); k > 0; --k) {
-    const double x = r.Range(lo.x, hi.x), z = r.Range(lo.z, hi.z), a = r.Range(0, 6), t = r.Range(.86, 1.05);
-    if (L.map.TopAt({x, z}) != shape || L.map.Clear({x, z}, .3) < .25) continue;
-    Paint(c, kPaper, t);
-    Bar(c, Standing(x, z, a), -.105, .0005, -.148, .105, .0022, .148, false);
+  const Decor& c = DecorOf(L, o.zone);
+  const Finish f = FinishOf(L, s.shape);
+  for (const WallHole& h : holes) w.Take(w.Spot((h.t0 + h.t1) / 2), (h.t1 - h.t0) / 2 + .48, h.y0 - .15, h.y1 + .2); // the shutters too
+  for (int k : d.hung) { const school::OnWall& i = L.hung[static_cast<size_t>(k)]; w.Take(i.at, i.w / 2 + .08, i.y - i.h / 2 - .08, i.y + i.h / 2 + .08, .1); }
+  for (int k : d.shuts) w.Take(L.shuts[static_cast<size_t>(k)].at, .66, 0, 2.9, .1);
+  w.Take({L.clock.x, L.clock.z}, 2.0, 0, 9, .4);
+  w.Take({L.door.x, L.door.z}, 1.5, 0, 3.3, .6);
+  w.TakeThings(props);
+  const bool yard = o.kind == school::Yard, plain = f.wall.low == Surface::Plaster;
+  Wear age;
+  age.damp = yard ? .5 : .38;
+  age.cracks = .30;
+  age.scuffs = o.kind == school::Hall ? .5 : .28;
+  age.strong = .42;
+  age.gaps = yard ? .16 : .06;
+  age.gap[0] = age.gap[1] = kSheetBricks;
+  age.bare = {.80f, .66f, .56f};
+  age.from = plain ? .4 : f.wall.band + .3;
+  age.to = std::min(2.3, w.high - .5);
+  AgeWall(p, w, r, age);
+  Gaps(p, w, r, age);
+  double t = 0;
+  if (yard) {
+    for (int k = static_cast<int>(w.l / 5); k > 0; --k) {
+      const double x = r();
+      if (x < .45) { if (w.Find(r, .16, 0, w.high - .3, &t)) Riser(p, w.Foot(t, 0), w.high - .02, .042, {.40f, .42f, .38f}); }
+      else if (x < .7) { if (w.Find(r, .32, 0, .34, &t)) Bucket(p, w.Foot(t, .02), {.42f, .46f, .46f}); }
+      else if (w.Find(r, .30, 0, 1.5, &t)) Broom(p, w.Foot(t, 0), {.52f, .42f, .28f});
+    }
+    return;
+  }
+  static const Tint cork{.44f, .32f, .19f};
+  const bool lessons = o.kind == school::Class || o.kind == school::Odd;
+  const std::vector<int> pinned{kSheetNotice, kSheetNote, kSheetGroup, kSheetRules, kSheetMenu, kSheetPostcard, kSheetCard, kSheetMusic, kSheetPlant};
+  for (int k = std::max(1, static_cast<int>(w.l / (o.kind == school::Hall ? 1.9 : 1.7))); k > 0; --k) {
+    if (r.Chance(.26)) continue;
+    const double x = r();
+    if (o.kind == school::Hall) {
+      if (x < .20) { const double bw = r.Range(1.0, 1.7); if (w.Find(r, bw + .1, 1.16, 1.98, &t)) NoticeBoard(p, w.At(t, 1.58), bw, .74, Near(c.wood, .9), cork, r, pinned); }
+      else if (x < .40) { const int n = 1 + r.Int(4); const double fw = .46, all = n * (fw + .10); if (w.Find(r, all, 1.44, 1.90, &t)) for (int j = 0; j < n; ++j) { const double at = t - all / 2 + (j + .5) * (fw + .10); FramedSheet(p, w.At(at, 1.67), kSheetGroup, fw, .34, {.16f, .10f, .07f}); } } // one class after the other
+      else if (x < .58) { const double bw = r.Range(.8, 1.7); if (w.Find(r, bw + .1, .74, 1.58, &t)) Hooks(p, w.At(t, 1.46), bw, Near(c.wood, .95), .30, r); }
+      else if (x < .66) { if (w.Find(r, .32, .85, 1.55, &t)) Extinguisher(p, w.At(t, 1.15)); }
+      else if (x < .72) { if (w.Find(r, .70, .95, 1.75, &t)) HoseReel(p, w.At(t, 1.35), {.44f, .12f, .09f}); }
+      else if (x < .80) { if (w.Find(r, .14, 0, w.high - .10, &t)) Riser(p, w.Foot(t, 0), w.high - .02, .030, Near(f.wall.lowT, 1.1)); }
+      else if (x < .88) { if (w.Find(r, .10, 1.32, 1.48, &t, .08)) Switch(p, w.At(t, 1.40), {.16f, .13f, .11f}); }
+      else if (x < .95) { if (w.Find(r, .42, 1.42, 1.96, &t)) FramedSheet(p, w.At(t, 1.70), r.Chance(.5) ? kSheetDiploma : kSheetPlan, .38, .50, {.18f, .11f, .07f}); }
+      else if (w.Find(r, .32, 0, .34, &t)) Bucket(p, w.Foot(t, .02), {.62f, .60f, .54f});
+      continue;
+    }
+    if (o.kind == school::Store || o.kind == school::Clock) {
+      if (x < .30) { const double bw = r.Range(.7, 1.3); if (w.Find(r, bw + .1, 1.40, 1.98, &t)) WallShelf(p, w.At(t, 1.58), bw, .24, {.40f, .30f, .20f}, .85, r); }
+      else if (x < .48) { if (w.Find(r, .30, 0, 1.5, &t)) Broom(p, w.Foot(t, 0), {.52f, .42f, .28f}); }
+      else if (x < .60) { if (w.Find(r, .32, 0, .34, &t)) Bucket(p, w.Foot(t, .02), {.42f, .46f, .46f}); }
+      else if (x < .74) { if (w.Find(r, .62, 0, .5, &t)) PaperPile(p, w.Foot(t, .03), r.Range(.12, .40), r); }
+      else if (x < .84) { if (w.Find(r, .7, 0, .8, &t)) LeaningFrames(p, w.Foot(t, .01), {.30f, .20f, .12f}, r); }
+      else if (w.Find(r, .9, .74, 1.58, &t)) Hooks(p, w.At(t, 1.46), .8, {.36f, .26f, .16f}, .5, r);
+      continue;
+    }
+    if (x < .24) { // charts on a roller, for looking at
+      static const int cells[] = {kSheetPlant, kSheetPlant, kSheetMusic, kSheetPlan, kSheetMind};
+      const double ch = r.Range(.80, 1.05), cw = ch * .70, y = std::max(1.72, f.wall.band + .12 + ch / 2);
+      if (y + ch / 2 < w.high - .1 && w.Find(r, cw + .1, y - ch / 2 - .04, y + ch / 2 + .04, &t)) {
+        const Base b = w.At(t, y);
+        Leaflet(p, b.On(0, 0, .010), cells[r.Int(5)], ch, {.94f, .88f, .74f});
+        Writer rod = W(p, Surface::Wood);
+        Paint(rod, {.20f, .12f, .07f});
+        for (double e : {-1.0, 1.0}) Tube(rod, b.At(-cw / 2 - .03, e * ch / 2, .014), b.At(cw / 2 + .03, e * ch / 2, .014), .013, .013, 7);
+      }
+    }
+    else if (x < .42) { const double bw = r.Range(.9, 1.6); if (w.Find(r, bw + .1, 1.36, 2.08, &t)) NoticeBoard(p, w.At(t, 1.72), bw, .66, Near(c.wood, .9), cork, r, pinned); }
+    else if (x < .54) { const double bw = r.Range(.8, 1.5); if (w.Find(r, bw + .1, 1.44, 2.02, &t)) WallShelf(p, w.At(t, 1.60), bw, .22, Near(c.wood, .9), .85, r); }
+    else if (x < .66) { const double bw = r.Range(.8, 1.5); if (w.Find(r, bw + .1, .74, 1.58, &t)) Hooks(p, w.At(t, 1.46), bw, Near(c.wood, .95), .30, r); }
+    else if (x < .74) { if (w.Find(r, .10, 1.32, 1.48, &t, .08)) Switch(p, w.At(t, 1.40), {.16f, .13f, .11f}); }
+    else if (x < .84) { const int n = 2 + r.Int(4); if (w.Find(r, n * .30, 1.35, 2.1, &t)) for (int j = 0; j < n; ++j) { const double at = t + (j - (n - 1) / 2.0) * .29, y = 1.70 + r.Range(-.16, .16), roll = r.Range(-.08, .08); const int cell = r.Chance(.5) ? kSheetPostcard : r.Chance(.5) ? kSheetCard : kSheetNote; Leaflet(p, w.At(at, y, .003).Roll(roll), cell, 0, {.88f, .84f, .74f}); } }
+    else if (x < .92) { if (w.Find(r, .5, 1.42, 1.96, &t)) FramedSheet(p, w.At(t, 1.70), lessons ? kSheetGroup : kSheetDiploma, .46, .36, {.18f, .11f, .07f}); }
+    else if (w.Find(r, .5, 0, .4, &t)) PaperPile(p, w.Foot(t, .03), r.Range(.08, .26), r);
   }
 }
 
@@ -785,7 +920,12 @@ ChunkBuild BuildSchoolChunk(const Level& L, int chunk, int minutes) {
     const Finish f = FinishOf(L, k);
     LayFlat(out.main, L.map, k, s.kind == school::Folded, f.under, f.over);
     if (s.kind == school::Library || s.kind == school::Assembly || s.kind == school::Gym) Beams(out.main, s, DecorOf(L, s.zone).wood);
-    Litter(out.main, L, k);
+    if (s.kind != school::Folded && s.kind != school::Doorway && s.kind != school::WayOut) {
+      const bool yard = s.kind == school::Yard, store = s.kind == school::Store;
+      if (!yard) AgeCeiling(out.main, L.map, k, 30, .45);
+      AgeFloor(out.main, L.map, k, yard ? 30 : 22, .38);
+      Litter(out.main, L.map, k, yard ? 60 : store ? 9 : s.kind == school::Hall ? 22 : 14, {kSheetNote, kSheetNote, kSheetMusic, kSheetCard, kSheetCrumpled, kSheetReceipt}, 342);
+    }
     tag.To(k);
   }
   for (int k : c.sides) {
@@ -795,7 +935,7 @@ ChunkBuild BuildSchoolChunk(const Level& L, int chunk, int minutes) {
     Finish f = FinishOf(L, s.shape);
     if (!holes.empty()) f.wall.rail = 0; // it would run across the panes
     DressWall(out, L.map, k, f.wall, holes, o.kind == school::Folded);
-    Wear(out.main, L, k);
+    OnTheWall(out.main, L, k, d, holes, c.props);
     tag.To(s.shape);
   }
   for (int k : c.props) { const plan::Prop& o = L.map.props[static_cast<size_t>(k)]; Furnish(out, L, o); tag.To(o.shape); }

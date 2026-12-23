@@ -24,6 +24,13 @@ constexpr double kHalfWall = 0.15; // every space keeps this far inside its shar
 constexpr double kCell = 0.25;     // of the working raster
 constexpr double kFit = 0.39;      // a body's radius (0.32) and enough more that what the raster lets through is no squeeze
 
+/**
+ * Two corners that all but touch leave a crack from one room into the next: nobody fits through, but everyone sees
+ * through. A piece of wall from corner to corner closes it. `stays`: kinds of ground where it may (out of doors).
+ */
+struct Slit { Poly piece; int zone = 0; };
+std::vector<Slit> Slits(const plan::Plan& m, const std::function<bool(int)>& stays);
+
 /** An oblong of ground in a frame of its own: u along `turn`, v to its left. */
 struct Lot {
   P2 o;
@@ -128,6 +135,7 @@ public:
 private:
   size_t finished_ = 0; // how many shapes the walls were worked out from
   void Finish();
+  void Mend();
   void Label(bool shut = false); // `shut`: not through the doorways that are marked so
 };
 

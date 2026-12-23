@@ -368,11 +368,19 @@ struct Builder {
             const P2 u{std::cos(turn), std::sin(turn)}, v = plan::Left(u);
             for (double s : {-1.0, 1.0}) if (wide || r.Chance(.7)) Put(Thing::Nightstand, at + u * (s * ((wide ? .825 : .525) + .27)) + v * .80, turn, .44, .40, .58, o.shape);
             Put(Thing::Rug, at - v * .35 + u * r.Range(-.2, .2), turn, (wide ? 1.65 : 1.05) + 1.1, 2.0, .012, o.shape, true);
+            if (r.Chance(.35)) Put(Thing::Trunk, at - v * (1.04 + .27), turn, .92, .46, .46, o.shape); // at its foot
           }
+          if (r.Chance(.10)) break; // nobody has furnished this one yet
           if (room > 9) Against(Thing::Wardrobe, r.Range(.95, 1.35), .58, 2.02, o.shape, nullptr, nullptr, true);
           if (room > 14 && Against(Thing::Desk, 1.15, .55, .76, o.shape, &at, &turn)) { const P2 u{std::cos(turn), std::sin(turn)}, v = plan::Left(u); Put(Thing::Chair, at - v * .56 + u * r.Range(-.05, .05), turn + kPi, .44, .46, .92, o.shape); }
-          if (room > 19 && r.Chance(.7)) Against(Thing::Armchair, .82, .80, .95, o.shape, nullptr, nullptr, true);
-          if (r.Chance(.5)) Against(Thing::Radiator, .8, .14, .66, o.shape);
+          if (room > 10 && r.Chance(.8)) Against(Thing::Dresser, r.Range(.85, 1.2), .48, .88, o.shape);
+          if (room > 15) SitDown(o, 1);
+          if (room > 30) SitDown(o, 2);
+          if (r.Chance(.6)) Against(Thing::Radiator, .8, .14, .66, o.shape);
+          if (room > 22 && r.Chance(.4)) Against(Thing::Screen, 1.5, .40, 1.72, o.shape, nullptr, nullptr, true);
+          if (room > 24 && r.Chance(.5)) Against(Thing::Bookcase, r.Range(.8, 1.3), .32, 1.95, o.shape);
+          if (r.Chance(.5)) Against(Thing::Trunk, .86, .46, .44, o.shape, nullptr, nullptr, true);
+          if (room > 18 && r.Chance(.5)) Against(Thing::Plant, .46, .46, 1.3, o.shape, nullptr, nullptr, true);
           break;
         }
         case Bath:
@@ -382,8 +390,12 @@ struct Builder {
           break;
         case Staff:
           if (o.shape == leverShape) { Against(Thing::Linen, 1.1, .45, 1.9, o.shape); break; }
-          for (int c = 1 + static_cast<int>(room / 7); c > 0; --c) Against(Thing::Linen, r.Range(.9, 1.7), .46, 1.92, o.shape);
+          for (int c = 1 + static_cast<int>(room / 6); c > 0; --c) Against(Thing::Linen, r.Range(.9, 1.7), .46, 1.92, o.shape);
           if (r.Chance(.45)) Against(Thing::Trolley, 1.1, .55, 1.05, o.shape);
+          for (int c = r.Int(2 + static_cast<int>(room / 14)); c > 0; --c) Against(Thing::Basket, .52, .52, .62, o.shape, nullptr, nullptr, r.Chance(.5));
+          for (int c = r.Int(2 + static_cast<int>(room / 16)); c > 0; --c) { const double w = r.Range(.42, .6), d = r.Range(.36, .46), h = r.Range(.3, 1.15); Against(Thing::Cartons, w, d, h, o.shape, nullptr, nullptr, r.Chance(.6)); }
+          if (room > 12 && r.Chance(.45)) Against(Thing::Ironing, 1.28, .36, .86, o.shape);
+          if (r.Chance(.2)) Against(Thing::Chair, .44, .46, .92, o.shape);
           if (room > 14 && r.Chance(.6)) { const P2 q = o.lot.Mid(); if (Put(Thing::Table, q, o.lot.turn, 1.7, .8, .76, o.shape)) for (double s : {-1.0, 1.0}) Put(Thing::Chair, q + plan::Left(o.lot.U()) * (s * .68) + o.lot.U() * r.Range(-.4, .4), o.lot.turn + (s > 0 ? 0 : kPi), .44, .46, .92, o.shape); }
           break;
         case Odd: Odds(o); break;
@@ -394,14 +406,17 @@ struct Builder {
             for (int j = 0; j <= nv; ++j) {
               const P2 q = o.lot.At(o.lot.u0 + 3.5 + (nu ? (o.lot.W() - 7) * i / nu : 0), o.lot.v0 + 3.2 + (nv ? (o.lot.D() - 6.4) * j / nv : 0));
               if (!Put(Thing::RoundTable, q, o.lot.turn, 1.2, 1.2, .76, o.shape)) continue;
-              for (int c = 0; c < 4; ++c) { const double a = o.lot.turn + kPi / 4 + c * kPi / 2; Put(Thing::Chair, q + P2{std::cos(a), std::sin(a)} * .82, a - kPi / 2, .44, .46, .92, o.shape); }
+              for (int c = 0; c < 4; ++c) { if (r.Chance(.06)) continue; const double a = o.lot.turn + c * kPi / 2, far = r.Chance(.12) ? r.Range(1.0, 1.2) : .855, skew = far > .9 ? r.Range(-.4, .4) : 0; Put(Thing::Chair, q + P2{std::cos(a), std::sin(a)} * far, a - kPi / 2 + skew, .44, .46, .92, o.shape); }
             }
           for (int c = 0; c < 3; ++c) Against(Thing::Plant, .5, .5, 1.35, o.shape, nullptr, nullptr, true);
+          for (int c = 2 + static_cast<int>(room / 90); c > 0; --c) Against(Thing::Sideboard, r.Range(1.5, 2.1), .48, .92, o.shape);
+          for (int c = 1 + static_cast<int>(room / 120); c > 0; --c) Against(Thing::Console, .9, .32, .8, o.shape);
           break;
         }
         case Ball: {
-          for (int c = 0; c < 12; ++c) Against(Thing::Chair, .44, .46, .92, o.shape);
-          for (int c = 0; c < 4; ++c) Against(Thing::Plant, .5, .5, 1.35, o.shape, nullptr, nullptr, true);
+          for (int c = 14 + static_cast<int>(room / 16); c > 0; --c) Against(Thing::Chair, .44, .46, .92, o.shape);
+          for (int c = 0; c < 2; ++c) Against(Thing::Sideboard, r.Range(1.6, 2.2), .48, .92, o.shape);
+          for (int c = 0; c < 7; ++c) Against(Thing::Plant, .5, .5, 1.35, o.shape, nullptr, nullptr, true);
           if (Against(Thing::Phonograph, .56, .5, 1.45, o.shape, &at, &turn)) L.music.push_back(at);
           break;
         }
@@ -410,23 +425,46 @@ struct Builder {
     }
     // corridors keep a few things too, where they are wide enough
     for (const kit::Way& y : K.ways) {
-      if (y.w < 1.95 || y.kind != Hall || !r.Chance(.3)) continue;
+      if (y.w < 1.95 || y.kind != Hall || !r.Chance(.62)) continue;
       const int s = K.Open((y.a + y.b) * .5);
-      if (s < 0 || F.Walls(s).empty()) continue;
-      const int what = r.Int(4);
-      if (what == 0) Against(Thing::Trolley, 1.1, .55, 1.05, s);
+      if (s < 0 || L.map.shapes[static_cast<size_t>(s)].kind != Hall || F.Walls(s).empty()) continue; // folded passages stay bare, and alike
+      const int what = r.Int(8);
+      if (what > 5) Against(Thing::Console, .90, .30, .80, s);
+      else if (what > 3) Against(Thing::SideTable, .42, .42, .60, s);
+      else if (what == 0) Against(Thing::Trolley, 1.1, .55, 1.05, s);
       else if (what == 1) Against(Thing::Plant, .46, .46, 1.3, s);
       else if (what == 2) Against(Thing::Chair, .44, .46, .92, s);
       else Against(Thing::Radiator, .9, .14, .66, s);
     }
   }
+  /** Somewhere to sit: a chair in a corner with a small table and a lamp, or two of them round a table. */
+  void SitDown(const kit::Room& o, int seats) {
+    P2 at;
+    double turn = 0;
+    if (seats == 1) {
+      if (!Against(Thing::Armchair, .82, .80, .95, o.shape, &at, &turn)) return;
+      const P2 u{std::cos(turn), std::sin(turn)}, v = plan::Left(u);
+      const double side = r.Chance(.5) ? 1 : -1;
+      if (Put(Thing::SideTable, at + u * (side * .70) + v * .10, turn, .46, .46, .56, o.shape)) Put(Thing::Floorlamp, at - u * (side * .64) + v * .16, turn, .36, .36, 1.58, o.shape);
+      return;
+    }
+    for (int t = 0; t < 8; ++t) {
+      const double a = r.Range(-.32, .32), b = r.Range(-.32, .32);
+      const P2 q = o.lot.At((o.lot.u0 + o.lot.u1) / 2 + a * o.lot.W(), (o.lot.v0 + o.lot.v1) / 2 + b * o.lot.D()), u = o.lot.U();
+      if (!Put(Thing::SideTable, q, o.lot.turn, .62, .62, .60, o.shape)) continue;
+      Put(Thing::Rug, q, o.lot.turn, 2.5, 1.9, .012, o.shape, true);
+      for (double s : {-1.0, 1.0}) Put(Thing::Armchair, q + u * (s * .84), o.lot.turn - s * kPi / 2, .82, .80, .95, o.shape);
+      return;
+    }
+  }
   /** A room that is not quite right: one kind of thing only, and too much of it. */
   void Odds(const kit::Room& o) {
-    const int what = r.Int(4);
-    if (what == 0) for (int k = 0; k < 9; ++k) Against(Thing::Chair, .44, .46, .92, o.shape);
-    else if (what == 1) for (int k = 0; k < 6; ++k) Against(Thing::Wardrobe, 1.0, .58, 2.02, o.shape);
+    const int what = r.Int(5), many = static_cast<int>(o.lot.W() * o.lot.D() / 4);
+    if (what == 4) for (int k = 0; k < 6 + many; ++k) Against(Thing::Floorlamp, .36, .36, r.Range(1.4, 1.7), o.shape);
+    else if (what == 0) for (int k = 0; k < 9 + many; ++k) Against(Thing::Chair, .44, .46, .92, o.shape);
+    else if (what == 1) for (int k = 0; k < 6 + many / 2; ++k) Against(Thing::Wardrobe, 1.0, .58, 2.02, o.shape);
     else if (what == 2) Put(Thing::Table, o.lot.Mid(), o.lot.turn, .5, .5, .72, o.shape);
-    else for (int k = 0; k < 7; ++k) Against(Thing::Basin, .56, .44, .86, o.shape);
+    else for (int k = 0; k < 7 + many / 2; ++k) Against(Thing::Basin, .56, .44, .86, o.shape);
   }
   void LoungeSet(const kit::Room& o, bool lobby) {
     const Lot& l = o.lot;
@@ -443,7 +481,10 @@ struct Builder {
       Put(Thing::Sofa, q - v * 1.25, l.turn + kPi, 1.95, .86, .88, o.shape);
       if (r.Chance(.7)) Put(Thing::Armchair, q + u * 1.4, l.turn - kPi / 2, .82, .80, .95, o.shape);
     }
-    for (int c = 0; c < 4; ++c) Against(c % 2 ? Thing::Plant : Thing::Armchair, c % 2 ? .5 : .82, c % 2 ? .5 : .8, c % 2 ? 1.35 : .95, o.shape, nullptr, nullptr, true);
+    for (int c = 0; c < 4; ++c) if (c % 2) Against(Thing::Plant, .5, .5, 1.35, o.shape, nullptr, nullptr, true); else SitDown(o, 1);
+    for (int c = 1 + n; c > 0; --c) Against(Thing::Bookcase, r.Range(.9, 1.6), .34, 2.05, o.shape);
+    if (r.Chance(.7)) Against(Thing::Sideboard, 1.6, .46, .90, o.shape);
+    if (r.Chance(.6)) Against(Thing::Radiator, .9, .14, .66, o.shape);
   }
   void Sort() {
     for (const kit::Gap& g : F.Doorways()) {

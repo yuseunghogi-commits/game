@@ -59,6 +59,10 @@ bool Fitter::Stands(const Poly& p, int shape) const {
     for (int i = 0; i < n; ++i) if (!Same(a + (b - a) * (static_cast<double>(i) / n))) return false;
   }
   if (!Same(c)) return false;
+  for (size_t k = 0; k < p.size(); ++k) { // a sliver of wall between two samples
+    const P2 a = plan::Unit(p[(k + 1) % p.size()] - p[k]), b = plan::Unit(p[(k + p.size() - 1) % p.size()] - p[k]);
+    if (!Same(p[k] + (a + b) * .02) || !Same(p[k] + (a + b) * .035)) return false;
+  }
   bool hit = false;
   FootBins(p, [&](size_t b) { for (const Poly& o : feet_[b]) hit = hit || plan::Meet(p, o); });
   return !hit;

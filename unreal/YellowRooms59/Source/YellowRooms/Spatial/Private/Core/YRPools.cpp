@@ -765,19 +765,36 @@ struct Builder {
       if (o.kind == Dry || o.kind == Deck) {
         bool rim = false; // about a basin there is no room for a row of loungers
         for (const Lot& b : basins) rim = rim || plan::Length(b.Mid() - l.Mid()) < .1;
+        if (o.kind == Deck && least > 9 && r.Chance(.6)) for (const Lot& b : basins) if (plan::Length(b.Mid() - l.Mid()) < .1) { // to dive from; whoever walks past them needs the way behind
+          for (double u = b.u0 + 1; u < b.u1 - .8; u += 1.9) { const int s = L.map.FloorAt(b.At(u, b.v0 - .45)); if (s == o.shape) Put(Thing::Block, b.At(u, b.v0 - .45), l.turn, .52, .55, .62, o.shape); }
+          F.Hold(plan::Strip(b.At(b.u0 - 1, b.v0 - 1.2), b.At(b.u1 + 1, b.v0 - 1.2), .85));
+        }
         const int what = r.Int(least < 4.5 || rim ? 4 : 7);
-        if (what == 0) for (int k = 0; k < 4; ++k) Against(Thing::Locker, .9, .5, 1.9, o.shape, k > 0);
-        else if (what == 1) for (int k = 0; k < 3; ++k) Against(Thing::Shower, .9, .8, 2.3, o.shape);
-        else if (what == 2) { for (int k = 0; k < 2; ++k) Against(Thing::Bench, r.Chance(.5) ? 1.8 : 2.6, .5, .45, o.shape); Against(Thing::Bin, .42, .42, .8, o.shape, true); }
-        else if (what == 3) for (int k = 0; k < 3; ++k) { const double sw = r.Range(.5, .8), sh = r.Range(.3, 1.1); Against(Thing::Stack, sw, .42, sh, o.shape); }
+        const bool bare = r.Chance(.16); // nothing was ever put here
+        if (what == 0) for (int k = 0; k < 4 + static_cast<int>(w * d / 24); ++k) Against(Thing::Locker, .9, .5, 1.9, o.shape, k > 0);
+        else if (what == 1) for (int k = 0; k < 4 + static_cast<int>(w * d / 30); ++k) Against(Thing::Shower, .9, .8, 2.3, o.shape);
+        else if (what == 2) { for (int k = 0; k < 3; ++k) Against(Thing::Bench, r.Chance(.5) ? 1.8 : 2.6, .5, .45, o.shape); Against(Thing::Bin, .42, .42, .8, o.shape, true); }
+        else if (what == 3) for (int k = 0; k < 4; ++k) { const double sw = r.Range(.5, .8), sh = r.Range(.3, 1.1); Against(Thing::Stack, sw, .42, sh, o.shape); }
         else if (what == 4) { // loungers in a row, all turned to the wall
           const double v = l.v0 + r.Range(.2, .8) * d;
           for (double u = l.u0 + 1.2; u < l.u1 - 1; u += 1.15) if (r.Chance(.85)) Put(Thing::Lounger, l.At(u, v), l.turn, .66, 1.9, .5, o.shape);
-        } else for (int k = 0; k < 3; ++k) { const double x = r.Range(.1, .9), z = r.Range(.1, .9), a = r.Range(0, 6.2); Put(Thing::Chair, l.At(l.u0 + w * x, l.v0 + d * z), a, .55, .55, .8, o.shape); }
+        } else for (int k = 0; k < 6; ++k) { const double x = r.Range(.1, .9), z = r.Range(.1, .9), a = r.Range(0, 6.2); Put(Thing::Chair, l.At(l.u0 + w * x, l.v0 + d * z), a, .55, .55, .8, o.shape); }
+        if (!bare) { // and what goes with any of it, along the walls
+          if (what != 0 && what != 1 && least > 5 && r.Chance(.5)) Against(Thing::Perch, .82, 1.0, 1.95, o.shape);
+          for (int k = 1 + static_cast<int>(w * d / 26); k > 0; --k) {
+            const int also = r.Int(9);
+            if (also < 2) Against(Thing::Palm, .5, .5, 1.7, o.shape, true);
+            else if (also < 4) Against(Thing::Bench, r.Chance(.6) ? 1.8 : 1.2, .5, .45, o.shape);
+            else if (also == 4) Against(Thing::Shelf, 1.0, .36, 1.8, o.shape);
+            else if (also == 5) Against(Thing::Basket, .62, .62, .72, o.shape, true);
+            else if (also == 6) Against(Thing::Chair, .55, .55, .8, o.shape);
+            else if (also == 7) { const double sh = r.Range(.2, .8); Against(Thing::Stack, .6, .42, sh, o.shape); }
+            else Against(Thing::Bin, .42, .42, .8, o.shape, true);
+          }
+        }
         if (r.Chance(.22)) Against(Thing::Clock, .9, .16, 2.4, o.shape);
-        if (o.kind == Deck && least > 9 && r.Chance(.6)) for (const Lot& b : basins) if (plan::Length(b.Mid() - l.Mid()) < .1) for (double u = b.u0 + 1; u < b.u1 - .8; u += 1.9) { const int s = L.map.FloorAt(b.At(u, b.v0 - .45)); if (s == o.shape) Put(Thing::Block, b.At(u, b.v0 - .45), l.turn, .52, .55, .62, o.shape); }
       } else {
-        if (least > 4 && r.Chance(.30)) Against(Thing::Ladder, .52, .22, 2.2, o.shape);
+        if (least > 4 && r.Chance(.40)) Against(Thing::Ladder, .52, .22, 2.2, o.shape);
         if (o.kind == Odd && r.Chance(.5)) for (int k = 0; k < 9; ++k) { const double x = r.Range(.08, .92), z = r.Range(.08, .92); Put(Thing::Chair, l.At(l.u0 + w * x, l.v0 + d * z), l.turn, .55, .55, .8, o.shape); } // in the water, all the same way
       }
     }
@@ -793,11 +810,15 @@ struct Builder {
     for (const kit::Room& o : K.rooms) {
       if (o.kind != Flood && o.kind != Round && o.kind != Deck) continue;
       const Lot& l = o.lot;
-      if (r.Chance(.12)) {
-        const double x = r.Range(.2, .8), z = r.Range(.2, .8), a = r.Range(0, 6);
+      const int n = r.Chance(.42) ? 1 + r.Int(3) : 0;
+      for (int k = 0; k < n; ++k) {
+        const double x = r.Range(.1, .9), z = r.Range(.1, .9), a = r.Range(0, 6);
+        const bool ring = r.Chance(.35);
         const P2 at = l.At(l.u0 + l.W() * x, l.v0 + l.D() * z);
         const int s = L.map.FloorAt(at);
-        if (s >= 0 && FloorOf(s) == kBed && L.map.Clear(at, 1) > .6) F.Put(static_cast<int>(Thing::Tube), at, a, .9, .9, .22, s, true);
+        if (s < 0 || FloorOf(s) != kBed || L.map.Clear(at, 1) < .6) continue;
+        if (ring) F.Put(static_cast<int>(Thing::Tube), at, a, .9, .9, .22, s, true);
+        else F.Put(static_cast<int>(Thing::Board), at, a, .46, .30, .05, s, true);
       }
     }
     for (const Lot& b : basins) if (std::min(b.W(), b.D()) > 4 && r.Chance(.55)) {
@@ -840,13 +861,13 @@ struct Builder {
       int columns = 0;
       for (const Column& c : L.columns) columns += c.shape == o.shape;
       // from the side the light comes from, so that both it and the way the ripples run are in view
-      for (int t = 0; t < 12; ++t) {
+      for (int t = 0; t < 30; ++t) {
         const double u = r.Range(.1, .9), v = r.Range(.1, .9);
         const P2 q = o.lot.At(o.lot.u0 + o.lot.W() * u, o.lot.v0 + o.lot.D() * v);
         const int c = K.NearCell(q, can);
         if (L.map.FloorAt(q) != o.shape || L.map.Clear(q, 2) < .8 || c < 0 || gone[static_cast<size_t>(c)] < 200 || gone[static_cast<size_t>(c)] > 400) continue;
         const P2 to = w.springs[0].at - q;
-        const double far = plan::Length(to), score = std::min(far, 11.0) + 1.2 * std::min(columns, 6) + (L.map.Sees(q, w.springs[0].at) ? 40 : 0);
+        const double far = plan::Length(to), score = std::min(far, 11.0) + 1.2 * std::min(columns, 6) + (L.map.Sees(q, w.springs[0].at) && At(L, b, q, -1).first.high > .22 ? 40 : 0);
         if (score < best) continue;
         best = score;
         L.start = {q.x, q.z, plan::YawOf(plan::Unit(to))};

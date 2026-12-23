@@ -34,7 +34,8 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Materials/M_YRChalk, M_YRChalkSun  masters, Level 4: strokes of chalk and crayon, cut out
     Materials/M_YRPane     master, Level 4: a window's glass, or the sky over a yard
     Materials/M_YRMoss     master, Level 5: moss, cut out where the texture's fourth channel and vertex alpha say it has grown
-    Materials/M_YRLeaf     master, Level 5: cut-out plants; M_YRCrown the same for Level 6's trees, hedges and wire
+    Materials/M_YRLeaf     master, Level 5: cut-out plants; M_YRCrown the same for Level 6's trees, hedges and wire;
+                           M_YRPaper, M_YRPaperSun for what is printed, and gaps in walls, in all the later levels
     Materials/M_YRLit      master, Level 5: signs and shop windows (Level 6: windows of houses, street signs; Level 8: curtains with a light behind them); vertex alpha is how brightly they are lit from inside
     Materials/M_YRPool     master, Level 7: as M_YRSunlit, with the light that moving water throws back up on it
     Materials/M_YRRipple   master, Level 7: the water; it works out itself what it mirrors
@@ -105,7 +106,9 @@ def import_textures():
                        # Level 7
                        ("T_YRPoolTile", True), ("T_YRMosaic", True), ("T_YRWaterLight", False),
                        # Level 8
-                       ("T_YRMossBed", True), ("T_YRLimeWall", True), ("T_YRDrape", True)):
+                       ("T_YRMossBed", True), ("T_YRLimeWall", True), ("T_YRDrape", True),
+                       # every later level
+                       ("T_YRPapers", True)):
         t = import_file(name + ".png", ROOT + "/Textures")
         t.set_editor_property("srgb", srgb)
         t.set_editor_property("compression_settings",
@@ -392,11 +395,32 @@ slope.y += 0.0045 * (cos(4.0 * q.x - 6.0 * q.y + 1.2 * Time) + sin(8.0 * q.x + 4
 return normalize(float3(-slope, 1.0));
 """
 
+# How much more light a ripple gathers on the bed under it: most where it is at its highest, less in its trough.
+GATHER_CODE = """
+float t0 = Time * 0.55 / 2.4;
+float2 a = 6.2831853 * (Where - t0);
+float2 bend = 2.618 * (0.050 * 2.0 * sin(2.0 * a) + 0.055 * 3.0 * sin(3.0 * a + 1.7) + 0.040 * 5.0 * sin(5.0 * a + 4.1));
+return clamp(1.0 + 0.55 * (length(First * 2.0 - 1.0) * bend.x + length(Second * 2.0 - 1.0) * bend.y), 0.45, 1.9);
+"""
 
-def build_ripple_master(ripples):
+# What comes up through the water. Tile: the tiles of the bed where the bent ray meets them; Lane: how far that is across
+# the lanes, one dark line every 3.6 m; Shift: how far the ray went sideways under water, m. Red is lost first.
+BED_CODE = """
+float x = abs(frac(Lane + Shift.x / 3.6) - 0.5) * 3.6;
+float soft = clamp(fwidth(x), 0.004, 0.2);
+float on = 1.0 - smoothstep(0.15 - soft, 0.15 + soft, x);
+float way = Depth + sqrt(Depth * Depth + dot(Shift, Shift));
+float dark = 1.0 - 0.93 * smoothstep(0.45, 0.80, frac(Room.y + 0.01) / 0.9);
+return Tile * lerp(float3(0.98, 1.0, 0.96), float3(0.10, 0.22, 0.25), 0.9 * on) * exp(-Loss * way) * (Gather * dark);
+"""
+
+
+def build_ripple_master(ripples, tiles):
     """Level 7's water. The game runs without reflections traced through the scene, so the surface works out what it mirrors: the row of
-    windows of its hall, the sun in it, and for the rest an even light as bright as the hall is there (UV1)."""
-    MUL, ADD = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd
+    windows of its hall, the sun in it, and for the rest an even light as bright as the hall is there (UV1). It is clear, and yet drawn
+    as something solid, which costs no sorting and takes light like the floor it stands on: there is no bed under it, it works out
+    where the bent ray would meet one and shows the tiles of that place."""
+    MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract
     mat = new_material("M_YRRipple")
     mat.set_editor_property("tangent_space_normal", False)
     time = expr(mat, unreal.MaterialExpressionTime, -2400, -500)
@@ -422,14 +446,33 @@ def build_ripple_master(ripples):
                   (("Sky", masked(mat, -1300, 900, sky, "rgb"), ""), ("Sun", masked(mat, -1300, 750, light, "rgb"), ""), ("To", to, ""), ("Q", windows, ""),
                    ("Share", scalar(mat, -1300, 1000, "PaneShare", 0.3), "")), 3)
     seen = custom(mat, -700, 100,
-                  "float3 wall = float3(1.0, 0.93, 0.80) * (Room.x * Walls * (1.2 - 0.85 * saturate((R.z - 0.08) / 0.6)));\n"
+                  "float3 wall = float3(1.0, 0.93, 0.80) * (frac(Room.x + 0.01) / 0.9 * Walls * (1.2 - 0.85 * saturate((R.z - 0.08) / 0.6)));\n"
                   "float3 all = lerp(wall, Pane, Open) + Sun * (24.0 * Falls / max(To.z, 0.05) * pow(max(dot(R, To), 0.0001), 260.0));\n"
                   "return all * (0.02 + 0.98 * pow(1.0 - saturate(dot(N, Eye)), 5.0));",
                   (("Room", room, ""), ("Walls", scalar(mat, -900, -100, "Walls", 95.0), ""), ("R", ray, ""), ("Pane", pane, ""), ("Open", opened, ""),
                    ("Sun", masked(mat, -900, 750, light, "rgb"), ""), ("Falls", falls, ""), ("To", to, ""), ("N", normal, ""), ("Eye", eye, "")), 3)
-    body = custom(mat, -700, -300, "return lerp(Shallow, Deep, saturate(Room.y));",
-                  (("Shallow", masked(mat, -900, -450, vector(mat, -1100, -450, "Shallow", (0.020, 0.060, 0.045, 0)), "rgb"), ""),
-                   ("Deep", masked(mat, -900, -300, vector(mat, -1100, -300, "Deep", (0.012, 0.034, 0.040, 0)), "rgb"), ""), ("Room", room, "")), 3)
+    # the bed: which way its tiles lie is in the digits of UV1 (yr::mesh::kBedTurns)
+    lie = custom(mat, -2150, -900, "float a = (floor(Room.x + 0.01) * 10.0 + floor(Room.y + 0.01)) * 0.0157079633; return float2(cos(a), sin(a));", (("Room", room, ""),), 2)
+    c, s = masked(mat, -1950, -950, lie, "r"), masked(mat, -1950, -850, lie, "g")
+    where = expr(mat, unreal.MaterialExpressionWorldPosition, -2600, -1100)
+    east, north = masked(mat, -2400, -1150, where, "r"), masked(mat, -2400, -1050, where, "g")
+    across = math2(mat, ADD, -1600, -1150, math2(mat, MUL, -1750, -1200, east, c), math2(mat, MUL, -1750, -1100, north, s))
+    along = math2(mat, SUB, -1600, -1000, math2(mat, MUL, -1750, -1000, north, c), math2(mat, MUL, -1750, -900, east, s))
+    depth = scalar(mat, -1750, -750, "Depth", 0.34)
+    shift = custom(mat, -1600, -800, "float3 r = refract(-Eye, N, 0.752); float2 m = r.xy * (Depth / max(-r.z, 0.3)); return float2(dot(m, Lie), dot(m, float2(-Lie.y, Lie.x)));",
+                   (("Eye", eye, ""), ("N", normal, ""), ("Depth", depth, ""), ("Lie", lie, "")), 2)
+    place = expr(mat, unreal.MaterialExpressionAppendVector, -1450, -1100)
+    link(math2(mat, MUL, -1500, -1200, across, 1.0 / 120.0), "", place, "A")
+    link(math2(mat, MUL, -1500, -1000, along, 1.0 / 120.0), "", place, "B")
+    tile = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1150, -1000, parameter_name="BedTex", texture=tiles)
+    link(math2(mat, ADD, -1300, -1050, place, math2(mat, MUL, -1400, -850, shift, 1.0 / 1.2)), "", tile, "UVs")
+    lane = expr(mat, unreal.MaterialExpressionFrac, -1300, -1250)
+    link(math2(mat, MUL, -1450, -1300, across, 1.0 / 360.0), "", lane, "")
+    gather = custom(mat, -1150, -700, GATHER_CODE, (("Where", expr(mat, unreal.MaterialExpressionTextureCoordinate, -1350, -700, coordinate_index=0), ""),
+                                                    ("First", masked(mat, -2150, -400, vcol, "rg"), ""), ("Second", second, ""), ("Time", time, "")))
+    body = custom(mat, -700, -500, BED_CODE,
+                  (("Tile", tile, "RGB"), ("Lane", lane, ""), ("Shift", shift, ""), ("Depth", depth, ""), ("Room", room, ""),
+                   ("Loss", masked(mat, -900, -450, vector(mat, -1100, -450, "Loss", (1.75, 0.36, 0.42, 0)), "rgb"), ""), ("Gather", gather, "")), 3)
     net = moving(mat, -1900, 1300, ripples, lies, 0.6)
     lit = custom(mat, -700, 500, "return Body * Sun * (Falls * 0.3183 * (0.5 + min(3.0, 8.0 * Net)));",
                  (("Body", body, ""), ("Sun", masked(mat, -900, 850, light, "rgb"), ""), ("Falls", falls, ""), ("Net", net, "")), 3)
@@ -609,7 +652,7 @@ def build_glow_master(marks):
     return mat
 
 
-def build_cutout_master(name, picture, macro, grows):
+def build_cutout_master(name, picture, macro, grows, sun=False):
     """Plants, cut out by the picture's fourth channel. `grows`: moss, which vertex alpha lets come through from its cushions outwards."""
     MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract
     mat = new_material(name)
@@ -621,7 +664,10 @@ def build_cutout_master(name, picture, macro, grows):
                sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
     link(macro_uv(mat, -1150, 350), "", mac, "UVs")
     drift = math2(mat, ADD, -450, 350, math2(mat, MUL, -600, 350, math2(mat, SUB, -750, 350, mac, 0.5, "R"), scalar(mat, -750, 500, "MacroAmount", 0.4)), 1.0)
-    MEL.connect_material_property(math2(mat, MUL, -200, 0, math2(mat, MUL, -450, 0, base, vcol, "RGB"), drift), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    colour = math2(mat, MUL, -200, 0, math2(mat, MUL, -450, 0, base, vcol, "RGB"), drift)
+    MEL.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    if sun:
+        sunlight(mat, colour)
     if grows:
         MEL.connect_material_property(math2(mat, ADD, -200, 200, math2(mat, MUL, -450, 200, base, 0.5, "A"), math2(mat, SUB, -450, 250, vcol, 0.5, "A")),
                                       "", unreal.MaterialProperty.MP_OPACITY_MASK)
@@ -772,14 +818,19 @@ def run():
         wet = {"Roughness": 0.20 if name == "PoolTile" else 0.24, "Specular": 0.5, "MacroAmount": 0.05}
         instance("MI_YR" + name, surface, {"BaseTex": tex["T_YR" + name]}, wet)
         instance("MI_YR%sSun" % name, pool, {"BaseTex": tex["T_YR" + name]}, wet)
-    ripple = build_ripple_master(tex["T_YRWaterLight"])
+    ripple = build_ripple_master(tex["T_YRWaterLight"], tex["T_YRPoolTile"])
     instance("MI_YRRipple", ripple)
     instance("MI_YRRippleSun", ripple)
     # Level 8: moss, old whitewash, and curtains, some with a light behind them
-    for name, rough, spec, macro, broad in (("MossBed", 0.95, 0.20, 0.14, 0.22), ("LimeWall", 0.90, 0.28, 0.07, 0.09)):
+    for name, rough, spec, macro, broad in (("MossBed", 0.95, 0.20, 0.22, 0.42), ("LimeWall", 0.90, 0.28, 0.07, 0.09)):
         instance("MI_YR" + name, concrete, {"BaseTex": tex["T_YR" + name]},
                  {"MacroAmount": macro, "Broad": broad, "PaintLine": -10.0, "Roughness": rough, "Specular": spec, "DampTone": 1.0, "Puddles": 0.0})
     instance("MI_YRDrape", lit, {"BaseTex": tex["T_YRDrape"]}, {"Luminance": 150.0, "Roughness": 0.92, "Specular": 0.2}, {"Glow": (1.0, 0.80, 0.50, 1)})
+    # all the later levels: what is printed and written, and where walls have let go of their paper
+    for sun in (False, True):
+        name = "Sun" if sun else ""
+        instance("MI_YRPaper" + name, build_cutout_master("M_YRPaper" + name, tex["T_YRPapers"], tex["T_YRMacro"], False, sun), None,
+                 {"MacroAmount": 0.08, "Roughness": 0.85, "Specular": 0.25})
     log("done: textures, sounds and materials under " + ROOT)
 
 

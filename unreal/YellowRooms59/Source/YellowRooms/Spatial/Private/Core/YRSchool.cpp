@@ -441,6 +441,7 @@ struct Builder {
       Window& w = L.windows[k];
       if (L.windowOf[static_cast<size_t>(w.shape)] != static_cast<int>(k)) continue;
       const int kind = L.map.shapes[static_cast<size_t>(w.shape)].kind;
+      if (L.map.FloorAt(w.at + w.n * .22) != w.shape) { L.windowOf[static_cast<size_t>(w.shape)] = -1; continue; } // another floor begins there
       plan::Lamp* l = F.AddLamp(w.at + w.n * .22, (kSill + HeadOf(kind)) / 2 + .1, std::atan2(w.n.z, w.n.x), .35 + .28 * w.count * (HeadOf(kind) - kSill) / 1.8, 0);
       if (!l) continue;
       l->side = true;
@@ -531,6 +532,13 @@ struct Builder {
             Rows(o, board->at, board->n, full, tiny, false);
           }
           for (int c = r.Int(3); c > 0; --c) Against(Thing::Cupboard, r.Range(.9, 1.3), .45, 1.95, o.shape, true);
+          if (r.Chance(.55)) Against(Thing::WasteBin, .30, .30, .34, o.shape, true);
+          if (!tiny && r.Chance(.5)) { const Thing t = r.Chance(.5) ? Thing::Pigeonholes : Thing::Showcase; Against(t, r.Range(1.1, 1.7), .36, 1.05, o.shape); }
+          if (!tiny && r.Chance(.25)) Against(Thing::Table, r.Range(1.2, 1.8), .62, .76, o.shape);
+          if (!tiny && r.Chance(.22)) Against(Thing::Easel, .74, .62, 1.62, o.shape, true);
+          if (r.Chance(.25)) Against(Thing::Stacked, .46, .56, 1.42, o.shape, true);
+          if (r.Chance(.16)) Against(Thing::Globe, .42, .42, 1.05, o.shape, true);
+          if (r.Chance(.12)) { const double w = r.Range(.42, .6), h = r.Range(.3, 1.1); Against(Thing::Cartons, w, .42, h, o.shape, true); }
           if (!tiny && r.Chance(.12)) Against(Thing::Stove, .5, .5, 1.5, o.shape, true);
           if (room > 40 && r.Chance(.06)) Against(Thing::Organ, 1.2, .6, 1.15, o.shape);
           break;
@@ -539,11 +547,17 @@ struct Builder {
         case Store:
           for (int c = 1 + static_cast<int>(room / 6); c > 0; --c) { const double w = r.Range(.9, 1.6); const Thing t = r.Chance(.7) ? Thing::Shelf : Thing::Cupboard; Against(t, w, .42, 1.98, o.shape); }
           if (r.Chance(.35)) Against(Thing::Piled, 1.3, 1.0, 1.7, o.shape, true);
+          for (int c = r.Int(3); c > 0; --c) { const double w = r.Range(.42, .6), h = r.Range(.3, 1.2); Against(Thing::Cartons, w, .42, h, o.shape, true); }
+          for (int c = r.Int(3); c > 0; --c) Against(Thing::Stacked, .46, .56, r.Range(1.3, 1.6), o.shape);
+          if (r.Chance(.3)) Against(Thing::Easel, .74, .62, 1.62, o.shape, true);
           break;
         case Staff: case Clock: {
           if (o.kind == Staff && Put(Thing::Table, o.lot.Mid(), o.lot.turn, 2.2, 1.0, .76, o.shape)) for (int c = 0; c < 6; ++c) { const double e = c % 2 ? 1 : -1; Put(Thing::Chair, o.lot.Mid() + o.lot.U() * ((c / 2 - 1) * .72) + plan::Left(o.lot.U()) * (e * .8), o.lot.turn + (e > 0 ? kPi : 0), .42, .44, .88, o.shape); }
           for (int c = 0; c < 3; ++c) Against(c ? Thing::Cupboard : Thing::Shelf, r.Range(.9, 1.4), .45, 1.95, o.shape);
           if (r.Chance(.5)) Against(Thing::Globe, .42, .42, 1.05, o.shape, true);
+          if (o.kind == Staff) { Against(Thing::Showcase, 1.4, .36, 1.05, o.shape); Against(Thing::Pigeonholes, 1.4, .36, 1.3, o.shape); }
+          for (int c = r.Int(3); c > 0; --c) { const double w = r.Range(.42, .6), h = r.Range(.3, 1.1); Against(Thing::Cartons, w, .42, h, o.shape, true); }
+          if (r.Chance(.6)) Against(Thing::WasteBin, .30, .30, .34, o.shape, true);
           break;
         }
         case Library: {
@@ -556,7 +570,8 @@ struct Builder {
         case Gym:
           for (int c = 0; c < 9; ++c) Against(Thing::Bars, 1.0, .16, 2.6, o.shape);
           for (int c = 0; c < 4; ++c) { const double u = r.Range(.2, .8), v = r.Range(.25, .75); Put(Thing::Horse, o.lot.At(o.lot.u0 + o.lot.W() * u, o.lot.v0 + o.lot.D() * v), o.lot.turn, 1.6, .5, 1.1, o.shape); }
-          for (int c = 0; c < 6; ++c) Against(Thing::Bench, 2.2, .3, .42, o.shape);
+          for (int c = 0; c < 8; ++c) Against(Thing::Bench, 2.2, .3, .42, o.shape);
+          for (int c = 0; c < 4; ++c) Against(Thing::Stacked, .46, .56, 1.5, o.shape);
           break;
         case Assembly: {
           if (board) for (int i = 0; i < 9; ++i) for (int j = -8; j <= 8; ++j) { const double bend = r.Range(-.05, .05); if (j && r.Chance(.92)) Put(Thing::Chair, board->at + board->n * (3.4 + i * .95) + plan::Left(board->n) * (j * .62), TurnTo(board->n) + bend, .42, .44, .88, o.shape); }
@@ -568,19 +583,24 @@ struct Builder {
           if (l.W() > 20) for (double e : {-.27, .27}) Put(Thing::Tree, l.At((l.u0 + l.u1) / 2 + e * l.W(), (l.v0 + l.v1) / 2), r.Range(0, 6), .9, .9, 6.4, o.shape);
           else Put(Thing::Tree, l.Mid(), r.Range(0, 6), .9, .9, 5.6, o.shape);
           Against(Thing::Trough, 1.9, .5, .85, o.shape);
-          for (int c = 0; c < 4; ++c) Against(Thing::Bench, 1.8, .4, .45, o.shape);
+          for (int c = 0; c < 7; ++c) Against(Thing::Bench, 1.8, .4, .45, o.shape);
+          for (int c = 0; c < 2; ++c) Against(Thing::Stacked, .46, .56, 1.3, o.shape, true);
           break;
         }
         default: break;
       }
     }
     for (const kit::Way& y : K.ways) {
-      if (y.w < 2.1 || !r.Chance(.55)) continue;
+      if (y.w < 2.1 || !r.Chance(.88)) continue;
       const int s = K.Open((y.a + y.b) * .5);
       if (s < 0 || F.Walls(s).empty() || L.map.shapes[static_cast<size_t>(s)].kind != Hall) continue;
-      for (int c = 1 + r.Int(2); c > 0; --c) {
-        const int what = r.Int(6);
-        if (what < 3) Against(Thing::Rail, 1.6, .34, 1.72, s); // coat hooks over a low bench
+      const double far = std::hypot(y.b.x - y.a.x, y.b.z - y.a.z);
+      for (int c = 1 + r.Int(2 + static_cast<int>(far / 9)); c > 0; --c) {
+        const int what = r.Int(11);
+        if (what > 8) { const double w = r.Range(1.2, 1.9), h = r.Range(.8, 1.3); Against(Thing::Pigeonholes, w, .34, h, s); }
+        else if (what > 6) Against(Thing::Showcase, r.Range(1.2, 1.8), .36, 1.9, s);
+        else if (what == 6) Against(Thing::WasteBin, .30, .30, .34, s);
+        else if (what < 3) Against(Thing::Rail, 1.6, .34, 1.72, s); // coat hooks over a low bench
         else if (what < 5) Against(Thing::Bench, 1.8, .32, .45, s);
         else Against(Thing::Cupboard, 1.1, .42, 1.95, s);
       }

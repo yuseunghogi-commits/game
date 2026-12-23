@@ -282,6 +282,34 @@ void Kit::Finish() {
   finished_ = M.shapes.size();
 }
 
+std::vector<Slit> Slits(const plan::Plan& m, const std::function<bool(int)>& stays) {
+  const auto Bin = [](double v) { return static_cast<int64_t>(std::floor(v * 2)); };
+  std::map<std::pair<int64_t, int64_t>, std::vector<P2>> ends;
+  for (const plan::Side& s : m.sides) if (s.y0 <= 0) for (P2 q : {s.a, s.b}) ends[{Bin(q.x), Bin(q.z)}].push_back(q);
+  std::vector<Slit> out;
+  for (const auto& own : ends)
+    for (P2 a : own.second)
+      for (int64_t i = -1; i <= 1; ++i) for (int64_t j = -1; j <= 1; ++j) {
+        const auto near = ends.find({own.first.first + i, own.first.second + j});
+        if (near == ends.end()) continue;
+        for (P2 b : near->second) {
+          const double d = plan::Length(b - a);
+          if (d < .003 || d > .36 || a.x > b.x || (a.x == b.x && a.z >= b.z)) continue; // each once
+          const P2 u = plan::Unit(b - a), v = plan::Left(u);
+          bool open = true;
+          for (double t : {.15, .5, .85}) for (double k : {-.12, -.03, .03, .12}) open = open && m.FloorAt(a + u * (d * t) + v * k) >= 0;
+          if (!open) continue;
+          const plan::Shape& s = m.shapes[static_cast<size_t>(m.FloorAt(a + u * (d / 2) + v * .05))];
+          if (!stays || !stays(s.kind)) out.push_back({plan::Strip(a - u * .02, b + u * .02, .14), s.zone});
+        }
+      }
+  return out;
+}
+void Kit::Mend() {
+  Finish();
+  for (Slit& c : Slits(M, stays)) Fill(std::move(c.piece), c.zone);
+}
+
 void Kit::Join(int doorKind, double doorHigh, const std::function<Rule(const Space&, const Space&, const Kit&)>& rule) {
   Finish(); // the walls as they stand without a doorway
   Label(true);
@@ -318,7 +346,12 @@ void Kit::Join(int doorKind, double doorHigh, const std::function<Rule(const Spa
         double w = least;
         const double at = r.Range(w / 2 + .1, l - w / 2 - .1);
         const P2 p = s.a + e * at;
-        const auto Clear = [&](double g) { return M.FloorAt(p + n * g) >= 0 && M.FloorAt(p + n * g + e * (w / 2 + .02)) >= 0 && M.FloorAt(p + n * g - e * (w / 2 + .02)) >= 0; };
+        const auto Clear = [&](double g) { // all across, or the end of a wall would stand in the doorway
+          const P2 o = p + n * g;
+          if (M.FloorAt(o) < 0) return false;
+          for (double x = w / 2 + .02; x > .05; x -= .12) if (M.FloorAt(o + e * x) < 0 || M.FloorAt(o - e * x) < 0) return false;
+          return true;
+        };
         double g = .1;
         while (g < most && !Clear(g)) g += .1;
         if (g >= most) continue;
@@ -446,6 +479,7 @@ void Kit::Join(int doorKind, double doorHigh, const std::function<Rule(const Spa
     for (auto& f : fill) { Fill(std::move(f.first), f.second); changed = true; }
     if (changed) finished_ = 0; else break;
   }
+  Mend();
   Finish();
   // a folded passage with a half nobody can walk into is an ordinary bend from now on, and so is its partner
   std::vector<uint8_t> bad(M.folds.size(), 0);

@@ -155,14 +155,14 @@ TEST(doorways_join_two_rooms) { for (const Level& l : Samples()) DoorwaysJoin(l.
 
 TEST(things_stand_clear) {
   for (const Level& l : Samples()) {
-    const std::vector<int> kinds = StandsClear(l.map, l.seed, Flat, static_cast<int>(Thing::Rail) + 1);
+    const std::vector<int> kinds = StandsClear(l.map, l.seed, Flat, static_cast<int>(Thing::Basket) + 1);
     for (size_t k = 0; k < kinds.size(); ++k) CHECK(kinds[k] > 0, "none of thing %zu", k);
     std::vector<int> bins(49, 0);
     for (const plan::Prop& p : l.map.props) ++bins[static_cast<size_t>(std::min(6, static_cast<int>(p.x / 100)) + 7 * std::min(6, static_cast<int>(p.z / 100)))];
     for (int b : bins) CHECK(b > 90, "seed %u: a part of the estate with only %d things", l.seed, b);
     int out = 0, in = 0;
     for (const plan::Prop& p : l.map.props) {
-      const bool outside = suburb::Outdoors(l.map.shapes[static_cast<size_t>(p.shape)].kind), ofGarden = p.kind <= static_cast<int>(Thing::GardenChair) || p.kind == static_cast<int>(Thing::Rail);
+      const bool outside = suburb::Outdoors(l.map.shapes[static_cast<size_t>(p.shape)].kind), ofGarden = p.kind <= static_cast<int>(Thing::GardenChair) || p.kind == static_cast<int>(Thing::Rail) || p.kind == static_cast<int>(Thing::Pole);
       (ofGarden ? out : in) += p.kind != static_cast<int>(Thing::Tree) && outside != ofGarden;
     }
     CHECK(out == 0 && in == 0, "seed %u: %d garden things inside, %d of the house outside", l.seed, out, in);

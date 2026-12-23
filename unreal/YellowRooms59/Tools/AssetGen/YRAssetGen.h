@@ -64,7 +64,7 @@ constexpr double kPavingRepeat = 1.2;    // two by two slabs
 constexpr double kLawnRepeat = 1.6;
 constexpr double kHedgeRepeat = 1.2;
 constexpr double kPoolTileRepeat = 1.2; // twelve by twelve
-constexpr double kMossBedRepeat = 1.6, kLimeRepeat = 2.4, kDrapeRepeat = 0.6;
+constexpr double kMossBedRepeat = 2.3, kLimeRepeat = 2.4, kDrapeRepeat = 0.6;
 constexpr double kMosaicRepeat = 0.6;   // twenty-four by twenty-four
 constexpr double kWaterLightRepeat = 1 / .6; // yr_setup.py lays it (moving)
 constexpr double kWetRepeat = 25.0;     // used by the material (yr_setup.py), not the mesher
@@ -202,6 +202,9 @@ Sound PoolUnder();   // one-shot: the water closes overhead
 Sound CourtLoop();   // 16 s seamless loop: a yard where nothing moves
 Sound CourtClimb();  // one-shot: through a curtain, over the sill and down
 Sound CourtRail();   // one-shot: curtains drawn somewhere behind one
+
+// For all the later levels (original too)
+Image Papers();          // 2048 x 1024 px, with a fourth channel (cover): 8 x 4 things of paper and gaps in walls (yr::mesh::kSheetNotice and the others)
 
 std::vector<uint8_t> EncodePng(const Image& img);
 std::vector<uint8_t> EncodeWav(const Sound& s);

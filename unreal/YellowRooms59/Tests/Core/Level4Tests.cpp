@@ -72,7 +72,7 @@ TEST(doorways_join_two_rooms) { for (const Level& l : Samples()) DoorwaysJoin(l.
 
 TEST(furniture_stands_clear) {
   for (const Level& l : Samples()) {
-    const std::vector<int> kinds = StandsClear(l.map, l.seed, Flat, static_cast<int>(school::Thing::Trough) + 1);
+    const std::vector<int> kinds = StandsClear(l.map, l.seed, Flat, static_cast<int>(school::Thing::Cartons) + 1);
     for (size_t k = 0; k < kinds.size(); ++k) CHECK(kinds[k] > 0, "none of thing %zu", k);
     CHECK(kinds[0] > 5000 && l.organs.size() >= 1, "%d desks, %zu organs", kinds[0], l.organs.size());
     // most wings keep their furniture: no large part of the map stands empty

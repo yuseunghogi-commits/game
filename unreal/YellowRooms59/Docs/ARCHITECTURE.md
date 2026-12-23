@@ -232,8 +232,14 @@ yr::court::Level the map of Level 8
   the line to an eye 2 m before it, so from there nothing moves.
 - **Floors at different heights** (Level 7): `Plan` stays flat, `Level::FloorHeight` says how high each shape lies. Nothing is under the
   lowest floor but the catch-all; what carries the rest are `pools::Slab`s, spawned with the ground (`UYRPlanLevel::GroundBoxes`).
-- **Water** (`M_YRRipple`) is opaque and works out what it mirrors from the row of windows of its hall and from how light the hall is,
-  because the game runs without traced reflections.
+- **Water** (`M_YRRipple`) looks clear but is drawn as an opaque surface: the shader bends the line of sight at the surface and paints
+  the tiles it would meet on the bed 0.34 m down (`BED_CODE` in `yr_setup.py`), greener the longer the way. No translucency, no
+  second pass. What it mirrors is worked out from the row of windows of its hall and from how light the hall is, because the game
+  runs without traced reflections. The corners' UV1 hold how the tiles are turned, how light the hall is and its colour.
+- **Wear and dressing** (`Meshing/Private/Mesh/YRDressing`, `YRFurniture`) are shared by Levels 2 to 8. `WallSpace` knows what already
+  hangs on or stands before a wall; every level says in its own `OnTheWall` what may go there. Stains are quads of the stain
+  sheet, papers and gaps in walls quads of `T_YRPapers`. Folded passages never get any: both ends must stay alike.
+- **Slits**: `kit::Slits` finds corners of walls that all but touch, and closes the crack one could see through.
 - **Street lamps** shine over fences: `UYRPlanLevel::GoesOver` makes them candidates wherever they are within sight, and only lights
   with shadows may show them.
 - **Windows** are lamps that shine sideways (`Lamp::side`); their bounce rises from the floor in front of them (`plan::FootOf`).

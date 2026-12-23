@@ -45,13 +45,13 @@ TEST(a_chunk_is_quick) { AChunkIsQuick(All(), [](int k) { return BuildSuburbChun
 TEST(light_pool_covers_the_view) { LightPoolCoversTheView(Map().map, 14, 56, 3, [](const yr::plan::Lamp& l) { return l.zone == 1; }); }
 TEST(each_level_has_its_own) { CHECK(!Used(Surface::Siding, yr::Layout::Mall) && !Used(Surface::Crown, yr::Layout::School) && !Used(Surface::Terrazzo, yr::Layout::Suburb) && !Used(Surface::Display, yr::Layout::Suburb), "surfaces"); }
 
-/** The lawn lies under all of the map, once, and nothing one walks on lies lower or much higher than the ground. */
+/** The lawn lies under all of the map, once, and nothing one walks on lies lower or much higher than the ground: where the road was mended, by a few millimetres. */
 TEST(the_ground) {
   double lawn = 0;
   for (const ChunkBuild& c : All().chunks) {
     const Buffer& b = Surf(c.main, Surface::Lawn);
     for (size_t t = 0; t < b.Tris(); ++t) { const Tri q = TriAt(b, t); lawn += Facing3(q)[1] / 2; for (int k = 0; k < 3; ++k) CHECK(std::abs(q.p[k][1] + kLawnDepth) < 1e-6, "flat"); }
-    for (Surface s : {Surface::Asphalt, Surface::Paving, Surface::Ground}) { const Buffer& g = Surf(c.main, s); for (size_t v = 0; v < g.Verts(); ++v) CHECK(g.pos[v * 3 + 1] == 0, "%s at %.3f", SurfaceName(s), g.pos[v * 3 + 1]); }
+    for (Surface s : {Surface::Asphalt, Surface::Paving, Surface::Ground}) { const Buffer& g = Surf(c.main, s); for (size_t v = 0; v < g.Verts(); ++v) CHECK(g.pos[v * 3 + 1] == 0 || (s == Surface::Asphalt && g.pos[v * 3 + 1] < .006), "%s at %.3f", SurfaceName(s), g.pos[v * 3 + 1]); }
   }
   CHECK(std::abs(lawn - suburb::kSide * suburb::kSide) < 1, "%.0f m2 of lawn", lawn);
 }

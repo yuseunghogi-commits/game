@@ -1,7 +1,7 @@
 #include "Mesh/YRPipeMesh.h"
 
 #include "Core/YRRng.h"
-#include "YRPlanMeshParts.h"
+#include "YRDressing.h"
 
 namespace yr {
 namespace mesh {
@@ -144,6 +144,14 @@ void FittingPiece(Piece& p, const pipes::Fitting& f, double ceiling) {
     return;
   }
   Writer w = W(p, Surface::Metal);
+  if (f.kind == pipes::Fitting::Cap) { // a plate bolted over the end of a pipe; n runs along it
+    Paint(w, {.26f, .26f, .25f});
+    const int sides = SidesOf(f.size);
+    Tube(w, Add(at, n, -.03), Add(at, n, .012), f.size * 1.5, f.size * 1.5, sides, 0, spin);
+    Disc(w, Add(at, n, .012), n, f.size * 1.5, sides, spin);
+    Disc(w, Add(at, n, -.03), {-n.x, 0, -n.z}, f.size * 1.5, sides, spin);
+    return;
+  }
   if (f.kind == pipes::Fitting::Wheel) {
     Paint(w, {.30f, .31f, .30f});
     Tube(w, at, Add(at, n, .10), .014, .014, 6);
@@ -369,6 +377,240 @@ void CratePiece(Piece& p, const plan::Prop& o, Rng& r) {
   for (double y : {.05, o.h - .05}) for (double b : {-v, v}) Block(t, f, -u, y - .035, b - .018, u, y + .035, b + .018, true, true);
 }
 
+// ------------------------------------------------------------------ what people left here
+constexpr Tint kSteel{.36f, .38f, .37f}, kDeal{.46f, .36f, .25f};
+
+void BenchPiece(Stock& k) {
+  Writer t = k.Of(Surface::Timber, {.78f, .68f, .54f}), m = k.Of(Surface::Metal, {.17f, .24f, .22f}), g = k.Of(Surface::Metal, {.42f, .42f, .40f});
+  const double h = k.o.h, u = k.u, v = k.v;
+  Bar(t, k.b, -u, h - .06, -v, u, h, v, false, 0);
+  for (double x : {-u + .06, u - .06}) for (double z : {-v + .06, v - .06}) Bar(t, k.b, x - .04, 0, z - .04, x + .04, h - .06, z + .04, true, 4 | 8);
+  Bar(t, k.b, -u + .10, .20, -v + .06, u - .10, .23, v - .04, false, 0);
+  Bar(t, k.b, -u + .10, h - .16, -v + .04, u - .10, h - .06, -v + .065, false, 8);
+  // a vice at one end
+  const double x = k.r.Chance(.5) ? -u + .24 : u - .24;
+  Bar(m, k.b, x - .07, h, -v + .03, x + .07, h + .05, -v + .20, false, 4);
+  Bar(m, k.b, x - .06, h + .05, -v + .10, x + .06, h + .15, -v + .15, false, 4);
+  Bar(m, k.b, x - .06, h + .02, -v - .03, x + .06, h + .15, -v + .02, false, 0);
+  Tube(g, k.b.At(x, h + .07, -v - .10), k.b.At(x, h + .07, -v + .10), .012, .012, 8);
+  Tube(g, k.b.At(x - .09, h + .07, -v - .09), k.b.At(x + .09, h + .07, -v - .09), .006, .006, 6);
+  Clutter(k.p, k.Fore(0, h, v - .14), -u + .42, u - .42, .22, .55, k.r);
+  Clutter(k.p, k.Fore(0, .23, 0), -u + .16, u - .16, .30, .5, k.r);
+  if (k.r.Chance(.6)) { const double lie = k.r.Range(-.4, .4); Leaflet(k.p, k.b.On(lie, h + .003, -.08).Tip(kPi / 2), k.r.Chance(.5) ? kSheetPlan : kSheetNote, .34); }
+}
+void LockerPiece(Stock& k) {
+  static const Tint paints[] = {{.30f, .37f, .36f}, {.40f, .39f, .33f}, {.22f, .29f, .35f}};
+  const Tint t = paints[k.r.Int(3)];
+  const bool gone = k.r.Chance(.35);
+  const double h = k.o.h, u = k.u, v = k.v;
+  Writer m = k.Of(Surface::Metal, t), d = k.Of(Surface::Metal, t, .35), e = k.Of(Surface::Metal, {.05f, .05f, .05f});
+  Bar(e, k.b, -u + .02, 0, -v + .03, u - .02, .08, v, false, 4 | 8);
+  Bar(m, k.b, -u, .08, v - .012, u, h, v, true, 0);
+  for (double x : {-u, -.006, u - .012}) Bar(m, k.b, x, .08, -v + .015, x + .012, h, v, true, 4);
+  for (double y : {.08, h - .012}) Bar(m, k.b, -u, y, -v + .015, u, y + .012, v, false, 0);
+  for (int side = 0; side < 2; ++side) {
+    const double a = side ? .008 : -u + .008, b = side ? u - .008 : -.008, x = (a + b) / 2;
+    if (gone && side == 0) { // its door is gone
+      Bar(d, k.b, a, h - .34, -v + .04, b, h - .325, v - .02, false, 0);
+      Clutter(k.p, k.Fore(-x, h - .325, 0), a - x + .02, b - x - .02, .26, .5, k.r);
+      Writer c = k.Of(Surface::Cloth, {.17f, .22f, .28f});
+      Soft(c, k.b, x - .13, .62, -.03, x + .13, h - .42, .10, .04);
+      continue;
+    }
+    Bar(m, k.b, a, .10, -v, b, h - .02, -v + .014, true, 0);
+    for (double y : {h - .22, h - .26, h - .30, .24, .28, .32}) Bar(e, k.b, x - .09, y, -v - .001, x + .09, y + .012, -v + .002, false, 63 & ~16);
+    Bar(e, k.b, (side ? a + .03 : b - .055), h * .55, -v - .018, (side ? a + .055 : b - .03), h * .55 + .10, -v, true, 0);
+    if (k.r.Chance(.35)) Leaflet(k.p, k.Fore(-x, h * .74, v + .002), k.r.Chance(.5) ? kSheetPostcard : kSheetPhoto, .16);
+  }
+  if (k.r.Chance(.5)) Clutter(k.p, k.Fore(0, h, 0), -u + .05, u - .05, .30, .5, k.r);
+}
+void SpoolPiece(Stock& k) {
+  Writer t = k.Of(Surface::Timber, {.80f, .70f, .55f}, k.r.Range(.7, 1)), c = k.Of(Surface::CarTrim, {.035f, .035f, .037f}), m = k.Of(Surface::Metal, {.2f, .2f, .19f});
+  const double h = k.o.h, r = k.u - .02;
+  const bool full = k.r.Chance(.6);
+  for (double y : {.0, h - .045}) { Lathe(t, k.b.On(0, y, 0), {{r - .01, 0}, {r, .008}, {r, .037}, {r - .01, .045}, {0, .045}}, 22); }
+  Disc(t, k.b.At(0, h - .045, 0), {0, -1, 0}, r - .01, 22);
+  if (full) for (int i = 0; i < 8; ++i) { const double y0 = .045 + (h - .09) * i / 8, y1 = .045 + (h - .09) * (i + 1) / 8, y = (y0 + y1) / 2; Lathe(c, k.b.On(0, 0, 0), {{r * .66, y0}, {r * .71, y}, {r * .66, y1}}, 18); }
+  else Lathe(t, k.b, {{r * .42, .045}, {r * .42, h - .045}}, 14);
+  Tube(m, k.b.At(0, h, 0), k.b.At(0, h + .006, 0), .05, .05, 10);
+  Disc(m, k.b.At(0, h + .006, 0), {0, 1, 0}, .05, 10);
+  for (int i = 0; i < 6; ++i) { const double a = i * kPi / 3; Tube(m, k.b.At(r * .55 * std::cos(a), h - .002, r * .55 * std::sin(a)), k.b.At(r * .55 * std::cos(a), h + .010, r * .55 * std::sin(a)), .014, .010, 6); }
+}
+void StepsPiece(Stock& k) {
+  Writer t = k.Of(Surface::Timber, {.90f, .80f, .64f});
+  const double h = k.o.h, u = k.u, v = k.v;
+  const auto Rail = [&](double x, double z0, double z1) { // a leaning side
+    const double l = std::hypot(h - .04, z1 - z0), a = std::atan2(z1 - z0, h - .04);
+    Bar(t, k.b.On(x, 0, z0).Tip(a), -.014, 0, -.035, .014, l, .035, true, 4);
+  };
+  for (double e : {-1.0, 1.0}) { Rail(e * (u - .03), -v + .05, .05); Rail(e * (u - .07), v - .05, .12); }
+  for (int i = 1; i <= 5; ++i) { const double y = h * i / 6, z = -v + .05 + (v) * (y / h); Bar(t, k.b, -u + .04, y - .012, z - .06, u - .04, y + .012, z + .07, false, 0); }
+  Bar(t, k.b, -u + .01, h - .03, -.05, u - .01, h, .17, false, 0);
+  for (double y : {h * .3, h * .7}) { const double z = v - .05 + (.12 - v + .05) * (y / h); Bar(t, k.b, -u + .07, y - .02, z - .008, u - .07, y + .02, z + .008, false, 0); }
+}
+void SeatPiece(Stock& k) {
+  Writer m = k.Of(Surface::Metal, {.20f, .20f, .19f}), t = k.Of(Surface::Timber, {.72f, .56f, .40f});
+  const double h = k.o.h, r = k.u - .01;
+  Lathe(t, k.b.On(0, h - .03, 0), {{r - .02, 0}, {r, .008}, {r, .022}, {r - .015, .03}, {0, .027}}, 16);
+  Disc(t, k.b.At(0, h - .03, 0), {0, -1, 0}, r - .02, 16);
+  for (int i = 0; i < 4; ++i) { const double a = kPi / 4 + i * kPi / 2; Tube(m, k.b.At(r * std::cos(a), 0, r * std::sin(a)), k.b.At(r * .55 * std::cos(a), h - .03, r * .55 * std::sin(a)), .010, .010, 6); }
+  for (int i = 0; i < 4; ++i) { const double a = kPi / 4 + i * kPi / 2, b = a + kPi / 2, q = r * .84; Tube(m, k.b.At(q * std::cos(a), .16, q * std::sin(a)), k.b.At(q * std::cos(b), .16, q * std::sin(b)), .006, .006, 5); }
+}
+void DeskPiece(Stock& k) {
+  static const Tint paints[] = {{.32f, .38f, .34f}, {.42f, .40f, .34f}, {.30f, .33f, .36f}};
+  const Tint t = paints[k.r.Int(3)];
+  const double h = k.o.h, u = k.u, v = k.v;
+  Writer m = k.Of(Surface::Metal, t), l = k.Of(Surface::Gloss, {.16f, .20f, .16f}), e = k.Of(Surface::Metal, {.55f, .54f, .50f});
+  Bar(m, k.b, -u, h - .035, -v, u, h - .003, v, false, 0);
+  Bar(l, k.b, -u + .015, h - .003, -v + .015, u - .015, h, v - .015, false, 63 & ~8);
+  Bar(m, k.b, u - .40, .06, -v + .02, u - .02, h - .035, v - .02, true, 0);
+  for (int i = 0; i < 3; ++i) { const double y = .09 + i * .205; Bar(m, k.b, u - .385, y, -v + .008, u - .035, y + .19, -v + .02, false, 32); Bar(e, k.b, u - .26, y + .10, -v - .010, u - .16, y + .115, -v + .008, false, 0); }
+  for (double z : {-v + .04, v - .04}) Bar(m, k.b, -u + .02, 0, z - .015, -u + .05, h - .035, z + .015, true, 4 | 8);
+  Bar(m, k.b, -u + .05, .30, v - .05, u - .40, h - .06, v - .035, false, 0);
+  // a lamp that is out, and what was being written
+  const double x = -u + .16;
+  Writer g = k.Of(Surface::Metal, {.12f, .17f, .14f});
+  Lathe(g, k.b.On(x, h, v - .14), {{.08, 0}, {.08, .012}, {.02, .024}, {0, .026}}, 14);
+  Tube(g, k.b.At(x, h + .02, v - .14), k.b.At(x + .02, h + .34, v - .10), .007, .007, 6);
+  Tube(g, k.b.At(x + .02, h + .34, v - .10), k.b.At(x + .10, h + .40, v - .26), .007, .007, 6);
+  Lathe(g, k.b.On(x + .11, h + .30, v - .28), {{.095, 0}, {.09, .02}, {.045, .09}, {.02, .10}, {0, .10}}, 14);
+  Clutter(k.p, k.Fore(-.1, h, v - .13), -u + .30, u - .16, .18, .45, k.r);
+  const int n = 1 + k.r.Int(4);
+  for (int i = 0; i < n; ++i) {
+    static const int cells[] = {kSheetNote, kSheetReceipt, kSheetLetter, kSheetPlan, kSheetNews, kSheetCalendar};
+    const double px = k.r.Range(-.30, .25), pz = k.r.Range(-v + .16, .05), a = k.r.Range(-.5, .5);
+    Leaflet(k.p, k.b.On(px, h + .003 + .002 * i, pz).Tip(kPi / 2).Roll(a), cells[k.r.Int(6)], .27);
+  }
+}
+void SacksPiece(Stock& k) {
+  static const Tint cloth[] = {{.42f, .35f, .24f}, {.36f, .31f, .23f}, {.46f, .41f, .31f}};
+  const int n = 3 + k.r.Int(3);
+  for (int i = 0; i < n; ++i) {
+    const Tint dye = cloth[k.r.Int(3)];
+    Writer c = k.Of(Surface::Cloth, dye, k.r.Range(.75, 1));
+    const bool up = i >= 3;
+    const double x = up ? -.22 + .42 * (i - 3) + k.r.Range(-.04, .04) : -k.u + .19 + i * .335, z = k.r.Range(-.03, .03), a = k.r.Range(-.12, .12), lean = up ? 0 : k.r.Range(-.06, .06), high = k.r.Range(.18, .23), y = up ? .215 : 0;
+    const Base q = k.b.On(x, y, z).Turned(a).Roll(lean);
+    Soft(c, q, -.16, .0, -.25, .16, high, .25, .07);
+    Tube(c, q.At(0, high * .55, -.235), q.At(0, high * .55, -.275), .045, .075, 8);
+  }
+}
+void CartPiece(Stock& k) {
+  Writer m = k.Of(Surface::Metal, {.38f, .12f, .07f}), g = k.Of(Surface::CarTrim, {.05f, .05f, .05f}), t = k.Of(Surface::Timber, {.70f, .62f, .50f});
+  const double u = k.u, v = k.v, h = k.o.h;
+  Bar(t, k.b, -u, .17, -v, u, .20, v - .04, false, 0);
+  for (double x : {-u + .02, u - .02}) Bar(m, k.b, x - .02, .14, -v, x + .02, .17, v - .04, false, 0);
+  for (double x : {-u + .06, u - .06}) for (double z : {-v + .10, v - .16}) { const Base q = k.b.On(x, .07, z).Roll(kPi / 2); Lathe(g, q.On(0, -.02, 0), {{.055, 0}, {.068, .008}, {.068, .032}, {.055, .04}, {0, .04}}, 14); Disc(g, q.At(0, -.02, 0), q.Dir(0, -1, 0), .055, 14); }
+  for (double x : {-u + .03, u - .03}) Tube(m, k.b.At(x, .16, v - .06), k.b.At(x, h, v - .015), .014, .014, 7);
+  Tube(m, k.b.At(-u + .03, h, v - .015), k.b.At(u - .03, h, v - .015), .014, .014, 7);
+  Tube(m, k.b.At(-u + .03, h * .6, v - .035), k.b.At(u - .03, h * .6, v - .035), .010, .010, 6);
+  double y = .20;
+  for (int i = k.r.Int(3); i >= 0; --i) { const double w = k.r.Range(.36, .5), d = k.r.Range(.4, .6), c = k.r.Range(.2, .3), a = k.r.Range(-.12, .12); Carton(k.p, k.b.On(0, y, -.10 - d / 2 + .04).Turned(a), w, d, c, k.r); y += c + .002; if (y > .62) break; }
+}
+
+// ------------------------------------------------------------------ what is fixed to the walls
+/** A box where wires meet, on a tube down from the slab. */
+void JunctionBox(Piece& p, const Base& b, double w, double h, double up, Rng& r) {
+  static const Tint paints[] = {{.40f, .42f, .40f}, {.30f, .34f, .33f}, {.44f, .42f, .35f}};
+  const Tint t = paints[r.Int(3)];
+  Writer m = W(p, Surface::Metal);
+  Mark(p, kStainShade, b.At(0, -.02, .001), b.Dir(w * .72, 0, 0), b.Dir(0, -h * .72, 0), b.z, .5);
+  Paint(m, t);
+  Bar(m, b, -w / 2, -h / 2, 0, w / 2, h / 2, .10, true, 16);
+  Paint(m, t, .86);
+  Bar(m, b, -w / 2 + .012, -h / 2 + .012, .10, w / 2 - .012, h / 2 - .012, .108, true, 16);
+  Paint(m, {.10f, .10f, .10f});
+  for (double x : {-1.0, 1.0}) for (double y : {-1.0, 1.0}) Disc(m, b.At(x * (w / 2 - .028), y * (h / 2 - .028), .109), b.z, .007, 6);
+  if (w > .2) { Paint(m, {.60f, .46f, .05f}); Bar(m, b, -.045, h / 2 - .13, .108, .045, h / 2 - .05, .110, true, 63 & ~32); }
+  Paint(m, {.50f, .51f, .49f});
+  const int n = w > .2 ? 2 : 1;
+  for (int k = 0; k < n; ++k) {
+    const double x = n > 1 ? (k - .5) * w * .5 : 0;
+    Tube(m, b.At(x, h / 2, .045), b.At(x, up, .045), .013, .013, 7);
+    Tube(m, b.At(x, h / 2, .045), b.At(x, h / 2 + .03, .045), .020, .018, 7);
+    for (double y = h / 2 + .30; y < up - .1; y += .62) Bar(m, b, x - .030, y - .010, 0, x + .030, y + .010, .060, false, 16);
+  }
+}
+/** Tools on hooks. */
+void ToolBoard(Piece& p, const Base& b, double w, double h, Rng& r) {
+  Writer t = W(p, Surface::Timber), m = W(p, Surface::Metal), g = W(p, Surface::Wood);
+  Paint(t, {.72f, .60f, .46f});
+  Mark(p, kStainShade, b.At(0, -.03, .001), b.Dir(w * .58, 0, 0), b.Dir(0, -h * .60, 0), b.z, .5);
+  Bar(t, b, -w / 2, -h / 2, 0, w / 2, h / 2, .018, false, 16);
+  for (double x = -w / 2 + .10; x < w / 2 - .08; x += r.Range(.11, .19)) {
+    const double y = h / 2 - .08, l = r.Range(.16, h - .2);
+    Paint(m, {.35f, .35f, .34f});
+    Tube(m, b.At(x, y, .018), b.At(x, y, .05), .004, .004, 5);
+    if (r.Chance(.28)) continue; // its hook is empty
+    if (r.Chance(.45)) { // a spanner
+      Paint(m, {.45f, .45f, .44f}, r.Range(.6, 1));
+      Bar(m, b, x - .010, y - l, .024, x + .010, y, .032, true, 0);
+      for (double e : {y - l, y - .01}) { Tube(m, b.At(x, e, .022), b.At(x, e, .036), .024, .024, 6); Disc(m, b.At(x, e, .036), b.z, .024, 6); }
+    } else { // a hammer, a file
+      Paint(g, {.50f, .36f, .20f}, r.Range(.7, 1));
+      Tube(g, b.At(x, y - l, .032), b.At(x, y - .02, .032), .012, .010, 6);
+      Paint(m, {.22f, .22f, .22f});
+      if (r.Chance(.6)) Bar(m, b, x - .05, y - .035, .018, x + .05, y - .002, .046, false, 0);
+      else Bar(m, b, x - .012, y - l - .12, .026, x + .012, y - l, .036, true, 0);
+    }
+  }
+}
+/** What hangs along the walls of a tunnel or a room. */
+void OnTheWall(Piece& p, const Level& L, int side, const std::vector<int>& pipesHere, const std::vector<int>& props) {
+  const plan::Side& s = L.map.sides[static_cast<size_t>(side)];
+  const plan::Shape& o = L.map.shapes[static_cast<size_t>(s.shape)];
+  if (s.y0 > 0 || o.kind == pipes::Folded || o.kind == pipes::Doorway || o.kind == pipes::WayOut) return;
+  WallSpace w(L.map, side);
+  if (w.l < .7) return;
+  Rng r(Hash(L.seed, static_cast<uint32_t>(side), 214));
+  const Finish f = FinishOf(L, o.zone, o.kind);
+  const bool room = o.kind != pipes::Tunnel;
+  for (int k : pipesHere) {
+    const pipes::Pipe& i = L.pipes[static_cast<size_t>(k)];
+    if (std::min(i.a.y, i.b.y) > 2.2 && !room) continue;
+    const P2 a{i.a.x, i.a.z}, b{i.b.x, i.b.z}, m = (a + b) * .5;
+    if (std::abs(m.x - s.a.x) > w.l + 9 || std::abs(m.z - s.a.z) > w.l + 9) continue;
+    w.Take(m, std::abs(plan::Dot(b - a, w.e)) / 2 + i.r, std::min(i.a.y, i.b.y) - i.r, std::max(i.a.y, i.b.y) + i.r, .36);
+  }
+  w.TakeThings(props);
+  Wear age;
+  age.gaps = f.wall == Surface::PeelPaint ? .16 : 0;
+  age.gap[0] = age.gap[1] = kSheetBricks;
+  age.from = .5;
+  age.to = 2.2;
+  age.bare = f.wall == Surface::PeelPaint ? Tint{.80f, .74f, .70f} : kWhite;
+  Gaps(p, w, r, age);
+  double t = 0;
+  for (int k = std::max(1, static_cast<int>(w.l / (room ? 1.6 : 3.4))); k > 0; --k) {
+    if (r.Chance(room ? .15 : .30)) continue;
+    const int what = r.Int(room ? 13 : 8);
+    if (what <= 1) { const bool big = r.Chance(.4); const double bw = big ? .30 : .16, bh = big ? .40 : .20, y = 1.35; if (w.Find(r, bw + .04, y - bh / 2, w.high - .03, &t)) JunctionBox(p, w.At(t, y), bw, bh, w.high - y, r); }
+    else if (what == 2) { if (r.Chance(.5) && w.Find(r, .32, .85, 1.55, &t)) Extinguisher(p, w.At(t, 1.15)); }
+    else if (what == 3) { if (r.Chance(.45) && w.Find(r, .74, .80, 1.56, &t)) HoseReel(p, w.At(t, 1.18), {.46f, .08f, .06f}); }
+    else if (what == 4) { const double vw = r.Range(.3, .6), y = room ? w.high - .5 : 2.12; if (w.Find(r, vw + .06, y - .17, y + .17, &t)) Vent(p, w.At(t, y), vw, .26, {.34f, .35f, .33f}); }
+    else if (what == 5) { if (w.Find(r, .36, 1.25, 1.75, &t)) { const double roll = r.Range(-.05, .05); Leaflet(p, w.At(t, 1.5, .004).Roll(roll), r.Chance(.5) ? kSheetNotice : r.Chance(.5) ? kSheetRules : kSheetMind, 0, {.86f, .84f, .76f}); } }
+    else if (what == 6) { if (w.Find(r, .32, 0, .34, &t)) Bucket(p, w.Foot(t, .02), {.34f, .36f, .36f}); }
+    else if (what == 7) { if (w.Find(r, .12, 0, w.high - .02, &t)) { const double rad = r.Range(.022, .045); Riser(p, w.Foot(t, 0), w.high, rad, {.40f, .42f, .40f}); } }
+    else if (what == 8) { const double bw = r.Range(.8, 1.3); if (w.Find(r, bw, 1.15, 1.85, &t)) ToolBoard(p, w.At(t, 1.5), bw, .64, r); }
+    else if (what == 9) { const double bw = r.Range(.7, 1.2); if (w.Find(r, bw + .1, 1.35, 1.95, &t)) WallShelf(p, w.At(t, 1.52), bw, .22, kDeal, .7, r); }
+    else if (what == 10) { const double bw = r.Range(.6, 1.0); if (w.Find(r, bw + .1, .72, 1.72, &t)) Hooks(p, w.At(t, 1.64), bw, kDeal, .55, r); }
+    else if (what == 11) { if (w.Find(r, .80, 1.12, 1.84, &t)) NoticeBoard(p, w.At(t, 1.48), .72, .56, kDeal, {.46f, .33f, .19f}, r, {kSheetNotice, kSheetNote, kSheetPlan, kSheetHours, kSheetCalendar, kSheetRules, kSheetPostcard}); }
+    else { if (r.Chance(.3) && w.high > 2.7 && w.Find(r, .42, 2.05, 2.5, &t)) WallClock(p, w.At(t, 2.28), .17, {.24f, .22f, .20f}, r); else if (w.Find(r, .5, 0, .5, &t)) { const double a = r.Range(.22, .3), c = r.Range(.2, .26), h = r.Range(.18, .3); Carton(p, w.Foot(t, .02), a, c, h, r); } }
+  }
+}
+/** A grating in the floor of a tunnel. */
+void Drain(Piece& p, P2 q, double turn, double w, double d) {
+  Mark(p, kStainPatch, {q.x, .001, q.z}, {std::cos(turn) * w * 1.3, 0, std::sin(turn) * w * 1.3}, {-std::sin(turn) * d * 2.4, 0, std::cos(turn) * d * 2.4}, {0, 1, 0}, .8);
+  Writer m = W(p, Surface::RustMetal), k = W(p, Surface::Metal);
+  const Base b = Standing(q.x, q.z, turn);
+  Paint(k, {.012f, .012f, .012f});
+  Bar(k, b, -w / 2, 0, -d / 2, w / 2, .003, d / 2, false, 63 & ~8);
+  Paint(m, {.55f, .52f, .50f});
+  for (double z : {-d / 2, d / 2 - .02}) Bar(m, b, -w / 2, 0, z, w / 2, .011, z + .02, false, 4);
+  for (double x : {-w / 2, w / 2 - .02}) Bar(m, b, x, 0, -d / 2 + .02, x + .02, .011, d / 2 - .02, true, 4);
+  for (double x = -w / 2 + .05; x < w / 2 - .04; x += .036) Bar(m, b, x - .007, 0, -d / 2 + .02, x + .007, .009, d / 2 - .02, true, 4 | 16 | 32);
+}
+
 void Thing(ChunkBuild& out, const plan::Prop& o) {
   Rng r(o.look);
   double high = o.h;
@@ -380,12 +622,25 @@ void Thing(ChunkBuild& out, const plan::Prop& o) {
     case pipes::Thing::Shelf: ShelfPiece(out.main, o, r); break;
     case pipes::Thing::Barrel: BarrelPiece(out.main, o, r); break;
     case pipes::Thing::Crate: CratePiece(out.main, o, r); break;
+    default: {
+      Stock k(out.main, o, kDeal);
+      switch (static_cast<pipes::Thing>(o.kind)) {
+        case pipes::Thing::Workbench: BenchPiece(k); break;
+        case pipes::Thing::Locker: LockerPiece(k); break;
+        case pipes::Thing::Spool: SpoolPiece(k); break;
+        case pipes::Thing::Steps: StepsPiece(k); break;
+        case pipes::Thing::Desk: DeskPiece(k); break;
+        case pipes::Thing::Stool: SeatPiece(k); break;
+        case pipes::Thing::Sacks: SacksPiece(k); break;
+        default: CartPiece(k); break;
+      }
+    }
   }
-  const bool round = o.kind == static_cast<int>(pipes::Thing::Barrel) || o.kind == static_cast<int>(pipes::Thing::Tank);
+  const bool round = o.kind == static_cast<int>(pipes::Thing::Barrel) || o.kind == static_cast<int>(pipes::Thing::Tank) || o.kind == static_cast<int>(pipes::Thing::Spool);
   if (!round) { out.solid.push_back({o.x, o.z, o.turn, o.w / 2, o.d / 2, 0, high}); return; }
   // four boxes across each other make a figure of eight sides
   for (int k = 0; k < 4; ++k) out.solid.push_back({o.x, o.z, o.turn + (k + .5) * kPi / 4, o.w * .5 * std::cos(kPi / 8), o.w * .5 * std::sin(kPi / 8), 0, high});
-  if (o.kind == static_cast<int>(pipes::Thing::Tank) || r.Chance(.5)) Mark(out.main, r.Chance(.5) ? kStainRing : kStainRust, {o.x, 0, o.z}, {o.w * .75, 0, 0}, {0, 0, o.w * .75}, {0, 1, 0}, r.Range(.6, 1));
+  if (o.kind == static_cast<int>(pipes::Thing::Tank) || r.Chance(.5)) { const int mark = r.Chance(.5) ? kStainRing : kStainRust; Mark(out.main, mark, {o.x, 0, o.z}, {o.w * .75, 0, 0}, {0, 0, o.w * .75}, {0, 1, 0}, r.Range(.6, 1)); }
 }
 
 } // namespace
@@ -397,6 +652,7 @@ ChunkBuild BuildPipeChunk(const Level& L, int chunk, const pipes::Fuses& fuses) 
   const pipes::Dressing& d = L.dressing[static_cast<size_t>(chunk)];
   for (int k : c.shapes) Ground(out.main, L, k);
   for (int k : c.sides) Upright(out, L, k);
+  for (int k : c.sides) OnTheWall(out.main, L, k, d.pipes, c.props);
   for (int k : c.props) Thing(out, L.map.props[static_cast<size_t>(k)]);
   for (int k : c.lamps) LampPiece(out, L, k, fuses.Has(k));
   for (int k : d.pipes) PipePiece(out.main, L, L.pipes[static_cast<size_t>(k)]);
@@ -406,7 +662,16 @@ ChunkBuild BuildPipeChunk(const Level& L, int chunk, const pipes::Fuses& fuses) 
   Rng r(Hash(L.seed, static_cast<uint32_t>(chunk), 213));
   for (int k : c.shapes) {
     const plan::Shape& s = L.map.shapes[static_cast<size_t>(k)];
-    if (s.kind == pipes::Folded || s.kind == pipes::Doorway || s.kind == pipes::WayOut || !r.Chance(s.kind == pipes::Tunnel ? .22 : .8)) continue;
+    if (s.solid || s.kind == pipes::Folded || s.kind == pipes::Doorway || s.kind == pipes::WayOut) continue;
+    if (s.kind == pipes::Tunnel) {
+      const P2 e = plan::Unit(s.p[1] - s.p[0]);
+      if (r.Chance(.12)) { P2 q{}; for (P2 v : s.p) q = q + v * (1.0 / static_cast<double>(s.p.size())); if (L.map.TopAt(q) == k && L.map.Clear(q, 1) > .5) Drain(out.main, q, std::atan2(e.z, e.x), .5, .24); }
+      Litter(out.main, L.map, k, 60, {kSheetNews, kSheetCrumpled, kSheetShreds, kSheetReceipt, kSheetNote}, 215);
+    } else {
+      AgeFloor(out.main, L.map, k, 14, .7);
+      Litter(out.main, L.map, k, 11, {kSheetNews, kSheetCrumpled, kSheetShreds, kSheetNote, kSheetPlan, kSheetReceipt}, 216);
+    }
+    if (!r.Chance(s.kind == pipes::Tunnel ? .22 : .8)) continue;
     P2 q{};
     for (P2 v : s.p) q = q + v * (1.0 / static_cast<double>(s.p.size()));
     q = q + (s.p[0] - q) * r.Range(-.4, .4);
@@ -414,7 +679,8 @@ ChunkBuild BuildPipeChunk(const Level& L, int chunk, const pipes::Fuses& fuses) 
     if (L.map.TopAt(q) != k || L.map.Clear(q, 1) < size) continue;
     static const int cells[] = {kStainOil, 1, 2, kStainPatch, kStainRing, kStainCrack, 5, kStainScuff};
     const double t = r.Range(0, 2 * kPi), a = std::cos(t) * size, b = std::sin(t) * size;
-    Mark(out.main, cells[r.Int(8)], {q.x, 0, q.z}, {a, 0, b}, {-b, 0, a}, {0, 1, 0}, r.Range(.5, 1));
+    const int mark = cells[r.Int(8)];
+    Mark(out.main, mark, {q.x, 0, q.z}, {a, 0, b}, {-b, 0, a}, {0, 1, 0}, r.Range(.5, 1));
   }
   return out;
 }

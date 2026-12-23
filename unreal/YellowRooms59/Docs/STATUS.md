@@ -607,7 +607,8 @@ sun on tiles and on the bed, whether one stands on the floor and not on the wate
 and the screen going dark on the steps that lead on. `yr_setup.run()` has to be run once more after building. In-engine test:
 `YellowRooms.Pools.Ground`. Pictures: `Docs/preview/level7-views.jpg` (the small path tracer, not Unreal).
 
-One wades as fast as one walks, and nothing of the water shows round the legs. The water is opaque: the bed is not seen.
+One wades as fast as one walks, and nothing of the water shows round the legs. The bed seen through the water is painted
+by the water's own material: things that stand in it are not seen under the surface.
 Nobody has measured what this level costs on an integrated GPU.
 
 ## Level 8

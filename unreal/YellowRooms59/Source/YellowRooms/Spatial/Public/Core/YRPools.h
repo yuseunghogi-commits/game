@@ -20,7 +20,7 @@ namespace yr {
 namespace pools {
 
 enum Kind : int { Flood, Dark, Round, Odd, Source, Ring /* a round passage */, Dry, Deck /* a dry hall round a basin */, Walk, Basin, Island, Step, Doorway, Folded, WayOut };
-enum class Thing : int { Bench, Lounger, Chair, Stack /* of floats */, Shower, Block /* to dive from */, Clock, Ladder, Tube /* afloat, with nobody in it */, Rope /* of floats */, Bin, Locker };
+enum class Thing : int { Bench, Lounger, Chair, Stack /* of floats */, Shower, Block /* to dive from */, Clock, Ladder, Tube /* afloat, with nobody in it */, Rope /* of floats */, Bin, Locker, Palm, Shelf /* for towels */, Basket, Perch /* whoever watched sat up there */, Board /* of foam, afloat */ };
 
 constexpr double kSideX = 500.0, kSideZ = 450.0;
 /** Heights, 0 being the dry floor: the water, the floor under it, a step. */

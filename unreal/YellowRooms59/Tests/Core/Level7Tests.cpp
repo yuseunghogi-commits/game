@@ -19,7 +19,7 @@ static const std::vector<Level>& Samples() {
   for (size_t k = 0; k < 2; ++k) CHECK(pools::Build(all[k], seeds[k]), "level, seed %u", seeds[k]);
   return all;
 }
-static bool Flat(const plan::Prop& p) { return p.kind == static_cast<int>(Thing::Tube) || p.kind == static_cast<int>(Thing::Rope); }
+static bool Flat(const plan::Prop& p) { return p.kind == static_cast<int>(Thing::Tube) || p.kind == static_cast<int>(Thing::Rope) || p.kind == static_cast<int>(Thing::Board); }
 static int KindAt(const Level& l, P2 q) { const int s = l.map.FloorAt(q); return s < 0 ? -1 : l.map.shapes[static_cast<size_t>(s)].kind; }
 static int WaterAt(const Level& l, P2 q) { const int s = l.map.FloorAt(q); return s < 0 ? -1 : l.waterOf[static_cast<size_t>(s)]; }
 
@@ -99,7 +99,7 @@ TEST(doorways_join_two_rooms) { for (const Level& l : Samples()) DoorwaysJoin(l.
 
 TEST(things_stand_clear) {
   for (const Level& l : Samples()) {
-    const std::vector<int> kinds = StandsClear(l.map, l.seed, Flat, static_cast<int>(Thing::Locker) + 1);
+    const std::vector<int> kinds = StandsClear(l.map, l.seed, Flat, static_cast<int>(Thing::Board) + 1);
     for (size_t k = 0; k < kinds.size(); ++k) CHECK(kinds[k] > 0, "none of thing %zu", k);
     std::vector<int> bins(25, 0);
     int afloat = 0;

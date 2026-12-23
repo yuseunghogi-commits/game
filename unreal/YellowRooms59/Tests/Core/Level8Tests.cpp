@@ -111,7 +111,7 @@ TEST(doorways_join_two_rooms) { for (const Level& l : Samples()) DoorwaysJoin(l.
 
 TEST(things_stand_clear) {
   for (const Level& l : Samples()) {
-    const std::vector<int> kinds = StandsClear(l.map, l.seed, Flat, static_cast<int>(Thing::Heap) + 1);
+    const std::vector<int> kinds = StandsClear(l.map, l.seed, Flat, static_cast<int>(Thing::Line) + 1);
     for (size_t k = 0; k < kinds.size(); ++k) CHECK(kinds[k] > 0, "none of thing %zu", k);
     int before = 0; // of a window, on either side
     std::vector<std::vector<int>> near(31);

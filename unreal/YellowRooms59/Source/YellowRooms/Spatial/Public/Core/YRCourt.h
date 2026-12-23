@@ -19,7 +19,8 @@ namespace yr {
 namespace court {
 
 enum Kind : int { Yard /* moss */, Stone /* the path */, Gate, Hall, Cell, Odd, Front /* a room with a window */, Sill /* of a window */, Niche /* behind the window of a scene */, Doorway, Folded };
-enum class Thing : int { Bench, Urn, Basin /* a dry fountain */, Post /* a lamp that is out */, Statue, Chair, Table, Bed, Wardrobe, Shelf, Stove, Sink, Crate, Stool, Rug, Heap /* of moss */ };
+enum class Thing : int { Bench, Urn, Basin /* a dry fountain */, Post /* a lamp that is out */, Statue, Chair, Table, Bed, Wardrobe, Shelf, Stove, Sink, Crate, Stool, Rug, Heap /* of moss */,
+  Armchair, Sofa, Dresser, Nightstand, Trunk, Cartons, SideTable, Screen, Basket, Tub, Toilet, Floorlamp, Sideboard, Line /* with washing on it */ };
 
 constexpr double kWide = 360.0, kDeep = 300.0;
 /** One window to every so many metres of wall, and its measures; so high is a storey, so many are there. */

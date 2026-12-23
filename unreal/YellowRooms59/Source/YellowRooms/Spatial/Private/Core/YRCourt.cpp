@@ -466,6 +466,78 @@ struct Builder {
   // ---------------------------------------------------------------- things
   bool Put(Thing kind, P2 at, double turn, double w, double d, double h, int shape, bool flat = false) { return F.Put(static_cast<int>(kind), at, turn, w, d, h, shape, flat); }
   bool Against(Thing kind, double w, double d, double h, int shape, bool corner = false) { return F.Against(static_cast<int>(kind), w, d, h, shape, nullptr, nullptr, corner); }
+  /** A room somebody used, for one thing or another. One in eight or so was never used at all. */
+  void Used(int s, const Lot& l, double least, int use) {
+    const double area = l.W() * l.D();
+    const bool more = area > 11;
+    switch (use) {
+      case 0: case 1: case 2: { // to sleep in
+        Against(Thing::Bed, 1.95, .86, .9, s, true);
+        if (more && r.Chance(.35)) Against(Thing::Bed, 1.95, .86, .9, s, true);
+        if (r.Chance(.6)) Against(Thing::Nightstand, .44, .40, .58, s); else Against(Thing::Stool, .36, .36, .46, s);
+        if (r.Chance(.6)) Against(Thing::Wardrobe, 1.1, .56, 1.95, s);
+        if (more || r.Chance(.35)) Against(Thing::Dresser, .95, .46, .86, s);
+        if (r.Chance(.35)) Against(Thing::Trunk, .86, .46, .44, s, true);
+        if (least > 2.6 && r.Chance(.4)) Put(Thing::Rug, l.Mid(), l.turn, 1.6, 1.1, .01, s, true);
+        break;
+      }
+      case 3: case 4: { // to sit in
+        if (area > 9) Against(Thing::Sofa, 1.75, .84, .85, s);
+        Against(Thing::Armchair, .82, .80, .92, s, true);
+        Against(Thing::SideTable, .44, .44, .58, s, true);
+        if (r.Chance(.6)) Against(Thing::Floorlamp, .36, .36, 1.58, s, true);
+        Against(Thing::Shelf, .9, .3, 1.7, s);
+        if (least > 2.6 && r.Chance(.6)) Put(Thing::Rug, l.Mid(), l.turn, 1.7, 1.2, .01, s, true);
+        break;
+      }
+      case 5: case 6: { // to eat in
+        if (least > 2.9 && Put(Thing::Table, l.Mid(), l.turn, 1.1, .7, .75, s)) { for (int e : {-1, 1}) Put(Thing::Chair, l.At((l.u0 + l.u1) / 2, (l.v0 + l.v1) / 2 + e * .75), l.turn + (e > 0 ? 0 : kPi), .46, .48, .88, s); }
+        else { Against(Thing::Table, 1.1, .66, .75, s); Against(Thing::Chair, .46, .48, .88, s); }
+        Against(Thing::Sideboard, 1.4, .44, .88, s);
+        if (r.Chance(.5)) Against(Thing::Stove, .6, .5, 1.5, s, true);
+        if (r.Chance(.5)) Against(Thing::Chair, .46, .48, .88, s);
+        break;
+      }
+      case 7: case 8: { // to cook in
+        Against(Thing::Stove, .6, .5, 1.5, s, true);
+        Against(Thing::Sink, .56, .46, 1.35, s);
+        Against(Thing::Table, 1.1, .66, .75, s);
+        Against(Thing::Shelf, .9, .3, 1.7, s);
+        if (more) Against(Thing::Stool, .36, .36, .46, s);
+        if (r.Chance(.5)) Against(Thing::Crate, .6, .45, .4, s, true);
+        break;
+      }
+      case 9: case 10: { // to wash in
+        const bool tub = r.Chance(.6);
+        if (tub) Against(Thing::Tub, 1.55, .72, .56, s, true);
+        Against(Thing::Sink, .56, .46, 1.35, s);
+        if (r.Chance(.6)) Against(Thing::Toilet, .42, .66, .80, s);
+        Against(Thing::Basket, .46, .46, .60, s, true);
+        if (r.Chance(.5)) Against(Thing::Shelf, .9, .3, 1.7, s);
+        break;
+      }
+      case 11: case 12: { // to keep things in
+        for (int k = 2 + r.Int(3); k > 0; --k) { const double w = r.Range(.42, .6), d = r.Range(.36, .46), h = r.Range(.3, 1.1); Against(Thing::Cartons, w, d, h, s, true); }
+        for (int k = r.Int(4); k > 0; --k) Against(Thing::Crate, .6, .45, .4, s, true);
+        Against(Thing::Shelf, .9, .3, 1.7, s);
+        if (r.Chance(.5)) Against(Thing::Trunk, .86, .46, .44, s, true);
+        if (r.Chance(.4)) Against(Thing::Screen, 1.4, .40, 1.72, s, true);
+        break;
+      }
+      case 13: { // to wait in
+        for (int k = 3 + static_cast<int>(area / 5); k > 0; --k) Against(Thing::Chair, .46, .48, .88, s);
+        break;
+      }
+      case 14: { // to dress in
+        for (int k = 0; k < 2; ++k) Against(Thing::Wardrobe, 1.1, .56, 1.95, s);
+        Against(Thing::Dresser, .95, .46, .86, s);
+        Against(Thing::Screen, 1.4, .40, 1.72, s, true);
+        Against(Thing::Stool, .36, .36, .46, s);
+        break;
+      }
+      default: break;
+    }
+  }
   void Furnish() {
     F.together = [](int kind) { return kind == Yard; };
     F.Hold(plan::Oblong({L.start.x, L.start.z}, 1.6, 1.6, 0));
@@ -500,13 +572,7 @@ struct Builder {
         }
         continue;
       }
-      if (what == 0) { Against(Thing::Bed, 1.95, .86, .9, o.shape, true); Against(Thing::Stool, .36, .36, .46, o.shape); }
-      else if (what == 1) { Against(Thing::Wardrobe, 1.1, .56, 1.95, o.shape); Against(Thing::Chair, .46, .48, .88, o.shape); }
-      else if (what == 2) { Against(Thing::Table, 1.1, .66, .75, o.shape); Against(Thing::Chair, .46, .48, .88, o.shape); }
-      else if (what == 3) { Against(Thing::Sink, .56, .46, 1.35, o.shape); Against(Thing::Shelf, .9, .3, 1.7, o.shape); }
-      else if (what == 4) Against(Thing::Stove, .6, .5, 1.5, o.shape, true);
-      else if (what == 5) { const double n = 1 + r.Int(3); for (int k = 0; k < n; ++k) Against(Thing::Crate, .6, .45, .4, o.shape, true); }
-      else if (what == 6 && least > 3) { Put(Thing::Table, l.Mid(), l.turn, 1.1, .7, .75, o.shape); for (int s : {-1, 1}) Put(Thing::Chair, l.At((l.u0 + l.u1) / 2, (l.v0 + l.v1) / 2 + s * .75), l.turn + (s > 0 ? 0 : kPi), .46, .48, .88, o.shape); }
+      Used(o.shape, l, least, r.Int(17));
     }
     for (size_t k = 0; k < L.yards.size(); ++k) {
       const Yard_& y = L.yards[k];
@@ -519,13 +585,32 @@ struct Builder {
         const bool basin = r.Chance(.6);
         if (On(q) >= 0 && (basin ? Put(Thing::Basin, q, y.turn, 2.3, 2.3, 1.1, On(q)) : Put(Thing::Statue, q, y.turn, .94, .94, 2.16, On(q)))) break;
       }
-      const int n = static_cast<int>(y.bays.size() / 5) + 2;
-      for (int t = 0, c = 0; t < 60 && c < n; ++t) {
+      for (int t = 0, c = 0, lines = r.Int(3); t < 24 && c < lines; ++t) { // washing, and nobody who hung it out
+        const double u = r.Range(1.8, p.nu - 1.8), v = r.Range(1.8, p.nv - 1.8), w = r.Range(2.6, 3.6);
+        const P2 q = Square(static_cast<int>(k), u, v);
+        const int s = On(q), way = r.Int(2);
+        if (s >= 0) c += Put(Thing::Line, q, y.turn + way * kPi / 2, w, .30, 1.9, s);
+      }
+      const int n = static_cast<int>(y.bays.size() / 3) + 3;
+      for (int t = 0, c = 0; t < 90 && c < n; ++t) {
         const double u = r.Range(.3, p.nu - .3), v = r.Range(.3, p.nv - .3);
         const P2 q = Square(static_cast<int>(k), u, v);
-        const int s = On(q), kind = r.Int(10), way = r.Int(4);
+        const int s = On(q), kind = r.Int(13), way = r.Int(4);
         const double turn = y.turn + way * kPi / 2, big = r.Range(.8, 1.7);
         if (s < 0) continue;
+        if (kind == 10) { // somebody has moved out here
+          const int one = r.Int(5);
+          c += one == 0 ? Put(Thing::Bed, q, turn, 1.95, .86, .9, s) : one == 1 ? Put(Thing::Wardrobe, q, turn, 1.1, .56, 1.95, s) : one == 2 ? Put(Thing::Armchair, q, turn, .82, .80, .92, s)
+               : one == 3 ? Put(Thing::Trunk, q, turn, .86, .46, .44, s) : Put(Thing::Floorlamp, q, turn, .36, .36, 1.58, s);
+          continue;
+        }
+        if (kind == 11) { // a table, laid for a few
+          if (!Put(Thing::Table, q, turn, 1.1, .7, .75, s)) continue;
+          ++c;
+          const P2 e{-std::sin(turn), std::cos(turn)};
+          for (double side : {-1.0, 1.0}) if (r.Chance(.7)) Put(Thing::Chair, q + e * (side * .75), turn + (side > 0 ? 0 : kPi), .46, .48, .88, s);
+          continue;
+        }
         c += kind < 3 ? Put(Thing::Bench, q, turn, 1.6, .5, .82, s) : kind < 5 ? Put(Thing::Urn, q, turn, .62, .62, .95, s) : kind < 6 ? Put(Thing::Post, q, turn, .3, .3, 3.1, s)
              : kind < 8 ? Put(Thing::Chair, q, turn, .46, .48, .88, s) : Put(Thing::Heap, q, turn, big, big * .8, .12, s, true);
       }
@@ -539,7 +624,7 @@ struct Builder {
     double best = 0;
     for (size_t k = 0; k < L.yards.size(); ++k) {
       const Yard_& y = L.yards[k];
-      if (y.most > 0 || y.walk < 150 || y.walk > 330 || y.stages.size() < 5) continue;
+      if (y.most > 0 || y.walk < 150 || y.walk > 410 || y.stages.size() < 4) continue;
       const Plot& p = plots[k];
       for (int j = 0; j < p.nv; ++j) for (int i = 0; i < p.nu; ++i) {
         if (!p.In(i, j)) continue;
@@ -548,13 +633,16 @@ struct Builder {
         for (int a = 0; a < 24; ++a) {
           const double yaw = a * kPi / 12;
           double worth = std::min(L.map.Ray(q, plan::Facing(yaw), 30), 18.0) * .06;
+          int open = 0;
           for (int s : y.stages) {
             if (first.shows[static_cast<size_t>(s)].scene < 0) continue;
             const Bay& b = L.bays[static_cast<size_t>(L.stages[static_cast<size_t>(s)])];
             const P2 to = b.at + b.n * .1 - q;
             const double far = plan::Length(to), faces = -plan::Dot(to, b.n) / far;
             if (far > 3 && far < 13 && faces > .45 && plan::Dot(plan::Unit(to), plan::Facing(yaw)) > .86 && L.map.Sees(q, b.at + b.n * .1)) worth += faces * (1.4 - far * .05);
+            if (far > 2 && far < 14.5 && faces > .25 && plan::Dot(plan::Unit(to), plan::Facing(yaw)) > .80 && L.map.Sees(q, b.at + b.n * .1)) ++open;
           }
+          if (open >= 2) worth += 4; // one window alone is no pattern
           if (worth <= best) continue;
           best = worth;
           L.start = {q.x, q.z, yaw};

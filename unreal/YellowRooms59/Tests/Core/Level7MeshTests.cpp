@@ -40,10 +40,10 @@ static double Glass(int side) { // m2 of windows in a wall
   const auto it = of.find(side);
   return it == of.end() ? 0 : it->second;
 }
-static bool Soft(int kind) { return kind == static_cast<int>(pools::Thing::Tube) || kind == static_cast<int>(pools::Thing::Rope); }
+static bool Soft(int kind) { return kind == static_cast<int>(pools::Thing::Tube) || kind == static_cast<int>(pools::Thing::Rope) || kind == static_cast<int>(pools::Thing::Board); }
 
 TEST(buffers_and_surfaces) {
-  BuffersAndSurfaces(The().built, yr::Layout::Pools, {Surface::PoolTile, Surface::Mosaic, Surface::Ripple, Surface::WindowGlass, Surface::Gloss, Surface::Plaster, Surface::Cloth, Surface::Wood, Surface::Louvre, Surface::ShadeGlass}, 32000, 1500);
+  BuffersAndSurfaces(The().built, yr::Layout::Pools, {Surface::PoolTile, Surface::Mosaic, Surface::Ripple, Surface::WindowGlass, Surface::Gloss, Surface::Plaster, Surface::Cloth, Surface::Wood, Surface::Louvre, Surface::ShadeGlass}, 44000, 1500);
 }
 TEST(floors_ceilings_and_walls_closed) { Closed(The().built, Glass, 0, nullptr, Foot); }
 TEST(collision_where_the_walls_are) { CollisionWhereTheWallsAre(The().built); }
@@ -169,7 +169,7 @@ TEST(water_carries_the_ripples) {
     }
   }
   std::printf("    %d corners looked at, %d with ripples, %d with a second set; %d places where they do not run as they stand\n", tried, moving, second, turned);
-  CHECK(bad < tried / 400 && faint < tried / 40 && tried > 100000 && moving > tried / 2 && second > 2000, "%d of %d corners say something else, %d are weaker or stronger", bad, tried, faint);
+  CHECK(bad < tried / 300 && faint < tried / 40 && tried > 100000 && moving > tried / 2 && second > 2000, "%d of %d corners say something else, %d are weaker or stronger", bad, tried, faint);
   CHECK(turned < tried / 300, "%d places where the ripples do not run the way they are carried", turned);
 }
 

@@ -1,6 +1,7 @@
 #include "Core/YRPipes.h"
 
 #include "Core/YRRng.h"
+#include "YRPlanKit.h"
 
 #include <algorithm>
 #include <cmath>
@@ -866,6 +867,36 @@ struct Builder {
     return true;
   }
   size_t firstProp = 0;
+  /** Whoever worked here had to put things somewhere. Some rooms were cleared: those stay as they are. */
+  template <class Fn> void LeftBehind(const Room& o, Rng& q, Fn wall) {
+    if (q.Chance(.18)) return;
+    static const double share[][5] = {{0, 0, 0, 0, 0}, {.16, .05, .13, .12, .5}, {.07, .06, 0, .07, .4}, {.05, .16, 0, .05, .8}, {.12, .12, .05, .07, .6}, {.08, 0, .15, .10, .5}}; // by the kind of room
+    const double* s = share[o.kind];
+    wall(Thing::Workbench, 1.6, .62, .90, s[0]);
+    wall(Thing::Locker, .80, .46, 1.86, s[1]);
+    wall(Thing::Sacks, 1.05, .60, .52, s[2]);
+    wall(Thing::Trolley, .58, .86, .98, s[3]);
+    if (o.round) return;
+    const P2 u{std::cos(o.turn), std::sin(o.turn)}, v = plan::Left(u);
+    const auto Free = [&](Thing kind, double w, double d, double h, double gap, P2* where = nullptr, double* turn = nullptr) {
+      for (int t = 0; t < 6; ++t) {
+        const double a = q.Range(-.5, .5), b = q.Range(-.5, .5), lean = q.Range(-.25, .25);
+        const int quarter = q.Int(4);
+        const P2 p = o.at + u * (a * (o.w - 1.6)) + v * (b * (o.d - 1.6));
+        if (!Stand(kind, p, o.turn + quarter * kPi / 2 + lean, w, d, h, o.shape, gap)) continue;
+        if (where) { *where = p; *turn = o.turn + quarter * kPi / 2 + lean; }
+        return true;
+      }
+      return false;
+    };
+    if (q.Chance(s[4])) { // somewhere to sit and wait
+      P2 desk;
+      double turn = 0;
+      if (Free(Thing::Desk, 1.15, .62, .76, .75, &desk, &turn)) { const double skew = q.Range(-.5, .5), far = q.Range(.62, .8); Stand(Thing::Stool, desk + P2{std::sin(turn), -std::cos(turn)} * far, turn + skew, .36, .36, .46, o.shape, .02); }
+    }
+    for (int k = q.Int(3); k > 0; --k) Free(Thing::Spool, .92, .92, .56, .7);
+    if (q.Chance(.35)) Free(Thing::Steps, .50, .95, 1.62, .7);
+  }
   void Machines() {
     for (const Room& o : L.rooms) {
       if (PartAt(o.at) != main && std::find(ringed.begin(), ringed.end(), o.shape) == ringed.end()) continue;
@@ -914,6 +945,8 @@ struct Builder {
         Wall(Thing::Pump, 1.1, .6, .75, .2);
         break;
       }
+      Rng q(Hash(L.seed, static_cast<uint32_t>(o.shape), 187));
+      LeftBehind(o, q, Wall);
     }
     // odds and ends at the blind ends of the tunnels
     firstProp = L.map.props.size();
@@ -1192,6 +1225,53 @@ struct Builder {
       }
     }
   }
+  /** No pipe ends in the air: each goes on to the next wall, or up into the slab, or is closed with a plate. */
+  void Finish() {
+    using Cell = std::pair<long, long>;
+    const auto At = [](V3 q) { return Cell{std::lround(q.x), std::lround(q.z)}; };
+    std::map<Cell, std::vector<V3>> ends;
+    for (const Pipe& p : L.pipes) for (V3 q : {p.a, p.b}) ends[At(q)].push_back(q);
+    const size_t n = L.pipes.size();
+    for (size_t k = 0; k < n; ++k)
+      for (int e = 0; e < 2; ++e) {
+        const Pipe p = L.pipes[k];
+        if (e ? p.bendB : p.bendA) continue;
+        const V3 q = e ? p.b : p.a, o = e ? p.a : p.b;
+        const double l = std::hypot(std::hypot(q.x - o.x, q.z - o.z), q.y - o.y);
+        const V3 d{(q.x - o.x) / l, (q.y - o.y) / l, (q.z - o.z) / l};
+        const P2 at0{q.x, q.z}, on{q.x + d.x * .07, q.z + d.z * .07};
+        const double high = L.map.HeightAt(on), y = q.y + d.y * .07;
+        if (high <= 0 || y > high - .02 || y < 0) continue; // into a wall, the slab or the floor
+        int met = 0;
+        for (long i = -1; i <= 1; ++i) for (long j = -1; j <= 1; ++j) { const auto it = ends.find({At(q).first + i, At(q).second + j}); if (it != ends.end()) for (V3 v : it->second) met += std::abs(v.x - q.x) + std::abs(v.y - q.y) + std::abs(v.z - q.z) < .09; }
+        if (met > 1) continue;
+        bool into = false;
+        for (const plan::Prop& s : L.map.props) into |= std::abs(s.x - q.x) < 5 && std::abs(s.z - q.z) < 5 && q.y < s.h + .1 && plan::Inside(s.Foot(.06), at0);
+        if (into) continue;
+        const auto Set = [&](V3 to, bool bend) { Pipe& i = L.pipes[k]; (e ? i.b : i.a) = to; (e ? i.bendB : i.bendA) = bend; };
+        const bool folded = L.map.shapes[static_cast<size_t>(L.map.FloorAt(on))].kind == Folded;
+        if (std::abs(d.y) > .5) { if (d.y > 0) Set({q.x, high + .02, q.z}, false); else Set({q.x, -.02, q.z}, false); continue; }
+        const P2 dir = plan::Unit(P2{d.x, d.z});
+        const double far = L.map.Ray(at0, dir, 9);
+        const P2 end = at0 + dir * (far + .04), half = at0 + dir * (far / 2);
+        const int mid = L.map.FloorAt(half);
+        if (!folded && far < 8.9 && (q.y > 2.2 || far < .6) && mid >= 0 && L.map.shapes[static_cast<size_t>(mid)].kind != Folded) { Set({end.x, q.y, end.z}, false); continue; }
+        // beside a wall: round into it
+        bool done = false;
+        for (double s : {-1.0, 1.0}) {
+          const P2 side = plan::Left(dir) * s, back = at0 - dir * .02;
+          const double gap = L.map.Ray(back, side, .3);
+          if (done || gap > .22) continue;
+          const P2 in = at0 + side * (gap + .04);
+          Set(q, true);
+          Run(q, {in.x, q.y, in.z}, p.r, p.look, false, false);
+          done = true;
+        }
+        if (done) continue;
+        if (q.y > 2.2 && !folded) { const double top = L.map.HeightAt(at0); Set(q, true); Run(q, {q.x, (top > 0 ? top : high) + .02, q.z}, p.r, p.look, false, false); continue; }
+        L.fittings.push_back({Fitting::Cap, q, dir, p.r});
+      }
+  }
   void Sort() {
     L.dressing.assign(L.map.chunks.size(), {});
     auto Of = [&](double x, double z) {
@@ -1223,6 +1303,10 @@ bool Build(Level& level, uint32_t seed) {
   b.Rejoin();
   if (!b.StartAndDoor()) return false;
   level.map.Finish();
+  if (std::vector<kit::Slit> slits = kit::Slits(level.map, nullptr); !slits.empty()) {
+    for (kit::Slit& s : slits) { plan::Shape o; o.p = std::move(s.piece); o.zone = s.zone; o.kind = Mass; o.height = 0; o.solid = true; level.map.Add(std::move(o)); }
+    level.map.Finish();
+  }
   b.Lamps();
   if (b.lost) return false;
   if (!b.Wires()) return false;
@@ -1232,6 +1316,7 @@ bool Build(Level& level, uint32_t seed) {
   b.OnWalls();
   b.OverRooms();
   b.InFolds();
+  b.Finish();
   level.map.Group();
   b.Sort();
   return true;

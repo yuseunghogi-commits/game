@@ -394,7 +394,7 @@ struct Builder {
       s.w = std::min(g.w + .3, 3.4);
       s.name = Name();
       s.y = 3.22;
-      if (s.shape >= 0) L.signs.push_back(s);
+      if (s.shape >= 0 && L.map.HeightAt(s.at + s.n * .1) >= s.y + .35) L.signs.push_back(s);
     }
     int look = 0;
     for (size_t k = 0; k < L.map.sides.size(); ++k) {
@@ -405,7 +405,7 @@ struct Builder {
       for (double t = r.Range(.35, 1.2); t < l - 2.4;) {
         const double w = std::min(r.Range(2.2, 4.8), l - t - .3);
         const P2 at = On(static_cast<int>(k), t + w / 2);
-        if (w > 2 && r.Chance(.80) && F.Flush(at, s.n, w / 2) && std::abs(plan::Dot(at - L.grille.a, L.grille.n)) + std::abs(plan::Cross(at - L.grille.a, L.grille.n)) > w / 2 + 3.2) {
+        if (w > 2 && r.Chance(.80) && F.Flush(at, s.n, w / 2) && L.map.FloorAt(at + s.n * .1) == s.shape && std::abs(plan::Dot(at - L.grille.a, L.grille.n)) + std::abs(plan::Cross(at - L.grille.a, L.grille.n)) > w / 2 + 3.2) {
           Shut o;
           o.at = at;
           o.n = s.n;
@@ -550,16 +550,56 @@ struct Builder {
     const auto Rows = [&](Thing kind, double lu, double dv, double h, double du, double sv, double chance) {
       for (double v = l.v0 + 1.7; v < l.v1 - 1.4; v += sv) for (double u = l.u0 + 1.4; u + lu < l.u1 - 1.2; u += du) if (r.Chance(chance)) Put(kind, l.At(u + lu / 2, v), l.turn, lu, dv, h, o.shape);
     };
+    const double round = 2 * (w + d);
+    const auto Along = [&](Thing kind, double lu, double dv, double h, double each) { for (int k = 1 + static_cast<int>(round / each); k > 0; --k) Against(kind, lu, dv, h, o.shape); };
     if (trade != Trade::Empty) Against(Thing::Counter, std::min(2.0, std::min(w, d) * .4), .62, 1.0, o.shape);
+    if (trade != Trade::Empty && r.Chance(.10)) { for (int k = 0; k < 3; ++k) Against(Thing::Crate, .7, .5, .6, o.shape, true); return; } // it has yet to open, or has moved out
     switch (trade) {
-      case Trade::Clothes: Rows(Thing::Rack, 1.4, .6, 1.45, 2.4, 1.75, .72); for (int k = 0; k < 4; ++k) Against(Thing::Bust, .5, .5, 1.7, o.shape); break;
-      case Trade::Books: case Trade::Sound: Rows(Thing::Shelf, 1.6, .5, 1.5, 2.7, 1.8, .7); for (int k = 0; k < 4; ++k) Against(Thing::Shelf, 1.6, .4, 2.1, o.shape); break;
-      case Trade::Food: Rows(Thing::Shelf, 1.8, .7, 1.6, 2.0, 2.0, .86); for (int k = 0; k < 3; ++k) Against(Thing::Shelf, 1.8, .45, 2.0, o.shape); break;
-      case Trade::Shoes: for (int k = 0; k < 6; ++k) Against(Thing::Shelf, 1.6, .36, 2.0, o.shape); for (int k = 0; k < 2; ++k) { const double x = r.Range(-.2, .2); Put(Thing::Bench, l.At((l.u0 + l.u1) / 2 + x * w, (l.v0 + l.v1) / 2 + (k ? .9 : -.9)), l.turn, 1.5, .45, .44, o.shape); } break;
-      case Trade::Home: for (int k = 0; k < 6; ++k) { const double x = r.Range(.2, .8), z = r.Range(.2, .8), t = r.Range(-.2, .2); Seats(l.At(l.u0 + w * x, l.v0 + d * z), l.turn + t, o.shape); } for (int k = 0; k < 3; ++k) Against(Thing::Shelf, 1.4, .45, 1.9, o.shape); break;
-      case Trade::Toys: Rows(Thing::Shelf, 1.4, .5, 1.3, 2.5, 1.9, .6); if (r.Chance(.5)) Against(Thing::Ride, 1.2, .7, 1.1, o.shape); break;
-      case Trade::Cafe: for (double v = l.v0 + 1.6; v < l.v1 - 1.4; v += 2.1) for (double u = l.u0 + 1.6; u < l.u1 - 1.4; u += 2.1) if (r.Chance(.7)) Seats(l.At(u, v), l.turn, o.shape); Against(Thing::Vending, .95, .75, 1.85, o.shape); break;
-      default: for (int k = 0; k < 4; ++k) { const double cw = r.Range(.5, .9), ch = r.Range(.4, .9); Against(Thing::Crate, cw, .5, ch, o.shape, k < 2); } if (r.Chance(.5)) Against(Thing::Ladder, .55, .35, 1.9, o.shape); break;
+      case Trade::Clothes:
+        Rows(Thing::Rack, 1.4, .6, 1.45, 2.3, 1.75, .80);
+        Along(Thing::Bust, .5, .5, 1.7, 7);
+        Along(Thing::Rack, 1.5, .55, 1.5, 7);
+        for (int k = 0; k < 2; ++k) Against(Thing::Table, .8, .8, .74, o.shape, true);
+        Against(Thing::Bench, 1.3, .45, .44, o.shape);
+        break;
+      case Trade::Books: case Trade::Sound:
+        Rows(Thing::Shelf, 1.6, .5, 1.5, 2.6, 1.8, .82);
+        Along(Thing::Shelf, 1.6, .4, 2.1, 3.0);
+        Against(Thing::Chair, .46, .48, .84, o.shape, true);
+        break;
+      case Trade::Food:
+        Rows(Thing::Shelf, 1.8, .7, 1.6, 2.0, 2.0, .92);
+        Along(Thing::Shelf, 1.8, .45, 2.0, 3.4);
+        for (int k = 0; k < 3; ++k) Against(Thing::Crate, .6, .45, .5, o.shape);
+        break;
+      case Trade::Shoes:
+        Along(Thing::Shelf, 1.6, .36, 2.0, 2.6);
+        for (double v = l.v0 + 1.9; v < l.v1 - 1.6; v += 2.4) for (double u = l.u0 + 2.2; u < l.u1 - 1.9; u += 2.6) if (r.Chance(.6)) { const double t = r.Range(-.06, .06); Put(Thing::Bench, l.At(u, v), l.turn + t, 1.5, .45, .44, o.shape); }
+        break;
+      case Trade::Home:
+        for (int k = 5 + static_cast<int>(w * d / 9); k > 0; --k) { const double x = r.Range(.15, .85), z = r.Range(.15, .85), t = r.Range(-.2, .2); Seats(l.At(l.u0 + w * x, l.v0 + d * z), l.turn + t, o.shape); }
+        Along(Thing::Shelf, 1.4, .45, 1.9, 4.6);
+        for (int k = 0; k < 3; ++k) Against(Thing::Planter, .7, .7, .6, o.shape, true);
+        break;
+      case Trade::Toys:
+        Rows(Thing::Shelf, 1.4, .5, 1.3, 2.4, 1.9, .74);
+        Along(Thing::Shelf, 1.5, .42, 1.9, 3.8);
+        for (int k = 0; k < 2; ++k) if (r.Chance(.6)) Against(Thing::Ride, 1.2, .7, 1.1, o.shape);
+        break;
+      case Trade::Cafe:
+        for (double v = l.v0 + 1.6; v < l.v1 - 1.4; v += 2.1) for (double u = l.u0 + 1.6; u < l.u1 - 1.4; u += 2.1) if (r.Chance(.78)) Seats(l.At(u, v), l.turn, o.shape);
+        Against(Thing::Vending, .95, .75, 1.85, o.shape);
+        Against(Thing::Counter, 2.2, .7, 1.05, o.shape);
+        for (int k = 0; k < 3; ++k) Against(Thing::Planter, .7, .7, .6, o.shape, true);
+        Against(Thing::Bin, .5, .5, 1.05, o.shape);
+        break;
+      default:
+        for (int k = 5 + static_cast<int>(w * d / 16); k > 0; --k) { const double cw = r.Range(.5, .9), ch = r.Range(.4, 1.2); Against(Thing::Crate, cw, .5, ch, o.shape, k % 2 == 0); }
+        if (r.Chance(.7)) Against(Thing::Ladder, .55, .35, 1.9, o.shape);
+        for (int k = r.Int(3); k > 0; --k) Against(Thing::Shelf, 1.4, .45, 1.9, o.shape);
+        if (r.Chance(.4)) Against(Thing::Trolley, .58, .95, 1.0, o.shape);
+        if (r.Chance(.5)) Against(Thing::Counter, 1.6, .62, 1.0, o.shape);
+        break;
     }
   }
   void Furnish() {
@@ -592,13 +632,15 @@ struct Builder {
         case Market:
           for (double v = l.v0 + 2.6; v < l.v1 - 4; v += 2.5) for (double u = l.u0 + 2.2; u < l.u1 - 3.4; u += 1.84) if (std::abs(u + .9 - (l.u0 + l.u1) / 2) > 1.3 && !r.Chance(.07)) Put(Thing::Shelf, l.At(u + .9, v), l.turn, 1.8, .9, 1.7, o.shape);
           for (double u = l.u0 + 2.5; u < l.u1 - 2; u += 2.6) Put(Thing::Till, l.At(u, l.v1 - 1.9), l.turn, .8, 1.7, .95, o.shape);
-          for (int k = 0; k < 7; ++k) Against(Thing::Trolley, .58, .95, 1.0, o.shape);
-          for (int k = 0; k < 5; ++k) Against(Thing::Shelf, 1.8, .6, 2.1, o.shape);
+          for (int k = 0; k < 9; ++k) Against(Thing::Trolley, .58, .95, 1.0, o.shape);
+          for (int k = 5 + static_cast<int>((w + d) / 5); k > 0; --k) Against(Thing::Shelf, 1.8, .6, 2.1, o.shape);
           break;
         case Food:
           for (double v = l.v0 + 2.6; v < l.v1 - 2.2; v += 2.3) for (double u = l.u0 + 2.2; u < l.u1 - 2; u += 2.3) if (r.Chance(.66)) Seats(l.At(u, v), l.turn, o.shape);
           for (int k = 0; k < 7; ++k) Against(Thing::Counter, 2.6, .8, 1.1, o.shape);
-          for (int k = 0; k < 4; ++k) Against(Thing::Bin, .5, .5, 1.05, o.shape);
+          for (int k = 0; k < 5; ++k) Against(Thing::Bin, .5, .5, 1.05, o.shape);
+          for (int k = 0; k < 4; ++k) Against(Thing::Vending, .95, .75, 1.85, o.shape);
+          for (int k = 0; k < 5; ++k) Against(Thing::Planter, 1.6, .7, .6, o.shape);
           break;
         case Cinema:
           Put(Thing::Counter, l.At((l.u0 + l.u1) / 2, l.v0 + d * .36), l.turn, 5.0, .9, 1.15, o.shape);
@@ -618,7 +660,7 @@ struct Builder {
       if (y.kind != Walk) continue;
       const double l = plan::Length(y.b - y.a), turn = std::atan2(y.b.z - y.a.z, y.b.x - y.a.x);
       const P2 e = plan::Unit(y.b - y.a);
-      for (double t = r.Range(3, 7); t < l - 2; t += r.Range(6, 11)) {
+      for (double t = r.Range(3, 7); t < l - 2; t += r.Range(3.4, 7)) {
         const P2 at = y.a + e * t;
         const int s = L.map.FloorAt(at), what = r.Int(10);
         if (s < 0 || L.map.shapes[static_cast<size_t>(s)].kind != Walk || F.Walls(s).empty()) continue;
@@ -669,12 +711,13 @@ struct Builder {
 
 } // namespace
 
-bool Build(Level& level, uint32_t seed) {
+namespace {
+bool Lay(Level& level, uint32_t seed, uint32_t again) {
   level = Level{};
   level.seed = seed;
   level.map.w = kWide;
   level.map.d = kDeep;
-  Builder b(level, Hash(seed, 5, 510));
+  Builder b(level, Hash(seed, 5, 510 + 1000 * again));
   b.AddZone(0);
   b.Districts();
   b.Tangle(40, 20, 48, false);
@@ -705,6 +748,13 @@ bool Build(Level& level, uint32_t seed) {
   level.map.Group();
   b.Sort();
   return true;
+}
+} // namespace
+
+/** Now and then a plan has no two rooms far enough apart for its handles: then it is laid once more. */
+bool Build(Level& level, uint32_t seed) {
+  for (uint32_t again = 0; again < 4; ++again) if (Lay(level, seed, again)) return true;
+  return false;
 }
 
 uint32_t Print(const Level& level) {

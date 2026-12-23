@@ -3,6 +3,8 @@
 #include "Mesh/YRSuburbMesh.h"
 
 #include "Core/YRBays.h"
+#include "YRDressing.h"
+#include "YRFurniture.h"
 #include "YRHousehold.h"
 
 namespace yr {
@@ -295,11 +297,98 @@ void Roof(Piece& p, const House& h, const Dress& d) {
   }
 }
 
+void Leaves(Piece& p, Rng& r, V3 at, double half, V3 from, int cell, Tint t);
+/** What is on the outer walls: all of it follows from the look of the house alone, so that two like houses stay alike. */
+void OnTheHouse(Piece& p, const Level& L, int index, const Dress& d) {
+  const House& h = L.houses[static_cast<size_t>(index)];
+  const double E = suburb::EavesOf(h);
+  std::vector<const suburb::Window*> own;
+  for (const suburb::Window& w : L.windows) if (w.house == index) own.push_back(&w);
+  for (int f = 0; f < 4; ++f) {
+    if (h.joined[f]) continue;
+    Rng r(Hash(h.look, static_cast<uint32_t>(f), 351));
+    const Base b = WallBase(h, f);
+    const double half = (f < 2 ? h.w : h.d) / 2;
+    std::vector<std::pair<double, double>> busy; // along it, near the ground
+    if (f < 2) busy.push_back({Along(b, f == suburb::Front ? suburb::At(h, h.doorU, -h.d / 2) : suburb::At(h, h.backU, h.d / 2)), 1.0});
+    if (f == suburb::Front && h.garage) busy.push_back({Along(b, suburb::At(h, h.garageU, -h.d / 2)), 1.6});
+    if (h.grown >= 0) for (const suburb::Opening& o : L.openings) if (o.house == index) busy.push_back({Along(b, o.a), o.w / 2 + .2});
+    std::vector<std::pair<double, double>> panes; // where windows are, whatever the floor
+    const bool alike = h.twin >= 0 && f == suburb::Front; // a window may be what is different there: nothing else may follow from it
+    for (const suburb::Window* w : own) if (std::abs(w->n.x * b.z.x + w->n.z * b.z.z - 1) < .01) panes.push_back({Along(b, w->at), w->w / 2 + .22});
+    const auto Free = [&](double x, double wide, bool low) {
+      if (std::abs(x) > half - wide - .12) return false;
+      if (h.grown >= 0) for (double e : {-1.0, 1.0}) { const V3 in = b.At(x + e * (std::abs(wide) + .05), 0, -.08); if (L.map.FloorAt({in.x, in.z}) >= 0) return false; } // no wall here: a wing was let into it
+      for (const auto& q : busy) if (std::abs(q.first - x) < q.second + wide) return false;
+      if (!low && alike) return false;
+      if (!low) for (const auto& q : panes) if (std::abs(q.first - x) < q.second + wide) return false;
+      return true;
+    };
+    // water from the roof
+    if (f < 2 || d.hip) for (double e : {-1.0, 1.0}) {
+      const double chance = r(), x = e * (half - .20);
+      if (chance > (e < 0 ? .85 : .45) || !Free(x + e * -.02, .06, true)) continue;
+      Writer m = W(p, Surface::Gloss);
+      Paint(m, Near(d.trim, .82));
+      const double z = .085;
+      Tube(m, b.At(x, E - .34, z), b.At(x, .16, z), .036, .036, 7);
+      Tube(m, b.At(x, E - .34, z), b.At(x, E - .06, .40), .036, .036, 7);
+      Tube(m, b.At(x, .17, z), b.At(x, .06, .20), .036, .040, 7);
+      for (double y : {.7, 1.9, E - .5}) Bar(m, b, x - .05, y - .015, .03, x + .05, y + .015, z + .042, true, 16);
+      busy.push_back({x, .10});
+    }
+    double x = 0;
+    const auto Place = [&](double wide, bool low) { for (int k = 0; k < 6; ++k) { x = r.Range(-half, half); if (Free(x, wide, low)) { busy.push_back({x, wide}); return true; } } return false; };
+    if (r.Chance(f < 2 ? .35 : .6) && Place(.24, false)) { // the meter
+      Writer m = W(p, Surface::Gloss), g = W(p, Surface::Gloss);
+      Paint(m, {.42f, .44f, .43f});
+      Bar(m, b, x - .15, 1.10, .03, x + .15, 1.52, .15, true, 16);
+      Paint(g, {.10f, .11f, .11f});
+      Lathe(g, b.On(x, 1.36, .15).Tip(kPi / 2), {{.085, 0}, {.080, .035}, {.05, .05}, {0, .052}}, 12);
+      Tube(m, b.At(x + .08, 1.10, .08), b.At(x + .08, .02, .08), .018, .018, 6);
+      Tube(m, b.At(x - .07, 1.52, .08), b.At(x - .07, std::min(E - .2, 3.4), .08), .013, .013, 6);
+    }
+    for (int k = 0; k < 2; ++k) if (r.Chance(.55) && Place(.20, false)) Vent(p, b.On(x, .55 + 1.6 * k, .032), .26, .18, Near(d.trim, .8));
+    if (r.Chance(f == suburb::Back ? .5 : .2) && Place(.34, true)) { // a hose on its hook, a tap under it
+      Writer m = W(p, Surface::Gloss), c = W(p, Surface::Gloss);
+      Paint(m, kBrass, .8);
+      Tube(m, b.At(x, .52, .03), b.At(x, .52, .12), .012, .012, 6);
+      Tube(m, b.At(x, .52, .11), b.At(x, .46, .13), .012, .012, 6);
+      Paint(c, {.16f, .30f, .16f});
+      const V3 mid = b.At(x + .20, .82, .085);
+      V3 last{};
+      for (int i = 0; i <= 26; ++i) { const double a = i * kPi / 6, q = .15 + .0016 * i; const V3 at = Add(Add(mid, b.x, q * std::cos(a)), {0, 1, 0}, q * std::sin(a)); if (i) Tube(c, last, at, .011, .011, 4); last = at; }
+      Tube(c, last, b.At(x, .47, .13), .011, .011, 4);
+    }
+    // something climbs it
+    if (!alike && r.Chance(f == suburb::Front ? .10 : .26) && Place(.7, true)) {
+      const double wide = r.Range(.6, 1.15), high = std::min(E - .3, r.Range(1.7, 3.4));
+      static const Tint tone[3] = {{.32f, .42f, .20f}, {.40f, .46f, .22f}, {.62f, .28f, .14f}};
+      const Tint t = tone[r.Int(3)];
+      for (int k = 0; k < 24; ++k) {
+        const double y = (k + .5) / 24, off = r.Range(-1, 1) * wide * (.35 + .65 * std::sqrt(y)), out = r.Range(.05, .11), size = r.Range(.24, .36);
+        if (std::abs(x + off) > half - .1 || !Free(x + off, -.55, false)) continue;
+        Leaves(p, r, b.At(x + off, .1 + high * y, .03 + out), size, b.z, k % 5 == 4 ? kCrownSparse : kCrownFull, t);
+      }
+      Writer w = W(p, Surface::Timber);
+      Paint(w, kBark, 1.2);
+      Tube(w, b.At(x, 0, .05), b.At(x + .12, high * .5, .045), .022, .014, 5);
+      Tube(w, b.At(x + .12, high * .5, .045), b.At(x - .2, high * .9, .045), .014, .006, 5);
+    }
+    // where the rain runs down
+    for (int k = 0; k < 2; ++k) if (r.Chance(.5)) {
+      const double at = r.Range(-half + .5, half - .5), wide = r.Range(.25, .5), tall = r.Range(.5, 1.0);
+      if (Free(at, wide, false)) Mark(p, kStainRun, b.At(at, E - .2 - tall, .034), b.Dir(wide, 0, 0), b.Dir(0, -tall, 0), b.z, .45);
+    }
+  }
+}
+
 void HousePiece(Piece& p, const Level& L, int index) {
   const House& h = L.houses[static_cast<size_t>(index)];
   const Dress d = DressOf(h);
   OuterWalls(p, L, index, d);
   Roof(p, h, d);
+  OnTheHouse(p, L, index, d);
   if (h.grown >= 0) return;
   const Base b = Standing(h.at.x, h.at.z, h.turn).On(h.doorU, 0, -h.d / 2 - .42);
   Writer c = W(p, Surface::Cloth); // a mat
@@ -399,39 +488,54 @@ void Leaves(Piece& p, Rng& r, V3 at, double half, V3 from, int cell, Tint t) {
   const V3 u = Add({a.x * c, a.y * c, a.z * c}, b, s), v = Add({b.x * c, b.y * c, b.z * c}, a, -s);
   Card(p, at, {u.x * half, u.y * half, u.z * half}, {v.x * half, v.y * half, v.z * half}, cell, Near(t, k), from);
 }
+/** A crown is a round, a tall, a wide or a pointed thing first, and leaves second: sheets all over its skin, lumpy, fewer below. */
 void TreePiece(Piece& p, const plan::Prop& o) {
   Rng r(o.look);
   static const Tint green[4] = {{.40f, .50f, .22f}, {.46f, .52f, .26f}, {.34f, .46f, .24f}, {.52f, .54f, .28f}}, autumn[3] = {{.86f, .50f, .18f}, {.78f, .62f, .24f}, {.70f, .32f, .18f}};
   const bool small = o.h < 3;
-  const int kind = small ? 0 : static_cast<int>(o.look >> 4) % 10; // most are green, some have turned, few are bare
-  const Tint t = kind < 6 ? green[(o.look >> 9) & 3] : autumn[(o.look >> 9) % 3];
+  const int kind = small ? 0 : static_cast<int>(o.look >> 4) % 12; // most are green, some have turned, few are bare
+  const bool bare = kind == 11, fir = kind == 10 || kind == 9;
+  const Tint t = fir ? Tint{.24f, .34f, .20f} : kind < 6 ? green[(o.look >> 9) & 3] : autumn[(o.look >> 9) % 3];
   const Base b = Standing(o.x, o.z, o.turn, Hash01(o.x, o.z, 5) * 3);
   Writer w = W(p, Surface::Timber);
   Paint(w, kBark, small ? 1.6 : 1.3);
-  const double H = o.h, lx = r.Range(-.05, .05) * H, lz = r.Range(-.05, .05) * H, foot = o.w * .5;
-  const double fork = small ? .34 : std::max(.34, 1.95 / H);
-  const V3 k0 = b.At(0, 0, 0), k1 = b.At(0, H * .10, 0), k2 = b.At(lx * .15, H * fork, lz * .15), k3 = b.At(lx, H * std::max(.60, fork + .15), lz);
+  const double H = o.h, lx = fir ? 0 : r.Range(-.05, .05) * H, lz = fir ? 0 : r.Range(-.05, .05) * H, foot = o.w * .5;
+  struct Form { double from, wide, round; }; // of its height; how far down it reaches, how wide it is, and where it is widest
+  static const Form forms[4] = {{.30, .30, .50}, {.24, .20, .46}, {.38, .38, .42}, {.33, .27, .62}};
+  const Form& form = forms[(o.look >> 14) & 3];
+  const double low = small ? .22 : fir ? std::max(.14, 1.25 / H) : std::max(form.from, 2.0 / H), wide = (small ? .34 : fir ? .21 : form.wide) * H;
+  const double tip = fir ? .985 : .97;
+  const auto Skin = [&](double y) { // how far out it goes at a height, 0 to 1 from its lower edge to its top
+    if (fir) return (1 - y) * (.80 + .20 * std::cos(y * 38)) + .02;
+    const double k = y < form.round ? (form.round - y) / form.round : (y - form.round) / (1 - form.round);
+    return std::sqrt(std::max(.0, 1 - k * k * (y < form.round ? .80 : 1)));
+  };
+  const V3 k0 = b.At(0, 0, 0), k1 = b.At(0, H * .06, 0), k2 = b.At(lx * .15, H * (low + .05), lz * .15), k3 = b.At(lx, H * (fir ? .96 : .74), lz);
   Tube(w, k0, k1, foot, foot * .74, 7);
   Tube(w, k1, k2, foot * .74, foot * .58, 7);
-  Tube(w, k2, k3, foot * .58, foot * .34, 6);
-  const int limbs = 5 + (small ? 0 : static_cast<int>(o.look >> 12) % 3);
+  Tube(w, k2, k3, foot * .58, foot * (fir ? .08 : .20), 6);
+  const int limbs = small ? 4 : fir ? 0 : bare ? 9 : 6;
   const double from = r.Range(0, 6);
-  for (int k = 0; k <= limbs; ++k) {
-    const bool top = k == limbs;
-    const double a = from + 2.4 * k, out = top ? 0 : r.Range(.17, .26) * H, up = top ? .86 : r.Range(fork + .14, .78);
-    const V3 at = top ? k2 : Add(k2, Sub(k3, k2), .15 + .8 * k / limbs), end = b.At(lx + out * std::cos(a), H * up, lz + out * std::sin(a));
-    const V3 mid = Add(Add(at, Sub(end, at), .5), {0, 1, 0}, top ? 0 : -.01 * H);
-    Tube(w, top ? k3 : at, mid, foot * .30, foot * .20, 5);
-    Tube(w, mid, end, foot * .20, foot * .06, 5);
-    const V3 core = b.At(lx, H * .60, lz);
-    const int n = kind == 9 ? 2 : 6;
-    for (int i = 0; i < n; ++i) {
-      const V3 d = Anywhere(r);
-      const double reach = r.Range(.04, .13) * H;
-      const V3 q = Add(end, {d.x, d.y * .7, d.z}, reach);
-      const V3 way = Norm(Add(Sub(q, core), {0, 1, 0}, .12 * H));
-      Leaves(p, r, q, H * (small ? .15 : .118), way, kind >= 8 || i == 5 ? kCrownSparse : kCrownFull, t);
-    }
+  for (int k = 0; k < limbs; ++k) {
+    const double a = from + 2.4 * k, y = .16 + .66 * (k + .5) / limbs, out = Skin(y) * wide * (bare ? .95 : .72), up = low + (tip - low) * y;
+    const V3 at = Add(k2, Sub(k3, k2), .02 + .75 * k / limbs), end = b.At(lx * y + out * std::cos(a), H * up, lz * y + out * std::sin(a)), mid = Add(Add(at, Sub(end, at), .5), {0, 1, 0}, .02 * H);
+    Tube(w, at, mid, foot * .32, foot * .20, 5);
+    Tube(w, mid, end, foot * .20, foot * .05, 5);
+    if (!bare) continue;
+    for (int i = 0; i < 3; ++i) { const V3 d = Anywhere(r); Tube(w, Add(mid, Sub(end, mid), .3 + .3 * i), Add(end, {d.x, std::abs(d.y) * .8, d.z}, .10 * H), foot * .09, foot * .02, 4); }
+  }
+  // the lumps it is made of
+  const double lump = r.Range(0, 6), many = r.Range(2.4, 3.6);
+  const int n = bare ? 9 : small ? 26 : fir ? 58 : 62;
+  const V3 core = b.At(lx * .5, H * (low + tip) / 2, lz * .5);
+  for (int i = 0; i < n; ++i) {
+    // evenly over the skin, by the golden angle
+    const double y = fir ? 1 - std::sqrt((i + .5) / n) : (i + .5) / n, a = 2.39996 * i + r.Range(-.3, .3), in = i % 4 == 3 ? r.Range(.35, .65) : r.Range(.80, .96), ragged = 1 + (fir ? .05 : .15) * std::sin(a * many + lump) * std::sin(y * 7 + lump);
+    const double out = Skin(y) * wide * in * ragged, up = low + (tip - low) * y - (fir ? .02 : 0);
+    const V3 q = b.At(lx * y + out * std::cos(a), H * up, lz * y + out * std::sin(a));
+    const V3 way = fir ? Norm(b.Dir(std::cos(a), .75, std::sin(a))) : Norm(Add(Sub(q, core), {0, 1, 0}, .10 * H));
+    const double size = H * (small ? .17 : fir ? .050 + .085 * (1 - y) : .125) * r.Range(.88, 1.14);
+    Leaves(p, r, q, size, way, bare || i % 7 == 6 ? kCrownSparse : kCrownFull, Near(t, .72 + .36 * y));
   }
 }
 void BushPiece(Piece& p, V3 at, double turn, double w, double d, double h, uint32_t look) {
@@ -553,7 +657,37 @@ void Kerbs(Piece& p, const Level& L, int chunk) {
           Bar(w, Standing(c.x, c.z, std::atan2(e.z, e.x), Hash01(c.x, c.z, 32) * 3), -(to - at) / 2 + .006, -.01, -.065, (to - at) / 2 - .006, .024 + .006 * Hash01(c.x, c.z, 33), .065, false);
         }
       }
-      if (Hash01(mid.x, mid.z, 34) < .10 && KindAt(L, mid) == suburb::Road && L.map.Clear(mid, .6) > .5) {
+      // a grating at the kerb where the water goes
+      for (double side : {-1.0, 1.0}) {
+        const P2 g = a + e * (l * .5) + n * (side * (t.w / 2 - .19));
+        if (Hash01(g.x, g.z, 36) > .15 || KindAt(L, g) != suburb::Road || KindAt(L, g + n * (side * .34)) != suburb::Pave) continue;
+        const Base q = Standing(g.x, g.z, std::atan2(e.z, e.x));
+        Writer h = W(p, Surface::HoleDark);
+        Face(h, {q.At(-.24, .004, -.13), q.At(.24, .004, -.13), q.At(.24, .004, .13), q.At(-.24, .004, .13)}, {0, 1, 0}, {0, 0, .48, 0, .48, .26, 0, .26}, kOne);
+        Paint(m, {.16f, .16f, .155f});
+        for (double z : {-.145, .145}) Bar(m, q, -.26, 0, z - .018, .26, .011, z + .018, false, 4);
+        for (int i = 0; i <= 8; ++i) Bar(m, q, -.255 + .0638 * i - .011, .001, -.13, -.255 + .0638 * i + .011, .010, .13, false, 4 | 16 | 32);
+        Mark(p, kStainShade, {g.x, .003, g.z}, q.Dir(.55, 0, 0), q.Dir(0, 0, .42), {0, 1, 0}, .55);
+      }
+      // where it has been opened and filled again
+      if (Hash01(mid.x, mid.z, 37) < .16) {
+        const double off = (Hash01(mid.x, mid.z, 38) - .5) * (t.w - 2.6), pl = .7 + 1.3 * Hash01(mid.x, mid.z, 39), pw = .45 + .45 * Hash01(mid.x, mid.z, 40);
+        const P2 c = mid + n * off;
+        bool on = true;
+        for (double x : {-1.0, 1.0}) for (double z : {-1.0, 1.0}) on = on && KindAt(L, c + e * (x * pl) + n * (z * pw)) == suburb::Road;
+        if (on) {
+          const Base q = Standing(c.x, c.z, std::atan2(e.z, e.x));
+          Writer g = W(p, Surface::Asphalt);
+          Paint(g, {.46f, .46f, .47f});
+          g.a = .35f;
+          Face(g, {q.At(-pl, .003, -pw), q.At(pl, .003, -pw), q.At(pl, .003, pw), q.At(-pl, .003, pw)}, {0, 1, 0}, {0, 0, 2 * pl, 0, 2 * pl, 2 * pw, 0, 2 * pw}, kOne);
+          g.a = 1;
+          Paint(g, {.16f, .16f, .165f});
+          for (double z : {-pw, pw}) Bar(g, q, -pl - .03, .001, z - .03, pl + .03, .005, z + .03, false, 1 | 2 | 4 | 16 | 32);
+          for (double x : {-pl, pl}) Bar(g, q, x - .03, .001, -pw, x + .03, .005, pw, false, 1 | 2 | 4 | 16 | 32);
+        }
+      }
+      if (Hash01(mid.x, mid.z, 34) < .16 && KindAt(L, mid) == suburb::Road && L.map.Clear(mid, .6) > .5) {
         Paint(m, {.20f, .20f, .195f});
         const Base q = Standing(mid.x, mid.z, Hash01(mid.x, mid.z, 35) * 6);
         Lathe(m, q, {{.34, 0}, {.33, .008}, {.29, .008}, {.285, .004}, {0, .005}}, 14);
@@ -887,6 +1021,27 @@ struct Maker : Household {
     Writer g = Of(Surface::Gloss, {.30f, .31f, .29f}); // it has gone out
     Bar(g, b, -.085, 4.87, .95, .085, 4.93, 1.35, false, 8);
   }
+  void PolePiece() {
+    Writer w = Of(Surface::Timber, {.30f, .25f, .20f}, r.Range(.9, 1.15)), m = Of(Surface::Metal, kGalvanised, .8), c = Of(Surface::Gloss, {.52f, .46f, .38f});
+    Tube(w, b.At(0, 0, 0), b.At(0, 3.8, 0), .135, .118, 9);
+    Tube(w, b.At(0, 3.8, 0), b.At(0, o.h, 0), .118, .098, 9);
+    Disc(w, b.At(0, o.h, 0), {0, 1, 0}, .098, 9);
+    Bar(w, b, .09, o.h - .54, -.95, .19, o.h - .42, .95, false, 0); // along the way over which the wires do not go
+    for (double e : {-1.0, 1.0}) Tube(m, b.At(.14, o.h - .50, e * .62), b.At(.09, o.h - 1.05, 0), .012, .012, 5);
+    for (double z : {-.72, .72}) Lathe(c, b.On(.14, o.h - .42, z), {{.012, 0}, {.012, .03}, {.036, .04}, {.040, .07}, {.022, .08}, {.036, .09}, {.032, .125}, {0, .135}}, 8);
+    Lathe(c, b.On(0, o.h, 0), {{.012, 0}, {.012, .03}, {.036, .04}, {.040, .07}, {.022, .08}, {.036, .09}, {.032, .125}, {0, .135}}, 8);
+    const uint32_t k = o.look & 4095;
+    if (k % 4 == 1) { // a transformer
+      Paint(m, {.40f, .43f, .42f});
+      const Base q = b.On(-.36, 5.35, 0);
+      Lathe(m, q, {{0, 0}, {.20, 0}, {.21, .03}, {.21, .74}, {.225, .76}, {.21, .80}, {0, .84}}, 12);
+      for (double y : {.18, .60}) Bar(m, b, -.22, 5.35 + y - .03, -.05, -.10, 5.35 + y + .03, .05, false, 0);
+      for (double z : {-.09, .09}) Lathe(c, q.On(0, .83, z), {{.02, 0}, {.034, .05}, {.020, .07}, {.032, .11}, {.012, .16}, {0, .17}}, 7);
+    }
+    Paint(m, {.62f, .60f, .54f});
+    Bar(m, b, -.055, 1.70, -.140, .055, 1.84, -.124, true, 16); // its number, long worn off
+    for (int i = 0; i < 7; ++i) Tube(m, b.At(0, 2.6 + .34 * i, i & 1 ? .11 : -.11), b.At(0, 2.6 + .34 * i, i & 1 ? .24 : -.24), .009, .009, 5);
+  }
   void CarLeft() {
     Car c;
     const uint32_t k = (o.look >> 3) % 20;
@@ -1208,9 +1363,95 @@ void Furnish(ChunkBuild& out, const Level& L, const plan::Prop& o) {
     case Thing::Pot: k.PotPiece(); round = true; break;
     case Thing::Clock: k.ClockPiece(); break;
     case Thing::Rail: k.RailPiece(); break;
+    case Thing::Pole: k.PolePiece(); round = true; break;
+    case Thing::Dresser: Dresser(k, o.look % 3 != 0); break;
+    case Thing::Sideboard: Sideboard(k); break;
+    case Thing::SideTable: SideTable(k); round = true; break;
+    case Thing::Cartons: Cartons(k); break;
+    case Thing::Basket: Basket(k); round = true; break;
   }
   if (!outside) Mark(out.main, kStainShade, {o.x, .002, o.z}, k.b.Dir(o.w / 2 + .16, 0, 0), k.b.Dir(0, 0, o.d / 2 + .16), {0, 1, 0}, .6);
   ThingSolid(out, o, round);
+}
+
+/** What hangs on the walls of the rooms, and what has become of them. */
+void OnTheWall(Piece& p, const Level& L, int side, const std::vector<int>& props) {
+  const plan::Side& s = L.map.sides[static_cast<size_t>(side)];
+  const plan::Shape& o = L.map.shapes[static_cast<size_t>(s.shape)];
+  if (s.y0 > 0) return;
+  switch (o.kind) { case suburb::Hall: case suburb::Living: case suburb::Kitchen: case suburb::Bedroom: case suburb::Bath: case suburb::Store: case suburb::Passage: break; default: return; }
+  WallSpace w(L.map, side);
+  if (w.l < .6) return;
+  const P2 mid = (s.a + s.b) * .5;
+  const int col = std::min(L.map.cols - 1, static_cast<int>(mid.x / plan::kChunk)), row = std::min(L.map.rows - 1, static_cast<int>(mid.z / plan::kChunk));
+  for (int j = std::max(0, row - 2); j <= std::min(L.map.rows - 1, row + 2); ++j) for (int i = std::max(0, col - 2); i <= std::min(L.map.cols - 1, col + 2); ++i)
+    for (int k : L.dressing[static_cast<size_t>(j * L.map.cols + i)].windows) { // the wall is as thick as it is
+      const suburb::Window& q = L.windows[static_cast<size_t>(k)];
+      if (plan::Dot(q.n, s.n) < -.99) w.Take(q.at - q.n * .25, q.w / 2 + .32, q.y - q.h / 2 - .2, q.y + q.h / 2 + .4, .3);
+    }
+  w.Take({L.latch.x, L.latch.z}, 1.3, 0, 2.6, .6);
+  w.Take({L.door.x, L.door.z}, 1.5, 0, 2.6, .6);
+  w.TakeThings(props);
+  Rng r(Hash(L.seed, static_cast<uint32_t>(side), 353));
+  const Decor& c = DecorOf(L, o.zone);
+  const bool paper = o.kind == suburb::Living || o.kind == suburb::Bedroom, out = o.kind == suburb::Passage, wet = o.kind == suburb::Bath;
+  Wear age;
+  age.damp = wet ? .2 : out ? .5 : .32;
+  age.cracks = paper || out ? .04 : .24;
+  age.scuffs = .2;
+  age.strong = .40;
+  age.gaps = paper ? .13 : wet ? .16 : 0;
+  if (wet) { age.gap[0] = age.gap[1] = kSheetTiles; age.from = .4; age.to = 1.2; }
+  AgeWall(p, w, r, age);
+  Gaps(p, w, r, age);
+  double t = 0;
+  static const int kViews[] = {kSheetGroup, kSheetPhoto, kSheetPostcard, kSheetPlant, kSheetMap, kSheetDiploma, kSheetMusic};
+  for (int k = std::max(1, static_cast<int>(w.l / 1.6)); k > 0; --k) {
+    const double skip = r(), x = r(), a = r(), roll = r.Range(-.035, .035);
+    const int view = r.Int(7);
+    if (skip < .24) continue;
+    if (out) { // these were outside once
+      if (x < .3) { const double vw = .24 + .2 * a; if (w.Find(r, vw + .06, .4, .8, &t)) Vent(p, w.At(t, .6), vw, .18, {.62f, .60f, .54f}); }
+      else if (x < .55) { if (w.Find(r, .16, 0, w.high - .02, &t)) Riser(p, w.Foot(t, 0), w.high, .034, {.66f, .64f, .58f}); }
+      else if (x < .8) { if (w.Find(r, .5, 1.2, 1.9, &t)) FramedSheet(p, w.At(t, 1.56).Roll(roll), kViews[view], .32, .40, c.wood); }
+      else if (w.Find(r, .7, .72, 1.76, &t)) Hooks(p, w.At(t, 1.68), .6, c.wood, .6, r);
+      continue;
+    }
+    if (o.kind == suburb::Kitchen) {
+      if (x < .36) { const double bw = .6 + .6 * a; if (w.Find(r, bw + .1, 1.42, 1.98, &t)) WallShelf(p, w.At(t, 1.58), bw, .22, c.wood, .9, r); }
+      else if (x < .5) { if (w.Find(r, .42, 1.86, 2.3, &t)) WallClock(p, w.At(t, 2.08), .16, c.wood, r); }
+      else if (x < .64) { if (w.Find(r, .7, .72, 1.76, &t)) Hooks(p, w.At(t, 1.66), .6, c.wood, .8, r); }
+      else if (x < .76) { if (w.Find(r, .40, 1.36, 1.92, &t)) Leaflet(p, w.At(t, 1.62, .004).Roll(roll), a < .5 ? kSheetCalendar : kSheetMenu, 0, {.86f, .83f, .74f}); }
+      else if (x < .88) { if (w.Find(r, .12, 1.26, 1.42, &t, .08)) Switch(p, w.At(t, 1.33), {.80f, .77f, .68f}); }
+      else if (w.Find(r, .30, 0, 1.5, &t)) Broom(p, w.Foot(t, 0), {.52f, .42f, .28f});
+      continue;
+    }
+    if (wet) {
+      if (x < .4) { if (w.Find(r, .56, 1.12, 1.9, &t)) BlindMirror(p, w.At(t, 1.52), .42, .56, {.62f, .60f, .52f}); }
+      else if (x < .65) { if (w.Find(r, .6, .75, 1.72, &t)) Hooks(p, w.At(t, 1.64), .5, {.60f, .58f, .50f}, .6, r); }
+      else if (x < .85) { if (w.Find(r, .5, 1.3, 1.86, &t)) WallShelf(p, w.At(t, 1.45), .42, .14, {.62f, .60f, .52f}, .8, r); }
+      else if (w.Find(r, .12, 0, w.high - .02, &t)) Riser(p, w.Foot(t, 0), w.high, .022, {.66f, .60f, .46f});
+      continue;
+    }
+    if (o.kind == suburb::Store) {
+      if (x < .4) { const double bw = .7 + .5 * a; if (w.Find(r, bw + .1, 1.40, 1.98, &t)) WallShelf(p, w.At(t, 1.58), bw, .24, {.44f, .37f, .28f}, .85, r); }
+      else if (x < .6) { if (w.Find(r, .5, 0, .8, &t)) LeaningFrames(p, w.Foot(t, .02), c.wood, r); }
+      else if (x < .8) { if (w.Find(r, .30, 0, 1.5, &t)) Broom(p, w.Foot(t, 0), {.52f, .42f, .28f}); }
+      else if (w.Find(r, .5, 0, .4, &t)) PaperPile(p, w.Foot(t, .03), .10 + .25 * a, r);
+      continue;
+    }
+    if (x < .52) { // pictures of people nobody knows
+      const bool wide = view == 0 || view == 2 || view == 4;
+      const double fw = wide ? .52 : .34, fh = wide ? .38 : .44, y = o.kind == suburb::Hall ? 1.72 : 1.62;
+      if (w.Find(r, fw + .16, y - fh / 2 - .08, y + fh / 2 + .08, &t)) FramedSheet(p, w.At(t, y).Roll(roll), kViews[view], fw, fh, c.wood);
+    }
+    else if (x < .62) { if (w.Find(r, .12, 1.16, 1.32, &t, .08)) Switch(p, w.At(t, 1.24), {.80f, .77f, .68f}); }
+    else if (x < .70) { if (w.Find(r, .12, .24, .38, &t)) Outlet(p, w.At(t, .31, o.kind == suburb::Hall ? .02 : 0), {.80f, .77f, .68f}); }
+    else if (x < .80) { const double gw = .4 + .3 * a, gh = .55 + .3 * a; if (w.Find(r, gw + .1, 1.62 - gh / 2 - .05, 1.62 + gh / 2 + .05, &t)) BlindMirror(p, w.At(t, 1.62), gw, gh, c.wood); }
+    else if (x < .90) { if (w.Find(r, .8, .72, 1.78, &t)) Hooks(p, w.At(t, 1.68), .7, c.wood, o.kind == suburb::Hall ? .8 : .4, r); }
+    else if (x < .95) { if (w.Find(r, .3, 0, .4, &t)) Boots(p, w.Foot(t, .02), {.16f, .10f, .07f}); }
+    else if (w.Find(r, .5, 0, .62, &t)) Umbrellas(p, w.Foot(t, .02), r);
+  }
 }
 
 } // namespace
@@ -1227,15 +1468,25 @@ ChunkBuild BuildSuburbChunk(const Level& L, int chunk) {
   for (int k : c.shapes) {
     const plan::Shape& o = L.map.shapes[static_cast<size_t>(k)];
     if (o.solid || o.kind == suburb::Lawn) continue;
-    if (suburb::Outdoors(o.kind)) { Laid(out.main, L, k); continue; }
+    if (suburb::Outdoors(o.kind)) {
+      Laid(out.main, L, k);
+      if (o.kind == suburb::Road || o.kind == suburb::Drive) AgeFloor(out.main, L.map, k, o.kind == suburb::Road ? 26 : 9, .5);
+      else if (o.kind == suburb::Pave) { AgeFloor(out.main, L.map, k, 20, .4); Litter(out.main, L.map, k, 60, {kSheetNews, kSheetCrumpled, kSheetReceipt, kSheetTag}, 357); }
+      continue;
+    }
     const Finish f = FinishOf(L, k);
     LayFlat(out.main, L.map, k, o.kind == suburb::Folded, f.under, f.over, f.turn);
+    if (o.kind == suburb::Folded || o.kind == suburb::Doorway || o.kind == suburb::WayOut) continue;
+    AgeCeiling(out.main, L.map, k, 9, .4);
+    AgeFloor(out.main, L.map, k, 9, .35);
+    if (o.kind == suburb::Passage) Litter(out.main, L.map, k, 16, {kSheetNews, kSheetLetter, kSheetCrumpled, kSheetReceipt}, 355);
+    else if (o.kind != suburb::Bath) Litter(out.main, L.map, k, o.kind == suburb::Store ? 5 : 12, {kSheetLetter, kSheetPostcard, kSheetNews, kSheetMagazine, kSheetPhoto, kSheetCrumpled}, 356);
   }
   for (int k : c.sides) {
     const plan::Side& w = L.map.sides[static_cast<size_t>(k)];
     const plan::Shape& o = L.map.shapes[static_cast<size_t>(w.shape)];
     if (suburb::Outdoors(o.kind)) WallSolid(out, L.map, w);
-    else DressWall(out, L.map, k, FinishOf(L, w.shape).wall, {}, o.kind == suburb::Folded);
+    else { DressWall(out, L.map, k, FinishOf(L, w.shape).wall, {}, o.kind == suburb::Folded); OnTheWall(out.main, L, k, c.props); }
   }
   for (int k : c.props) Furnish(out, L, L.map.props[static_cast<size_t>(k)]);
   for (int k : c.lamps) LampPiece(out, L, k);
@@ -1243,6 +1494,11 @@ ChunkBuild BuildSuburbChunk(const Level& L, int chunk) {
   for (int k : d.houses) HousePiece(out.main, L, k);
   for (int k : d.windows) WindowPiece(out.main, L, L.windows[static_cast<size_t>(k)]);
   for (int k : d.fences) FencePiece(out.main, L.fences[static_cast<size_t>(k)], k);
+  if (!d.wires.empty()) {
+    Writer w = W(out.main, Surface::Gloss);
+    Paint(w, {.035f, .036f, .038f});
+    for (int k : d.wires) { const suburb::WireBit& i = L.wires[static_cast<size_t>(k)]; Tube(w, {i.a.x, i.a.y, i.a.z}, {i.b.x, i.b.y, i.b.z}, .013, .013, 4); }
+  }
   for (int k : d.sheds) ShedPiece(out.main, L.sheds[static_cast<size_t>(k)]);
   return out;
 }
