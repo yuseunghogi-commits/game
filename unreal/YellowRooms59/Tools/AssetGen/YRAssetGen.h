@@ -57,6 +57,12 @@ constexpr double kPanelsRepeat = 1.2;    // two by two panels of the ceiling
 constexpr double kMossRepeat = 1.2;
 constexpr double kGoodsRepeat = 1.2;     // four rows
 constexpr double kWaterRepeat = 1.0;
+constexpr double kSidingRepeat = 1.2;    // eight boards
+constexpr double kShingleRepeat = 1.2;   // eight courses of four
+constexpr double kAsphaltRepeat = 2.4;
+constexpr double kPavingRepeat = 1.2;    // two by two slabs
+constexpr double kLawnRepeat = 1.6;
+constexpr double kHedgeRepeat = 1.2;
 constexpr double kWetRepeat = 25.0;     // used by the material (yr_setup.py), not the mesher
 
 Image Wallpaper();   // 1024 px per kWallpaperRepeat
@@ -116,6 +122,18 @@ Image Posters();         // 1024 x 1020 px: 4 x 3
 Image Water();           // 512 px per kWaterRepeat
 const char* ShopName(int k); // what the k-th sign says
 
+// Level 6 (original too): streets of houses at night
+Image Siding();          // 1024 px per kSidingRepeat: lapped boards along u; pale, takes the colour it is given
+Image Shingle();         // 1024 px per kShingleRepeat: v runs down the roof
+Image Asphalt();         // 1024 px per kAsphaltRepeat
+Image Paving();          // 1024 px per kPavingRepeat
+Image Lawn();            // 1024 px per kLawnRepeat, from above
+Image Hedge();           // 1024 px per kHedgeRepeat
+Image Crown();           // 1024 px, with a fourth channel (cover): 2 x 2 masses of leaves (yr::mesh::kCrownFull and the others), the last of them wire netting
+Image Panes();           // 1024 x 512 px: 4 x 2 windows from outside, the last one bare glass
+Image Waysigns();        // 1024 x 1152 px: 2 x 9, sixteen names of streets, two houses and an arrow, swings and an arrow
+const char* StreetName(int k); // what the k-th board says
+
 Sound HumLoop();     // 4 s seamless loop: ballast hum and tube buzz
 Sound FlickerBuzz(); // short one-shot: a tube stuttering
 Sound GarageLoop();  // 8 s seamless loop: far-off ventilation in a large hall
@@ -152,6 +170,14 @@ Sound MallHandle();  // one-shot: a handle turned, and what runs from it through
 Sound MallStuck();   // one-shot: the same handle when rust holds it
 Sound MallBolt();    // one-shot: a long bolt drawn out of the floor
 Sound MallGate();    // one-shot: the two leaves of the gate
+
+Sound NightLoop();   // 16 s seamless loop: a night with crickets and a road that is not there
+Sound MusicBox();    // 30 s seamless loop: a musical box, written for this game
+Sound BoxFlag();     // one-shot: a letter box's flag goes up or down
+Sound DoorRattle();  // one-shot: a front door that is locked
+Sound DoorKnock();   // one-shot: the same, heard inside another house
+Sound HouseLatch();  // one-shot: a lock turned from inside, twice
+Sound HouseDoor();   // one-shot: a front door opens
 
 std::vector<uint8_t> EncodePng(const Image& img);
 std::vector<uint8_t> EncodeWav(const Sound& s);

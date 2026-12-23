@@ -104,7 +104,7 @@ inline bool In(const TurnedBox& b, double x, double y, double z, double grow = 0
 }
 /** Every box of the level that comes near a point. */
 struct Solids {
-  static constexpr int n = 160;
+  static constexpr int n = 180;
   std::vector<std::vector<const TurnedBox*>> cell = std::vector<std::vector<const TurnedBox*>>(n * n);
   explicit Solids(const Built& all) {
     for (const ChunkBuild& c : all.chunks) for (const TurnedBox& b : c.solid) {
@@ -169,17 +169,23 @@ inline void BuffersAndSurfaces(const Built& all, yr::Layout layout, const std::v
   for (Surface s : needed) CHECK(used.count(static_cast<int>(s)), "nothing is made of %s", yr::mesh::SurfaceName(s));
 }
 
+/** What a level under the open sky has of a room: all of it; a floor only; not even that at the height of 0. */
+enum class Walled : int { Room, Laid, Bare };
 /** Floor under every open spot, a ceiling over it, and every wall covered from its foot to its top, once. `open`: m2 of a wall that are windows; `overhead`: m2 of ceiling that are open. */
-inline void Closed(const Built& all, const std::function<double(int)>& open = nullptr, double overhead = 0) {
+inline void Closed(const Built& all, const std::function<double(int)>& open = nullptr, double overhead = 0, const std::function<Walled(int)>& is = nullptr) {
   const Plan& m = *all.map;
-  double floor = 0, roof = 0, want = 0;
-  for (size_t k = 0; k < m.shapes.size(); ++k) if (!m.shapes[k].solid) for (const Poly& p : m.Showing(static_cast<int>(k))) want += yr::plan::Area(p);
+  double floor = 0, roof = 0, want = 0, over = 0;
+  for (size_t k = 0; k < m.shapes.size(); ++k) if (!m.shapes[k].solid) for (const Poly& p : m.Showing(static_cast<int>(k))) {
+    const Walled w = is ? is(static_cast<int>(k)) : Walled::Room;
+    if (w != Walled::Bare) want += yr::plan::Area(p);
+    if (w == Walled::Room) over += yr::plan::Area(p);
+  }
   int gaps = 0;
   double missing = 0;
   for (const ChunkBuild& c : all.chunks) {
     const yr::plan::Chunk& chunk = m.chunks[static_cast<size_t>(c.chunk)];
     std::set<int> heights;
-    for (int k : chunk.shapes) heights.insert(static_cast<int>(std::lround(m.shapes[static_cast<size_t>(k)].height * 1000)));
+    for (int k : chunk.shapes) if (!is || is(k) == Walled::Room) heights.insert(static_cast<int>(std::lround(m.shapes[static_cast<size_t>(k)].height * 1000)));
     std::map<std::pair<int, int>, std::vector<std::pair<int, Tri>>> upright; // by direction and distance of their plane
     for (int s = 0; s < yr::mesh::kSurfaces; ++s) {
       const Buffer& b = c.main.surf[s];
@@ -198,6 +204,7 @@ inline void Closed(const Built& all, const std::function<double(int)>& open = nu
     }
     for (int k : chunk.sides) {
       const yr::plan::Side& w = m.sides[static_cast<size_t>(k)];
+      if (is && is(w.shape) != Walled::Room) continue;
       const double l = yr::plan::Length(w.b - w.a), turn = std::atan2(w.n.z, w.n.x), off = yr::plan::Dot(w.n, w.a);
       const P2 e = yr::plan::Unit(w.b - w.a);
       double got = 0;
@@ -220,7 +227,7 @@ inline void Closed(const Built& all, const std::function<double(int)>& open = nu
       if (std::abs(got - whole) > .004 + whole * .002) { if (gaps++ < 6) std::printf("      wall at %.2f %.2f to %.2f %.2f, %.2f to %.2f: %.3f m2 of %.3f\n", w.a.x, w.a.z, w.b.x, w.b.z, w.y0, w.y1, got, whole); missing += whole - got; }
     }
   }
-  CHECK(std::abs(floor - want) < want * 2e-5 + 1 && std::abs(roof + overhead - want) < want * 2e-5 + 1, "%.1f m2 of floor and %.1f of ceiling for %.1f", floor, roof + overhead, want);
+  CHECK(std::abs(floor - want) < want * 2e-5 + 1 && std::abs(roof + overhead - over) < over * 2e-5 + 1, "%.1f m2 of floor for %.1f, %.1f of ceiling for %.1f", floor, want, roof + overhead, over);
   CHECK(gaps == 0, "%d walls are not covered once, %.2f m2 missing", gaps, missing);
 }
 
@@ -298,12 +305,14 @@ inline std::vector<std::array<float, 14>> InsideOf(const Built& all, const yr::p
   const Plan& m = *all.map;
   for (double u : {-3.0, 0.0, 3.0}) for (double v : {-2.0, 0.0, 2.0}) { const int k = m.FloorAt(yr::plan::FromFold(f, {u, v})); if (k >= 0) chunks.insert(m.ChunkOf(k)); }
   const auto R = [](double v) { return static_cast<float>(std::round(v * 200) / 200); };
+  const double high = m.HeightAt({f.x, f.z}) + .001;
   for (int c : chunks)
     for (int k = 0; k < yr::mesh::kSurfaces; ++k) {
       const Buffer& b = all.chunks[static_cast<size_t>(c)].main.surf[k];
       for (size_t v = 0; v < b.Verts(); ++v) {
         const P2 q = yr::plan::ToFold(f, {b.pos[v * 3], b.pos[v * 3 + 2]});
         if (std::abs(q.x) > yr::plan::kFoldTurn + yr::plan::kFoldWidth / 2 + .001 || std::abs(q.z) > yr::plan::kFoldPitch - yr::plan::kFoldWidth / 2 - .15) continue; // the middle lane and the turns into it
+        if (b.pos[v * 3 + 1] < -.001 || b.pos[v * 3 + 1] > high) continue; // not what lies under it or over it
         const P2 n = yr::plan::ToFold(f, P2{f.x, f.z} + P2{b.nrm[v * 3], b.nrm[v * 3 + 2]});
         out.push_back({static_cast<float>(k), R(q.x), R(b.pos[v * 3 + 1]), R(q.z), R(n.x), R(n.z), R(b.uv0[v * 2]), R(b.uv0[v * 2 + 1]), R(b.uv1[v * 2]), R(b.uv1[v * 2 + 1]), R(b.col[v * 4]), R(b.col[v * 4 + 1]), R(b.col[v * 4 + 2]), R(b.col[v * 4 + 3])});
       }
@@ -349,21 +358,24 @@ inline void TheDoor(const Built& all, const yr::mesh::DoorLeaf& leaf, P2 sill, d
   for (double u = .3; u < 4; u += .1) for (double v : {-.33, 0.0, .33}) { const P2 q = sill + in * u + across * v; CHECK(all.map->FloorAt(q) >= 0 && !solid.Has(q.x, 1, q.z), "blocked %.1f m behind the door", u); }
 }
 
-/** Lights as the game hands them out: 40, 24 of them with shadows. Where more are wanted, the farthest go without. */
-inline void LightPoolCoversTheView(const Plan& m, double reach, double far, int mayFallShort = 0) {
+/** Lights as the game hands them out: 40, 24 of them with shadows. Where more are wanted, the farthest go without. `over`: lamps that shine over the walls. */
+inline void LightPoolCoversTheView(const Plan& m, double reach, double far, int mayFallShort = 0, bool (*over)(const yr::plan::Lamp&) = nullptr) {
   yr::plan::LampField field(reach);
   Rng r(19);
   int short_ = 0, most = 0, cut = 0, leaky = 0;
   std::vector<uint64_t> prev;
   for (int places = 0; places < 300; ++places) {
     const P2 eye = OpenPoint(m, r, .4);
-    field.Look(m, eye, r.Range(-3.1, 3.1), 1.5708, far);
+    const double yaw = r.Range(-3.1, 3.1);
+    field.Look(m, eye, yaw, 1.5708, far);
+    const P2 ahead{-std::sin(yaw), -std::cos(yaw)};
     std::vector<yr::LightCandidate> c;
     for (size_t k = 0; k < m.lamps.size(); ++k) {
       const double d = std::hypot(m.lamps[k].x - eye.x, m.lamps[k].z - eye.z);
       if (d > far + 5) continue;
       const yr::plan::LampReach& e = field.Get(m, static_cast<int>(k));
-      if (field.Lights(e)) c.push_back({k, d, e.leakR});
+      const bool above = over && over(m.lamps[k]) && m.lamps[k].power > 0;
+      if (above ? yr::plan::Dot(P2{m.lamps[k].x, m.lamps[k].z} - eye, ahead) > -reach : field.Lights(e)) c.push_back({k, d, e.leakR});
     }
     const std::vector<yr::LightSlot> on = yr::AssignLights(c, 24, 40, reach, 2, prev);
     int n = 0;

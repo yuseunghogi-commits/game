@@ -13,6 +13,7 @@
 #include "YRMaterialLibrary.h"
 #include "YRHotelLevel.h"
 #include "YRMallLevel.h"
+#include "YRSuburbLevel.h"
 #include "YRPipeLevel.h"
 #include "YRSchoolLevel.h"
 #include "YRRegionActor.h"
@@ -20,6 +21,7 @@
 #include "Core/YRGenerate.h"
 #include "Mesh/YRHotelMesh.h"
 #include "Mesh/YRMallMesh.h"
+#include "Mesh/YRSuburbMesh.h"
 #include "Mesh/YRRegionMesh.h"
 #include "Mesh/YRSchoolMesh.h"
 
@@ -361,6 +363,31 @@ bool FYRMallGateTest::RunTest(const FString& Parameters)
 		Bar->SetActorEnableCollision(false);
 		TestFalse(TEXT("and not when it is gone"), TraceHit(T.World, P0, P1, Hit));
 		Bar->Destroy();
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRSuburbDoorTest, "YellowRooms.Suburb.FrontDoors", kFlags)
+bool FYRSuburbDoorTest::RunTest(const FString& Parameters)
+{
+	// Level 6's two front doors stop whoever comes while the latch is shut and let them through once they stand open.
+	FYRTestWorld T;
+	const FYRMapPtr Made = UYRSuburbLevel::LayOut(20190513);
+	if (!TestTrue(TEXT("Level 6 is laid out"), Made.IsValid())) return false;
+	const yr::suburb::Level& Estate = UYRSuburbLevel::In(Made);
+	for (int32 K = 0; K < 2; ++K)
+	{
+		AYRPlanDoor* Door = T.World->SpawnActor<AYRPlanDoor>();
+		Door->Build(yr::mesh::BuildSuburbDoor(Estate, K == 1), Library(T.World, yr::Layout::Suburb));
+		const yr::suburb::DoorOut& At = K ? Estate.latch : Estate.door;
+		const yr::plan::P2 In{FMath::Cos(At.turn), FMath::Sin(At.turn)};
+		const FVector P0 = YRConv::ToUE(At.x - In.x, At.z - In.z, 1.2), P1 = YRConv::ToUE(At.x + In.x, At.z + In.z, 1.2);
+		FHitResult Hit;
+		Door->Swing(0.0);
+		TestTrue(TEXT("shut: blocks"), TraceHit(T.World, P0, P1, Hit));
+		Door->Swing(1.0);
+		TestFalse(TEXT("open: lets through"), TraceHit(T.World, P0, P1, Hit));
+		Door->Destroy();
 	}
 	return true;
 }

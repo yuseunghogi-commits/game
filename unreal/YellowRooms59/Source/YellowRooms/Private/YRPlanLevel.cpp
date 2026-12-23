@@ -1,6 +1,8 @@
 #include "YRPlanLevel.h"
 
 #include "Components/AudioComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Engine/ExponentialHeightFog.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
@@ -18,6 +20,7 @@
 #include "YRPipeLevel.h"
 #include "YRSchoolLevel.h"
 #include "YRSettings.h"
+#include "YRSuburbLevel.h"
 #include "YRUpload.h"
 #include "Core/YRLighting.h"
 #include "Core/YRTube.h"
@@ -43,6 +46,7 @@ const TArray<FYRPlanKind>& YRPlanKinds()
 		{TEXT("level3"), TEXT("Level 3"), yr::Layout::Inn, &UYRHotelLevel::StaticClass, &UYRHotelLevel::LayOut},
 		{TEXT("level4"), TEXT("Level 4"), yr::Layout::School, &UYRSchoolLevel::StaticClass, &UYRSchoolLevel::LayOut},
 		{TEXT("level5"), TEXT("Level 5"), yr::Layout::Mall, &UYRMallLevel::StaticClass, &UYRMallLevel::LayOut},
+		{TEXT("level6"), TEXT("Level 6"), yr::Layout::Suburb, &UYRSuburbLevel::StaticClass, &UYRSuburbLevel::LayOut},
 	};
 	return Kinds;
 }
@@ -179,6 +183,19 @@ void UYRPlanLevel::Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAudi
 	Ground->SetRootComponent(Floor);
 	Floor->RegisterComponent();
 	Floor->SetBoxes({yr::mesh::Box{-5.0, -1.0, -5.0, Map->w + 5.0, 0.0, Map->d + 5.0}});
+
+	if (Style.MistPerM <= 0.f) return;
+	P.Name = MakeUniqueObjectName(GetWorld()->PersistentLevel, AExponentialHeightFog::StaticClass(), TEXT("YRMist"));
+	Mist = GetWorld()->SpawnActor<AExponentialHeightFog>(AExponentialHeightFog::StaticClass(), FTransform::Identity, P); // it is thickest at its own height
+	UExponentialHeightFogComponent* Fog = Mist ? Mist->GetComponent() : nullptr;
+	if (!Fog) return;
+	// The engine lets through 2^-(ln 2 * density/1000 * cm) along the ground, and halves the density every 1000/falloff cm.
+	constexpr float kLn2 = 0.6931472f;
+	Fog->SetFogDensity(Style.MistPerM / (kLn2 * kLn2) * 1000.f / static_cast<float>(YRConv::M));
+	Fog->SetFogHeightFalloff(1000.f / (Style.MistHalfM * static_cast<float>(YRConv::M)));
+	Fog->SetFogInscatteringColor(Style.Mist);
+	Fog->SetFogMaxOpacity(1.f);
+	Fog->SetStartDistance(0.f);
 }
 
 void UYRPlanLevel::Close()
@@ -189,6 +206,8 @@ void UYRPlanLevel::Close()
 	Pool.Reset();
 	if (Ground) Ground->Destroy();
 	Ground = nullptr;
+	if (Mist) Mist->Destroy();
+	Mist = nullptr;
 }
 
 void UYRPlanLevel::PowerChanged()
@@ -252,7 +271,7 @@ void UYRPlanLevel::Stream(double X, double Z, int32 Budget, double MustM)
 			Some.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
 			for (const TPair<double, int32>& C : Some) Wanted.Add(C.Value);
 		};
-		Ask(Q, kNearM);
+		Ask(Q, Style.bOpenAir ? Style.SightM : kNearM);
 		// close to a folded passage, the surroundings of the one it comes out of are made ready too
 		for (const yr::plan::Fold& F : Map->folds)
 			if (F.to >= 0 && yr::plan::Length(yr::plan::P2{F.x, F.z} - Q) < kNearM)
@@ -340,6 +359,7 @@ void UYRPlanLevel::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds)
 
 	// candidates: lamps with current whose light falls on floor in view; those in plain sight rank ahead
 	Field.Look(*Map, Eye, Cam.yaw, Cam.hfov, Style.SightM);
+	const yr::plan::P2 Ahead{-FMath::Sin(Cam.yaw), -FMath::Cos(Cam.yaw)};
 	std::vector<yr::LightCandidate> Cands;
 	TArray<TPair<double, int32>> Unknown;
 	int32 NearLit = 0;
@@ -354,10 +374,11 @@ void UYRPlanLevel::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds)
 			if (Away < 8.0 && Burning[static_cast<size_t>(K)] > 0.1f) ++NearLit; // heard while it burns
 			const yr::plan::LampReach* Known = Field.Find(K);
 			if (!Known) Unknown.Add(TPair<double, int32>(Away, K));
-			if (Known ? !Field.Lights(*Known) : !Field.Seen(At)) continue;
+			const bool bOver = GoesOver(K);
+			if (bOver ? yr::plan::Dot(At - Eye, Ahead) < -Field.Reach() : Known ? !Field.Lights(*Known) : !Field.Seen(At)) continue;
 			yr::LightCandidate C;
 			C.key = static_cast<uint64_t>(K);
-			C.rank = Away * (Map->Sees(Eye, At) ? 1.0 : 2.0);
+			C.rank = Away * (bOver || Map->Sees(Eye, At) ? 1.0 : 2.0);
 			C.leakR = Known ? Known->leakR : -1.0; // unknown for now: only a shadowed light may show it
 			Cands.push_back(C);
 		}

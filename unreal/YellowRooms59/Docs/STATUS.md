@@ -32,6 +32,8 @@
 | Level 4: streaming, windows as lamps, sunlit materials, clock, shutters, organ and children, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 5: map, ages and way out, meshes of all four ages, collision, textures, sounds, music | **verified here** (see "Level 5" below); not seen yet |
 | Level 5: streaming, growing older and younger, bars, handles, escalator gate, music, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
+| Level 6: map, houses that are one, way out, meshes, collision, textures, sounds, the musical box's tune | **verified here** (see "Level 6" below); not seen yet |
+| Level 6: streaming out of doors, mist, street lamps, flags, front doors, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Way from Level 0 to Level 1 | not made (put off by the user) |
 | Save/load, sound playback, unlit section, automation tests | not seen yet |
 | Performance on an integrated GPU | **too slow**: see "GPU cost" below |
@@ -43,19 +45,21 @@ See `Docs/test-results.log`.
 | Suite | Tests | Checks | Failures |
 |---|---|---|---|
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
-| `yr_mesh_tests` (Level 0) | 15 | 23,465 | 0 |
+| `yr_mesh_tests` (Level 0) | 15 | 25,769 | 0 |
 | `yr_level_tests` (Level 0) | 8 | 455 | 0 |
 | `yr_level1_tests` (Level 1) | 12 | 80,549 | 0 |
-| `yr_level1_mesh_tests` (Level 1) | 20 | 114,562 | 0 |
+| `yr_level1_mesh_tests` (Level 1) | 20 | 130,114 | 0 |
 | `yr_level2_tests` (Level 2) | 13 | 126,394 | 0 |
-| `yr_level2_mesh_tests` (Level 2) | 9 | 91,134 | 0 |
+| `yr_level2_mesh_tests` (Level 2) | 9 | 103,536 | 0 |
 | `yr_level3_tests` (Level 3) | 17 | 175,637 | 0 |
-| `yr_level3_mesh_tests` (Level 3) | 13 | 12,687 | 0 |
+| `yr_level3_mesh_tests` (Level 3) | 13 | 12,759 | 0 |
 | `yr_level4_tests` (Level 4) | 19 | 488,335 | 0 |
-| `yr_level4_mesh_tests` (Level 4) | 15 | 4,025 | 0 |
+| `yr_level4_mesh_tests` (Level 4) | 15 | 4,079 | 0 |
 | `yr_level5_tests` (Level 5) | 21 | 189,223 | 0 |
-| `yr_level5_mesh_tests` (Level 5) | 13 | 3,400,463 | 0 |
-| `yr_asset_tests` | 14 | 1,859 | 0 |
+| `yr_level5_mesh_tests` (Level 5) | 13 | 3,400,760 | 0 |
+| `yr_level6_tests` (Level 6) | 21 | 937,347 | 0 |
+| `yr_level6_mesh_tests` (Level 6) | 17 | 942,465 | 0 |
+| `yr_asset_tests` | 15 | 2,232 | 0 |
 
 - All suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
 - The mesher is also clean under `-Wconversion -Wfloat-conversion`; the generator has a few warnings there (sizes turned into fractions, bytes cut from larger numbers), all meant.
@@ -509,6 +513,55 @@ light dips for about a second and a half), whether the fill light's colour follo
 place gets older. `yr_setup.run()` has to be run once more after building. In-engine test: `YellowRooms.Mall.Gate`. Pictures:
 `Docs/preview/level5-views.jpg` (the small path tracer, not Unreal). In them the undersides of some leaves are nearly black.
 
+## Level 6
+
+Fennel Rise: an estate of houses on a misty night. A deserted suburb is a common kind of place in the genre; this one's name,
+plan, houses, street names, signs, tune and way out were made for this game.
+
+### The map: tested here
+
+- 700 x 700 m with 281 streets (21.1 km): 704 houses that stand alone, 274 of them with rooms one can walk through, and 26
+  grown together from 309 more; 3,445 rooms, 5,579 doorways and gaps in fences, 8,286 windows (light in 1,879).
+- 3,478 lengths of fence, wall and hedge, 388 street lamps that burn and 238 that do not, about 19,400 things: trees, cars,
+  letter boxes, garden things, furniture.
+- Every doorway can be passed, and 99.6 % of the ground a person fits on can be walked to, with and without the folded passages.
+- 298 signs. From the start to the locked front door it is 340 m, and one is never more than 55 m from the next sign on the way.
+- At most 28 lamps are wanted at once (budget 40, 24 of them with shadows). In 2 of 300 places a view wants more shadows than
+  there are; the farthest lamps then go without.
+
+### The way out (this gives the answer away)
+
+- Signs with two houses and an arrow lead to a pair of houses that look the same, down to the plants on their sills. A musical
+  box plays in both, at the same moment.
+- They are one house. Whoever raises the flag of the one's letter box raises the other's; whoever tries the one's front door is
+  heard knocking at the other's.
+- The one has rooms, and its back door stands open. Its front door is locked from inside: turn the latch, and the other's
+  front door opens too. Behind that one lies the next place.
+- Other pairs only look alike. In each something differs (a window, the chimney, the porch's rail, a light, the colour of the
+  door), and their flags do not follow each other.
+- A save keeps the latch and the flags. The way out leads on: for now back to Level 0.
+
+### Shapes and collision: tested here
+
+- 8.9 million triangles over the whole map, at most 28,096 in one chunk, at most 336 collision boxes in one.
+- A chunk takes 1.6 ms to build at the median and 12 ms at most (this container's CPU).
+- What stops the player outdoors can be seen there: of 4,000 looks at a fence, hedge or house wall 47 found nothing drawn at that
+  very spot (between two boards, past the rounded corner of a hedge). Rooms are closed all round.
+- The two halves of the one house have the same shapes and colours to the last corner (1,076 corners compared); false pairs
+  differ.
+
+### The game layer: not compiled
+
+First to look at: the mist (`AExponentialHeightFog`, spawned by the level; how far one can see and how bright the sky is), the
+cut-out leaves (`M_YRCrown`), puddles on the road (`MI_YRAsphalt` from Level 1's concrete master), the lit windows (`MI_YRPanes`),
+whether letter box flags swing the right way, and the two front doors. `yr_setup.run()` has to be run once more after building.
+In-engine test: `YellowRooms.Suburb.FrontDoors`. Pictures: `Docs/preview/level6-views.jpg` (the small path tracer, not Unreal).
+
+Everything within 56 m is kept built here, because one sees over fences and between houses: some 40 chunks and 300,000
+triangles, more than any level before, and street lamps throw long shadows. On an integrated GPU this may well be the
+slowest level so far; nobody has measured it. `SightM` in `UYRSuburbLevel::Take` and *Lighting (Level 6)* are the first things
+to turn down.
+
 ## GPU cost (integrated GPU laptop)
 
 Measured by the user with `stat unit`, before the changes below: GPU 104-120 ms (about 9 fps) at default
@@ -624,7 +677,7 @@ the look.
 
 ## Not in this milestone
 
-- The way from Level 0 to Level 1; levels after Level 5.
+- The way from Level 0 to Level 1; levels after Level 6.
 - Levels 0 and 1 at the size of the later ones (500 x 500 m).
 - Menus.
 - Packaging.

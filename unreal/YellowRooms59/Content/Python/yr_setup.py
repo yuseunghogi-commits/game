@@ -16,6 +16,7 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Audio/S_YRInn*         Level 3: the waltz, the house at night, and what is put right in it
     Audio/S_YRSchool*      Level 4: its corridors, far-off children, a reed organ, the clock, the bell, the shutters
     Audio/S_YRMall*        Level 5: the music, the air, the ruin, the turn of an age, the handles, the bolts, the gate
+    Audio/S_YRNightLoop, S_YRMusicBox, S_YRBoxFlag, S_YRDoorRattle, S_YRDoorKnock, S_YRHouseLatch, S_YRHouseDoor   Level 6
     Materials/M_YRSurface  master: BaseTex * Tint * vertex colour * macro variation (UV1)
     Materials/M_YRLens     master: lens texture, emissive scaled by vertex colour red and
                            per-instance custom data 0 (brightness, driven at runtime)
@@ -31,8 +32,8 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Materials/M_YRChalk, M_YRChalkSun  masters, Level 4: strokes of chalk and crayon, cut out
     Materials/M_YRPane     master, Level 4: a window's glass, or the sky over a yard
     Materials/M_YRMoss     master, Level 5: moss, cut out where the texture's fourth channel and vertex alpha say it has grown
-    Materials/M_YRLeaf     master, Level 5: cut-out plants
-    Materials/M_YRLit      master, Level 5: signs and shop windows; vertex alpha is how brightly they are lit from inside
+    Materials/M_YRLeaf     master, Level 5: cut-out plants; M_YRCrown the same for Level 6's trees, hedges and wire
+    Materials/M_YRLit      master, Level 5: signs and shop windows (Level 6: windows of houses, street signs); vertex alpha is how brightly they are lit from inside
     Materials/MI_YR<Surface>Sun  their instances, one per yr::mesh::Sunlit surface
     Materials/MI_YR<Surface> one instance per yr::mesh::Surface (names must match the C++)
 
@@ -93,7 +94,10 @@ def import_textures():
                        ("T_YRChalk", False), ("T_YRWindowHaze", True),
                        # Level 5
                        ("T_YRTerrazzo", True), ("T_YRPanels", True), ("T_YRMoss", True), ("T_YRFoliage", True), ("T_YRGoods", True),
-                       ("T_YRDisplays", True), ("T_YRSigns", True), ("T_YRInlays", False), ("T_YRPosters", True), ("T_YRWater", True)):
+                       ("T_YRDisplays", True), ("T_YRSigns", True), ("T_YRInlays", False), ("T_YRPosters", True), ("T_YRWater", True),
+                       # Level 6
+                       ("T_YRSiding", True), ("T_YRShingle", True), ("T_YRAsphalt", True), ("T_YRPaving", True), ("T_YRLawn", True),
+                       ("T_YRHedge", True), ("T_YRCrown", True), ("T_YRPanes", True), ("T_YRWaysigns", True)):
         t = import_file(name + ".png", ROOT + "/Textures")
         t.set_editor_property("srgb", srgb)
         t.set_editor_property("compression_settings",
@@ -109,7 +113,8 @@ def import_sounds():
     for name in ("S_YRHumLoop.wav", "S_YRGarageLoop.wav", "S_YRPipeLoop.wav", "S_YRMagnetLoop.wav",
                  "S_YRInnLoop.wav", "S_YRInnWaltz.wav",
                  "S_YRSchoolLoop.wav", "S_YRSchoolChildren.wav", "S_YRSchoolOrgan.wav",
-                 "S_YRMallMusic.wav", "S_YRMallLoop.wav", "S_YRMallRuin.wav"):
+                 "S_YRMallMusic.wav", "S_YRMallLoop.wav", "S_YRMallRuin.wav",
+                 "S_YRNightLoop.wav", "S_YRMusicBox.wav"):
         loop = import_file(name, ROOT + "/Audio")
         loop.set_editor_property("looping", True)
         EAL.save_loaded_asset(loop)
@@ -117,7 +122,8 @@ def import_sounds():
                  "S_YRPipeKnock.wav", "S_YRTubeTurn.wav", "S_YRIronDoor.wav",
                  "S_YRInnTidy.wav", "S_YRInnSwitch.wav", "S_YRInnLever.wav", "S_YRInnBolt.wav",
                  "S_YRSchoolBell.wav", "S_YRSchoolStrike.wav", "S_YRSchoolWheel.wav", "S_YRSchoolDoors.wav",
-                 "S_YRMallTurn.wav", "S_YRMallHandle.wav", "S_YRMallStuck.wav", "S_YRMallBolt.wav", "S_YRMallGate.wav"):
+                 "S_YRMallTurn.wav", "S_YRMallHandle.wav", "S_YRMallStuck.wav", "S_YRMallBolt.wav", "S_YRMallGate.wav",
+                 "S_YRBoxFlag.wav", "S_YRDoorRattle.wav", "S_YRDoorKnock.wav", "S_YRHouseLatch.wav", "S_YRHouseDoor.wav"):
         import_file(name, ROOT + "/Audio")
 
 
@@ -650,6 +656,18 @@ def run():
     instance("MI_YRSignBox", lit, {"BaseTex": tex["T_YRSigns"]}, {"Luminance": 260.0, "Roughness": 0.34})
     instance("MI_YRDisplay", lit, {"BaseTex": tex["T_YRDisplays"]}, {"Luminance": 190.0, "Roughness": 0.12})
     instance("MI_YRInlay", chalk, {"MarkTex": tex["T_YRInlays"]}, {"Roughness": 0.3, "Specular": 0.6})
+    # Level 6: a wet night out of doors
+    for name, base, rough, spec, macro, broad in (("Siding", "T_YRSiding", 0.62, 0.36, 0.08, 0.18), ("Shingle", "T_YRShingle", 0.92, 0.25, 0.06, 0.22),
+                                                  ("Lawn", "T_YRLawn", 0.90, 0.20, 0.20, 0.40), ("Hedge", "T_YRHedge", 0.72, 0.25, 0.16, 0.26),
+                                                  ("Asphalt", "T_YRAsphalt", 0.70, 0.36, 0.16, 0.24), ("Paving", "T_YRPaving", 0.82, 0.30, 0.10, 0.20)):
+        # nothing here is painted concrete, so none of it wears off; only what is laid flat outdoors has puddles
+        flat = name in ("Asphalt", "Paving")
+        instance("MI_YR" + name, concrete, {"BaseTex": tex[base]},
+                 {"MacroAmount": macro, "Broad": broad, "PaintLine": -10.0, "Roughness": rough, "Specular": spec,
+                  "DampTone": 0.55 if flat else 1.0, "Puddles": 1.0 if flat else 0.0})
+    instance("MI_YRCrown", build_cutout_master("M_YRCrown", tex["T_YRCrown"], tex["T_YRMacro"], False), None, {"MacroAmount": 0.15, "Roughness": 0.66, "Specular": 0.25})
+    instance("MI_YRPanes", lit, {"BaseTex": tex["T_YRPanes"]}, {"Luminance": 70.0, "Roughness": 0.10})
+    instance("MI_YRWaysign", lit, {"BaseTex": tex["T_YRWaysigns"]}, {"Luminance": 60.0, "Roughness": 0.45})
     log("done: textures, sounds and materials under " + ROOT)
 
 

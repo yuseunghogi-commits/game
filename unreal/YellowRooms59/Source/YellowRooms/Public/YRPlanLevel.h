@@ -5,7 +5,7 @@
 //   yr::plan::LampField, yr::AssignLights -----------> AYRLightRig (the lamps that matter)
 //
 // What is particular to one level (its shapes, its way out, what can be changed in it) is in a
-// class of its own: UYRPipeLevel, UYRHotelLevel, UYRSchoolLevel, UYRMallLevel. YRPlanKinds() lists them in the order they are played.
+// class of its own: UYRPipeLevel, UYRHotelLevel, UYRSchoolLevel, UYRMallLevel, UYRSuburbLevel. YRPlanKinds() lists them in the order they are played.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -19,6 +19,7 @@
 #include "Mesh/YRPlanMesh.h"
 #include "YRPlanLevel.generated.h"
 
+class AExponentialHeightFog;
 class AYRLightRig;
 class UAudioComponent;
 class UProceduralMeshComponent;
@@ -85,6 +86,10 @@ struct FYRPlanLook
 	float HumVolume = 0.12f, RoomVolume = 0.7f;
 	float WhiteTemp = 6500.f;   // the camera's
 	double SightM = 40.0;
+	bool bOpenAir = false;      // under the sky: what lies within sight is all kept built, for it is seen over the walls
+	float MistPerM = 0.f;       // how fast things are lost in the mist (share per metre, at the ground); 0 for none
+	float MistHalfM = 10.f;     // it is half as thick this much higher up
+	FLinearColor Mist = FLinearColor::Black; // how bright it is by itself (cd/m2)
 	double DropM = 0.03;        // the light hangs this far below the middle of its lamp
 	FVector2D SourceCm = FVector2D(116.0, 8.0);
 	FLinearColor Cold = FLinearColor::White, Warm = FLinearColor::White, Floor = FLinearColor::White, Ambient = FLinearColor::White;
@@ -165,6 +170,8 @@ protected:
 	virtual FVector2D LampSize(int32 Lamp) const { return Style.SourceCm; }
 	/** The colour of its light. */
 	virtual FLinearColor LampColour(int32 Lamp) const { return Map->lamps[static_cast<size_t>(Lamp)].warm ? Style.Warm : Style.Cold; }
+	/** Its light goes over the walls round it: it counts wherever it is within sight. */
+	virtual bool GoesOver(int32 Lamp) const { return false; }
 	/** What is heard of a lamp close by that comes on again; none for null. */
 	virtual USoundBase* StrikeSound() const;
 	/** What is heard now and then somewhere about. */
@@ -195,6 +202,7 @@ private:
 	void UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds);
 
 	UPROPERTY() TObjectPtr<AActor> Ground;
+	UPROPERTY() TObjectPtr<AExponentialHeightFog> Mist;
 	UPROPERTY() TMap<int32, TObjectPtr<AYRPlanChunk>> Chunks;
 	UPROPERTY() TArray<TObjectPtr<AYRPlanChunk>> Pool;
 	/** Chunks to have, the most urgent first; worked out again when the player has moved a metre. */

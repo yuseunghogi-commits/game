@@ -98,14 +98,13 @@ Poly Cut(const Poly& p, P2 a, P2 e, int keep) {
   }
   return out;
 }
-struct Bounds { double x0 = 1e18, z0 = 1e18, x1 = -1e18, z1 = -1e18; };
-Bounds BoundsOf(const Poly& p) {
+} // namespace
+Plan::Bounds Plan::BoundsOf(const Poly& p) {
   Bounds b;
   for (P2 q : p) { b.x0 = std::min(b.x0, q.x); b.x1 = std::max(b.x1, q.x); b.z0 = std::min(b.z0, q.z); b.z1 = std::max(b.z1, q.z); }
   return b;
 }
-bool Apart(const Bounds& a, const Bounds& b) { return a.x1 < b.x0 || b.x1 < a.x0 || a.z1 < b.z0 || b.z1 < a.z0; }
-} // namespace
+bool Plan::Apart(const Bounds& a, const Bounds& b) { return a.x1 < b.x0 || b.x1 < a.x0 || a.z1 < b.z0 || b.z1 < a.z0; }
 
 Poly LeftOf(const Poly& p, P2 at, P2 dir) { return Cut(p, at, dir, 1); }
 
@@ -158,19 +157,46 @@ template <class Fn> void Cells(double x0, double z0, double x1, double z1, doubl
 void Plan::Finish() {
   nx_ = static_cast<int>(std::ceil(w / kCell)) + 2;
   nz_ = static_cast<int>(std::ceil(d / kCell)) + 2;
-  cells_.assign(static_cast<size_t>(nx_) * nz_, {});
-  for (size_t k = 0; k < shapes.size(); ++k) {
+  // Most of it is often as it was the last time: only the walls near what has changed are worked out again.
+  std::vector<uint8_t> again;
+  bool same = cells_.size() == static_cast<size_t>(nx_) * nz_ && first_.size() == bounds_.size() + 1 && bounds_.size() <= shapes.size() && !bounds_.empty();
+  for (size_t k = 0; same && k < bounds_.size(); ++k) {
     const Bounds b = BoundsOf(shapes[k].p);
+    same = b.x0 == bounds_[k].x0 && b.x1 == bounds_[k].x1 && b.z0 == bounds_[k].z0 && b.z1 == bounds_[k].z1;
+  }
+  const size_t old = same ? bounds_.size() : 0;
+  if (!same) cells_.assign(static_cast<size_t>(nx_) * nz_, {});
+  bounds_.resize(shapes.size());
+  for (size_t k = old; k < shapes.size(); ++k) {
+    const Bounds b = bounds_[k] = BoundsOf(shapes[k].p);
     Cells(b.x0, b.z0, b.x1, b.z1, kCell, nx_, nz_, [&](int c) { cells_[static_cast<size_t>(c)].push_back(static_cast<int>(k)); });
   }
-  Walls();
+  high_.resize(shapes.size(), 0);
+  if (same) {
+    again.assign(shapes.size(), 0);
+    std::vector<int> near;
+    for (size_t k = 0; k < shapes.size(); ++k) {
+      if (k < old && high_[k] == (shapes[k].solid ? 0 : shapes[k].height)) continue;
+      const Bounds& b = bounds_[k];
+      Near(b.x0 - .02, b.z0 - .02, b.x1 + .02, b.z1 + .02, near);
+      again[k] = 1;
+      for (int o : near) again[static_cast<size_t>(o)] = 1;
+    }
+  }
+  for (size_t k = 0; k < shapes.size(); ++k) high_[k] = shapes[k].solid ? 0 : shapes[k].height;
+  Walls(again);
 }
 
 int Plan::TopAt(P2 q) const {
   const int c = CellAt(q.x, q.z);
   if (c < 0) return -1;
   const std::vector<int>& in = cells_[static_cast<size_t>(c)];
-  for (size_t k = in.size(); k-- > 0;) if (Inside(shapes[static_cast<size_t>(in[k])].p, q)) return in[k];
+  constexpr double kSlack = 1e-9;
+  for (size_t k = in.size(); k-- > 0;) {
+    const Bounds& b = bounds_[static_cast<size_t>(in[k])];
+    if (q.x < b.x0 - kSlack || q.x > b.x1 + kSlack || q.z < b.z0 - kSlack || q.z > b.z1 + kSlack) continue;
+    if (Inside(shapes[static_cast<size_t>(in[k])].p, q)) return in[k];
+  }
   return -1;
 }
 
@@ -195,18 +221,27 @@ std::vector<Poly> Plan::Showing(int shape) const {
   return parts;
 }
 
-void Plan::Walls() {
+void Plan::Walls(const std::vector<uint8_t>& again) {
   // Where two parts of the map meet, the line between them is a side of the later shape. So each side of each
   // shape is split wherever another shape's side crosses it, and a piece is a wall when this shape is the later
   // of the two found just left and just right of it and their ceilings (none: solid) differ.
+  const std::vector<Side> had = std::move(sides);
+  const std::vector<size_t> was = std::move(first_);
   sides.clear();
+  sides.reserve(had.size());
+  first_.assign(shapes.size() + 1, 0);
   std::vector<int> near;
   std::vector<double> at;
   constexpr double kOff = 1e-3;
-  auto high = [&](int k) { return k >= 0 && !shapes[static_cast<size_t>(k)].solid ? shapes[static_cast<size_t>(k)].height : 0.0; };
+  auto high = [&](int k) { return k >= 0 ? high_[static_cast<size_t>(k)] : 0.0; };
   for (size_t s = 0; s < shapes.size(); ++s) {
+    first_[s] = sides.size();
+    if (!again.empty() && !again[s]) {
+      sides.insert(sides.end(), had.begin() + static_cast<std::ptrdiff_t>(was[s]), had.begin() + static_cast<std::ptrdiff_t>(was[s + 1]));
+      continue;
+    }
     const Poly& p = shapes[s].p;
-    const Bounds b = BoundsOf(p);
+    const Bounds& b = bounds_[s];
     Near(b.x0 - 0.01, b.z0 - 0.01, b.x1 + 0.01, b.z1 + 0.01, near);
     for (size_t k = 0; k < p.size(); ++k) {
       const P2 a = p[k], e = p[(k + 1) % p.size()] - a, u = Unit(e), n = Left(u);
@@ -255,6 +290,7 @@ void Plan::Walls() {
       }
     }
   }
+  first_[shapes.size()] = sides.size();
   sideCells_.assign(cells_.size(), {});
   for (size_t k = 0; k < sides.size(); ++k) {
     const Side& s = sides[k];

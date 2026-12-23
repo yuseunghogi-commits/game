@@ -302,6 +302,15 @@ const char* SurfaceName(Surface s) {
     case Surface::Inlay: return "Inlay";
     case Surface::Poster: return "Poster";
     case Surface::Water: return "Water";
+    case Surface::Siding: return "Siding";
+    case Surface::Shingle: return "Shingle";
+    case Surface::Asphalt: return "Asphalt";
+    case Surface::Paving: return "Paving";
+    case Surface::Lawn: return "Lawn";
+    case Surface::Hedge: return "Hedge";
+    case Surface::Crown: return "Crown";
+    case Surface::Panes: return "Panes";
+    case Surface::Waysign: return "Waysign";
     default: return "?";
   }
 }
@@ -331,6 +340,9 @@ double RepeatMetres(Surface s) {
     case Surface::Books: return 1.2;
     case Surface::Ground: return 2.4;
     case Surface::Terrazzo: case Surface::Panels: case Surface::Moss: case Surface::Goods: return 1.2;
+    case Surface::Siding: case Surface::Shingle: case Surface::Paving: case Surface::Hedge: return 1.2;
+    case Surface::Asphalt: return 2.4;
+    case Surface::Lawn: return 1.6;
     default: return 1.0;
   }
 }
@@ -353,6 +365,14 @@ bool Used(Surface s, Layout layout) {
         case Surface::WovenCarpet: case Surface::Panelling: case Surface::Parquet: case Surface::Wood: case Surface::Plaster: case Surface::Tile: case Surface::Cloth: case Surface::Gloss:
         case Surface::ShadeGlass: case Surface::FloorTile: case Surface::Louvre: case Surface::Books: case Surface::Ground: case Surface::WindowGlass: return true;
         default: return s >= Surface::Terrazzo && s <= Surface::Water;
+      }
+    case Layout::Suburb:
+      switch (s) {
+        case Surface::ConcreteWall: case Surface::Metal: case Surface::Timber: case Surface::TubeLens: case Surface::CarPaint: case Surface::CarGlass: case Surface::CarTrim: case Surface::Stain:
+        case Surface::KeyGlow: case Surface::BrickWall: case Surface::BellPaper: case Surface::WovenCarpet: case Surface::Panelling: case Surface::Parquet: case Surface::Picture: case Surface::Wood:
+        case Surface::Plaster: case Surface::Tile: case Surface::Cloth: case Surface::Gloss: case Surface::ShadeGlass: case Surface::Plate: case Surface::FloorTile: case Surface::Books:
+        case Surface::Ground: case Surface::Foliage: return true;
+        default: return s >= Surface::Siding && s <= Surface::Waysign;
       }
     default: break;
   }

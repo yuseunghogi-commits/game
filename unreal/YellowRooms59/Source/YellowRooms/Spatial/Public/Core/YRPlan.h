@@ -159,9 +159,15 @@ private:
   static constexpr double kCell = 4.0;
   int nx_ = 0, nz_ = 0;
   std::vector<std::vector<int>> cells_, sideCells_; // ascending
+  struct Bounds { double x0 = 1e18, z0 = 1e18, x1 = -1e18, z1 = -1e18; };
+  std::vector<Bounds> bounds_; // by shape
+  std::vector<double> high_;   // by shape, as the walls were worked out for: 0 for solid
+  std::vector<size_t> first_;  // by shape: where its walls begin in `sides`
+  static Bounds BoundsOf(const Poly& p);
+  static bool Apart(const Bounds& a, const Bounds& b);
   std::vector<int> chunkOf_;
   int CellAt(double x, double z) const;
-  void Walls();
+  void Walls(const std::vector<uint8_t>& again);
 };
 
 } // namespace plan

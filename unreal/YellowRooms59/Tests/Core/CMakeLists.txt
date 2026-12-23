@@ -13,6 +13,8 @@
 #   ./build/core/yr_level4_mesh_tests # Level 4: meshes and collision
 #   ./build/core/yr_level5_tests # Level 5: the mall's layout, its ages, the handles and the way out
 #   ./build/core/yr_level5_mesh_tests # Level 5: meshes and collision in every age
+#   ./build/core/yr_level6_tests # Level 6: the estate's layout, its signs, the two houses that are one and the way out
+#   ./build/core/yr_level6_mesh_tests # Level 6: meshes and collision, flags and front doors
 cmake_minimum_required(VERSION 3.16)
 project(YRCoreTests CXX)
 set(CMAKE_CXX_STANDARD 17)
@@ -51,16 +53,20 @@ add_executable(yr_level4_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level4Tests.cpp)
 target_link_libraries(yr_level4_tests PRIVATE yr_core)
 add_executable(yr_level5_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level5Tests.cpp)
 target_link_libraries(yr_level5_tests PRIVATE yr_core)
+add_executable(yr_level6_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level6Tests.cpp)
+target_link_libraries(yr_level6_tests PRIVATE yr_core)
 add_executable(yr_level3_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level3MeshTests.cpp)
 target_link_libraries(yr_level3_mesh_tests PRIVATE yr_mesh)
 add_executable(yr_level4_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level4MeshTests.cpp)
 target_link_libraries(yr_level4_mesh_tests PRIVATE yr_mesh)
 add_executable(yr_level5_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level5MeshTests.cpp)
 target_link_libraries(yr_level5_mesh_tests PRIVATE yr_mesh)
+add_executable(yr_level6_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level6MeshTests.cpp)
+target_link_libraries(yr_level6_mesh_tests PRIVATE yr_mesh)
 
 foreach(t yr_core yr_mesh yr_core_tests yr_mesh_tests yr_level_tests yr_level1_tests yr_level1_mesh_tests yr_level2_tests yr_level2_mesh_tests
         yr_level3_tests yr_level3_mesh_tests yr_level4_tests yr_level4_mesh_tests
-        yr_level5_tests yr_level5_mesh_tests)
+        yr_level5_tests yr_level5_mesh_tests yr_level6_tests yr_level6_mesh_tests)
   if(MSVC)
     target_compile_options(${t} PRIVATE /W4 /WX /EHs-c-)
   else()

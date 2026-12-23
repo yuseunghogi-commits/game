@@ -48,12 +48,17 @@ void Fitter::Hold(const Poly& p) { FootBins(p, [&](size_t b) { feet_[b].push_bac
 
 bool Fitter::Stands(const Poly& p, int shape) const {
   const P2 c = (p[0] + p[2]) * .5;
+  const auto Same = [&](P2 q) {
+    const int s = M.FloorAt(q);
+    return s == shape || (s >= 0 && together && together(M.shapes[static_cast<size_t>(s)].kind) && together(M.shapes[static_cast<size_t>(shape)].kind));
+  };
+  const double step = together && together(M.shapes[static_cast<size_t>(shape)].kind) ? .05 : .35; // a fence is thin
   for (size_t k = 0; k < p.size(); ++k) {
     const P2 a = p[k] + (c - p[k]) * .006, b = p[(k + 1) % p.size()] + (c - p[(k + 1) % p.size()]) * .006;
-    const int n = std::max(1, static_cast<int>(plan::Length(b - a) / .35));
-    for (int i = 0; i < n; ++i) if (M.FloorAt(a + (b - a) * (static_cast<double>(i) / n)) != shape) return false;
+    const int n = std::max(1, static_cast<int>(plan::Length(b - a) / step));
+    for (int i = 0; i < n; ++i) if (!Same(a + (b - a) * (static_cast<double>(i) / n))) return false;
   }
-  if (M.FloorAt(c) != shape) return false;
+  if (!Same(c)) return false;
   bool hit = false;
   FootBins(p, [&](size_t b) { for (const Poly& o : feet_[b]) hit = hit || plan::Meet(p, o); });
   return !hit;
@@ -100,36 +105,69 @@ bool Fitter::ClearWays(std::vector<P2> need, size_t must, int flatKind) {
   for (const Gap& g : K.gaps) { need.push_back(g.a - g.n * .6); need.push_back(g.b + g.n * .6); }
   for (const plan::Fold& f : M.folds) for (double e : {-1.0, 1.0}) need.push_back(plan::FromFold(f, {e * (.4 - plan::kFoldMouth), -plan::kFoldPitch * e}));
   const std::vector<uint8_t> bare = K.Passable();
+  std::vector<int> part, todo;
+  struct Extent { int i0, i1, j0, j1; };
+  std::vector<Extent> extent; // by part, in cells
+  int parts = 0;
+  const auto Flood = [&](const std::vector<uint8_t>& can, int from) { // a run of a row at a time
+    const int id = parts++;
+    Extent x{K.nx, -1, K.nz, -1};
+    const auto Free = [&](int c) { return can[static_cast<size_t>(c)] && part[static_cast<size_t>(c)] < 0; };
+    todo.assign(1, from);
+    while (!todo.empty()) {
+      int a = todo.back();
+      todo.pop_back();
+      if (!Free(a)) continue;
+      int b = a;
+      while (Free(a - 1)) --a;
+      while (Free(b + 1)) ++b;
+      for (int c = a; c <= b; ++c) part[static_cast<size_t>(c)] = id;
+      const int j = a / K.nx;
+      x = {std::min(x.i0, a - j * K.nx), std::max(x.i1, b - j * K.nx), std::min(x.j0, j), std::max(x.j1, j)};
+      for (int row : {-K.nx, K.nx}) for (int c = a; c <= b; ++c) if (Free(c + row) && (c == b || !Free(c + row + 1))) todo.push_back(c + row);
+    }
+    extent.resize(static_cast<size_t>(id));
+    extent.push_back(x);
+  };
+  // whether a round of that size about a thing may reach any part but the first
+  const auto NearOther = [&](const plan::Prop& p, double grow) {
+    const double reach = std::hypot(p.w, p.d) / 2 + 2 * grow + kCell;
+    const int i0 = static_cast<int>((p.x - reach) / kCell), i1 = static_cast<int>((p.x + reach) / kCell) + 1, j0 = static_cast<int>((p.z - reach) / kCell), j1 = static_cast<int>((p.z + reach) / kCell) + 1;
+    for (size_t k = 1; k < extent.size(); ++k) if (i0 <= extent[k].i1 && i1 >= extent[k].i0 && j0 <= extent[k].j1 && j1 >= extent[k].j0) return true;
+    return false;
+  };
   { // a doorway too tight for a body is no loss
-    const std::vector<float> d = K.Walk(need[0], bare, 6000);
+    part.assign(bare.size(), -1);
+    const int from = K.NearCell(need[0], bare);
+    if (from < 0) return false;
+    Flood(bare, from);
     size_t kept = 0;
-    for (size_t k = 0; k < need.size(); ++k) { const int c = K.NearCell(need[k], bare); if (k < must || (c >= 0 && d[static_cast<size_t>(c)] < 1e8f)) need[kept++] = need[k]; }
+    for (size_t k = 0; k < need.size(); ++k) { const int c = K.NearCell(need[k], bare); if (k < must || (c >= 0 && part[static_cast<size_t>(c)] == 0)) need[kept++] = need[k]; }
     need.resize(kept);
   }
+  // how many things stand on each cell, and where a foot fits between them
+  std::vector<uint8_t> on(bare.size(), 0), can = bare;
+  const auto Stand = [&](const plan::Prop& p, int by) {
+    if (p.kind == flatKind) return;
+    K.Over(p.Foot(kFit), [&](int c) {
+      uint8_t& n = on[static_cast<size_t>(c)];
+      n = static_cast<uint8_t>(n + by);
+      can[static_cast<size_t>(c)] = bare[static_cast<size_t>(c)] && !n;
+    });
+  };
+  for (const plan::Prop& p : M.props) Stand(p, 1);
   size_t before = M.props.size() + 1;
   for (int round = 0; round < 60; ++round) {
     const bool stuck = M.props.size() == before; // nothing stood between two parts the last time
     before = M.props.size();
-    std::vector<uint8_t> can = bare;
-    for (const plan::Prop& p : M.props) if (p.kind != flatKind) K.Over(p.Foot(kFit), [&](int c) { can[static_cast<size_t>(c)] = 0; });
     // which parts there are now
-    std::vector<int> part(can.size(), -1), todo;
-    int parts = 0;
-    const auto Flood = [&](int from) {
-      const int id = parts++;
-      part[static_cast<size_t>(from)] = id;
-      todo.assign(1, from);
-      while (!todo.empty()) {
-        const int c = todo.back();
-        todo.pop_back();
-        for (int o : {c - 1, c + 1, c - K.nx, c + K.nx}) if (can[static_cast<size_t>(o)] && part[static_cast<size_t>(o)] < 0) { part[static_cast<size_t>(o)] = id; todo.push_back(o); }
-      }
-    };
+    part.assign(can.size(), -1);
+    parts = 0;
     bool all = true;
     std::vector<uint8_t> empty(M.shapes.size(), 0), here(M.shapes.size(), 0), beyond(M.shapes.size(), 0);
     for (size_t k = 0; k < need.size(); ++k) {
       const int c = K.NearCell(need[k], can), o = K.Open(need[k]);
-      if (c >= 0 && part[static_cast<size_t>(c)] < 0) Flood(c);
+      if (c >= 0 && part[static_cast<size_t>(c)] < 0) Flood(can, c);
       const bool in = c >= 0 && part[static_cast<size_t>(c)] == 0;
       all = all && in;
       if (o < 0) continue;
@@ -143,14 +181,52 @@ bool Fitter::ClearWays(std::vector<P2> need, size_t must, int flatKind) {
       for (size_t k = 0; k < empty.size(); ++k) if (here[k] && beyond[k]) { empty[k] = 1; any = true; }
       if (!any) for (size_t k = 0; k < empty.size(); ++k) if (beyond[k]) empty[k] = 1;
     }
-    std::vector<plan::Prop> keep;
+    std::vector<plan::Prop> keep, gone;
     for (const plan::Prop& p : M.props) {
-      if (p.kind != flatKind && empty[static_cast<size_t>(p.shape)]) continue;
+      if (p.kind != flatKind && empty[static_cast<size_t>(p.shape)]) { gone.push_back(p); continue; }
       bool one = false, other = false;
-      if (p.kind != flatKind) K.Over(p.Foot(.9 + .15 * std::min(round, 5)), [&](int c) { const int q = part[static_cast<size_t>(c)]; if (q == 0) one = true; else if (q > 0) other = true; });
-      if (!(one && other)) keep.push_back(p);
+      const double grow = .9 + .15 * std::min(round, 5);
+      if (p.kind != flatKind && NearOther(p, grow)) K.Over(p.Foot(grow), [&](int c) { const int q = part[static_cast<size_t>(c)]; if (q == 0) one = true; else if (q > 0) other = true; });
+      (one && other ? gone : keep).push_back(p);
     }
-    if (stuck && keep.size() == M.props.size()) return false;
+    if (stuck && keep.size() == M.props.size()) {
+      // What is in the way stands where none of the points is: the way with the least in it, from every point that
+      // is cut off to the part that counts, and whatever stands on that way goes.
+      std::vector<uint8_t> path(can.size(), 0), done(parts > 0 ? static_cast<size_t>(parts) : 1, 0);
+      std::vector<int> came(can.size(), -1);
+      for (P2 q : need) {
+        const int s = K.NearCell(q, bare);
+        if (s < 0) return false;
+        const int own = part[static_cast<size_t>(s)];
+        if (own == 0 || path[static_cast<size_t>(s)] || (own > 0 && done[static_cast<size_t>(own)])) continue;
+        if (own > 0) done[static_cast<size_t>(own)] = 1;
+        std::vector<int> now{s}, next, seen{s};
+        came[static_cast<size_t>(s)] = s;
+        int end = -1;
+        while (end < 0 && !(now.empty() && next.empty())) {
+          if (now.empty()) now.swap(next);
+          const int c = now.back();
+          now.pop_back();
+          if (part[static_cast<size_t>(c)] == 0) { end = c; break; }
+          for (int o : {c - 1, c + 1, c - K.nx, c + K.nx}) {
+            if (!bare[static_cast<size_t>(o)] || came[static_cast<size_t>(o)] >= 0) continue;
+            came[static_cast<size_t>(o)] = c;
+            seen.push_back(o);
+            (can[static_cast<size_t>(o)] ? now : next).push_back(o);
+          }
+        }
+        for (int c = end; c >= 0; c = came[static_cast<size_t>(c)]) { path[static_cast<size_t>(c)] = 1; if (c == s) break; }
+        for (int c : seen) came[static_cast<size_t>(c)] = -1;
+      }
+      keep.clear();
+      for (const plan::Prop& p : M.props) {
+        bool hit = false;
+        if (p.kind != flatKind) K.Over(p.Foot(kFit), [&](int c) { hit = hit || path[static_cast<size_t>(c)]; });
+        (hit ? gone : keep).push_back(p);
+      }
+      if (keep.size() == M.props.size()) return false;
+    }
+    for (const plan::Prop& p : gone) Stand(p, -1);
     M.props = keep;
   }
   return false;

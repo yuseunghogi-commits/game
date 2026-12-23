@@ -79,6 +79,7 @@ enum class Layout : uint8_t {
   Inn,        // Level 3: the same, an inn (YRHotel)
   School,     // Level 4: the same, a school (YRSchool)
   Mall,       // Level 5: the same, a shopping centre (YRMall)
+  Suburb,     // Level 6: the same, a housing estate at night (YRSuburb)
 };
 
 /**

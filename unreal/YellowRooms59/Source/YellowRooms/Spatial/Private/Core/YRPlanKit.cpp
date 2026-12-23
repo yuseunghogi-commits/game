@@ -226,33 +226,38 @@ void Kit::Folds(int count, int kind, int foldKind, double height, const std::fun
 
 // ------------------------------------------------------------------ joining up
 // A space is what a body can walk about in: two rooms with only a crack between them are two.
-void Kit::Label() {
+void Kit::Label(bool shut) {
   if (finished_ != M.shapes.size()) Finish();
-  const std::vector<uint8_t> can = Passable();
+  std::vector<uint8_t> can = Passable();
+  if (shut) for (const Gap& g : gaps) if (g.shut) Over(M.shapes[static_cast<size_t>(g.shape)].p, [&](int c) { can[static_cast<size_t>(c)] = 0; });
   spaceOf.assign(top.size(), -1);
   spaces.clear();
-  std::vector<int> roomOf(M.shapes.size(), -1), todo;
-  for (size_t k = 0; k < rooms.size(); ++k) roomOf[static_cast<size_t>(rooms[k].shape)] = static_cast<int>(k);
+  struct Brief { int kind, zone, room; bool solid; };
+  std::vector<Brief> brief(M.shapes.size()); // what is asked for of a shape, side by side
+  for (size_t k = 0; k < brief.size(); ++k) brief[k] = {M.shapes[k].kind, M.shapes[k].zone, -1, M.shapes[k].solid};
+  for (size_t k = 0; k < rooms.size(); ++k) brief[static_cast<size_t>(rooms[k].shape)].room = static_cast<int>(k);
+  const auto IsOpen = [&](int c) { const int s = top[static_cast<size_t>(c)]; return s >= 0 && !brief[static_cast<size_t>(s)].solid; };
   constexpr int kKinds = 32;
-  std::vector<int> count;
+  std::vector<int> count, todo;
   const int about[8] = {-1, 1, -nx, nx, -nx - 1, -nx + 1, nx - 1, nx + 1};
   for (size_t s = 0; s < top.size(); ++s) {
-    if (spaceOf[s] >= 0 || !can[s]) continue;
+    if (!can[s]) continue; // or already belongs to one
     const int id = static_cast<int>(spaces.size());
     count.assign(kKinds, 0);
     Space sp;
     todo.assign(1, static_cast<int>(s));
-    spaceOf[s] = id;
+    can[s] = 0;
     while (!todo.empty()) {
       const int c = todo.back();
       todo.pop_back();
+      spaceOf[static_cast<size_t>(c)] = id;
       ++sp.cells;
-      const plan::Shape& o = M.shapes[static_cast<size_t>(OpenCell(c))];
+      const Brief& o = brief[static_cast<size_t>(top[static_cast<size_t>(c)])];
       if (++count[static_cast<size_t>(o.kind & (kKinds - 1))] > (sp.kind < 0 ? 0 : count[static_cast<size_t>(sp.kind)])) { sp.kind = o.kind; sp.zone = o.zone; }
-      if (sp.room < 0) sp.room = roomOf[static_cast<size_t>(OpenCell(c))];
+      if (sp.room < 0) sp.room = o.room;
       for (int q : {c - 1, c + 1, c - nx, c + nx}) { // passable cells keep clear of the edge of the map
-        if (!can[static_cast<size_t>(q)] || spaceOf[static_cast<size_t>(q)] >= 0) continue;
-        spaceOf[static_cast<size_t>(q)] = id;
+        if (!can[static_cast<size_t>(q)]) continue;
+        can[static_cast<size_t>(q)] = 0;
         todo.push_back(q);
       }
     }
@@ -260,10 +265,12 @@ void Kit::Label() {
   }
   // the floor along the walls goes with what is beside it
   std::vector<std::pair<int, int>> add;
+  std::vector<int> bare;
+  for (int c = nx + 1; c + nx + 1 < static_cast<int>(top.size()); ++c) if (spaceOf[static_cast<size_t>(c)] < 0 && IsOpen(c)) bare.push_back(c);
   for (int ring = 0; ring < 3; ++ring) {
     add.clear();
-    for (int c = nx + 1; c + nx + 1 < static_cast<int>(top.size()); ++c) {
-      if (spaceOf[static_cast<size_t>(c)] >= 0 || OpenCell(c) < 0) continue;
+    for (int c : bare) {
+      if (spaceOf[static_cast<size_t>(c)] >= 0) continue;
       for (int k : about) if (const int o = spaceOf[static_cast<size_t>(c + k)]; o >= 0) { add.push_back({c, o}); break; }
     }
     for (const auto& e : add) spaceOf[static_cast<size_t>(e.first)] = e.second;
@@ -277,7 +284,7 @@ void Kit::Finish() {
 
 void Kit::Join(int doorKind, double doorHigh, const std::function<Rule(const Space&, const Space&, const Kit&)>& rule) {
   Finish(); // the walls as they stand without a doorway
-  Label();
+  Label(true);
   const auto SpaceAt = [&](P2 q) { const int c = CellOf(q); return c < 0 ? -1 : spaceOf[static_cast<size_t>(c)]; };
   // ground that must stay whole, by 8 m bins
   constexpr double kBin = 8;
@@ -396,7 +403,7 @@ void Kit::Join(int doorKind, double doorHigh, const std::function<Rule(const Spa
   const auto Largest = [&] { int b = 0; for (size_t k = 0; k < spaces.size(); ++k) if (spaces[k].cells > spaces[static_cast<size_t>(b)].cells) b = static_cast<int>(k); return b; };
   std::vector<Pair> spare = std::move(pairs); // the doorways that are not needed come last
   for (int round = 0; round < 3; ++round) {
-    Label();
+    Label(true);
     pairs.clear();
     index.clear();
     up.resize(spaces.size());
@@ -428,14 +435,14 @@ void Kit::Join(int doorKind, double doorHigh, const std::function<Rule(const Spa
     std::vector<std::pair<Poly, int>> fill;
     bool changed = false;
     for (size_t k = 0; k < mixed.size(); ++k) {
-      if (!mixed[k] || !good[k]) continue;
+      if (!mixed[k] || !good[k] || (stays && stays(M.shapes[k].kind))) continue;
       for (const Poly& p : M.Showing(static_cast<int>(k))) {
         bool in = false, out = false;
         Over(p, [&](int c) { (spaceOf[static_cast<size_t>(c)] == main ? in : out) = true; });
         if (out && !in) fill.push_back({p, M.shapes[k].zone});
       }
     }
-    for (size_t k = 0; k < good.size(); ++k) if (!good[k] && !M.shapes[k].solid) { M.shapes[k].solid = true; M.shapes[k].height = 0; changed = changed || mixed[k]; }
+    for (size_t k = 0; k < good.size(); ++k) if (!good[k] && !M.shapes[k].solid && !(stays && stays(M.shapes[k].kind))) { M.shapes[k].solid = true; M.shapes[k].height = 0; changed = changed || mixed[k]; }
     for (auto& f : fill) { Fill(std::move(f.first), f.second); changed = true; }
     if (changed) finished_ = 0; else break;
   }

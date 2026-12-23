@@ -27,6 +27,8 @@ public:
   const std::vector<int>& Walls(int shape) const { return walls_[static_cast<size_t>(shape)]; }
   /** Nothing may stand here from now on. */
   void Hold(const Poly& p);
+  /** Kinds that are one ground to stand on, whatever shapes they are laid in; none when it is not set. */
+  std::function<bool(int)> together;
   /** Does all of it lie on this shape's floor, clear of what is held? */
   bool Stands(const Poly& p, int shape) const;
   /** `flat`: it lies on the floor and takes no room. */

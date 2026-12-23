@@ -24,7 +24,10 @@ prototype (`src/yellowrooms/`) are unchanged.
 > likewise. Level 3's way out leads there.
 >
 > **Level 5**, Tansy Cross (some 520 x 340 m of shopping centre that is new, worn, left behind or in ruins), likewise. Level 4's
-> way out leads there; its own leads back to Level 0 for now.
+> way out leads there.
+>
+> **Level 6**, Fennel Rise (some 700 x 700 m of streets, gardens and houses on a misty night), likewise, and the first one
+> out of doors. Level 5's way out leads there; its own leads back to Level 0 for now.
 
 ## Layout
 
@@ -34,7 +37,7 @@ YellowRooms59/
   Source/
     YellowRooms/                  the one game module
       Spatial/                    spatial core, C++17, no Unreal types (copy of the 5.4 project's YRSpatial; what differs on purpose is listed in Tools/check_core_sync.sh)
-      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh and YRCarMesh (Level 1), YRPipeMesh (Level 2), YRHotelMesh (Level 3), YRSchoolMesh (Level 4), YRMallMesh (Level 5); YRPlanMeshParts is shared by the later ones
+      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh and YRCarMesh (Level 1), YRPipeMesh (Level 2), YRHotelMesh (Level 3), YRSchoolMesh (Level 4), YRMallMesh (Level 5), YRSuburbMesh (Level 6); YRPlanMeshParts is shared by the later ones
       Public/, Private/           the Unreal game layer (new, UE 5.9)
   Tests/Core/                     standalone CMake build: core tests (24, unchanged), mesher and level tests of every level, asset tests
   Tools/AssetGen/                 generator of the textures (PNG) and sounds (WAV), C++17
@@ -60,7 +63,7 @@ When `Content/SourceArt` or `yr_setup.py` changed, as with every new level, run 
 
 ## Walking the later levels
 
-Project Settings → Game → **Yellow Rooms** → World → **Start Level** = *Level 1* to *Level 5*, then Play. Set it back to
+Project Settings → Game → **Yellow Rooms** → World → **Start Level** = *Level 1* to *Level 6*, then Play. Set it back to
 *Level 0* the same way. F5 / F9 keep one save for all; loading it goes to the level it was made in.
 
 ## First build (Windows, UE 5.9.0)
@@ -100,7 +103,7 @@ calls that were most likely to have changed by 5.9.
 | Mouse | look |
 | Shift (hold) | run |
 | C or Left Ctrl | crouch (toggle) |
-| Left click or E | from close by: press the key of a keypad that is looked at; in Level 2, take a tunnel's lamp out of its holder or put it back; in Level 3, put a wall lamp out or light it, tilt or straighten a picture, pull the lever; in Level 4, turn one of the clock's two wheels; in Level 5, turn one of the two handles |
+| Left click or E | from close by: press the key of a keypad that is looked at; in Level 2, take a tunnel's lamp out of its holder or put it back; in Level 3, put a wall lamp out or light it, tilt or straighten a picture, pull the lever; in Level 4, turn one of the clock's two wheels; in Level 5, turn one of the two handles; in Level 6, raise or lower the flag of a letter box, try a front door, turn a latch |
 | Right click or Q | on a keypad, from close by: clear what was typed |
 | Esc or Tab | release / recapture the mouse (in the editor, Esc ends Play-In-Editor: use Tab) |
 | F3 | world statistics overlay |

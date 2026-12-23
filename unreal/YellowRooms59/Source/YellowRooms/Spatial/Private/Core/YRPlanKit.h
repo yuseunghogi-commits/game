@@ -43,7 +43,13 @@ struct Room { Lot lot; int kind = 0, zone = 0, shape = 0, within = -1; }; // `wi
 struct Way { P2 a, b; double w = 2; int kind = 0, zone = 0; };           // a corridor as it was laid
 
 /** A doorway: from the face at `a` through the wall to the face at `b`. */
-struct Gap { P2 a, b, n; double w = 1; int shape = -1, from = -1, to = -1; P2 Mid() const { return (a + b) * .5; } };
+struct Gap {
+  P2 a, b, n;
+  double w = 1;
+  int shape = -1, from = -1, to = -1;
+  bool shut = false; // laid by hand, and looked at as shut while all else is joined: a front door is no way from room to room
+  P2 Mid() const { return (a + b) * .5; }
+};
 
 /** A part one can walk about in without going through a doorway that is still to be cut. */
 struct Space { int kind = -1, zone = -1, room = -1, cells = 0; };
@@ -104,6 +110,8 @@ public:
   /** Folded passages that come out into corridors of `kind`, paired with others far away. */
   void Folds(int count, int kind, int foldKind, double height, const std::function<bool(const Poly&)>& free);
 
+  /** Kinds that stay as they are even where nobody can get to: ground under the open sky. */
+  std::function<bool(int)> stays;
   /** Cut doorways until everything that can be is one. What stays cut off is filled in. */
   void Join(int doorKind, double doorHigh, const std::function<Rule(const Space&, const Space&, const Kit&)>& rule);
   std::vector<int> spaceOf; // by cell; after Join there is one space that matters
@@ -120,7 +128,7 @@ public:
 private:
   size_t finished_ = 0; // how many shapes the walls were worked out from
   void Finish();
-  void Label();
+  void Label(bool shut = false); // `shut`: not through the doorways that are marked so
 };
 
 } // namespace kit

@@ -88,6 +88,16 @@ enum class Surface : uint8_t {
   Inlay,          // brass or paint let into the floor and nothing between it, 4 x 2 pictures
   Poster,         // twelve posters, 4 x 3
   Water,          // standing water, dark
+  // Level 6 and later; tinted by the vertex colour
+  Siding,         // painted boards of 0.15 m, one over the other
+  Shingle,        // roofs; v runs down the slope
+  Asphalt,        // wet; vertex colour alpha as ConcreteFloor
+  Paving,         // slabs of 0.6 m; alpha as well
+  Lawn,
+  Hedge,          // leaves close together
+  Crown,          // leaves on their twigs and nothing between them, both sides drawn: UV0 picks from a 2 x 2 sheet
+  Panes,          // a window as it is seen from outside, 4 x 2 pictures; vertex colour alpha = how lit
+  Waysign,        // the boards of signposts, 2 x 9; vertex colour alpha = how lit
   Count
 };
 constexpr int kSurfaces = static_cast<int>(Surface::Count);
@@ -148,6 +158,13 @@ constexpr int kInlayCols = 4, kInlayRows = 2;
 /** The four pictures in the floor of the way round come first, in the order of the ages. */
 constexpr int kInlayLeaf = 4, kInlayBolt = 5, kInlayStripe = 6, kInlayRing = 7;
 constexpr int kPosterCols = 4, kPosterRows = 3;
+/** Cells of the sheets of Level 6. */
+constexpr int kCrownCols = 2, kCrownRows = 2;
+constexpr int kCrownFull = 0, kCrownSparse = 1, kCrownFringe = 2, kCrownWire = 3; // the last one: netting, for fences
+constexpr int kPaneCols = 4, kPaneRows = 2;
+constexpr int kPaneBare = 7; // nothing drawn before it
+constexpr int kWayCols = 2, kWayRows = 9, kWayTwins = 16, kWaySwings = 17; // the names of the streets come first
+constexpr double kWayAspect = 4;
 
 /** An axis-aligned collision box (core frame, metres; y up). */
 struct Box { double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0; };
