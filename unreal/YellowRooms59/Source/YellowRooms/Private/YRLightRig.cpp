@@ -68,7 +68,7 @@ void AYRLightRig::SetShare(int32 K, float Share)
 	Apply(K);
 }
 
-void AYRLightRig::SetLight(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, float TurnDeg)
+void AYRLightRig::SetLight(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, float TurnDeg, bool bSideways)
 {
 	if (!Lights.IsValidIndex(K)) return;
 	URectLightComponent* L = Lights[K];
@@ -77,7 +77,7 @@ void AYRLightRig::SetLight(int32 K, bool bOn, const FVector& Where, float Radius
 	if (!bOn) { Apply(K); return; }
 	// a rect light emits along its +X: pitch -90 points it down. Its width (the long side) lies along
 	// local Y, which yaw 0 leaves on world Y (a quarter turn on from +X).
-	L->SetWorldLocationAndRotation(Where, FRotator(-90.f, TurnDeg - 90.f, 0.f));
+	L->SetWorldLocationAndRotation(Where, bSideways ? FRotator(0.f, TurnDeg, 0.f) : FRotator(-90.f, TurnDeg - 90.f, 0.f));
 	L->SetAttenuationRadius(RadiusCm);
 	L->SetLightColor(Colour);
 	Apply(K);

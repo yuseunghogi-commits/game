@@ -238,7 +238,7 @@ void HolePiece(Piece& p, const Rect& h) {
 
 } // namespace
 
-void Buffer::Clear() { pos.clear(); nrm.clear(); uv0.clear(); uv1.clear(); col.clear(); idx.clear(); }
+void Buffer::Clear() { pos.clear(); nrm.clear(); uv0.clear(); uv1.clear(); col.clear(); sun.clear(); idx.clear(); }
 
 bool Piece::Empty() const {
   for (const Buffer& b : surf) if (!b.Empty()) return false;
@@ -286,6 +286,12 @@ const char* SurfaceName(Surface s) {
     case Surface::Gloss: return "Gloss";
     case Surface::ShadeGlass: return "ShadeGlass";
     case Surface::Plate: return "Plate";
+    case Surface::FloorTile: return "FloorTile";
+    case Surface::Louvre: return "Louvre";
+    case Surface::Books: return "Books";
+    case Surface::Ground: return "Ground";
+    case Surface::Chalk: return "Chalk";
+    case Surface::WindowGlass: return "WindowGlass";
     default: return "?";
   }
 }
@@ -310,6 +316,10 @@ double RepeatMetres(Surface s) {
     case Surface::Plaster: return 2.0;
     case Surface::Tile: return 0.8;
     case Surface::Cloth: return 0.4;
+    case Surface::FloorTile: return 0.8;
+    case Surface::Louvre: return 0.5;
+    case Surface::Books: return 1.2;
+    case Surface::Ground: return 2.4;
     default: return 1.0;
   }
 }
@@ -319,7 +329,13 @@ bool Used(Surface s, Layout layout) {
   switch (layout) {
     case Layout::Partitions: return s < Surface::ConcreteFloor;
     case Layout::Bays: return s >= Surface::ConcreteFloor && s < Surface::PeelPaint;
-    case Layout::Inn: return s >= Surface::BellPaper || s == Surface::Metal || s == Surface::Timber || s == Surface::KeyGlow || s == Surface::TubeLens;
+    case Layout::Inn: return (s >= Surface::BellPaper && s <= Surface::Plate) || s == Surface::Metal || s == Surface::Timber || s == Surface::KeyGlow || s == Surface::TubeLens;
+    case Layout::School:
+      switch (s) {
+        case Surface::Timber: case Surface::TubeLens: case Surface::Stain: case Surface::Panelling: case Surface::Parquet: case Surface::Wood: case Surface::Plaster:
+        case Surface::Cloth: case Surface::Gloss: case Surface::ShadeGlass: case Surface::Plate: return true;
+        default: return s >= Surface::FloorTile && s <= Surface::WindowGlass;
+      }
     default: break;
   }
   switch (s) {
@@ -428,6 +444,24 @@ void NearUv(Buffer& b) {
       At(k, c) = static_cast<float>(At(k, c) - step * (c < 2 ? std::floor(mid) : std::floor(mid / step + .5)));
     }
   }
+}
+
+namespace { constexpr double kHeads[] = {2.55, 2.75, 3.55, 4.25, 5.25}; } // the heights windows end at (school::HeadOf)
+bool Sunlit(Surface s) {
+  switch (s) {
+    case Surface::Timber: case Surface::Panelling: case Surface::Parquet: case Surface::Wood: case Surface::Plaster: case Surface::Cloth: case Surface::Gloss: case Surface::Plate:
+    case Surface::FloorTile: case Surface::Louvre: case Surface::Books: case Surface::Ground: case Surface::Chalk: case Surface::WindowGlass: return true;
+    default: return false;
+  }
+}
+double SunCode(int count, double head) {
+  int k = 0;
+  for (int i = 1; i < 5; ++i) if (std::abs(kHeads[i] - head) < std::abs(kHeads[k] - head)) k = i;
+  return count + .1 * k + .05;
+}
+void SunDecode(double code, int& count, double& head) {
+  count = static_cast<int>(code);
+  head = kHeads[std::clamp(static_cast<int>((code - count) * 10), 0, 4)];
 }
 
 void EngineBox(const Box& b, double centre[3], double half[3]) {

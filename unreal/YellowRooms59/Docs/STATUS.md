@@ -28,6 +28,8 @@
 | Level 2: streaming, lights, lamps that come out, iron door, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 3: map, what is put right again, meshes, collision, textures, sounds | **verified here** (see "Level 3" below); not seen yet |
 | Level 3: streaming, lights, lamps, pictures, lever, bolt and door, music, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
+| Level 4: map, clock and way out, meshes, collision, textures, sounds, the sum that puts the sun on the walls | **verified here** (see "Level 4" below); not seen yet |
+| Level 4: streaming, windows as lamps, sunlit materials, clock, shutters, organ and children, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Way from Level 0 to Level 1 | not made (put off by the user) |
 | Save/load, sound playback, unlit section, automation tests | not seen yet |
 | Performance on an integrated GPU | **too slow**: see "GPU cost" below |
@@ -39,15 +41,17 @@ See `Docs/test-results.log`.
 | Suite | Tests | Checks | Failures |
 |---|---|---|---|
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
-| `yr_mesh_tests` (Level 0) | 15 | 14,377 | 0 |
+| `yr_mesh_tests` (Level 0) | 15 | 20,905 | 0 |
 | `yr_level_tests` (Level 0) | 8 | 455 | 0 |
 | `yr_level1_tests` (Level 1) | 12 | 80,549 | 0 |
-| `yr_level1_mesh_tests` (Level 1) | 20 | 64,450 | 0 |
+| `yr_level1_mesh_tests` (Level 1) | 20 | 97,282 | 0 |
 | `yr_level2_tests` (Level 2) | 13 | 126,394 | 0 |
-| `yr_level2_mesh_tests` (Level 2) | 9 | 64,211 | 0 |
+| `yr_level2_mesh_tests` (Level 2) | 9 | 77,354 | 0 |
 | `yr_level3_tests` (Level 3) | 17 | 175,637 | 0 |
-| `yr_level3_mesh_tests` (Level 3) | 12 | 12,550 | 0 |
-| `yr_asset_tests` | 12 | 756 | 0 |
+| `yr_level3_mesh_tests` (Level 3) | 13 | 12,607 | 0 |
+| `yr_level4_tests` (Level 4) | 19 | 488,335 | 0 |
+| `yr_level4_mesh_tests` (Level 4) | 15 | 3,965 | 0 |
+| `yr_asset_tests` | 13 | 942 | 0 |
 
 - All suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
 - The mesher and generator are also clean under `-Wconversion -Wfloat-conversion`.
@@ -421,6 +425,49 @@ First to look at: `USTRUCT` settings (`FYRPlanLighting`) in the project settings
 sounds, `URectLightComponent::SourceWidth` read back, `NewObject` with a class from a table. In-engine test:
 `YellowRooms.Inn.Door`. Pictures of the level: `Docs/preview/level3-views.jpg` (the small path tracer again, not Unreal).
 
+## Level 4
+
+Starling Lane School: an old school with thick walls, patterned tiles and wooden shutters, on an afternoon that does not end.
+A school is a common kind of place in the genre; this one's name, plan, look, tune, signs, clock and way out were made for this game.
+
+### The map: tested here
+
+- 500 x 320 m with about 128,000 m2 of floor: some 3,270 rooms (classrooms, stores, odd ones, staff rooms, libraries,
+  gyms, assembly halls) and 13 yards of the same make at different angles.
+- 4,204 doorways, 2,966 doors that stay shut, 2,427 rows of windows, 2,589 blackboards, 856 timetables, 2,202 wall clocks,
+  about 16,900 pieces of furniture.
+- Every doorway can be passed, and what can be stood on can be walked to.
+- At most 34 lamps light what is in view at once; the budget is 40, 24 of them with shadows. In 1 of 300 places more than 40 are wanted.
+
+### The way out (this gives the answer away)
+
+- Two shutters at the end of a corridor are closed. A large clock stands 120 to 215 m away on foot, stopped at twenty to six.
+- Its two red wheels move the hands on by an hour and by five minutes; the sun outside every window moves with them.
+- The right time is when today's lessons are over. Which day it is stands on every blackboard, as a sign. A timetable shows
+  how many lessons that day has. A row of eight clocks in each staff room shows when each lesson ends.
+- A wrong time: the clock strikes once for each lesson that is over by then. The right time: a bell, and the shutters open.
+- Afterwards every clock in the building shows the new time. A save keeps it.
+- The shutters lead on: for now back to Level 0.
+
+### Shapes and collision: tested here
+
+- 9.4 million triangles over the whole map, at most 66,740 in one chunk, at most 334 collision boxes in one.
+- A chunk takes 4.4 ms to build at the median and 15.9 ms at most (this container's CPU).
+
+### The sun
+
+There is no shadow map for it: each surface knows how it lies to the windows of its room (two extra texture coordinates), and
+the material works out whether the sun gets there. The same sum exists in C++ (`school::SunThrough`) and in `yr_setup.py`
+(`SUN_CODE`). The two were compared at two million points here: the largest difference was 0.0001. So furniture throws no
+shadow in the sun, and the sun does not shine from one room through a doorway into the next.
+
+### The game layer: not compiled
+
+First to look at: the `Custom` nodes that `yr_setup.py` makes (if one fails, the material editor names it; sunlit surfaces would
+turn to the grey default material), the height taken from the world position, the masked chalk, lights that shine sideways from
+the windows, and the time it takes to rebuild the clock while its hands turn. `yr_setup.run()` has to be run once more after
+building. In-engine test: `YellowRooms.School.Door`. Pictures: `Docs/preview/level4-views.jpg` (the small path tracer, not Unreal).
+
 ## GPU cost (integrated GPU laptop)
 
 Measured by the user with `stat unit`, before the changes below: GPU 104-120 ms (about 9 fps) at default
@@ -536,7 +583,7 @@ the look.
 
 ## Not in this milestone
 
-- The way from Level 0 to Level 1; levels after Level 3.
+- The way from Level 0 to Level 1; levels after Level 4.
 - Levels 0 and 1 at the size of the later ones (500 x 500 m).
 - Menus.
 - Packaging.

@@ -53,6 +53,12 @@ namespace
 		case Surface::Gloss: return FLinearColor(0.55f, 0.50f, 0.40f);
 		case Surface::ShadeGlass: return FLinearColor(1.f, 0.82f, 0.55f);
 		case Surface::Plate: return FLinearColor(0.45f, 0.32f, 0.13f);
+		case Surface::FloorTile: return FLinearColor(0.30f, 0.27f, 0.21f);
+		case Surface::Louvre: return FLinearColor(0.30f, 0.33f, 0.27f);
+		case Surface::Books: return FLinearColor(0.06f, 0.035f, 0.025f);
+		case Surface::Ground: return FLinearColor(0.14f, 0.11f, 0.075f);
+		case Surface::Chalk: return FLinearColor(0.05f, 0.065f, 0.055f);
+		case Surface::WindowGlass: return FLinearColor(1.f, 0.72f, 0.48f);
 		default: return FLinearColor::Gray;
 		}
 	}
@@ -64,6 +70,8 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 {
 	const FString Root = UYRSettings::Get().AssetRoot;
 	Surfaces.Reset();
+	Sunlit.Reset();
+	const bool bSun = Layout == yr::Layout::School;
 	Surfaces.SetNum(yr::mesh::kSurfaces);
 	bComplete = true;
 	UMaterialInterface* Basic = nullptr;
@@ -71,7 +79,8 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 	{
 		const yr::mesh::Surface S = static_cast<yr::mesh::Surface>(K);
 		if (!yr::mesh::Used(S, Layout)) continue;
-		const FString Name = MaterialName(S);
+		const bool bLit = bSun && yr::mesh::Sunlit(S);
+		const FString Name = MaterialName(S) + (bLit ? TEXT("Sun") : TEXT(""));
 		const FString Path = FString::Printf(TEXT("%s/Materials/%s.%s"), *Root, *Name, *Name);
 		UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_Quiet);
 		if (!M)
@@ -85,6 +94,12 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 				D->SetVectorParameterValue(TEXT("Color"), FallbackColour(S));
 				M = D;
 			}
+		}
+		else if (bLit)
+		{
+			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, this);
+			Sunlit.Add(D);
+			M = D;
 		}
 		Surfaces[K] = M;
 	}
@@ -110,7 +125,23 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 		Room = Sound(TEXT("S_YRInnLoop"));
 		for (const TCHAR* Name : {TEXT("S_YRInnWaltz"), TEXT("S_YRInnTidy"), TEXT("S_YRInnSwitch"), TEXT("S_YRInnLever"), TEXT("S_YRInnBolt")}) Named.Add(Name, Sound(Name));
 	}
+	if (Layout == yr::Layout::School)
+	{
+		Room = Sound(TEXT("S_YRSchoolLoop"));
+		for (const TCHAR* Name : {TEXT("S_YRSchoolChildren"), TEXT("S_YRSchoolOrgan"), TEXT("S_YRSchoolBell"), TEXT("S_YRSchoolStrike"), TEXT("S_YRSchoolWheel"), TEXT("S_YRSchoolDoors")}) Named.Add(Name, Sound(Name));
+	}
 	if (!Hum) UE_LOG(LogYRMaterials, Warning, TEXT("Hum loop not found under %s/Audio: the world will be silent."), *Root);
+}
+
+void UYRMaterialLibrary::SetSun(const FVector& Towards, const FLinearColor& Lux, const FLinearColor& Sky)
+{
+	for (UMaterialInstanceDynamic* M : Sunlit)
+	{
+		if (!M) continue;
+		M->SetVectorParameterValue(TEXT("SunTo"), FLinearColor(static_cast<float>(Towards.X), static_cast<float>(Towards.Y), static_cast<float>(Towards.Z), 0.f));
+		M->SetVectorParameterValue(TEXT("SunLight"), Lux);
+		M->SetVectorParameterValue(TEXT("SkyLight"), Sky);
+	}
 }
 
 USoundBase* UYRMaterialLibrary::Find(const TCHAR* Name) const

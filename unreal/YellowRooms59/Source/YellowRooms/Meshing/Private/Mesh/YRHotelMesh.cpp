@@ -13,7 +13,7 @@ using plan::P2;
 namespace {
 
 // ------------------------------------------------------------------ colours
-constexpr Tint kBrass{.62f, .42f, .16f}, kChina{.86f, .85f, .80f}, kLinen{.93f, .90f, .82f}, kCream{.88f, .80f, .64f}, kBlack{.030f, .028f, .027f};
+constexpr Tint kChina{.86f, .85f, .80f}, kLinen{.93f, .90f, .82f}, kCream{.88f, .80f, .64f}, kBlack{.030f, .028f, .027f};
 constexpr int kRooms = -1; // a zone that is none: folded passages all look alike
 
 /** What a wing is done up in. */
@@ -66,11 +66,6 @@ Finish FinishOf(const Level& L, int zone, int kind) {
 }
 
 // ------------------------------------------------------------------ walls
-/** Does the wall turn away from the room at this end, `y` up? Then what sticks out of it has to go round the corner. */
-bool TurnsAway(const plan::Plan& m, P2 corner, P2 out, P2 n, double y) {
-  constexpr double e = .03;
-  return m.HeightAt(corner + out * e - n * e) > y && m.HeightAt(corner + out * e + n * e) > y;
-}
 bool Pillar(const plan::Plan& m, const plan::Side& s) {
   const int k = m.TopAt((s.a + s.b) * .5 - s.n * .06);
   return k >= 0 && m.shapes[static_cast<size_t>(k)].solid && m.shapes[static_cast<size_t>(k)].p.size() == 8;
@@ -158,21 +153,6 @@ void Upright(ChunkBuild& out, const Level& L, int side) {
   WallSolid(out, m, s);
 }
 
-/** Beams under the ceiling of a hall, crossing over its whole width. */
-void Beams(Piece& p, const plan::Shape& s, const Finish& f) {
-  if (s.p.size() != 4) return;
-  P2 u = s.p[1] - s.p[0], v = s.p[3] - s.p[0];
-  if (plan::Length(u) < plan::Length(v)) std::swap(u, v);
-  const double lu = plan::Length(u), lv = plan::Length(v), deep = s.height > 5 ? .34 : .22, half = s.height > 5 ? .15 : .10;
-  const P2 mid = s.p[0] + u * .5 + v * .5;
-  const Base b = Standing(mid.x, mid.z, std::atan2(u.z, u.x));
-  const int n = std::max(2, static_cast<int>(std::lround(lu / 3.2)));
-  Writer w = W(p, Surface::Wood);
-  Paint(w, f.wood, .95);
-  const double up = s.height - deep;
-  for (int k = 1; k < n; ++k) { const double x = lu * (static_cast<double>(k) / n - .5); Bar(w, b.On(0, 0, 0), x - half, up, -lv / 2, x + half, s.height, lv / 2, false, 8 | 16 | 32); }
-}
-
 // ------------------------------------------------------------------ doors, casings, pictures
 void Casing(Piece& p, const Level& L, const hotel::Opening& o) {
   for (int k = 0; k < 2; ++k) {
@@ -206,28 +186,6 @@ void Knob(Piece& p, const Base& b) {
   Paint(g, kBrass);
   Lathe(g, b.Tip(kPi / 2), {{.026, 0}, {.024, .008}, {.010, .012}, {.012, .036}, {.029, .054}, {.020, .071}, {0, .074}}, 8);
 }
-/** A raised panel lying on something upright, its grain running up. */
-void Panel(Writer& w, const Base& b, double half, double high, double raise) {
-  const double in = raise * 1.8, a = b.off, l = std::hypot(raise, in);
-  const float one[4] = {1, 1, 1, 1};
-  const V3 lo[4] = {b.At(-half, -high, 0), b.At(half, -high, 0), b.At(half, high, 0), b.At(-half, high, 0)};
-  const V3 up[4] = {b.At(-half + in, -high + in, raise), b.At(half - in, -high + in, raise), b.At(half - in, high - in, raise), b.At(-half + in, high - in, raise)};
-  Face(w, up, b.z, {a - high, 0, a - high, half * 2, a + high, half * 2, a + high, 0}, one);
-  for (int k = 0; k < 4; ++k) {
-    const int n = (k + 1) & 3;
-    const double e = k & 1 ? high : half, x = k == 1 ? 1 : k == 3 ? -1 : 0, y = k == 0 ? -1 : k == 2 ? 1 : 0;
-    Face(w, {lo[k], lo[n], up[n], up[k]}, b.Dir(x * raise / l, y * raise / l, in / l), {a - e, 0, a + e, 0, a + e - in, l, a - e + in, l}, one);
-  }
-}
-/** A door with four raised panels, `w` wide from the middle, standing `z` out of its base. */
-void Leaf(Writer& w, const Base& b, double half, double high, double z, double raise) {
-  for (int k = 0; k < 4; ++k) {
-    const bool right = k & 1, up = k & 2;
-    const double x0 = right ? .045 : -half + .11, x1 = right ? half - .11 : -.045, y0 = up ? high * .50 : .20, y1 = up ? high - .15 : high * .50 - .13;
-    Panel(w, b.On((x0 + x1) / 2, (y0 + y1) / 2, z), (x1 - x0) / 2, (y1 - y0) / 2, raise);
-  }
-}
-
 void ShutDoor(Piece& p, const Level& L, const hotel::Shut& d) {
   const plan::Shape& s = L.map.shapes[static_cast<size_t>(d.shape)];
   const bool staff = s.kind == hotel::Back;
@@ -315,20 +273,10 @@ void LampPiece(ChunkBuild& out, const Level& L, int index) {
 }
 
 // ------------------------------------------------------------------ furniture: +z is towards the wall behind it
-struct Maker {
-  Piece& p;
-  const plan::Prop& o;
+struct Maker : Stock {
   const Decor& d;
-  Rng r;
-  Base b;
-  double u, v;
-  Tint wood;
-  Maker(Piece& piece, const plan::Prop& prop, const Decor& decor) : p(piece), o(prop), d(decor), r(prop.look), b(Standing(prop.x, prop.z, prop.turn, Hash01(prop.x, prop.z, 11) * 7)), u(prop.w / 2), v(prop.d / 2), wood(decor.wood) {}
-  Writer Of(Surface s, Tint t, double k = 1) const { Writer w = W(p, s); Paint(w, t, k); return w; }
+  Maker(Piece& piece, const plan::Prop& prop, const Decor& decor) : Stock(piece, prop, decor.wood), d(decor) {}
   Tint Fabric() { static const Tint all[] = {{.46f, .13f, .15f}, {.20f, .32f, .20f}, {.60f, .41f, .17f}, {.24f, .30f, .39f}}; return r.Chance(.5) ? d.cloth : all[r.Int(4)]; }
-  /** At a place on its front, seen from the room: z out of it. */
-  Base Fore(double x, double y, double z) const { Base q = b.On(x, y, z); q.x = b.Dir(-1, 0, 0); q.z = b.Dir(0, 0, -1); return q; }
-  void Leg(Writer& w, double x, double z, double y1, double r0 = .018, double r1 = .024) const { Tube(w, b.At(x, 0, z), b.At(x, y1, z), r0, r1, 6); }
 
   void Bed() {
     Writer w = Of(Surface::Wood, wood);
@@ -366,14 +314,6 @@ struct Maker {
       Face(c, {b.At(x0, a, z0 + in), b.At(x0, a, z1), b.At(x0, e, z1), b.At(x0, e, z0 + in + .006)}, left, up, k);
       Face(c, {b.At(x1, a, z0 + in), b.At(x1, a, z1), b.At(x1, e, z1), b.At(x1, e, z0 + in + .006)}, right, up, k);
       if (j == folds - 1) Face(c, {b.At(x0, e, z0 + in + .006), b.At(x1, e, z0 + in + .006), b.At(x1, e, z1), b.At(x0, e, z1)}, {0, 1, 0}, {x0, z0, x1, z0, x1, z1, x0, z1}, {1, 1, 1, 1});
-    }
-  }
-  void Drawers(Writer& w, double x0, double x1, double y0, double y1, int n) const {
-    Writer g = Of(Surface::Gloss, kBrass);
-    for (int k = 0; k < n; ++k) {
-      const double a = y0 + (y1 - y0) * k / n + .012, c = y0 + (y1 - y0) * (k + 1) / n - .012;
-      Bar(w, b, x0 + .012, a, -v - .012, x1 - .012, c, -v, false, 32);
-      Lathe(g, b.On((x0 + x1) / 2, (a + c) / 2, -v - .012).Tip(-kPi / 2), {{.006, 0}, {.006, .012}, {.013, .018}, {.010, .027}, {0, .029}}, 7);
     }
   }
   void Nightstand() {
@@ -645,20 +585,10 @@ struct Maker {
     Bar(e, k, -.23, .010, -.16, -.006, .026, .16, false);
     Bar(e, k, .006, .010, -.16, .23, .022, .16, false);
   }
-  void Radiator() {
-    Writer m = Of(Surface::Gloss, {.74f, .70f, .58f}), g = Of(Surface::Gloss, kBrass, .8);
-    const int n = std::max(4, static_cast<int>(o.w / .062));
-    for (int k = 0; k < n; ++k) { const double x = -u + o.w * (k + .5) / n; Soft(m, b, x - .024, .07, -v, x + .024, o.h, v - .015, .02); }
-    for (double y : {.13, o.h - .09}) Tube(m, b.At(-u + .02, y, 0), b.At(u - .02, y, 0), .022, .022, 6);
-    for (double x : {-1.0, 1.0}) Bar(m, b, x * (u - .05) - .018, 0, -.04, x * (u - .05) + .018, .08, .04, true);
-    Tube(g, b.At(u - .03, .13, 0), b.At(u + .045, .13, 0), .012, .012, 6);
-    Tube(g, b.At(u + .045, 0, 0), b.At(u + .045, .17, 0), .010, .010, 6);
-  }
 };
 
 void Thing(ChunkBuild& out, const Level& L, const plan::Prop& o) {
   Maker k(out.main, o, DecorOf(L, L.map.shapes[static_cast<size_t>(o.shape)].zone));
-  double high = o.h;
   bool round = false;
   using hotel::Thing;
   switch (static_cast<Thing>(o.kind)) {
@@ -683,8 +613,7 @@ void Thing(ChunkBuild& out, const Level& L, const plan::Prop& o) {
     case Thing::Radiator: k.Radiator(); break;
     case Thing::Column: break;
   }
-  if (!round) { out.solid.push_back({o.x, o.z, o.turn, o.w / 2, o.d / 2, 0, high}); return; }
-  for (int i = 0; i < 4; ++i) out.solid.push_back({o.x, o.z, o.turn + (i + .5) * kPi / 4, o.w * .5 * std::cos(kPi / 8), o.w * .5 * std::sin(kPi / 8), 0, high});
+  ThingSolid(out, o, round);
 }
 
 /** The sign of the house, in brass: on the way out, and on the lever that opens it. */
@@ -717,7 +646,7 @@ ChunkBuild BuildHotelChunk(const Level& L, int chunk, const hotel::Keeper& keepe
     if (s.solid) continue;
     const Finish f = FinishOf(L, s.zone, s.kind);
     LayFlat(out.main, L.map, k, s.kind == hotel::Folded, {f.floor, f.floorT}, {s.kind == hotel::Doorway ? Surface::Wood : Surface::Plaster, f.ceil});
-    if (s.kind == hotel::Lounge || s.kind == hotel::Dining || s.kind == hotel::Ball) Beams(out.main, s, f);
+    if (s.kind == hotel::Lounge || s.kind == hotel::Dining || s.kind == hotel::Ball) Beams(out.main, s, f.wood);
   }
   for (int k : c.sides) Upright(out, L, k);
   for (int k : c.props) Thing(out, L, L.map.props[static_cast<size_t>(k)]);

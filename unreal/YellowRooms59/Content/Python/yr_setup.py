@@ -14,6 +14,7 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Audio/S_YRExit*        the keypad and the door of Level 1's way out
     Audio/S_YRPipeLoop, S_YRMagnetLoop, S_YRPipeKnock, S_YRTubeTurn, S_YRIronDoor   Level 2
     Audio/S_YRInn*         Level 3: the waltz, the house at night, and what is put right in it
+    Audio/S_YRSchool*      Level 4: its corridors, far-off children, a reed organ, the clock, the bell, the shutters
     Materials/M_YRSurface  master: BaseTex * Tint * vertex colour * macro variation (UV1)
     Materials/M_YRLens     master: lens texture, emissive scaled by vertex colour red and
                            per-instance custom data 0 (brightness, driven at runtime)
@@ -24,6 +25,11 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
                            flaking off the concrete
     Materials/M_YRStain    master, Level 1: oil, rust, soot and cracks; darkens what is behind it
     Materials/M_YRGlow     master, Level 1: lit characters on the keypad's black display and keys
+    Materials/M_YRSunlit, M_YRMarkSun  masters, Level 4: as M_YRSurface and M_YRMark, with the sun that falls in by
+                           the windows drawn by the surface itself (UV2, UV3; the sun is set at runtime)
+    Materials/M_YRChalk, M_YRChalkSun  masters, Level 4: strokes of chalk and crayon, cut out
+    Materials/M_YRPane     master, Level 4: a window's glass, or the sky over a yard
+    Materials/MI_YR<Surface>Sun  their instances, one per yr::mesh::Sunlit surface
     Materials/MI_YR<Surface> one instance per yr::mesh::Surface (names must match the C++)
 
 The C++ falls back to flat engine materials when these are missing, so the game also runs without
@@ -77,7 +83,10 @@ def import_textures():
                        ("T_YRPeelPaint", True), ("T_YRBrickWall", True), ("T_YRPipeWrap", True), ("T_YRRustMetal", True),
                        # Level 3
                        ("T_YRBellPaper", True), ("T_YRWovenCarpet", True), ("T_YRPanelling", True), ("T_YRWood", True),
-                       ("T_YRParquet", True), ("T_YRPlaster", True), ("T_YRTile", True), ("T_YRCloth", True), ("T_YRPictures", True)):
+                       ("T_YRParquet", True), ("T_YRPlaster", True), ("T_YRTile", True), ("T_YRCloth", True), ("T_YRPictures", True),
+                       # Level 4
+                       ("T_YRFloorTile", True), ("T_YRLouvre", True), ("T_YRBooks", True), ("T_YRGround", True),
+                       ("T_YRChalk", False), ("T_YRWindowHaze", True)):
         t = import_file(name + ".png", ROOT + "/Textures")
         t.set_editor_property("srgb", srgb)
         t.set_editor_property("compression_settings",
@@ -91,13 +100,15 @@ def import_textures():
 
 def import_sounds():
     for name in ("S_YRHumLoop.wav", "S_YRGarageLoop.wav", "S_YRPipeLoop.wav", "S_YRMagnetLoop.wav",
-                 "S_YRInnLoop.wav", "S_YRInnWaltz.wav"):
+                 "S_YRInnLoop.wav", "S_YRInnWaltz.wav",
+                 "S_YRSchoolLoop.wav", "S_YRSchoolChildren.wav", "S_YRSchoolOrgan.wav"):
         loop = import_file(name, ROOT + "/Audio")
         loop.set_editor_property("looping", True)
         EAL.save_loaded_asset(loop)
     for name in ("S_YRFlicker.wav", "S_YRDrip.wav", "S_YRExitKey.wav", "S_YRExitDenied.wav", "S_YRExitOpen.wav",
                  "S_YRPipeKnock.wav", "S_YRTubeTurn.wav", "S_YRIronDoor.wav",
-                 "S_YRInnTidy.wav", "S_YRInnSwitch.wav", "S_YRInnLever.wav", "S_YRInnBolt.wav"):
+                 "S_YRInnTidy.wav", "S_YRInnSwitch.wav", "S_YRInnLever.wav", "S_YRInnBolt.wav",
+                 "S_YRSchoolBell.wav", "S_YRSchoolStrike.wav", "S_YRSchoolWheel.wav", "S_YRSchoolDoors.wav"):
         import_file(name, ROOT + "/Audio")
 
 
@@ -123,8 +134,8 @@ def link(a, a_out, b, b_in):
         raise RuntimeError("could not connect %s.%s -> %s.%s" % (a.get_name(), a_out, b.get_name(), b_in))
 
 
-def build_surface_master(white, macro):
-    mat = new_material("M_YRSurface")
+def build_surface_master(white, macro, sun=False):
+    mat = new_material("M_YRSunlit" if sun else "M_YRSurface")
     mat.set_editor_property("used_with_instanced_static_meshes", True)  # Lumen proxies
     uv0 = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1200, -200, coordinate_index=0)
     uv1 = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1200, 200, coordinate_index=1)
@@ -158,6 +169,8 @@ def build_surface_master(white, macro):
     link(m2, "", m3, "A")
     link(one, "", m3, "B")
     MEL.connect_material_property(m3, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    if sun:
+        sunlight(mat, m3)
     rough = expr(mat, unreal.MaterialExpressionScalarParameter, -350, 500, parameter_name="Roughness", default_value=0.85)
     spec = expr(mat, unreal.MaterialExpressionScalarParameter, -350, 600, parameter_name="Specular", default_value=0.35)
     MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
@@ -238,6 +251,134 @@ def scalar(mat, x, y, name, value):
     return expr(mat, unreal.MaterialExpressionScalarParameter, x, y, parameter_name=name, default_value=value)
 
 
+# How much of the sun gets to a point of a room through the row of windows it is in: 0 to 1. The same sum as
+# yr::school::SunThrough (C++), which its tests check. P: metres along the windows' wall to the left of its normal,
+# from the middle of the row, and metres from the wall. Q: the wall's normal times yr::mesh::SunCode, that is the
+# number of windows, and in tenths which height they end at. Y: height. N: the surface's normal. To: towards the sun.
+SUN_CODE = """
+float code = max(length(Q), 0.001);
+float count = floor(code);
+float which = floor(frac(code) * 10.0);
+float head = which < 0.5 ? 2.55 : which < 1.5 ? 2.75 : which < 2.5 ? 3.55 : which < 3.5 ? 4.25 : 5.25;
+float2 wall = Q / code;
+float into = -dot(To.xy, wall);
+float t = max(P.y, 0.0) / max(into, 0.03);
+float along = P.x + dot(To.xy, float2(-wall.y, wall.x)) * t;
+float up = Y + To.z * t;
+float soft = 0.015 + 0.012 * t + 0.7 * min(0.5, max(fwidth(along), fwidth(up)));
+float place = along / 2.4 + count * 0.5;
+float x = (frac(place) - 0.5) * 2.4;
+float share = (up - 0.95) / (head - 0.95);
+float open = saturate((0.70 - abs(x)) / soft + 0.5) * saturate((up - 0.95) / soft + 0.5) * saturate((head - up) / soft + 0.5);
+open *= 1.0 - saturate((0.03 - abs(x)) / soft + 0.5) * min(1.0, 0.06 / soft);
+open *= 1.0 - saturate((0.02 - abs((share - 0.36) * (head - 0.95))) / soft + 0.5) * min(1.0, 0.04 / soft);
+open *= 1.0 - saturate((0.035 - abs((share - 0.70) * (head - 0.95))) / soft + 0.5) * min(1.0, 0.07 / soft);
+float there = (code > 0.5 && into > 0.03 && P.y > -0.2 && place > 0.0 && place < count) ? 1.0 : 0.0;
+return there * open * saturate(dot(N, To));
+"""
+
+
+def vector(mat, x, y, name, value):
+    return expr(mat, unreal.MaterialExpressionVectorParameter, x, y, parameter_name=name, default_value=unreal.LinearColor(*value))
+
+
+def custom(mat, x, y, code, inputs):
+    """A node of written shader code with one number as its result; `inputs`: name, node, output."""
+    e = expr(mat, unreal.MaterialExpressionCustom, x, y)
+    pins = []
+    for name, _, _ in inputs:
+        pin = unreal.CustomInput()
+        pin.set_editor_property("input_name", name)
+        pins.append(pin)
+    e.set_editor_property("inputs", pins)
+    e.set_editor_property("output_type", unreal.CustomMaterialOutputType.CMOT_FLOAT1)
+    e.set_editor_property("code", code)
+    for name, node, out in inputs:
+        link(node, out, e, name)
+    return e
+
+
+def masked(mat, x, y, a, channels, a_out=""):
+    e = expr(mat, unreal.MaterialExpressionComponentMask, x, y, r="r" in channels, g="g" in channels, b="b" in channels, a="a" in channels)
+    link(a, a_out, e, "")
+    return e
+
+
+def sun_params(mat, x, y):
+    """Set at runtime (UYRMaterialLibrary::SetSun); as they stand here, late in the afternoon."""
+    return vector(mat, x, y, "SunTo", (-0.98, 0.09, 0.14, 0)), vector(mat, x, y + 150, "SunLight", (680.0, 245.0, 66.0, 0))
+
+
+def sunlight(mat, base):
+    """Adds the sun that falls on the surface as light it gives off itself: base colour / pi x lux."""
+    MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract
+    lies = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1200, 1000, coordinate_index=2)
+    windows = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1200, 1100, coordinate_index=3)
+    normal = expr(mat, unreal.MaterialExpressionVertexNormalWS, -1200, 1200)
+    to, light = sun_params(mat, -1200, 1300)
+    # the height in metres. World positions are kept in two parts for large worlds; what comes out of a Frac is a plain number
+    where = expr(mat, unreal.MaterialExpressionWorldPosition, -1500, 1550)
+    eighth = math2(mat, ADD, -1200, 1550, math2(mat, MUL, -1300, 1550, masked(mat, -1400, 1550, where, "b"), 1.0 / 800.0), 1.0 / 16.0)
+    part = expr(mat, unreal.MaterialExpressionFrac, -1100, 1550)
+    link(eighth, "", part, "")
+    height = math2(mat, SUB, -900, 1550, math2(mat, MUL, -1000, 1550, part, 8.0), 0.5)
+    share = custom(mat, -700, 1200, SUN_CODE, (("P", lies, ""), ("Q", windows, ""), ("Y", height, ""), ("N", normal, ""), ("To", masked(mat, -950, 1300, to, "rgb"), "")))
+    sun = math2(mat, MUL, -450, 1100, light, math2(mat, MUL, -550, 1250, share, 1.0 / 3.14159265))
+    # in a yard there is the sky instead, half of it hidden by the walls
+    open_sky = custom(mat, -700, 1450, "float code = length(Q); return (code > 0.1 && code < 0.5) ? 0.17 * (1.0 + N.z) * (0.6 + 0.4 * saturate(Y / 7.0)) : 0.0;", (("Q", windows, ""), ("N", normal, ""), ("Y", height, "")))
+    sky = math2(mat, MUL, -450, 1400, vector(mat, -700, 1600, "SkyLight", (200.0, 150.0, 108.0, 0)), open_sky)
+    lit = math2(mat, MUL, -200, 1100, base, math2(mat, ADD, -300, 1200, sun, sky))
+    MEL.connect_material_property(lit, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+
+
+def build_chalk_master(chalk, sun=False):
+    """Strokes in the vertex colour and nothing between them. Cut out, not blended: it is lit like what it is drawn on and costs no sorting."""
+    MUL, ADD = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd
+    mat = new_material("M_YRChalkSun" if sun else "M_YRChalk")
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    mat.set_editor_property("opacity_mask_clip_value", 0.5)
+    tex = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -900, 100, parameter_name="MarkTex", texture=chalk,
+               sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    vcol = expr(mat, unreal.MaterialExpressionVertexColor, -900, -100)
+    # little chalk is few grains: whether a pixel has one is decided by a fine even pattern
+    grain = custom(mat, -900, 350, "return frac(52.9829189 * frac(dot(Parameters.SvPosition.xy, float2(0.06711056, 0.00583715))));", ())
+    MEL.connect_material_property(math2(mat, ADD, -400, 200, math2(mat, MUL, -600, 100, tex, 1.15, "R"), math2(mat, MUL, -600, 350, grain, 0.45)),
+                                  "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    MEL.connect_material_property(vcol, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    if sun:
+        sunlight(mat, vcol)
+    MEL.connect_material_property(scalar(mat, -400, 450, "Roughness", 0.95), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(scalar(mat, -400, 550, "Specular", 0.15), "", unreal.MaterialProperty.MP_SPECULAR)
+    MEL.recompile_material(mat)
+    EAL.save_loaded_asset(mat)
+    return mat
+
+
+def build_pane_master(haze):
+    """A window: bright haze, brighter where the sun stands behind it (vertex alpha 1), or a glow of its own colour (alpha 0). A yard's sky too."""
+    MUL, ADD = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd
+    mat = new_material("M_YRPane")
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    tex = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1000, -200, parameter_name="HazeTex", texture=haze)
+    vcol = expr(mat, unreal.MaterialExpressionVertexColor, -1000, 50)
+    windows = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1000, 250, coordinate_index=3)
+    to, light = sun_params(mat, -1000, 350)
+    sky = vector(mat, -1000, 650, "SkyLight", (200.0, 150.0, 108.0, 0))
+    facing = custom(mat, -700, 300, "float code = length(Q); return code > 0.5 ? saturate(-dot(To.xy, Q) / code) : 0.0;",
+                    (("Q", windows, ""), ("To", masked(mat, -850, 350, to, "rgb"), "")))
+    glass = custom(mat, -700, 150, "return length(Q) > 0.5 ? 1.0 : 0.0;", (("Q", windows, ""),))
+    day = math2(mat, ADD, -350, 400, math2(mat, MUL, -500, 350, light, math2(mat, MUL, -600, 450, facing, scalar(mat, -750, 500, "PaneShare", 0.3))), sky)
+    own = math2(mat, MUL, -350, 150, vcol, scalar(mat, -550, 200, "Luminance", 150.0))
+    glow = lerp(mat, -200, 250, own, math2(mat, MUL, -280, 420, day, vcol), vcol, "A")
+    seen = expr(mat, unreal.MaterialExpressionLinearInterpolate, -350, -150, const_a=1.0)
+    link(tex, "RGB", seen, "B")
+    link(glass, "", seen, "Alpha")
+    MEL.connect_material_property(math2(mat, MUL, -50, 100, glow, seen), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    MEL.recompile_material(mat)
+    EAL.save_loaded_asset(mat)
+    return mat
+
+
 def build_concrete_master(white, macro, wet):
     MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract
     MASKS = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
@@ -291,10 +432,10 @@ def build_concrete_master(white, macro, wet):
     return mat
 
 
-def build_mark_master(marks, concrete, macro):
+def build_mark_master(marks, concrete, macro, sun=False):
     MUL, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionSubtract
     MASKS = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
-    mat = new_material("M_YRMark")
+    mat = new_material("M_YRMarkSun" if sun else "M_YRMark")
     mat.set_editor_property("used_with_instanced_static_meshes", True)
     uvc = macro_uv(mat, -1300, 150, 1.68)  # the concrete at about its own size
     uvf = macro_uv(mat, -1300, 400, 3.12)
@@ -313,6 +454,8 @@ def build_mark_master(marks, concrete, macro):
     link(paint, "", whole, "B")
     link(left, "", whole, "Alpha")
     MEL.connect_material_property(whole, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    if sun:
+        sunlight(mat, whole)
     MEL.connect_material_property(scalar(mat, -300, 400, "Roughness", 0.7), "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(scalar(mat, -300, 500, "Specular", 0.3), "", unreal.MaterialProperty.MP_SPECULAR)
     MEL.recompile_material(mat)
@@ -425,6 +568,25 @@ def run():
     instance("MI_YRGloss", surface, {"BaseTex": white}, {"Roughness": 0.28, "Specular": 0.5, "MacroAmount": 0.05})
     instance("MI_YRShadeGlass", lens, {"LensTex": white}, {"Luminance": 380.0}, {"Tint": (1.0, 0.82, 0.55, 1)})
     instance("MI_YRPlate", mark, None, {"FlakeLine": -10.0, "Roughness": 0.4}, {"LetterColour": (0.03, 0.025, 0.02, 1)})
+    # Level 4: the same stock and its own, with the sun on it
+    sunlit = build_surface_master(white, tex["T_YRMacro"], sun=True)
+    for name, base, rough, spec, macro in (("Timber", "T_YRTimber", 0.80, 0.32, 0.10), ("Panelling", "T_YRPanelling", 0.50, 0.42, 0.08),
+                                           ("Parquet", "T_YRParquet", 0.40, 0.45, 0.10), ("Wood", "T_YRWood", 0.50, 0.42, 0.08),
+                                           ("Plaster", "T_YRPlaster", 0.88, 0.30, 0.12), ("Cloth", "T_YRCloth", 0.95, 0.20, 0.06),
+                                           ("FloorTile", "T_YRFloorTile", 0.46, 0.45, 0.12), ("Louvre", "T_YRLouvre", 0.66, 0.35, 0.08),
+                                           ("Books", "T_YRBooks", 0.80, 0.30, 0.10), ("Ground", "T_YRGround", 0.97, 0.20, 0.20)):
+        sheet = {"BaseTex": tex[base]}
+        instance("MI_YR%sSun" % name, sunlit, sheet, {"Roughness": rough, "Specular": spec, "MacroAmount": macro})
+        if name in ("FloorTile", "Louvre", "Books", "Ground"):
+            instance("MI_YR" + name, surface, sheet, {"Roughness": rough, "Specular": spec, "MacroAmount": macro})
+    instance("MI_YRGlossSun", sunlit, {"BaseTex": white}, {"Roughness": 0.34, "Specular": 0.5, "MacroAmount": 0.05})
+    sunmark = build_mark_master(tex["T_YRColumnMarks"], tex["T_YRConcreteWall"], tex["T_YRMacro"], sun=True)
+    instance("MI_YRChalk", build_chalk_master(tex["T_YRChalk"]))
+    instance("MI_YRChalkSun", build_chalk_master(tex["T_YRChalk"], sun=True))
+    instance("MI_YRPlateSun", sunmark, None, {"FlakeLine": -10.0, "Roughness": 0.4}, {"LetterColour": (0.03, 0.025, 0.02, 1)})
+    pane = build_pane_master(tex["T_YRWindowHaze"])
+    instance("MI_YRWindowGlass", pane)
+    instance("MI_YRWindowGlassSun", pane)
     log("done: textures, sounds and materials under " + ROOT)
 
 

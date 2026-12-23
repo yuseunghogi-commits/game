@@ -22,8 +22,11 @@ public:
 	void CreatePool(int32 Count, int32 Shadowed, float RadiusCm, const FVector2D& SourceCm);
 	int32 Num() const { return Lights.Num(); }
 	int32 NumShadowed() const { return ShadowedCount; }
-	/** Place light `K` on a lamp (centre, cm; TurnDeg: the way its length runs, from +X towards +Y), or switch it off when `bOn` is false. */
-	void SetLight(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, float TurnDeg);
+	/**
+	 * Place light `K` on a lamp (centre, cm; TurnDeg: the way its length runs, from +X towards +Y), or switch it off when `bOn` is false.
+	 * bSideways: it is a window; it shines along TurnDeg instead of down, its length lies along the wall and its width stands up.
+	 */
+	void SetLight(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, float TurnDeg, bool bSideways = false);
 	/**
 	 * Even fill from unshadowed directional lights (created once; Lux 0 creates none): two where every wall
 	 * runs along an axis, three where walls stand at any angle.

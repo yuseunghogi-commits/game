@@ -48,6 +48,10 @@ constexpr double kParquetRepeat = 1.0;
 constexpr double kPlasterRepeat = 2.0;
 constexpr double kTileRepeat = 0.8;     // eight by eight
 constexpr double kClothRepeat = 0.4;
+constexpr double kFloorTileRepeat = 0.8; // four by four
+constexpr double kLouvreRepeat = 0.5;   // ten slats
+constexpr double kBooksRepeat = 1.2;    // four rows
+constexpr double kGroundRepeat = 2.4;
 constexpr double kWetRepeat = 25.0;     // used by the material (yr_setup.py), not the mesher
 
 Image Wallpaper();   // 1024 px per kWallpaperRepeat
@@ -86,6 +90,14 @@ Image Tile();            // 1024 px per kTileRepeat: glazed, 10 cm
 Image Cloth();           // 512 px per kClothRepeat
 Image Pictures();        // 1024 x 768 px: twelve pictures, 4 x 3
 
+// Level 4 (original too): a school
+Image FloorTile();       // 1024 px per kFloorTileRepeat: cement tiles with a pattern
+Image Louvre();          // 512 px per kLouvreRepeat: slats along u; pale, takes the colour it is given
+Image Books();           // 1024 px per kBooksRepeat: spines, four rows of 0.3 m, each standing on the lower edge of its row
+Image Ground();          // 1024 px per kGroundRepeat: trodden earth, stones, leaves
+Image ChalkSheet();      // 1024 px, linear: 4 x 4 drawings (yr::mesh::kChalkDay and the others); R = how much chalk
+Image WindowHaze();      // 256 px, one pane
+
 Sound HumLoop();     // 4 s seamless loop: ballast hum and tube buzz
 Sound FlickerBuzz(); // short one-shot: a tube stuttering
 Sound GarageLoop();  // 8 s seamless loop: far-off ventilation in a large hall
@@ -105,6 +117,14 @@ Sound InnTidy();     // one-shot: something small put back
 Sound InnSwitch();   // one-shot: a lamp's little chain
 Sound InnLever();    // one-shot: the lever, and what it moves far away
 Sound InnBolt();     // one-shot: the bolt of the way out
+
+Sound SchoolLoop();     // 8 s seamless loop: corridors in the late afternoon
+Sound SchoolChildren(); // 16 s seamless loop: a playground behind many walls
+Sound SchoolOrgan();    // 36 s seamless loop: what the reed organ plays, written for this game
+Sound SchoolBell();     // one-shot: lessons are over
+Sound SchoolStrike();   // one-shot: one dull stroke of the clock
+Sound SchoolWheel();    // one-shot: a hand wheel turned once
+Sound SchoolDoors();    // one-shot: the two shutters of the way out
 
 std::vector<uint8_t> EncodePng(const Image& img);
 std::vector<uint8_t> EncodeWav(const Sound& s);

@@ -24,10 +24,12 @@ const LampReach& LampField::Get(const Plan& plan, int lamp) {
   const Lamp& l = plan.lamps[static_cast<size_t>(lamp)];
   const P2 at{l.x, l.z};
   r.leakR = reach_;
-  r.clearR = plan.Clear(at, reach_);
+  const P2 front{std::cos(l.turn), std::sin(l.turn)};
+  r.clearR = plan.Clear(l.side ? FootOf(l) : at, reach_);
   for (int k = 0; k < kLampRays; ++k) {
     const double a = 2 * kPi * k / kLampRays;
     const P2 dir{std::cos(a), std::sin(a)};
+    if (l.side && Dot(dir, front) < .02) continue; // nothing goes out at its back
     const double to = plan.Ray(at, dir, reach_);
     for (double t = 0.8; t < to; t += 1.6) r.lit.push_back(at + dir * t);
     r.lit.push_back(at + dir * std::max(0.0, to - 0.15));

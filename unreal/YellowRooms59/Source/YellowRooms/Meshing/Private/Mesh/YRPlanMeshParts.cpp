@@ -245,9 +245,146 @@ void WallSolid(ChunkBuild& out, const plan::Plan& m, const plan::Side& s) {
   };
   t0 = std::min(t0, l);
   t1 = std::max(t1, t0);
+  double deep = thick; // some walls are thinner than that
+  for (double t = t0 + .01; t < t1; t += .4) while (deep > .06 && m.HeightAt(s.a + e * t - s.n * deep) > 0) deep -= .03;
   box(0, t0, thin);
-  box(t0, t1, thick);
+  box(t0, t1, deep);
   box(t1, l, thin);
+}
+
+// ------------------------------------------------------------------ doors
+void Panel(Writer& w, const Base& b, double half, double high, double raise) {
+  const double in = raise * 1.8, a = b.off, l = std::hypot(raise, in);
+  const float one[4] = {1, 1, 1, 1};
+  const V3 lo[4] = {b.At(-half, -high, 0), b.At(half, -high, 0), b.At(half, high, 0), b.At(-half, high, 0)};
+  const V3 up[4] = {b.At(-half + in, -high + in, raise), b.At(half - in, -high + in, raise), b.At(half - in, high - in, raise), b.At(-half + in, high - in, raise)};
+  Face(w, up, b.z, {a - high, 0, a - high, half * 2, a + high, half * 2, a + high, 0}, one);
+  for (int k = 0; k < 4; ++k) {
+    const int n = (k + 1) & 3;
+    const double e = k & 1 ? high : half, x = k == 1 ? 1 : k == 3 ? -1 : 0, y = k == 0 ? -1 : k == 2 ? 1 : 0;
+    Face(w, {lo[k], lo[n], up[n], up[k]}, b.Dir(x * raise / l, y * raise / l, in / l), {a - e, 0, a + e, 0, a + e - in, l, a - e + in, l}, one);
+  }
+}
+
+void Leaf(Writer& w, const Base& b, double half, double high, double z, double raise) {
+  for (int k = 0; k < 4; ++k) {
+    const bool right = k & 1, up = k & 2;
+    const double x0 = right ? .045 : -half + .11, x1 = right ? half - .11 : -.045, y0 = up ? high * .50 : .20, y1 = up ? high - .15 : high * .50 - .13;
+    Panel(w, b.On((x0 + x1) / 2, (y0 + y1) / 2, z), (x1 - x0) / 2, (y1 - y0) / 2, raise);
+  }
+}
+
+// ------------------------------------------------------------------ walls
+bool TurnsAway(const plan::Plan& m, P2 corner, P2 out, P2 n, double y) {
+  constexpr double e = .03;
+  return m.HeightAt(corner + out * e - n * e) > y && m.HeightAt(corner + out * e + n * e) > y;
+}
+
+void DressWall(ChunkBuild& out, const plan::Plan& m, int side, const WallLook& f, const std::vector<WallHole>& holes, bool folded) {
+  const plan::Side& s = m.sides[static_cast<size_t>(side)];
+  const double high = m.shapes[static_cast<size_t>(s.shape)].height, l = plan::Length(s.b - s.a);
+  const P2 e = plan::Unit(s.b - s.a);
+  double from = plan::Dot(s.a, e);
+  const int fold = folded ? FoldAt(m, s.a) : -1;
+  if (fold >= 0) { const plan::Fold& o = m.folds[static_cast<size_t>(fold)]; const P2 a = plan::ToFold(o, s.a), b = plan::ToFold(o, s.b); from = plan::Dot(a, plan::Unit(b - a)); }
+  const V3 n{s.n.x, 0, s.n.z};
+  const auto At = [&](double t, double y) { const P2 q = t <= 0 ? s.a : t >= l ? s.b : s.a + e * t; return V3{q.x, y, q.z}; };
+  const auto rect = [&](Writer& w, bool up, double t0, double t1, double y0, double y1, float k0, float k1) {
+    const V3 c[4] = {At(t0, y0), At(t1, y0), At(t1, y1), At(t0, y1)};
+    if (up) Face(w, c, n, {-y0, from + t0, -y0, from + t1, -y1, from + t1, -y1, from + t0}, {k0, k0, k1, k1});
+    else Face(w, c, n, {from + t0, -y0, from + t1, -y0, from + t1, -y1, from + t0, -y1}, {k0, k0, k1, k1});
+  };
+  const auto part = [&](Surface what, Tint t, bool up, double y0, double y1, float k0, float k1) {
+    y0 = std::max(y0, s.y0);
+    y1 = std::min(y1, s.y1);
+    if (y1 - y0 < 1e-6) return;
+    Writer w = W(out.main, what);
+    Paint(w, t);
+    std::vector<double> cut{y0, y1};
+    for (const WallHole& h : holes) for (double y : {h.y0, h.y1}) if (y > y0 + 1e-6 && y < y1 - 1e-6) cut.push_back(y);
+    std::sort(cut.begin(), cut.end());
+    for (size_t k = 0; k + 1 < cut.size(); ++k) {
+      const double a = cut[k], b = cut[k + 1];
+      if (b - a < 1e-6) continue;
+      const float ka = static_cast<float>(k0 + (k1 - k0) * (a - y0) / (y1 - y0)), kb = static_cast<float>(k0 + (k1 - k0) * (b - y0) / (y1 - y0));
+      double at = 0;
+      for (const WallHole& h : holes) {
+        if (h.y0 > a + 1e-6 || h.y1 < b - 1e-6) continue;
+        if (h.t0 > at) rect(w, up, at, h.t0, a, b, ka, kb);
+        at = h.t1;
+      }
+      if (at < l) rect(w, up, at, l, a, b, ka, kb);
+    }
+  };
+  constexpr double foot = .34;
+  const double head = std::max(high - .55, f.band + .02);
+  part(f.low, f.lowT, f.upright, 0, foot, .60f, .96f);
+  part(f.low, f.lowT, f.upright, foot, f.band, .96f, 1);
+  part(f.mid, f.midT, false, f.band, head, 1, 1);
+  part(f.mid, f.midT, false, head, high, 1, .74f);
+  // what runs along it
+  const V3 x{e.x, 0, e.z};
+  const float one[4] = {1, 1, 1, 1};
+  const auto Run = [&](Tint t, double y0, double y1, double deep, float shade) {
+    if (y0 < s.y0 || y1 > s.y1) return;
+    const bool ea = TurnsAway(m, s.a, e * -1, s.n, (y0 + y1) / 2), eb = TurnsAway(m, s.b, e, s.n, (y0 + y1) / 2);
+    const double t0 = ea ? -deep : 0, t1 = l + (eb ? deep : 0);
+    Writer w = W(out.main, Surface::Wood);
+    Paint(w, t, shade);
+    const auto P = [&](double u, double y, double z) { return V3{s.a.x + e.x * u + n.x * z, y, s.a.z + e.z * u + n.z * z}; };
+    Face(w, {P(t0, y0, deep), P(t1, y0, deep), P(t1, y1, deep), P(t0, y1, deep)}, n, {from + t0, -y0, from + t1, -y0, from + t1, -y1, from + t0, -y1}, one);
+    Face(w, {P(t0, y1, 0), P(t1, y1, 0), P(t1, y1, deep), P(t0, y1, deep)}, {0, 1, 0}, {from + t0, 0, from + t1, 0, from + t1, deep, from + t0, deep}, one);
+    if (ea) Face(w, {P(t0, y0, 0), P(t0, y0, deep), P(t0, y1, deep), P(t0, y1, 0)}, {-x.x, 0, -x.z}, {0, -y0, deep, -y0, deep, -y1, 0, -y1}, one);
+    if (eb) Face(w, {P(t1, y0, 0), P(t1, y0, deep), P(t1, y1, deep), P(t1, y1, 0)}, x, {0, -y0, deep, -y0, deep, -y1, 0, -y1}, one);
+  };
+  if (f.skirt > 0) Run(f.trim, 0, f.skirt, .016, .8f);
+  if (f.rail > 0) Run(f.trim, f.band - .012, f.band - .012 + f.rail, .020, 1.1f);
+  if (f.cornice > 0 && s.y1 >= high - 1e-6 && high - f.cornice > s.y0) {
+    const double drop = f.cornice, deep = drop * .8, y0 = high - drop;
+    const double u0 = TurnsAway(m, s.a, e * -1, s.n, high - .02) ? -deep : 0, u1 = l + (TurnsAway(m, s.b, e, s.n, high - .02) ? deep : 0);
+    Writer w = W(out.main, Surface::Plaster);
+    Paint(w, f.top);
+    const V3 p[4] = {{s.a.x, y0, s.a.z}, {s.b.x, y0, s.b.z}, Add({s.a.x + e.x * u1, high, s.a.z + e.z * u1}, n, deep), Add({s.a.x + e.x * u0, high, s.a.z + e.z * u0}, n, deep)};
+    Face(w, p, Norm({n.x * drop, -deep, n.z * drop}), {from, 0, from + l, 0, from + u1, .2, from + u0, .2}, {.72f, .72f, .9f, .9f});
+  }
+  WallSolid(out, m, s);
+}
+
+void Beams(Piece& p, const plan::Shape& s, Tint wood) {
+  if (s.p.size() != 4) return;
+  P2 u = s.p[1] - s.p[0], v = s.p[3] - s.p[0];
+  if (plan::Length(u) < plan::Length(v)) std::swap(u, v);
+  const double lu = plan::Length(u), lv = plan::Length(v), deep = s.height > 5 ? .34 : .22, half = s.height > 5 ? .15 : .10;
+  const P2 mid = s.p[0] + u * .5 + v * .5;
+  const Base b = Standing(mid.x, mid.z, std::atan2(u.z, u.x));
+  const int n = std::max(2, static_cast<int>(std::lround(lu / 3.2)));
+  Writer w = W(p, Surface::Wood);
+  Paint(w, wood, .95);
+  const double up = s.height - deep;
+  for (int k = 1; k < n; ++k) { const double x = lu * (static_cast<double>(k) / n - .5); Bar(w, b.On(0, 0, 0), x - half, up, -lv / 2, x + half, s.height, lv / 2, false, 8 | 16 | 32); }
+}
+
+// ------------------------------------------------------------------ furniture
+void Stock::Drawers(Writer& w, double x0, double x1, double y0, double y1, int n) const {
+  Writer g = Of(Surface::Gloss, kBrass);
+  for (int k = 0; k < n; ++k) {
+    const double a = y0 + (y1 - y0) * k / n + .012, c = y0 + (y1 - y0) * (k + 1) / n - .012;
+    Bar(w, b, x0 + .012, a, -v - .012, x1 - .012, c, -v, false, 32);
+    Lathe(g, b.On((x0 + x1) / 2, (a + c) / 2, -v - .012).Tip(-kPi / 2), {{.006, 0}, {.006, .012}, {.013, .018}, {.010, .027}, {0, .029}}, 7);
+  }
+}
+void Stock::Radiator() {
+  Writer m = Of(Surface::Gloss, {.74f, .70f, .58f}), g = Of(Surface::Gloss, kBrass, .8);
+  const int n = std::max(4, static_cast<int>(o.w / .062));
+  for (int k = 0; k < n; ++k) { const double x = -u + o.w * (k + .5) / n; Soft(m, b, x - .024, .07, -v, x + .024, o.h, v - .015, .02); }
+  for (double y : {.13, o.h - .09}) Tube(m, b.At(-u + .02, y, 0), b.At(u - .02, y, 0), .022, .022, 6);
+  for (double x : {-1.0, 1.0}) Bar(m, b, x * (u - .05) - .018, 0, -.04, x * (u - .05) + .018, .08, .04, true);
+  Tube(g, b.At(u - .03, .13, 0), b.At(u + .045, .13, 0), .012, .012, 6);
+  Tube(g, b.At(u + .045, 0, 0), b.At(u + .045, .17, 0), .010, .010, 6);
+}
+void ThingSolid(ChunkBuild& out, const plan::Prop& o, bool round) {
+  if (!round) { out.solid.push_back({o.x, o.z, o.turn, o.w / 2, o.d / 2, 0, o.h}); return; }
+  for (int i = 0; i < 4; ++i) out.solid.push_back({o.x, o.z, o.turn + (i + .5) * kPi / 4, o.w * .5 * std::cos(kPi / 8), o.w * .5 * std::sin(kPi / 8), 0, o.h});
 }
 
 } // namespace parts

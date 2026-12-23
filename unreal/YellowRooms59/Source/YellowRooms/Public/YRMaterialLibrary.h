@@ -8,6 +8,7 @@
 #include "Mesh/YRRegionMesh.h"
 #include "YRMaterialLibrary.generated.h"
 
+class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class USoundBase;
 
@@ -40,11 +41,18 @@ public:
 	/** True when every surface material came from the project's own assets. */
 	bool IsComplete() const { return bComplete; }
 
+	/**
+	 * Where a level has a sun (Level 4): the direction towards it (Unreal's axes), its light (lux, by colour) and what a
+	 * window shows that it does not stand behind (cd/m2, by colour). The surfaces draw it themselves, without a shadow map.
+	 */
+	void SetSun(const FVector& Towards, const FLinearColor& Lux, const FLinearColor& Sky);
+
 	/** Asset name of a surface's material instance, e.g. MI_YRWallpaper. */
 	static FString MaterialName(yr::mesh::Surface S);
 
 private:
 	UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> Surfaces;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Sunlit;
 	UPROPERTY() TObjectPtr<USoundBase> Hum;
 	UPROPERTY() TObjectPtr<USoundBase> Room;
 	UPROPERTY() TObjectPtr<USoundBase> DripSound;

@@ -16,6 +16,7 @@ namespace YRUpload
 		TArray<FVector> V, N;
 		TArray<int32> I;
 		TArray<FVector2D> UV0, UV1;
+		TArray<FVector2D> UV2, UV3; // how it lies to the windows of its room (yr::mesh::Buffer::sun); empty without
 		TArray<FLinearColor> C;
 	};
 
@@ -40,6 +41,15 @@ namespace YRUpload
 			Out.UV0[K] = FVector2D(B.uv0[K * 2], B.uv0[K * 2 + 1]);
 			Out.UV1[K] = FVector2D(B.uv1[K * 2], B.uv1[K * 2 + 1]);
 		}
+		if (B.sun.size() == B.Verts() * 4)
+		{
+			Out.UV2.SetNumUninitialized(Nv); Out.UV3.SetNumUninitialized(Nv);
+			for (int32 K = 0; K < Nv; ++K)
+			{
+				Out.UV2[K] = FVector2D(B.sun[K * 4], B.sun[K * 4 + 1]);
+				Out.UV3[K] = FVector2D(B.sun[K * 4 + 2], B.sun[K * 4 + 3]);
+			}
+		}
 		Colours(B, Out.C);
 		Out.I.SetNumUninitialized(static_cast<int32>(B.idx.size()));
 		for (int32 K = 0; K < Out.I.Num(); ++K) Out.I[K] = static_cast<int32>(B.idx[static_cast<size_t>(K)]);
@@ -49,7 +59,7 @@ namespace YRUpload
 
 	inline void ShowSection(UProceduralMeshComponent* Mesh, int32 S, const FSection& Sec, UMaterialInterface* Material)
 	{
-		Mesh->CreateMeshSection_LinearColor(S, Sec.V, Sec.I, Sec.N, Sec.UV0, Sec.UV1, TArray<FVector2D>(), TArray<FVector2D>(), Sec.C, TArray<FProcMeshTangent>(), false, false);
+		Mesh->CreateMeshSection_LinearColor(S, Sec.V, Sec.I, Sec.N, Sec.UV0, Sec.UV1, Sec.UV2, Sec.UV3, Sec.C, TArray<FProcMeshTangent>(), false, false);
 		Mesh->SetMaterial(S, Material);
 	}
 

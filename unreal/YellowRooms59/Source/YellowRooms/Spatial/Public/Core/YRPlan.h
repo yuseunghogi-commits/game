@@ -73,6 +73,7 @@ struct Lamp {
   uint32_t key = 0;           // keeps its time
   bool warm = false;
   bool within = false;        // reachable: it can be taken out
+  bool side = false;          // it shines along `turn` instead of down: a window
   int shape = 0;
 };
 

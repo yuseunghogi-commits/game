@@ -167,7 +167,7 @@ float UYRHotelLevel::LampPower(int32 Lamp) const
 	return Keeper.Untidy(yr::hotel::LampThing(Lamp)) ? 0.f : FMath::Min(1.f, static_cast<float>(Map->lamps[static_cast<size_t>(Lamp)].power));
 }
 
-FVector2D UYRHotelLevel::LampSize(const yr::plan::Lamp& Lamp) const { return Lamp.within ? Style.SourceCm : FVector2D(40.0, 40.0); } // a single bell, a cluster of them
+FVector2D UYRHotelLevel::LampSize(int32 Lamp) const { return Map->lamps[static_cast<size_t>(Lamp)].within ? Style.SourceCm : FVector2D(40.0, 40.0); } // a single bell, a cluster of them
 
 FString UYRHotelLevel::AimHint(const FVector& Eye, const FVector& Look) const
 {

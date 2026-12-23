@@ -2,9 +2,11 @@
 // Private to the meshing module.
 #pragma once
 
+#include "Core/YRRng.h"
 #include "Mesh/YRPlanMesh.h"
 #include "YRMeshParts.h"
 
+#include <functional>
 #include <vector>
 
 namespace yr {
@@ -74,6 +76,8 @@ struct Base {
   Base On(double a, double b, double c) const { Base q = *this; q.o = At(a, b, c); return q; }
   /** Turned about its own z, x towards y. */
   Base Roll(double t) const { Base q = *this; q.x = Dir(std::cos(t), std::sin(t), 0); q.y = Dir(-std::sin(t), std::cos(t), 0); return q; }
+  /** Turned about its own y, x towards z. */
+  Base Turned(double t) const { Base q = *this; q.x = Dir(std::cos(t), 0, std::sin(t)); q.z = Dir(-std::sin(t), 0, std::cos(t)); return q; }
   /** Turned about its own x, y towards z. */
   Base Tip(double t) const { Base q = *this; q.y = Dir(0, std::cos(t), std::sin(t)); q.z = Dir(0, -std::sin(t), std::cos(t)); return q; }
 };
@@ -106,6 +110,46 @@ struct Coat { Surface s; Tint t; float a = 1; };
 void LayFlat(Piece& p, const plan::Plan& m, int shape, bool folded, const Coat& under, const Coat& over);
 /** A stain, its middle at `at`, `u` and `v` from there to its right edge and its foot; just off the surface. */
 void Mark(Piece& p, int cell, V3 at, V3 u, V3 v, V3 n, double strength);
+/** A raised panel lying on something upright, its grain running up. */
+void Panel(Writer& w, const Base& b, double half, double high, double raise);
+/** A door with four raised panels, `half` wide to each side, standing `z` out of its base. */
+void Leaf(Writer& w, const Base& b, double half, double high, double z, double raise);
+/** Does the wall turn away from the room at this end, `y` up? Then what sticks out of it has to go round the corner. */
+bool TurnsAway(const plan::Plan& m, plan::P2 corner, plan::P2 out, plan::P2 n, double y);
+
+/** A wall from its foot up: `low` to `band`, `mid` above; and what runs along it (0: nothing). */
+struct WallLook {
+  Surface low = Surface::Plaster, mid = Surface::Plaster;
+  Tint lowT{1, 1, 1}, midT{1, 1, 1}, trim{1, 1, 1}, top{1, 1, 1};
+  double band = .5, skirt = 0, rail = 0, cornice = 0;
+  bool upright = false; // the grain of a wooden wall runs up
+};
+/** An opening in a wall: along it from its corner `a`, and up. In order, and apart from each other. */
+struct WallHole { double t0, t1, y0, y1; };
+/** All of a wall but for its holes, and its collision (which has none). */
+void DressWall(ChunkBuild& out, const plan::Plan& m, int side, const WallLook& look, const std::vector<WallHole>& holes, bool folded);
+/** Beams under the ceiling of a hall, crossing over its whole width. */
+void Beams(Piece& p, const plan::Shape& s, Tint wood);
+
+constexpr Tint kBrass{.62f, .42f, .16f};
+/** Something that stands about, as its mesh is made: x along its width, z towards the wall behind it. */
+struct Stock {
+  Piece& p;
+  const plan::Prop& o;
+  Rng r;
+  Base b;
+  double u, v; // half its width and depth
+  Tint wood;
+  Stock(Piece& piece, const plan::Prop& prop, Tint stock) : p(piece), o(prop), r(prop.look), b(Standing(prop.x, prop.z, prop.turn, Hash01(prop.x, prop.z, 11) * 7)), u(prop.w / 2), v(prop.d / 2), wood(stock) {}
+  Writer Of(Surface s, Tint t, double k = 1) const { Writer w = W(p, s); Paint(w, t, k); return w; }
+  /** At a place on its front, seen from the room: z out of it. */
+  Base Fore(double x, double y, double z) const { Base q = b.On(x, y, z); q.x = b.Dir(-1, 0, 0); q.z = b.Dir(0, 0, -1); return q; }
+  void Leg(Writer& w, double x, double z, double y1, double r0 = .018, double r1 = .024) const { Tube(w, b.At(x, 0, z), b.At(x, y1, z), r0, r1, 6); }
+  void Drawers(Writer& w, double x0, double x1, double y0, double y1, int n) const;
+  void Radiator();
+};
+/** The collision `o` has as a box, or `round`. */
+void ThingSolid(ChunkBuild& out, const plan::Prop& o, bool round = false);
 /** The collision of a wall that stands on the floor: it reaches into the wall, but not out of the far side of a sharp corner. */
 void WallSolid(ChunkBuild& out, const plan::Plan& m, const plan::Side& s);
 

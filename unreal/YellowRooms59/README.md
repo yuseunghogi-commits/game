@@ -1,4 +1,4 @@
-# Yellow Rooms — Unreal Engine 5.9 (Levels 0 to 3)
+# Yellow Rooms — Unreal Engine 5.9 (Levels 0 to 4)
 
 Yellow Rooms is an original liminal-space game, inspired by the general mood of "Backrooms" Level 0.
 It is not a reconstruction of any existing work. This folder holds the UE 5.9-native game layer:
@@ -18,7 +18,10 @@ prototype (`src/yellowrooms/`) are unchanged.
 > **not been built or seen in UE yet**. Level 1's way out leads there.
 >
 > **Level 3**, the Lily Bell Inn (some 480 x 380 m of corridors, guest rooms and halls that somebody keeps in order), likewise.
-> Level 2's way out leads there; its own leads back to Level 0 for now.
+> Level 2's way out leads there.
+>
+> **Level 4**, Starling Lane School (some 500 x 320 m of classrooms, corridors, halls and yards, always late in the afternoon),
+> likewise. Level 3's way out leads there; its own leads back to Level 0 for now.
 
 ## Layout
 
@@ -28,10 +31,11 @@ YellowRooms59/
   Source/
     YellowRooms/                  the one game module
       Spatial/                    spatial core, C++17, no Unreal types (copy of the 5.4 project's YRSpatial; what differs on purpose is listed in Tools/check_core_sync.sh)
-      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh and YRCarMesh (Level 1), YRPipeMesh (Level 2), YRHotelMesh (Level 3); YRPlanMeshParts is shared by the later ones
+      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh and YRCarMesh (Level 1), YRPipeMesh (Level 2), YRHotelMesh (Level 3), YRSchoolMesh (Level 4); YRPlanMeshParts is shared by the later ones
       Public/, Private/           the Unreal game layer (new, UE 5.9)
   Tests/Core/                     standalone CMake build: core tests (24, unchanged), mesher and level tests of every level, asset tests
   Tools/AssetGen/                 generator of the textures (PNG) and sounds (WAV), C++17
+  Tools/check_compilers.sh        checks that g++ and clang lay out the same maps from the same seeds
   Tools/check_core_sync.sh        checks the rest of Spatial/ is still identical to the 5.4 baseline
   Content/SourceArt/              generated textures and sounds (inputs of the editor import)
   Content/Python/yr_setup.py      editor script: imports SourceArt, builds the materials
@@ -53,7 +57,7 @@ When `Content/SourceArt` or `yr_setup.py` changed, as with every new level, run 
 
 ## Walking the later levels
 
-Project Settings → Game → **Yellow Rooms** → World → **Start Level** = *Level 1*, *Level 2* or *Level 3*, then Play. Set it back to
+Project Settings → Game → **Yellow Rooms** → World → **Start Level** = *Level 1* to *Level 4*, then Play. Set it back to
 *Level 0* the same way. F5 / F9 keep one save for all; loading it goes to the level it was made in.
 
 ## First build (Windows, UE 5.9.0)
@@ -93,7 +97,7 @@ calls that were most likely to have changed by 5.9.
 | Mouse | look |
 | Shift (hold) | run |
 | C or Left Ctrl | crouch (toggle) |
-| Left click or E | from close by: press the key of a keypad that is looked at; in Level 2, take a tunnel's lamp out of its holder or put it back; in Level 3, put a wall lamp out or light it, tilt or straighten a picture, pull the lever |
+| Left click or E | from close by: press the key of a keypad that is looked at; in Level 2, take a tunnel's lamp out of its holder or put it back; in Level 3, put a wall lamp out or light it, tilt or straighten a picture, pull the lever; in Level 4, turn one of the clock's two wheels |
 | Right click or Q | on a keypad, from close by: clear what was typed |
 | Esc or Tab | release / recapture the mouse (in the editor, Esc ends Play-In-Editor: use Tab) |
 | F3 | world statistics overlay |

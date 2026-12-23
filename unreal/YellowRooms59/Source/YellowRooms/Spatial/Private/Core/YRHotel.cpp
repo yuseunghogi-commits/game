@@ -1,7 +1,7 @@
 #include "Core/YRHotel.h"
 
 #include "Core/YRRng.h"
-#include "YRPlanKit.h"
+#include "YRPlanFit.h"
 
 #include <algorithm>
 #include <cmath>
@@ -34,7 +34,8 @@ struct Builder {
   Level& L;
   Rng r;
   Kit K;
-  Builder(Level& level, uint32_t seed) : L(level), r(seed), K(level.map, r) {}
+  kit::Fitter F;
+  Builder(Level& level, uint32_t seed) : L(level), r(seed), K(level.map, r), F(K, level.seed) {}
 
   // ---------------------------------------------------------------- blocks of rooms
   int AddZone(double turn, bool staff) {
@@ -78,7 +79,7 @@ struct Builder {
   // ---------------------------------------------------------------- pieces turned out of line
   void Tangle(int count, double least, double most) {
     for (int k = 0; k < count; ++k) {
-      const double w = r.Range(least, most), d = r.Range(least, most) * .85, turn = r.Range(8, 38) * (r.Chance(.5) ? 1 : -1) * kPi / 180;
+      const double w = r.Range(least, most), d = r.Range(least, most) * .85, by = r.Range(8, 38), turn = (r.Chance(.5) ? by : -by) * kPi / 180;
       const double edge = std::hypot(w, d) / 2 + 3;
       const Lot l = Lot::Round({r.Range(edge, kWide - edge), r.Range(edge, kDeep - edge)}, w, d, turn);
       K.Fill(l.Shape(), 0);
@@ -113,7 +114,10 @@ struct Builder {
       const double wide = 2.25, wall = h.first == Ball ? .45 : .4, more = 2 * rings * (wide + wall) + .6;
       const double w = h.second.x + more, d = h.second.z + more;
       for (int t = 0; t < 700; ++t) {
-        const double turn = r.Chance(.45) ? (r.Chance(.5) ? 0 : kPi / 2) : r.Range(8, 38) * (r.Chance(.5) ? 1 : -1) * kPi / 180;
+        const bool square = r.Chance(.45);
+        const double by = square ? 0 : r.Range(8, 38);
+        const bool other = r.Chance(.5);
+        const double turn = square ? (other ? 0 : kPi / 2) : (other ? by : -by) * kPi / 180;
         const double ex = (std::abs(std::cos(turn)) * w + std::abs(std::sin(turn)) * d) / 2 + 9, ez = (std::abs(std::sin(turn)) * w + std::abs(std::cos(turn)) * d) / 2 + 9;
         const P2 at{r.Range(ex, kWide - ex), r.Range(ez, kDeep - ez)};
         const Lot l = Lot::Round(at, w, d, turn);
@@ -215,17 +219,6 @@ struct Builder {
 
   // ---------------------------------------------------------------- choosing where it begins and ends
   std::vector<uint8_t> passable;
-  int BestSide(int shape, double least, P2* at, P2* n) {
-    int best = -1;
-    double most = least;
-    for (size_t k = 0; k < L.map.sides.size(); ++k) {
-      const plan::Side& s = L.map.sides[k];
-      if (s.shape != shape || s.y0 > 0) continue;
-      const double l = plan::Length(s.b - s.a);
-      if (l > most) { most = l; best = static_cast<int>(k); *at = (s.a + s.b) * .5; *n = s.n; }
-    }
-    return best;
-  }
   bool Choose() {
     passable = K.Passable();
     std::vector<size_t> staff;
@@ -252,7 +245,7 @@ struct Builder {
         if (c < 0 || K.Open(o.lot.Mid()) != o.shape || d[static_cast<size_t>(c)] < 120 || d[static_cast<size_t>(c)] > 175) continue;
         if (plan::Length(o.lot.Mid() - s.mid) < 45) continue;
         P2 at, n;
-        if (BestSide(o.shape, 1.7, &at, &n) < 0) continue;
+        if (F.LongestWall(o.shape, 1.7, &at, &n) < 0) continue;
         if (K.Open(at + n * .5) != o.shape || K.NearCell(at + n * .7, passable) < 0) continue;
         L.lever = {at.x, at.z, n};
         L.leverWalk = d[static_cast<size_t>(c)];
@@ -274,34 +267,13 @@ struct Builder {
   int leverShape = -1, lobbyShape = -1;
 
   // ---------------------------------------------------------------- lamps
-  std::vector<std::vector<int>> lampBins;
-  int Bin(P2 q) const { return std::min(59, std::max(0, static_cast<int>(q.x / 8))) + 60 * std::min(47, std::max(0, static_cast<int>(q.z / 8))); }
-  bool LampNear(P2 q, double within) const {
-    for (int j = -1; j <= 1; ++j) for (int i = -1; i <= 1; ++i) for (int k : lampBins[static_cast<size_t>(Bin(q + P2{i * 8.0, j * 8.0}))]) if (std::hypot(L.map.lamps[static_cast<size_t>(k)].x - q.x, L.map.lamps[static_cast<size_t>(k)].z - q.z) < within) return true;
-    return false;
-  }
-  bool AddLamp(P2 q, double y, double turn, double power) {
-    const int s = L.map.FloorAt(q);
-    if (s < 0) return false;
-    const double high = L.map.shapes[static_cast<size_t>(s)].height;
-    for (int k = 0; k < 4; ++k) if (std::abs(L.map.HeightAt(q + P2{std::cos(k * kPi / 2), std::sin(k * kPi / 2)} * .3) - high) > .01) return false;
-    plan::Lamp l;
-    l.x = q.x;
-    l.z = q.z;
-    l.y = y;
-    l.turn = turn;
-    l.power = power;
-    l.shape = s;
-    l.zone = 0;
-    l.warm = true;
-    l.within = y < 2.4;
-    l.key = Hash(L.seed, static_cast<uint32_t>(L.map.lamps.size()), 71);
-    lampBins[static_cast<size_t>(Bin(q))].push_back(static_cast<int>(L.map.lamps.size()));
-    L.map.lamps.push_back(l);
-    return true;
+  void AddLamp(P2 q, double y, double turn, double power) {
+    plan::Lamp* l = F.AddLamp(q, y, turn, power);
+    if (!l) return;
+    l->warm = true;
+    l->within = y < 2.4;
   }
   void Lamps() {
-    lampBins.assign(60 * 48, {});
     for (const Hall_& h : halls) {
       const Lot& l = h.lot;
       const int nu = h.kind == Ball ? 3 : h.kind == Dining ? 3 : 2, nv = h.kind == Ball ? 2 : 1;
@@ -315,25 +287,14 @@ struct Builder {
       for (int k = 0; k < n; ++k) {
         const P2 q = w.a + e * (l * (k + .5) / n);
         const int s = K.Open(q);
-        if (s < 0 || L.map.shapes[static_cast<size_t>(s)].kind != w.kind || LampNear(q, 3.6) || L.map.Clear(q, 1) < .45) continue;
+        if (s < 0 || L.map.shapes[static_cast<size_t>(s)].kind != w.kind || F.LampNear(q, 3.6) || L.map.Clear(q, 1) < .45) continue;
         AddLamp(q, kLampHeight, std::atan2(e.z, e.x), r.Range(.62, .8));
       }
     }
     for (const kit::Room& o : K.rooms) {
       if (Grand(o.kind)) continue;
-      // in the middle; where that has been cut away, wherever there is most room
-      P2 at = o.lot.Mid();
-      if (L.map.FloorAt(at) != o.shape || L.map.Clear(at, .8) < .55) {
-        double most = .4;
-        bool any = false;
-        for (int k = 0; k < 24; ++k) {
-          const P2 q = o.lot.At(o.lot.u0 + o.lot.W() * r(), o.lot.v0 + o.lot.D() * r());
-          if (L.map.FloorAt(q) != o.shape) continue;
-          const double c = L.map.Clear(q, 2);
-          if (c > most) { most = c; at = q; any = true; }
-        }
-        if (!any) continue;
-      }
+      P2 at;
+      if (!F.MiddleOf(o, &at)) continue;
       AddLamp(at, o.kind == Bath ? 2.12 : kLampHeight, o.lot.turn, o.kind == Guest ? r.Range(.6, .85) : o.kind == Bath ? .5 : .65);
     }
   }
@@ -358,7 +319,7 @@ struct Builder {
         double t = r.Range(.8, 2.6);
         while (t < l) {
           const double x = r();
-          if (x < (o.kind == Hall ? .55 : .3) && Flat(t, .62) && Free(t, .7) && Flush(s.a + e * t, s.n, .6)) {
+          if (x < (o.kind == Hall ? .55 : .3) && Flat(t, .62) && Free(t, .7) && F.Flush(s.a + e * t, s.n, .6)) {
             L.shuts.push_back({s.a + e * t, s.n, number, s.shape});
             number += 1 + r.Int(3);
             if (number > 999) number = 101;
@@ -373,12 +334,8 @@ struct Builder {
       }
     }
   }
-  bool Flush(P2 at, P2 n, double half) const {
-    for (double t : {-half, 0.0, half}) { const P2 q = at + plan::Left(n) * t; if (L.map.FloorAt(q + n * .05) < 0 || L.map.FloorAt(q - n * .02) >= 0) return false; }
-    return true;
-  }
   void Hang(P2 at, P2 n, int shape, bool ok) {
-    if (!ok || !Flush(at, n, .4)) return;
+    if (!ok || !F.Flush(at, n, .4)) return;
     Picture p;
     p.at = at;
     p.n = n;
@@ -391,109 +348,46 @@ struct Builder {
   }
 
   // ---------------------------------------------------------------- furniture
-  std::vector<std::vector<Poly>> feet; // by bin: what stands and what must stay free
-  std::vector<int> roomOfShape;
-  int FootBin(P2 q) const { return std::min(119, std::max(0, static_cast<int>(q.x / 4))) + 120 * std::min(95, std::max(0, static_cast<int>(q.z / 4))); }
-  template <class Fn> void FootBins(const Poly& p, Fn fn) {
-    double x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
-    for (P2 q : p) { x0 = std::min(x0, q.x); x1 = std::max(x1, q.x); z0 = std::min(z0, q.z); z1 = std::max(z1, q.z); }
-    for (int j = std::max(0, static_cast<int>(z0 / 4)); j <= std::min(95, static_cast<int>(z1 / 4)); ++j)
-      for (int i = std::max(0, static_cast<int>(x0 / 4)); i <= std::min(119, static_cast<int>(x1 / 4)); ++i) fn(feet[static_cast<size_t>(j) * 120 + i]);
-  }
-  void Hold(const Poly& p) { FootBins(p, [&](std::vector<Poly>& b) { b.push_back(p); }); }
-  bool Stands(const Poly& p, int shape) {
-    const P2 c = (p[0] + p[2]) * .5;
-    for (size_t k = 0; k < p.size(); ++k) {
-      const P2 a = p[k] + (c - p[k]) * .006, b = p[(k + 1) % p.size()] + (c - p[(k + 1) % p.size()]) * .006;
-      const int n = std::max(1, static_cast<int>(plan::Length(b - a) / .35));
-      for (int i = 0; i < n; ++i) if (L.map.FloorAt(a + (b - a) * (static_cast<double>(i) / n)) != shape) return false;
-    }
-    if (L.map.FloorAt(c) != shape) return false;
-    bool hit = false;
-    FootBins(p, [&](std::vector<Poly>& b) { for (const Poly& o : b) hit = hit || plan::Meet(p, o); });
-    return !hit;
-  }
-  bool Put(Thing kind, P2 at, double turn, double w, double d, double h, int shape, bool flat = false) {
-    const Poly foot = plan::Oblong(at, w, d, turn);
-    if (!Stands(foot, shape)) return false;
-    if (!flat) Hold(foot);
-    plan::Prop p;
-    p.kind = static_cast<int>(kind);
-    p.x = at.x;
-    p.z = at.z;
-    p.turn = turn;
-    p.w = w;
-    p.d = d;
-    p.h = h;
-    p.look = Hash(L.seed, static_cast<uint32_t>(L.map.props.size()), 90);
-    p.shape = shape;
-    L.map.props.push_back(p);
-    return true;
-  }
-  /** Its back to a wall of the room, +v towards that wall. */
-  bool Against(Thing kind, double w, double d, double h, const std::vector<int>& walls, int shape, P2* at = nullptr, double* turn = nullptr, bool corner = false) {
-    for (int t = 0; t < 14 && !walls.empty(); ++t) {
-      const plan::Side& s = L.map.sides[static_cast<size_t>(walls[static_cast<size_t>(r.Int(static_cast<int>(walls.size())))])];
-      const double l = plan::Length(s.b - s.a);
-      if (l < w + .06) continue;
-      const P2 e = plan::Unit(s.b - s.a);
-      const double slack = l - w - .06, a = corner || r.Chance(.35) ? (r.Chance(.5) ? 0 : slack) : r() * slack;
-      const P2 q = s.a + e * (.03 + w / 2 + a) + s.n * (d / 2 + .03);
-      const P2 v = s.n * -1, u{v.z, -v.x};
-      const double tn = std::atan2(u.z, u.x);
-      if (!Put(kind, q, tn, w, d, h, shape)) continue;
-      if (at) *at = q;
-      if (turn) *turn = tn;
-      return true;
-    }
-    return false;
-  }
+  bool Put(Thing kind, P2 at, double turn, double w, double d, double h, int shape, bool flat = false) { return F.Put(static_cast<int>(kind), at, turn, w, d, h, shape, flat); }
+  bool Against(Thing kind, double w, double d, double h, int shape, P2* at = nullptr, double* turn = nullptr, bool corner = false) { return F.Against(static_cast<int>(kind), w, d, h, shape, at, turn, corner); }
   void Furnish() {
-    feet.assign(120 * 96, {});
-    std::vector<std::vector<int>> walls(L.map.shapes.size());
-    for (size_t k = 0; k < L.map.sides.size(); ++k) if (L.map.sides[k].y0 <= 0) walls[static_cast<size_t>(L.map.sides[k].shape)].push_back(static_cast<int>(k));
-    for (const kit::Gap& g : K.gaps) {
-      Hold(plan::Strip(g.a - g.n * 1.15, g.a, g.w + .35));
-      Hold(plan::Strip(g.b, g.b + g.n * 1.15, g.w + .35));
-    }
-    for (const plan::Fold& f : L.map.folds) for (double e : {-1.0, 1.0}) Hold(plan::Strip(plan::FromFold(f, {e * plan::kFoldMouth, e * plan::kFoldPitch}), plan::FromFold(f, {e * (plan::kFoldMouth + 3), e * plan::kFoldPitch}), plan::kFoldWidth));
+    F.Begin();
     const P2 lv{L.lever.x, L.lever.z};
-    Hold(plan::Strip(lv, lv + L.lever.n * 1.3, 1.9));
-    Hold(plan::Oblong({L.start.x, L.start.z}, 2.4, 1.6, std::atan2(plan::Facing(L.start.yaw).z, plan::Facing(L.start.yaw).x)));
+    F.Hold(plan::Strip(lv, lv + L.lever.n * 1.3, 1.9));
+    F.Hold(plan::Oblong({L.start.x, L.start.z}, 2.4, 1.6, std::atan2(plan::Facing(L.start.yaw).z, plan::Facing(L.start.yaw).x)));
     for (size_t k = 0; k < K.rooms.size(); ++k) {
       const kit::Room& o = K.rooms[k];
-      const std::vector<int>& w = walls[static_cast<size_t>(o.shape)];
-      if (w.empty()) continue; // it was cut away altogether
+      if (F.Walls(o.shape).empty()) continue; // it was cut away altogether
       const double room = o.lot.W() * o.lot.D();
       P2 at;
       double turn = 0;
       switch (o.kind) {
         case Guest: {
           const bool wide = r.Chance(.45) && room > 17;
-          if (Against(Thing::Bed, wide ? 1.65 : 1.05, 2.08, .62, w, o.shape, &at, &turn)) {
+          if (Against(Thing::Bed, wide ? 1.65 : 1.05, 2.08, .62, o.shape, &at, &turn)) {
             const P2 u{std::cos(turn), std::sin(turn)}, v = plan::Left(u);
             for (double s : {-1.0, 1.0}) if (wide || r.Chance(.7)) Put(Thing::Nightstand, at + u * (s * ((wide ? .825 : .525) + .27)) + v * .80, turn, .44, .40, .58, o.shape);
             Put(Thing::Rug, at - v * .35 + u * r.Range(-.2, .2), turn, (wide ? 1.65 : 1.05) + 1.1, 2.0, .012, o.shape, true);
           }
-          if (room > 9) Against(Thing::Wardrobe, r.Range(.95, 1.35), .58, 2.02, w, o.shape, nullptr, nullptr, true);
-          if (room > 14 && Against(Thing::Desk, 1.15, .55, .76, w, o.shape, &at, &turn)) { const P2 u{std::cos(turn), std::sin(turn)}, v = plan::Left(u); Put(Thing::Chair, at - v * .56 + u * r.Range(-.05, .05), turn + kPi, .44, .46, .92, o.shape); }
-          if (room > 19 && r.Chance(.7)) Against(Thing::Armchair, .82, .80, .95, w, o.shape, nullptr, nullptr, true);
-          if (r.Chance(.5)) Against(Thing::Radiator, .8, .14, .66, w, o.shape);
+          if (room > 9) Against(Thing::Wardrobe, r.Range(.95, 1.35), .58, 2.02, o.shape, nullptr, nullptr, true);
+          if (room > 14 && Against(Thing::Desk, 1.15, .55, .76, o.shape, &at, &turn)) { const P2 u{std::cos(turn), std::sin(turn)}, v = plan::Left(u); Put(Thing::Chair, at - v * .56 + u * r.Range(-.05, .05), turn + kPi, .44, .46, .92, o.shape); }
+          if (room > 19 && r.Chance(.7)) Against(Thing::Armchair, .82, .80, .95, o.shape, nullptr, nullptr, true);
+          if (r.Chance(.5)) Against(Thing::Radiator, .8, .14, .66, o.shape);
           break;
         }
         case Bath:
-          Against(Thing::Tub, 1.55, .72, .56, w, o.shape, nullptr, nullptr, true);
-          Against(Thing::Basin, .56, .44, .86, w, o.shape);
-          Against(Thing::Toilet, .42, .66, .80, w, o.shape);
+          Against(Thing::Tub, 1.55, .72, .56, o.shape, nullptr, nullptr, true);
+          Against(Thing::Basin, .56, .44, .86, o.shape);
+          Against(Thing::Toilet, .42, .66, .80, o.shape);
           break;
         case Staff:
-          if (o.shape == leverShape) { Against(Thing::Linen, 1.1, .45, 1.9, w, o.shape); break; }
-          for (int c = 1 + static_cast<int>(room / 7); c > 0; --c) Against(Thing::Linen, r.Range(.9, 1.7), .46, 1.92, w, o.shape);
-          if (r.Chance(.45)) Against(Thing::Trolley, 1.1, .55, 1.05, w, o.shape);
+          if (o.shape == leverShape) { Against(Thing::Linen, 1.1, .45, 1.9, o.shape); break; }
+          for (int c = 1 + static_cast<int>(room / 7); c > 0; --c) Against(Thing::Linen, r.Range(.9, 1.7), .46, 1.92, o.shape);
+          if (r.Chance(.45)) Against(Thing::Trolley, 1.1, .55, 1.05, o.shape);
           if (room > 14 && r.Chance(.6)) { const P2 q = o.lot.Mid(); if (Put(Thing::Table, q, o.lot.turn, 1.7, .8, .76, o.shape)) for (double s : {-1.0, 1.0}) Put(Thing::Chair, q + plan::Left(o.lot.U()) * (s * .68) + o.lot.U() * r.Range(-.4, .4), o.lot.turn + (s > 0 ? 0 : kPi), .44, .46, .92, o.shape); }
           break;
-        case Odd: Odds(o, w); break;
-        case Lounge: LoungeSet(o, w, o.shape == lobbyShape); break;
+        case Odd: Odds(o); break;
+        case Lounge: LoungeSet(o, o.shape == lobbyShape); break;
         case Dining: {
           const int nu = static_cast<int>((o.lot.W() - 7) / 3.1), nv = static_cast<int>((o.lot.D() - 6.4) / 3.1);
           for (int i = 0; i <= nu; ++i)
@@ -502,13 +396,13 @@ struct Builder {
               if (!Put(Thing::RoundTable, q, o.lot.turn, 1.2, 1.2, .76, o.shape)) continue;
               for (int c = 0; c < 4; ++c) { const double a = o.lot.turn + kPi / 4 + c * kPi / 2; Put(Thing::Chair, q + P2{std::cos(a), std::sin(a)} * .82, a - kPi / 2, .44, .46, .92, o.shape); }
             }
-          for (int c = 0; c < 3; ++c) Against(Thing::Plant, .5, .5, 1.35, w, o.shape, nullptr, nullptr, true);
+          for (int c = 0; c < 3; ++c) Against(Thing::Plant, .5, .5, 1.35, o.shape, nullptr, nullptr, true);
           break;
         }
         case Ball: {
-          for (int c = 0; c < 12; ++c) Against(Thing::Chair, .44, .46, .92, w, o.shape);
-          for (int c = 0; c < 4; ++c) Against(Thing::Plant, .5, .5, 1.35, w, o.shape, nullptr, nullptr, true);
-          if (Against(Thing::Phonograph, .56, .5, 1.45, w, o.shape, &at, &turn)) L.music.push_back(at);
+          for (int c = 0; c < 12; ++c) Against(Thing::Chair, .44, .46, .92, o.shape);
+          for (int c = 0; c < 4; ++c) Against(Thing::Plant, .5, .5, 1.35, o.shape, nullptr, nullptr, true);
+          if (Against(Thing::Phonograph, .56, .5, 1.45, o.shape, &at, &turn)) L.music.push_back(at);
           break;
         }
         default: break;
@@ -518,27 +412,27 @@ struct Builder {
     for (const kit::Way& y : K.ways) {
       if (y.w < 1.95 || y.kind != Hall || !r.Chance(.3)) continue;
       const int s = K.Open((y.a + y.b) * .5);
-      if (s < 0 || walls[static_cast<size_t>(s)].empty()) continue;
+      if (s < 0 || F.Walls(s).empty()) continue;
       const int what = r.Int(4);
-      if (what == 0) Against(Thing::Trolley, 1.1, .55, 1.05, walls[static_cast<size_t>(s)], s);
-      else if (what == 1) Against(Thing::Plant, .46, .46, 1.3, walls[static_cast<size_t>(s)], s);
-      else if (what == 2) Against(Thing::Chair, .44, .46, .92, walls[static_cast<size_t>(s)], s);
-      else Against(Thing::Radiator, .9, .14, .66, walls[static_cast<size_t>(s)], s);
+      if (what == 0) Against(Thing::Trolley, 1.1, .55, 1.05, s);
+      else if (what == 1) Against(Thing::Plant, .46, .46, 1.3, s);
+      else if (what == 2) Against(Thing::Chair, .44, .46, .92, s);
+      else Against(Thing::Radiator, .9, .14, .66, s);
     }
   }
   /** A room that is not quite right: one kind of thing only, and too much of it. */
-  void Odds(const kit::Room& o, const std::vector<int>& w) {
+  void Odds(const kit::Room& o) {
     const int what = r.Int(4);
-    if (what == 0) for (int k = 0; k < 9; ++k) Against(Thing::Chair, .44, .46, .92, w, o.shape);
-    else if (what == 1) for (int k = 0; k < 6; ++k) Against(Thing::Wardrobe, 1.0, .58, 2.02, w, o.shape);
+    if (what == 0) for (int k = 0; k < 9; ++k) Against(Thing::Chair, .44, .46, .92, o.shape);
+    else if (what == 1) for (int k = 0; k < 6; ++k) Against(Thing::Wardrobe, 1.0, .58, 2.02, o.shape);
     else if (what == 2) Put(Thing::Table, o.lot.Mid(), o.lot.turn, .5, .5, .72, o.shape);
-    else for (int k = 0; k < 7; ++k) Against(Thing::Basin, .56, .44, .86, w, o.shape);
+    else for (int k = 0; k < 7; ++k) Against(Thing::Basin, .56, .44, .86, o.shape);
   }
-  void LoungeSet(const kit::Room& o, const std::vector<int>& w, bool lobby) {
+  void LoungeSet(const kit::Room& o, bool lobby) {
     const Lot& l = o.lot;
     if (lobby) Put(Thing::Counter, l.At(l.u1 - 2.6, (l.v0 + l.v1) / 2), l.turn + kPi / 2, std::min(4.2, l.D() - 4.5), .75, 1.12, o.shape);
     P2 at;
-    if (Against(Thing::Phonograph, .56, .5, 1.45, w, o.shape, &at)) L.music.push_back(at);
+    if (Against(Thing::Phonograph, .56, .5, 1.45, o.shape, &at)) L.music.push_back(at);
     const int n = lobby ? 1 : std::max(1, static_cast<int>(l.W() / 6.5));
     for (int k = 0; k < n; ++k) {
       const P2 q = l.At(l.u0 + l.W() * (lobby ? .52 : (k + .5) / n), (l.v0 + l.v1) / 2 + r.Range(-.3, .3));
@@ -549,65 +443,10 @@ struct Builder {
       Put(Thing::Sofa, q - v * 1.25, l.turn + kPi, 1.95, .86, .88, o.shape);
       if (r.Chance(.7)) Put(Thing::Armchair, q + u * 1.4, l.turn - kPi / 2, .82, .80, .95, o.shape);
     }
-    for (int c = 0; c < 4; ++c) Against(c % 2 ? Thing::Plant : Thing::Armchair, c % 2 ? .5 : .82, c % 2 ? .5 : .8, c % 2 ? 1.35 : .95, w, o.shape, nullptr, nullptr, true);
-  }
-  /** No furniture may part a doorway from the rest of the inn: whatever stands between the two is taken away. */
-  bool ClearWays() {
-    std::vector<P2> need{{L.start.x, L.start.z}, P2{L.lever.x, L.lever.z} + L.lever.n * .7};
-    for (const kit::Gap& g : K.gaps) { need.push_back(g.a - g.n * .6); need.push_back(g.b + g.n * .6); }
-    for (const plan::Fold& f : L.map.folds) for (double e : {-1.0, 1.0}) need.push_back(plan::FromFold(f, {e * (.4 - plan::kFoldMouth), -plan::kFoldPitch * e}));
-    const std::vector<uint8_t> bare = K.Passable();
-    { // a doorway too tight for a body is no loss
-      const std::vector<float> d = K.Walk(need[0], bare, 6000);
-      size_t kept = 0;
-      for (size_t k = 0; k < need.size(); ++k) { const int c = K.NearCell(need[k], bare); if (k < 2 || (c >= 0 && d[static_cast<size_t>(c)] < 1e8f)) need[kept++] = need[k]; }
-      need.resize(kept);
-    }
-    for (int round = 0; round < 12; ++round) {
-      std::vector<uint8_t> can = bare;
-      for (const plan::Prop& p : L.map.props) if (p.kind != static_cast<int>(Thing::Rug)) K.Over(p.Foot(kit::kFit), [&](int c) { can[static_cast<size_t>(c)] = 0; });
-      // which parts there are now
-      std::vector<int> part(can.size(), -1), todo;
-      std::vector<uint8_t> wanted;
-      const auto Flood = [&](int from) {
-        const int id = static_cast<int>(wanted.size());
-        wanted.push_back(1);
-        part[static_cast<size_t>(from)] = id;
-        todo.assign(1, from);
-        while (!todo.empty()) {
-          const int c = todo.back();
-          todo.pop_back();
-          for (int o : {c - 1, c + 1, c - K.nx, c + K.nx}) if (can[static_cast<size_t>(o)] && part[static_cast<size_t>(o)] < 0) { part[static_cast<size_t>(o)] = id; todo.push_back(o); }
-        }
-      };
-      bool all = true;
-      for (size_t k = 0; k < need.size(); ++k) {
-        const int c = K.NearCell(need[k], can);
-        if (c < 0) { if (round > 8 || k < 2) return false; continue; }
-        if (part[static_cast<size_t>(c)] < 0) Flood(c);
-        all = all && part[static_cast<size_t>(c)] == 0;
-      }
-      if (all) return true;
-      // from the fourth time on, rooms with a doorway that is still cut off lose everything
-      std::vector<uint8_t> empty(L.map.shapes.size(), 0);
-      if (round > 2) for (P2 q : need) { const int c = K.NearCell(q, can), o = K.Open(q); if (o >= 0 && (c < 0 || part[static_cast<size_t>(c)] != 0)) empty[static_cast<size_t>(o)] = 1; }
-      std::vector<plan::Prop> keep;
-      for (const plan::Prop& p : L.map.props) {
-        if (p.kind != static_cast<int>(Thing::Rug) && empty[static_cast<size_t>(p.shape)]) continue;
-        bool one = false, other = false;
-        if (p.kind != static_cast<int>(Thing::Rug)) K.Over(p.Foot(.9 + .15 * round), [&](int c) { const int q = part[static_cast<size_t>(c)]; if (q == 0) one = true; else if (q > 0) other = true; });
-        if (!(one && other)) keep.push_back(p);
-      }
-      if (keep.size() == L.map.props.size()) return false;
-      L.map.props = keep;
-    }
-    return false;
+    for (int c = 0; c < 4; ++c) Against(c % 2 ? Thing::Plant : Thing::Armchair, c % 2 ? .5 : .82, c % 2 ? .5 : .8, c % 2 ? 1.35 : .95, o.shape, nullptr, nullptr, true);
   }
   void Sort() {
-    for (const kit::Gap& g : K.gaps) {
-      bool whole = L.map.FloorAt(g.a - g.n * .1) >= 0 && L.map.FloorAt(g.b + g.n * .1) >= 0; // something may have been set across it since
-      for (double t = .02; t < 1 && whole; t += .16) for (double e : {-.49, 0.0, .49}) whole = whole && L.map.FloorAt(g.a + (g.b - g.a) * t + plan::Left(g.n) * (e * g.w)) >= 0;
-      if (!whole) continue;
+    for (const kit::Gap& g : F.Doorways()) {
       Opening o;
       o.a = g.a;
       o.b = g.b;
@@ -638,7 +477,12 @@ bool Build(Level& level, uint32_t seed) {
   b.AddZone(0, false);
   b.Districts();
   b.Tangle(46, 17, 42);
-  for (int k = 0; k < 7; ++k) b.K.Avenue({b.r.Range(50, kWide - 50), b.r.Range(50, kDeep - 50)}, b.r.Range(0, 2 * kPi), b.r.Range(80, 190), 2.4, Hall, b.AddZone(0, false), kHallHeight);
+  for (int k = 0; k < 7; ++k) {
+    const int zone = b.AddZone(0, false);
+    const double l = b.r.Range(80, 190), a = b.r.Range(0, 2 * kPi);
+    const P2 at{b.r.Range(50, kWide - 50), b.r.Range(50, kDeep - 50)};
+    b.K.Avenue(at, a, l, 2.4, Hall, zone, kHallHeight);
+  }
   b.Tangle(16, 9, 20);
   b.Halls();
   b.K.Folds(30, Hall, Folded, kHallHeight, [&](const Poly& p) { for (const Poly& o : b.halo) if (plan::Meet(p, o)) return false; return true; });
@@ -647,7 +491,7 @@ bool Build(Level& level, uint32_t seed) {
   if (!b.Choose()) return false;
   b.Lamps();
   b.Furnish();
-  if (!b.ClearWays()) return false;
+  if (!b.F.ClearWays({{level.start.x, level.start.z}, P2{level.lever.x, level.lever.z} + level.lever.n * .7}, 2, static_cast<int>(Thing::Rug))) return false;
   b.OnWalls();
   level.map.Group();
   b.Sort();

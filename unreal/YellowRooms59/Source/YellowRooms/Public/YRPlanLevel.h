@@ -5,7 +5,7 @@
 //   yr::plan::LampField, yr::AssignLights -----------> AYRLightRig (the lamps that matter)
 //
 // What is particular to one level (its shapes, its way out, what can be changed in it) is in a
-// class of its own: UYRPipeLevel, UYRHotelLevel. YRPlanKinds() lists them in the order they are played.
+// class of its own: UYRPipeLevel, UYRHotelLevel, UYRSchoolLevel. YRPlanKinds() lists them in the order they are played.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -160,7 +160,9 @@ protected:
 	/** What a lamp gives when it burns, 0 to 1; 0 for one without current. */
 	virtual float LampPower(int32 Lamp) const { return 1.f; }
 	/** How large it is (cm, along its length and across). */
-	virtual FVector2D LampSize(const yr::plan::Lamp& Lamp) const { return Style.SourceCm; }
+	virtual FVector2D LampSize(int32 Lamp) const { return Style.SourceCm; }
+	/** The colour of its light. */
+	virtual FLinearColor LampColour(int32 Lamp) const { return Map->lamps[static_cast<size_t>(Lamp)].warm ? Style.Warm : Style.Cold; }
 	/** What is heard of a lamp close by that comes on again; none for null. */
 	virtual USoundBase* StrikeSound() const;
 	/** What is heard now and then somewhere about. */

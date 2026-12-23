@@ -113,6 +113,26 @@ inline double Segment(double px, double py, double ax, double ay, double bx, dou
   const double dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 > 0 ? std::min(1.0, std::max(0.0, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
   return std::hypot(px - ax - t * dx, py - ay - t * dy);
 }
+struct Pt { double x, y; };
+inline Pt Bow(Pt a, Pt b, Pt c, double t) { const double s = 1 - t; return {s * s * a.x + 2 * s * t * b.x + t * t * c.x, s * s * a.y + 2 * s * t * b.y + t * t * c.y}; }
+/** Distance to a bow from a over b to c, and how far along it the nearest point is. */
+inline double ToBow(Pt q, Pt a, Pt b, Pt c, double* along = nullptr) {
+  double best = 1e9;
+  constexpr int n = 14;
+  Pt p = a;
+  for (int k = 1; k <= n; ++k) {
+    const Pt e = Bow(a, b, c, static_cast<double>(k) / n);
+    const double dx = e.x - p.x, dy = e.y - p.y, l2 = dx * dx + dy * dy, t = l2 > 0 ? std::min(1.0, std::max(0.0, ((q.x - p.x) * dx + (q.y - p.y) * dy) / l2)) : 0;
+    const double d = std::hypot(q.x - p.x - t * dx, q.y - p.y - t * dy);
+    if (d < best) { best = d; if (along) *along = (k - 1 + t) / n; }
+    p = e;
+  }
+  return best;
+}
+struct Rgb { double r, g, b; };
+inline Rgb Mix(Rgb a, Rgb b, double t) { return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t}; }
+inline double In(double d, double soft = .006) { return 1 - Smooth(-soft, soft, d); } // 1 where d is below 0
+inline double Rect(double x, double y, double x0, double y0, double x1, double y1) { return std::max(std::max(x0 - x, x - x1), std::max(y0 - y, y - y1)); }
 inline double ToSrgb(double x) { return x <= 0.0031308 ? 12.92 * x : 1.055 * std::pow(x, 1 / 2.4) - 0.055; }
 
 /** One knock on steel: a click, a few ringing partials and a dull body, added at `at` seconds. */
@@ -158,6 +178,26 @@ inline void Beep(std::vector<double>& v, int rate, double at, double len, double
     const double t = static_cast<double>(i) / rate, edge = std::min(1.0, std::min(t, len - t) / 0.004), a = 2 * kPi * hz * t;
     v[from + i] += 0.5 * loud * edge * (std::sin(a) + 0.33 * std::sin(3 * a) + 0.18 * std::sin(5 * a));
   }
+}
+
+/** One string or tine: partials that die away, wrapped round the end of a loop. */
+inline void Pluck(std::vector<double>& v, int rate, double at, double hz, double loud, double hold) {
+  static const double share[] = {1, .42, .22, .10, .05};
+  const size_t n = v.size(), len = static_cast<size_t>(hold * 3.2 * rate), from = static_cast<size_t>(at * rate);
+  for (size_t j = 0; j < len; ++j) {
+    const double t = static_cast<double>(j) / rate;
+    double x = 0;
+    for (int k = 0; k < 5; ++k) x += share[k] * std::sin(2 * kPi * hz * (k + 1) * (1 + .0004 * k * k) * t) * std::exp(-t * (1 + .7 * k) / hold);
+    v[(from + j) % n] += loud * x * std::min(1.0, t / .006) * std::min(1.0, (len - j) / (.02 * rate));
+  }
+}
+inline double Hz(int note) { return 440 * std::pow(2.0, (note - 69) / 12.0); }
+inline Sound Shut(std::vector<double> v, int rate, double level) {
+  Sound s;
+  s.rate = rate;
+  s.samples.resize(v.size());
+  for (size_t i = 0; i < v.size(); ++i) s.samples[i] = static_cast<int16_t>(std::lround(std::max(-1.0, std::min(1.0, v[i] * level)) * 32767));
+  return s;
 }
 
 } // namespace parts

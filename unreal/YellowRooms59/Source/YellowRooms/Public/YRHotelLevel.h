@@ -32,7 +32,7 @@ public:
 
 protected:
 	virtual float LampPower(int32 Lamp) const override;
-	virtual FVector2D LampSize(const yr::plan::Lamp& Lamp) const override;
+	virtual FVector2D LampSize(int32 Lamp) const override;
 	virtual USoundBase* StrikeSound() const override { return nullptr; } // its lamps burn steadily until somebody touches them
 
 private:

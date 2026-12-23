@@ -188,14 +188,15 @@ yr::plan::LampField  what a lamp     -> turned collision boxes    AYRPlanChunk  
                  lights, what is     -> which vertices are whose  AYRIronDoor    leaf, lock and its hum
                  in view               lamp                      AYRPlanDoor    a leaf on its hinge and two fixtures
 yr::pipes::Level the map of Level 2                               UYRHotelLevel  Level 3: what is put out of order and right again
-yr::hotel::Level the map of Level 3
+yr::hotel::Level the map of Level 3                               UYRSchoolLevel Level 4: the clock, the sun, the shutters
+yr::school::Level the map of Level 4
 ```
 
 - **The map** (`Plan`) is a list of polygons, each open floor or solid, later ones over earlier ones. `Finish()` works
   out the walls: every place where open floor meets solid or a lower ceiling. Shapes are cut against each other with
   exact ordering, so that floors are covered exactly once at any angle.
 - **Chunks** are 20 m squares; each shape belongs to the one its middle is in. `Plan::Around(q, near, far)` names the
-  chunks within `near` or in sight within `far`: at most ten in Levels 2 and 3. The game builds one per frame, nearest
+  chunks within `near` or in sight within `far`: at most ten in Levels 2 to 4. The game builds one per frame, nearest
   first, keeps those just left for six seconds, and returns their actors to a pool.
 - **Folded passages** are Level 0's seams again: `Plan::CrossFold` moves the player from the middle of one passage to
   the middle of its partner, which looks the same from there. The partner's surroundings are built as one comes near.
@@ -209,6 +210,11 @@ yr::hotel::Level the map of Level 3
   differently, the save starts at the level's beginning instead of darkening the wrong lamps.
 - **What changes** in Level 3 is a queue of things out of order (`hotel::Keeper`): the lever, lamps, pictures. The keeper
   takes the first while it is not in view. Only the chunk of a picture is built again; lamps just lose their current.
+- **What changes** in Level 4 is one number, the clock's time (`school::Clockwork`). The sun (`school::SunAt`), the power and
+  colour of every window (`school::Daylight`), the wall clocks and the shutters follow from it.
+- **Windows** are lamps that shine sideways (`Lamp::side`); their bounce rises from the floor in front of them (`plan::FootOf`).
+- **The sun** is drawn by the surfaces themselves: `Buffer::sun` (UV2, UV3) says how a corner lies to the row of windows of its
+  room, and materials named `MI_YR<Surface>Sun` add what falls through (`SetSun` sets its direction and colour).
 - **Going there**: `UYRWorldSubsystem::EnterPlan` drops the region world and its director and opens the level. The
   map takes about a second to work out; that happens on a thread of its own from the moment the way out before it opens.
 

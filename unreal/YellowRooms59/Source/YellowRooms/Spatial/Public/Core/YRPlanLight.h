@@ -6,8 +6,15 @@
 #include "YRLighting.h"
 #include "YRPlan.h"
 
+#include <cmath>
+
 namespace yr {
 namespace plan {
+
+constexpr double kWindowFoot = 1.6; // m
+
+/** Where most of a lamp's light meets the floor: under it, or before a window. */
+inline P2 FootOf(const Lamp& l) { return l.side ? P2{l.x + std::cos(l.turn) * kWindowFoot, l.z + std::sin(l.turn) * kWindowFoot} : P2{l.x, l.z}; }
 
 /** What a lamp lights: how far it may reach without a shadow, and points of the floor it falls on. */
 struct LampReach {

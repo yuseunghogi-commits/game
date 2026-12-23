@@ -13,11 +13,13 @@
 #include "YRMaterialLibrary.h"
 #include "YRHotelLevel.h"
 #include "YRPipeLevel.h"
+#include "YRSchoolLevel.h"
 #include "YRRegionActor.h"
 #include "Core/YRExit.h"
 #include "Core/YRGenerate.h"
 #include "Mesh/YRHotelMesh.h"
 #include "Mesh/YRRegionMesh.h"
+#include "Mesh/YRSchoolMesh.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
 
@@ -283,6 +285,35 @@ bool FYRInnDoorTest::RunTest(const FString& Parameters)
 	Door->Swing(1.0);
 	TestFalse(TEXT("open: lets through"), TraceHit(T.World, P0, P1, Hit));
 	Door->Destroy();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRSchoolDoorTest, "YellowRooms.School.Door", kFlags)
+bool FYRSchoolDoorTest::RunTest(const FString& Parameters)
+{
+	// Level 4's two shutters stop whoever comes while they are shut, and let them through once they stand open.
+	FYRTestWorld T;
+	const FYRMapPtr Made = UYRSchoolLevel::LayOut(20190513);
+	if (!TestTrue(TEXT("Level 4 is laid out"), Made.IsValid())) return false;
+	const yr::school::Level& School = UYRSchoolLevel::In(Made);
+	AYRPlanDoor* Leaves[2];
+	for (int32 K = 0; K < 2; ++K)
+	{
+		Leaves[K] = T.World->SpawnActor<AYRPlanDoor>();
+		Leaves[K]->Build(yr::mesh::BuildSchoolDoor(School, K), Library(T.World, yr::Layout::School));
+	}
+	const yr::plan::P2 In{FMath::Cos(School.door.turn), FMath::Sin(School.door.turn)}, Across = yr::plan::Left(In);
+	for (double Side : {-0.4, 0.4})
+	{
+		const FVector P0 = YRConv::ToUE(School.door.x - In.x + Across.x * Side, School.door.z - In.z + Across.z * Side, 1.2);
+		const FVector P1 = YRConv::ToUE(School.door.x + In.x + Across.x * Side, School.door.z + In.z + Across.z * Side, 1.2);
+		FHitResult Hit;
+		for (AYRPlanDoor* Leaf : Leaves) Leaf->Swing(0.0);
+		TestTrue(TEXT("shut: blocks"), TraceHit(T.World, P0, P1, Hit));
+		for (AYRPlanDoor* Leaf : Leaves) Leaf->Swing(1.0);
+		TestFalse(TEXT("open: lets through"), TraceHit(T.World, P0, P1, Hit));
+	}
+	for (AYRPlanDoor* Leaf : Leaves) Leaf->Destroy();
 	return true;
 }
 

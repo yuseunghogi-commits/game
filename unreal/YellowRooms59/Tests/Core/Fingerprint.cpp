@@ -1,0 +1,49 @@
+// One line for every level and seed: a number made of everything the layout consists of. Built with two
+// compilers by Tools/check_compilers.sh: the numbers must agree, or the map somebody plays (made by MSVC) is
+// not the map that was tested here. C++ leaves the order open in which arguments are worked out, so no two
+// random numbers may be drawn within one of them.
+#include "Core/YRGenerate.h"
+#include "Core/YRHotel.h"
+#include "Core/YRPipes.h"
+#include "Core/YRSchool.h"
+
+#include <cstdio>
+#include <cstring>
+
+namespace {
+struct Sum {
+  uint64_t h = 1469598103934665603ull;
+  void Add(double v) { uint64_t b; std::memcpy(&b, &v, 8); h = (h ^ b) * 1099511628211ull; }
+  template <class... T> void Add(double v, T... more) { Add(v); Add(static_cast<double>(more)...); }
+};
+void Map(Sum& s, const yr::plan::Plan& m) {
+  for (const yr::plan::Shape& q : m.shapes) { for (yr::plan::P2 p : q.p) s.Add(p.x, p.z); s.Add(q.kind, q.solid, q.height); }
+  for (const yr::plan::Prop& p : m.props) s.Add(p.x, p.z, p.turn, p.kind, p.look, p.w, p.d, p.h);
+  for (const yr::plan::Lamp& l : m.lamps) s.Add(l.x, l.y, l.z, l.turn, l.power, l.key, l.zone, l.warm);
+  for (const yr::plan::Fold& f : m.folds) s.Add(f.x, f.z, f.turn, f.to);
+}
+void Say(const char* level, uint32_t seed, bool ok, const Sum& s) { std::printf("%-8s %9u %s %016llx\n", level, seed, ok ? "ok" : "--", static_cast<unsigned long long>(s.h)); }
+void World(const char* name, uint32_t seed, const yr::LevelProfile& level) {
+  yr::World w;
+  yr::StartInfo start;
+  const bool ok = yr::BuildStartingWorld(w, seed, start, level);
+  Sum s;
+  for (int k = 0; k < yr::kRN * yr::kRN; ++k) {
+    const auto& c = w.Region(k).content;
+    for (const auto& q : c.walls) s.Add(q.x0, q.z0, q.x1, q.z1);
+    for (const auto& f : c.fixtures) s.Add(f.x, f.z, f.intensity, f.off, f.flicker);
+    s.Add(c.pillars.size());
+  }
+  Say(name, seed, ok, s);
+}
+} // namespace
+
+int main() {
+  for (uint32_t seed : {20190513u, 7u, 3u}) {
+    World("level0", seed, yr::Level0());
+    World("level1", seed, yr::Level1());
+    { yr::pipes::Level l; const bool ok = yr::pipes::Build(l, seed); Sum s; Map(s, l.map); for (const auto& f : l.fittings) s.Add(f.at.x, f.at.z); Say("level2", seed, ok, s); }
+    { yr::hotel::Level l; const bool ok = yr::hotel::Build(l, seed); Sum s; Map(s, l.map); for (const auto& p : l.pictures) s.Add(p.at.x, p.w, p.look); for (const auto& p : l.shuts) s.Add(p.at.x, p.number); for (const auto& o : l.openings) s.Add(o.a.x); Say("level3", seed, ok, s); }
+    { yr::school::Level l; const bool ok = yr::school::Build(l, seed); Sum s; Map(s, l.map); for (const auto& w : l.windows) s.Add(w.at.x, w.at.z, w.count, w.sun); for (const auto& h : l.hung) s.Add(h.at.x, h.y, h.look); for (const auto& p : l.shuts) s.Add(p.at.x, p.number); for (int e : l.week.ends) s.Add(e); Say("level4", seed, ok, s); }
+  }
+}

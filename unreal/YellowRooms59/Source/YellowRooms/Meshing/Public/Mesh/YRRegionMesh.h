@@ -70,6 +70,13 @@ enum class Surface : uint8_t {
   Gloss,          // brass, china, enamel
   ShadeGlass,     // lamp shades of milk glass; vertex colour red = brightness, as TubeLens
   Plate,          // number plates: characters of the ColumnMark sheet, dark on the vertex colour
+  // Level 4 and later; tinted by the vertex colour
+  FloorTile,      // cement tiles with a pattern, 20 cm
+  Louvre,         // slats, 5 cm each, seen from in front
+  Books,          // a shelf full: spines, 0.3 m high
+  Ground,         // trodden earth with leaves
+  Chalk,          // strokes of chalk or crayon in the vertex colour, nothing between them: UV0 picks from a 4 x 4 sheet
+  WindowGlass,    // panes with a bright haze behind them; glows as the sun stands to it (Buffer::sun)
   Count
 };
 constexpr int kSurfaces = static_cast<int>(Surface::Count);
@@ -95,12 +102,29 @@ struct Buffer {
   std::vector<float> uv0;  // uv (detail texture)
   std::vector<float> uv1;  // uv (large-scale variation)
   std::vector<float> col;  // rgba
+  std::vector<float> sun;  // empty, or four a vertex: how it lies to the windows of its room (SunCode)
   std::vector<uint32_t> idx;
   size_t Verts() const { return pos.size() / 3; }
   size_t Tris() const { return idx.size() / 3; }
   bool Empty() const { return idx.empty(); }
   void Clear();
 };
+
+/**
+ * How sunlight finds a surface, without shadows: every room has one row of windows at most, and the material
+ * follows the ray from a point back to the wall they are in (school::SunThrough is the same sum). The four
+ * numbers: metres along that wall from the middle of the row, metres from the wall, and the wall's normal in
+ * plan times SunCode. All zero: no sun.
+ */
+double SunCode(int count, double head);
+constexpr double kOpenSky = .3; // the code of what stands under the open sky
+/** Surfaces whose material does this where a level has a sun: MI_YR<name>Sun takes the place of MI_YR<name>. */
+bool Sunlit(Surface s);
+/** Back again. */
+void SunDecode(double code, int& count, double& head);
+constexpr int kChalkCols = 4, kChalkRows = 4;
+/** Cells of the Chalk sheet: the signs of the five days, lines of writing, sums, a smear; crayon drawings; a map, a bird. */
+constexpr int kChalkDay = 0, kChalkWriting = 5, kChalkSums = 6, kChalkSmear = 7, kChalkDrawing = 8, kDrawings = 6, kChalkMap = 14, kChalkBird = 15;
 
 /** An axis-aligned collision box (core frame, metres; y up). */
 struct Box { double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0; };

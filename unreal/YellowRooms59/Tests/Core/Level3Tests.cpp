@@ -62,78 +62,13 @@ TEST(the_inn_is_large_and_varied) {
   }
 }
 
-TEST(it_can_be_walked) {
-  for (const Level& l : Samples()) {
-    const Plan& m = l.map;
-    Walk w(m, Flat);
-    const P2 start{l.start.x, l.start.z}, in{std::cos(l.door.turn), std::sin(l.door.turn)}, door{l.door.x, l.door.z};
-    w.Block(plan::Strip(door - in * .1, door + in * .3, 2.0)); // shut
-    CHECK(w.can[static_cast<size_t>(w.At(start))], "seed %u: the start is blocked", l.seed);
-    w.From(start);
-    const double alone = w.Share();
-    CHECK(w.Reached(door - in * .8, .3), "seed %u: the door", l.seed);
-    CHECK(w.Reached(P2{l.lever.x, l.lever.z} + l.lever.n * .7, .3), "seed %u: the lever", l.seed);
-    CHECK(!w.Reached(door + in * 2, .3), "seed %u: there is a way round the door", l.seed);
-    int shut = 0;
-    for (const hotel::Opening& o : l.openings) {
-      if (w.Reached((o.a + o.b) * .5, .45)) continue;
-      if (++shut <= 6) std::printf("      not through: %.2f %.2f, %.2f wide, %.2f long, room %d to %d, clear %.2f %.2f %.2f\n", o.a.x, o.a.z, o.w, plan::Length(o.b - o.a), o.from, o.to, m.Clear(o.a - o.n * .4, 2), m.Clear((o.a + o.b) * .5, 2), m.Clear(o.b + o.n * .4, 2));
-    }
-    w.ThroughFolds();
-    std::printf("    seed %u: %.2f %% of the floor a person fits on can be walked to, %.2f %% without the folded passages; %d of %zu doorways not\n", l.seed, 100 * w.Share(), 100 * alone, shut, l.openings.size());
-    CHECK(alone > .97 && w.Share() > .98, "seed %u: %.3f, %.3f", l.seed, alone, w.Share());
-    CHECK(shut <= static_cast<int>(l.openings.size() / 200), "seed %u: %d doorways cannot be gone through", l.seed, shut);
-    int no = 0;
-    for (const plan::Fold& f : m.folds) for (double e : {-1.0, 1.0}) no += !w.Reached(plan::FromFold(f, {e * -plan::kFoldMouth + e * .4, -plan::kFoldPitch * e}), .6);
-    CHECK(no == 0, "seed %u: %d mouths of folded passages cannot be reached", l.seed, no);
-  }
-}
-
-TEST(doorways_join_two_rooms) {
-  for (const Level& l : Samples()) {
-    const Plan& m = l.map;
-    int off = 0, narrow = 0;
-    for (const hotel::Opening& o : l.openings) {
-      const P2 e = plan::Left(o.n);
-      bool ok = m.FloorAt(o.a - o.n * .1) >= 0 && m.FloorAt(o.b + o.n * .1) >= 0 && plan::Length(o.b - o.a) < 5.2 && plan::Dot(plan::Unit(o.b - o.a), o.n) > .999;
-      for (double t = .02; t < 1 && ok; t += .16) for (double s : {-.49, 0.0, .49}) ok = m.FloorAt(o.a + (o.b - o.a) * t + e * (s * o.w)) >= 0;
-      off += !ok;
-      if (!ok) std::printf("      %.3f %.3f to %.3f %.3f, n %.3f %.3f, %.2f wide; floor %d %d\n", o.a.x, o.a.z, o.b.x, o.b.z, o.n.x, o.n.z, o.w, m.FloorAt(o.a - o.n * .1), m.FloorAt(o.b + o.n * .1));
-      narrow += o.w < .99;
-    }
-    CHECK(off == 0 && narrow == 0, "seed %u: %d doorways lead nowhere or are blocked, %d too narrow", l.seed, off, narrow);
-    // none runs into another
-    int cross = 0;
-    for (size_t a = 0; a < l.openings.size(); ++a) for (size_t b = a + 1; b < l.openings.size(); ++b) {
-      const hotel::Opening &p = l.openings[a], &q = l.openings[b];
-      if (std::abs(p.a.x - q.a.x) > 6 || std::abs(p.a.z - q.a.z) > 6) continue;
-      cross += plan::Meet(plan::Strip(p.a, p.b, p.w + .2), plan::Strip(q.a, q.b, q.w + .2));
-    }
-    CHECK(cross == 0, "seed %u: %d doorways run into each other", l.seed, cross);
-  }
-}
+TEST(it_can_be_walked) { for (const Level& l : Samples()) CanBeWalked(l.map, l.seed, Flat, {l.start.x, l.start.z}, {l.door.x, l.door.z}, l.door.turn, 2.0, {P2{l.lever.x, l.lever.z} + l.lever.n * .7}, l.openings); }
+TEST(doorways_join_two_rooms) { for (const Level& l : Samples()) DoorwaysJoin(l.map, l.seed, l.openings, .99); }
 
 TEST(furniture_stands_clear) {
   for (const Level& l : Samples()) {
-    const Plan& m = l.map;
-    int through = 0, on = 0, kinds[20] = {};
-    std::vector<std::vector<int>> bins(120 * 96);
-    for (size_t k = 0; k < m.props.size(); ++k) {
-      const plan::Prop& p = m.props[k];
-      ++kinds[p.kind];
-      if (Flat(p)) continue;
-      for (P2 q : p.Foot(-.02)) through += m.FloorAt(q) < 0;
-      through += m.FloorAt({p.x, p.z}) < 0 || p.h > m.HeightAt({p.x, p.z}) - .3;
-      const int i = static_cast<int>(p.x / 4), j = static_cast<int>(p.z / 4);
-      for (int dj = -1; dj <= 1; ++dj) for (int di = -1; di <= 1; ++di) {
-        const int b = (j + dj) * 120 + i + di;
-        if (i + di < 0 || i + di >= 120 || b < 0 || b >= static_cast<int>(bins.size())) continue;
-        for (int o : bins[static_cast<size_t>(b)]) on += plan::Meet(p.Foot(-.01), m.props[static_cast<size_t>(o)].Foot(-.01));
-      }
-      bins[static_cast<size_t>(j * 120 + i)].push_back(static_cast<int>(k));
-    }
-    CHECK(through == 0 && on == 0, "seed %u: %d corners in walls, %d things inside others", l.seed, through, on);
-    for (int k = 0; k <= static_cast<int>(hotel::Thing::Radiator); ++k) if (k != static_cast<int>(hotel::Thing::Column)) CHECK(kinds[k] > 0, "none of thing %d", k);
+    const std::vector<int> kinds = StandsClear(l.map, l.seed, Flat, static_cast<int>(hotel::Thing::Radiator) + 1);
+    for (int k = 0; k <= static_cast<int>(hotel::Thing::Radiator); ++k) if (k != static_cast<int>(hotel::Thing::Column)) CHECK(kinds[static_cast<size_t>(k)] > 0, "none of thing %d", k);
     CHECK(kinds[0] > 1500 && l.music.size() >= 8, "%d beds, %zu phonographs", kinds[0], l.music.size());
   }
 }

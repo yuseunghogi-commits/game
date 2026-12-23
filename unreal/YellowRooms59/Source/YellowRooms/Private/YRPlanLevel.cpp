@@ -15,6 +15,7 @@
 #include "YRLightRig.h"
 #include "YRMaterialLibrary.h"
 #include "YRPipeLevel.h"
+#include "YRSchoolLevel.h"
 #include "YRSettings.h"
 #include "YRUpload.h"
 #include "Core/YRLighting.h"
@@ -39,6 +40,7 @@ const TArray<FYRPlanKind>& YRPlanKinds()
 	static const TArray<FYRPlanKind> Kinds = {
 		{TEXT("level2"), TEXT("Level 2"), yr::Layout::Pipes, &UYRPipeLevel::StaticClass, &UYRPipeLevel::LayOut},
 		{TEXT("level3"), TEXT("Level 3"), yr::Layout::Inn, &UYRHotelLevel::StaticClass, &UYRHotelLevel::LayOut},
+		{TEXT("level4"), TEXT("Level 4"), yr::Layout::School, &UYRSchoolLevel::StaticClass, &UYRSchoolLevel::LayOut},
 	};
 	return Kinds;
 }
@@ -373,15 +375,16 @@ void UYRPlanLevel::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds)
 		}
 		const yr::plan::Lamp& L = Map->lamps[static_cast<size_t>(S.key)];
 		const float Full = Power[static_cast<size_t>(S.key)], Flux = Style.Lumens * Full;
-		const FLinearColor Colour = L.warm ? Style.Warm : Style.Cold;
+		const FLinearColor Colour = LampColour(static_cast<int32>(S.key));
 		Rig->SetShare(K, Burning[static_cast<size_t>(S.key)] / Full);
-		Rig->SetSource(K, LampSize(L));
-		Rig->SetLight(K, true, YRConv::ToUE(L.x, L.z, L.y - Style.DropM), static_cast<float>(S.radius * YRConv::M), Flux, Colour, static_cast<float>(FMath::RadiansToDegrees(L.turn)));
+		Rig->SetSource(K, LampSize(static_cast<int32>(S.key)));
+		Rig->SetLight(K, true, YRConv::ToUE(L.x, L.z, L.side ? L.y : L.y - Style.DropM), static_cast<float>(S.radius * YRConv::M), Flux, Colour, static_cast<float>(FMath::RadiansToDegrees(L.turn)), L.side);
 		// what the floor sends back up: a cone that at no height leaves the leak-free radius (YRLightField.h)
-		const double Rise = Map->HeightAt({L.x, L.z}) - Cfg.BounceHeightCm / YRConv::M;
+		const yr::plan::P2 Foot = yr::plan::FootOf(L);
+		const double Rise = Map->HeightAt(Foot) - Cfg.BounceHeightCm / YRConv::M;
 		const yr::BounceCone Cone = yr::plan::BounceOf(Field.Get(*Map, static_cast<int32>(S.key)), S.radius, Rise);
 		const double Candela = Flux * Style.BounceFraction * yr::kBounceCandelaPerLumen * AYRLightRig::RectLightGain;
-		Rig->SetBounce(K, Cone.On(), YRConv::ToUE(L.x, L.z, Cfg.BounceHeightCm / YRConv::M), static_cast<float>(FMath::RadiansToDegrees(Cone.inner)), static_cast<float>(FMath::RadiansToDegrees(Cone.outer)),
+		Rig->SetBounce(K, Cone.On(), YRConv::ToUE(Foot.x, Foot.z, Cfg.BounceHeightCm / YRConv::M), static_cast<float>(FMath::RadiansToDegrees(Cone.inner)), static_cast<float>(FMath::RadiansToDegrees(Cone.outer)),
 			static_cast<float>(Cone.reach * YRConv::M), static_cast<float>(Candela), Colour * Style.Floor);
 	}
 	if (Hum) Hum->SetVolumeMultiplier(FMath::Clamp(NearLit / 3.f, 0.f, 1.f) * Style.HumVolume);

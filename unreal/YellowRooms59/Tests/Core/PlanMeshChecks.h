@@ -169,8 +169,8 @@ inline void BuffersAndSurfaces(const Built& all, yr::Layout layout, const std::v
   for (Surface s : needed) CHECK(used.count(static_cast<int>(s)), "nothing is made of %s", yr::mesh::SurfaceName(s));
 }
 
-/** Floor under every open spot, a ceiling over it, and every wall covered from its foot to its top, once. */
-inline void Closed(const Built& all) {
+/** Floor under every open spot, a ceiling over it, and every wall covered from its foot to its top, once. `open`: m2 of a wall that are windows. */
+inline void Closed(const Built& all, const std::function<double(int)>& open = nullptr) {
   const Plan& m = *all.map;
   double floor = 0, roof = 0, want = 0;
   for (size_t k = 0; k < m.shapes.size(); ++k) if (!m.shapes[k].solid) for (const Poly& p : m.Showing(static_cast<int>(k))) want += yr::plan::Area(p);
@@ -216,7 +216,7 @@ inline void Closed(const Built& all) {
           if (on) { const std::array<double, 3> n = Facing3(t.second); got += std::hypot(n[0], n[1], n[2]) / 2; }
         }
       }
-      const double whole = l * (w.y1 - w.y0);
+      const double whole = l * (w.y1 - w.y0) - (open ? open(k) : 0);
       if (std::abs(got - whole) > .004 + whole * .002) { if (gaps++ < 6) std::printf("      wall at %.2f %.2f to %.2f %.2f, %.2f to %.2f: %.3f m2 of %.3f\n", w.a.x, w.a.z, w.b.x, w.b.z, w.y0, w.y1, got, whole); missing += whole - got; }
     }
   }
@@ -273,7 +273,7 @@ inline void NothingInTheWayIsAGhost(const Built& all, const std::function<bool(P
 }
 
 /** Each lamp once, where the map says, with what glows about its middle. */
-inline void LampsAndLenses(const Built& all, double across, double up) {
+inline void LampsAndLenses(const Built& all, double across, double up, const std::function<bool(const yr::plan::Lamp&)>& bare = nullptr) { // `bare`: has nothing that glows of its own
   const Plan& m = *all.map;
   std::set<int> seen;
   int wrong = 0, away = 0;
@@ -287,6 +287,7 @@ inline void LampsAndLenses(const Built& all, double across, double up) {
         for (uint32_t v = q.first; v < q.first + q.count; ++v) for (int k = 0; k < 3; ++k) { lo[k] = std::min<double>(lo[k], b.pos[v * 3 + static_cast<size_t>(k)]); hi[k] = std::max<double>(hi[k], b.pos[v * 3 + static_cast<size_t>(k)]); }
         away += q.count == 0 || std::hypot((lo[0] + hi[0]) / 2 - l.x, (lo[2] + hi[2]) / 2 - l.z) > across || std::abs((lo[1] + hi[1]) / 2 - l.y) > up;
       }
+  if (bare) for (size_t k = 0; k < m.lamps.size(); ++k) if (bare(m.lamps[k])) wrong += !seen.insert(static_cast<int>(k)).second;
   CHECK(wrong == 0 && away == 0 && seen.size() == m.lamps.size(), "%d lamps wrong, %d elsewhere, %zu of %zu there", wrong, away, seen.size(), m.lamps.size());
 }
 

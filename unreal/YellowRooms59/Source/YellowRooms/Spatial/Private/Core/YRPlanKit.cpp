@@ -148,7 +148,8 @@ void Kit::Avenue(P2 at, double turn, double length, double wide, int kind, int z
     line.push_back(to);
     q = to;
     gone += l;
-    turn += r.Range(.12, .42) * (r.Chance(.5) ? 1 : -1);
+    const double bend = r.Range(.12, .42);
+    turn += r.Chance(.5) ? bend : -bend;
   }
   if (line.size() < 2) return;
   for (size_t k = 0; k + 1 < line.size(); ++k) Fill(plan::Strip(line[k], line[k + 1], wide + 4 * kHalfWall, 2 * kHalfWall), zone);

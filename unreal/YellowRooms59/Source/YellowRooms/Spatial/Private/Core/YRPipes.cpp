@@ -309,7 +309,8 @@ struct Builder {
       } else if (z.kind != Electric && std::min(o.w, o.d) > 5.5) {
         std::vector<P2> piers;
         for (int c = r.Int(4); c > 0; --c) {
-          const P2 q = o.at + u * (r.Range(-.5, .5) * (o.w - 3.6)) + v * (r.Range(-.5, .5) * (o.d - 3.6));
+          const double qv = r.Range(-.5, .5), qu = r.Range(-.5, .5); // one draw to a statement: compilers differ in the order within one
+          const P2 q = o.at + u * (qu * (o.w - 3.6)) + v * (qv * (o.d - 3.6));
           bool ok = true;
           for (P2 e : piers) ok &= plan::Length(e - q) > 2.2;
           if (!ok) continue;
@@ -667,7 +668,9 @@ struct Builder {
         const int s = L.map.TopAt(q);
         if (!Hangs(q, std::atan2(e.z, e.x)) || L.map.HeightAt(q) < kTunnelHeight - .01) { if (atDoor) lost = true; continue; }
         const Zone& z = L.zones[static_cast<size_t>(w.zone)];
-        AddLamp(q, 2.20, std::atan2(e.z, e.x), atDoor ? .8 : r.Range(.7, 1.1), s, z.warm != r.Chance(.06), static_cast<uint32_t>(y * 2) + static_cast<uint32_t>(c), atDoor);
+        const bool changed = r.Chance(.06);
+        const double power = atDoor ? .8 : r.Range(.7, 1.1);
+        AddLamp(q, 2.20, std::atan2(e.z, e.x), power, s, z.warm != changed, static_cast<uint32_t>(y * 2) + static_cast<uint32_t>(c), atDoor);
         L.map.lamps.back().within = true;
         lampWay.push_back(static_cast<int>(y));
       }
@@ -904,10 +907,10 @@ struct Builder {
       case Store:
         Wall(Thing::Shelf, 1.8, .5, 2.0, .7);
         if (std::min(o.w, o.d) > 6) { if (lengthways) Rows(Thing::Shelf, 1.8, .5, 2.0, 1.15, .8); else Rows(Thing::Shelf, .5, 1.8, 2.0, 1.15, .8); }
-        for (int c = r.Int(5); c > 0; --c) { const double w = r.Range(.45, .8); Stand(Thing::Crate, o.at + u * (r.Range(-.5, .5) * (o.w - 1.4)) + v * (r.Range(-.5, .5) * (o.d - 1.4)), o.turn + r.Range(-.3, .3), w, w * .8, r.Range(.4, .8), o.shape, .75); }
+        for (int c = r.Int(5); c > 0; --c) { const double w = r.Range(.45, .8), h = r.Range(.4, .8), a = r.Range(-.3, .3), qv = r.Range(-.5, .5), qu = r.Range(-.5, .5); Stand(Thing::Crate, o.at + u * (qu * (o.w - 1.4)) + v * (qv * (o.d - 1.4)), o.turn + a, w, w * .8, h, o.shape, .75); }
         break;
       default:
-        for (int c = 1 + r.Int(6); c > 0; --c) Stand(Thing::Barrel, o.at + u * (r.Range(-.5, .5) * (o.w - 1.2)) + v * (r.Range(-.5, .5) * (o.d - 1.2)), r.Range(0, 6), .58, .58, .88, o.shape, r.Chance(.5) ? .02 : .8);
+        for (int c = 1 + r.Int(6); c > 0; --c) { const double gap = r.Chance(.5) ? .02 : .8, a = r.Range(0, 6), qv = r.Range(-.5, .5), qu = r.Range(-.5, .5); Stand(Thing::Barrel, o.at + u * (qu * (o.w - 1.2)) + v * (qv * (o.d - 1.2)), a, .58, .58, .88, o.shape, gap); }
         Wall(Thing::Pump, 1.1, .6, .75, .2);
         break;
       }
@@ -923,7 +926,7 @@ struct Builder {
       const bool barrel = r.Chance(.5);
       const double side = (r.Chance(.5) ? 1 : -1) * (w.w / 2 - .5);
       if (barrel) Stand(Thing::Barrel, nodes[k] + e * (w.w / 2 - .5) + s * (side * .55), r.Range(0, 6), .58, .58, .88, shape, .1);
-      else Stand(Thing::Crate, nodes[k] + e * (w.w / 2 - .45) + s * (side * .4), std::atan2(s.z, s.x) + r.Range(-.12, .12), .7, .5, r.Range(.4, .7), shape, .1);
+      else { const double h = r.Range(.4, .7), a = r.Range(-.12, .12); Stand(Thing::Crate, nodes[k] + e * (w.w / 2 - .45) + s * (side * .4), std::atan2(s.z, s.x) + a, .7, .5, h, shape, .1); }
     }
   }
 

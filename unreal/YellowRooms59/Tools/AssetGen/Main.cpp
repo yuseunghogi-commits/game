@@ -17,14 +17,18 @@ int main(int argc, char** argv) {
       {"T_YRBlockWall.png", BlockWall}, {"T_YRStains.png", Stains}, {"T_YRCarDust.png", CarDust},
       {"T_YRPeelPaint.png", PeelPaint}, {"T_YRBrickWall.png", BrickWall}, {"T_YRPipeWrap.png", PipeWrap}, {"T_YRRustMetal.png", RustMetal},
       {"T_YRBellPaper.png", BellPaper}, {"T_YRWovenCarpet.png", WovenCarpet}, {"T_YRPanelling.png", Panelling}, {"T_YRWood.png", Wood},
-      {"T_YRParquet.png", Parquet}, {"T_YRPlaster.png", Plaster}, {"T_YRTile.png", Tile}, {"T_YRCloth.png", Cloth}, {"T_YRPictures.png", Pictures}};
+      {"T_YRParquet.png", Parquet}, {"T_YRPlaster.png", Plaster}, {"T_YRTile.png", Tile}, {"T_YRCloth.png", Cloth}, {"T_YRPictures.png", Pictures},
+      {"T_YRFloorTile.png", FloorTile}, {"T_YRLouvre.png", Louvre}, {"T_YRBooks.png", Books}, {"T_YRGround.png", Ground}, {"T_YRChalk.png", ChalkSheet},
+      {"T_YRWindowHaze.png", WindowHaze}};
   struct S { const char* name; Sound (*fn)(); } snd[] = {{"S_YRHumLoop.wav", HumLoop}, {"S_YRFlicker.wav", FlickerBuzz},
              {"S_YRGarageLoop.wav", GarageLoop}, {"S_YRDrip.wav", Drip},
              {"S_YRExitKey.wav", ExitKey}, {"S_YRExitDenied.wav", ExitDenied}, {"S_YRExitOpen.wav", ExitOpen},
              {"S_YRPipeLoop.wav", PipeLoop}, {"S_YRMagnetLoop.wav", MagnetLoop}, {"S_YRPipeKnock.wav", PipeKnock},
              {"S_YRTubeTurn.wav", TubeTurn}, {"S_YRIronDoor.wav", IronDoor},
              {"S_YRInnWaltz.wav", InnWaltz}, {"S_YRInnLoop.wav", InnLoop}, {"S_YRInnTidy.wav", InnTidy}, {"S_YRInnSwitch.wav", InnSwitch},
-             {"S_YRInnLever.wav", InnLever}, {"S_YRInnBolt.wav", InnBolt}};
+             {"S_YRInnLever.wav", InnLever}, {"S_YRInnBolt.wav", InnBolt},
+             {"S_YRSchoolLoop.wav", SchoolLoop}, {"S_YRSchoolChildren.wav", SchoolChildren}, {"S_YRSchoolOrgan.wav", SchoolOrgan}, {"S_YRSchoolBell.wav", SchoolBell},
+             {"S_YRSchoolStrike.wav", SchoolStrike}, {"S_YRSchoolWheel.wav", SchoolWheel}, {"S_YRSchoolDoors.wav", SchoolDoors}};
   int failed = 0;
   for (const T& t : tex) {
     const std::string p = dir + "/" + t.name;
