@@ -314,6 +314,9 @@ const char* SurfaceName(Surface s) {
     case Surface::PoolTile: return "PoolTile";
     case Surface::Mosaic: return "Mosaic";
     case Surface::Ripple: return "Ripple";
+    case Surface::MossBed: return "MossBed";
+    case Surface::LimeWall: return "LimeWall";
+    case Surface::Drape: return "Drape";
     default: return "?";
   }
 }
@@ -349,6 +352,9 @@ double RepeatMetres(Surface s) {
     case Surface::PoolTile: return 1.2;
     case Surface::Mosaic: return 0.6;
     case Surface::Ripple: return kRippleRepeat;
+    case Surface::MossBed: return 1.6;
+    case Surface::LimeWall: return 2.4;
+    case Surface::Drape: return 0.6;
     default: return 1.0;
   }
 }
@@ -385,6 +391,15 @@ bool Used(Surface s, Layout layout) {
         case Surface::TubeLens: case Surface::Wood: case Surface::Plaster: case Surface::Cloth: case Surface::Gloss: case Surface::ShadeGlass: case Surface::Plate:
         case Surface::Louvre: case Surface::WindowGlass: return true;
         default: return s >= Surface::PoolTile && s <= Surface::Ripple;
+      }
+    case Layout::Court:
+      switch (s) {
+        case Surface::ConcreteFloor: case Surface::ConcreteWall: case Surface::ConcreteCeiling: case Surface::Metal: case Surface::Timber: case Surface::TubeLens: case Surface::Stain: case Surface::KeyGlow:
+        case Surface::PeelPaint: case Surface::PipeWrap: case Surface::RustMetal: case Surface::WarmTube: case Surface::BellPaper: case Surface::WovenCarpet: case Surface::Panelling: case Surface::Parquet:
+        case Surface::Picture: case Surface::Wood: case Surface::Plaster: case Surface::Tile: case Surface::Cloth: case Surface::Gloss: case Surface::ShadeGlass: case Surface::FloorTile:
+        case Surface::Louvre: case Surface::WindowGlass: case Surface::Terrazzo: case Surface::Panels: case Surface::Moss: case Surface::SignBox: case Surface::Siding: case Surface::Shingle:
+        case Surface::Paving: case Surface::Lawn: case Surface::Hedge: case Surface::Panes: return true;
+        default: return s >= Surface::MossBed && s <= Surface::Drape;
       }
     default: break;
   }

@@ -16,6 +16,7 @@
 #include "YRSuburbLevel.h"
 #include "YRPipeLevel.h"
 #include "YRPoolsLevel.h"
+#include "YRCourtLevel.h"
 #include "YRSchoolLevel.h"
 #include "YRRegionActor.h"
 #include "Core/YRExit.h"
@@ -23,6 +24,7 @@
 #include "Mesh/YRHotelMesh.h"
 #include "Mesh/YRMallMesh.h"
 #include "Mesh/YRPoolsMesh.h"
+#include "Mesh/YRCourtMesh.h"
 #include "Mesh/YRSuburbMesh.h"
 #include "Mesh/YRRegionMesh.h"
 #include "Mesh/YRSchoolMesh.h"
@@ -420,6 +422,40 @@ bool FYRPoolsGroundTest::RunTest(const FString& Parameters)
 		Chunk->Destroy();
 	}
 	Ground->Destroy();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRCourtWindowsTest, "YellowRooms.Court.Windows", kFlags)
+bool FYRCourtWindowsTest::RunTest(const FString& Parameters)
+{
+	// Level 8's windows come back from a save as they were, and nobody gets through one on foot: an open one stops what is as high as the player.
+	FYRTestWorld T;
+	const FYRMapPtr Made = UYRCourtLevel::LayOut(20190513);
+	if (!TestTrue(TEXT("Level 8 is laid out"), Made.IsValid())) return false;
+	const yr::court::Level& Court = UYRCourtLevel::In(Made);
+	yr::court::State Now = yr::court::Begin(Court), Back;
+	for (int32 K = 0; K < 3; ++K) for (int32 Yard = 0; Yard < static_cast<int32>(Court.yards.size()); ++Yard) yr::court::Draw(Court, Now, Yard);
+	const TArray<int32> Kept = UYRCourtLevel::Pack(Now);
+	TestTrue(TEXT("a save fits"), UYRCourtLevel::Unpack(Court, Kept, Back));
+	TestTrue(TEXT("and says the same"), UYRCourtLevel::Pack(Back) == Kept && Back.Right(Court) == Now.Right(Court));
+	TArray<int32> Cut = Kept;
+	Cut.Pop();
+	TestFalse(TEXT("one of another map does not"), UYRCourtLevel::Unpack(Court, Cut, Back));
+
+	const int32 Stage = Now.Right(Court);
+	if (!TestTrue(TEXT("one leads out"), Stage >= 0)) return false;
+	const yr::court::Bay& B = Court.bays[static_cast<size_t>(Court.stages[static_cast<size_t>(Stage)])];
+	const yr::plan::P2 Before = B.at + B.n * 1.2, Behind = B.at - B.n * 1.2;
+	const int32 Shape = Court.map.FloorAt(Before);
+	if (!TestTrue(TEXT("there is floor before it"), Shape >= 0)) return false;
+	for (int32 Chunk = 0; Chunk < static_cast<int32>(Court.map.chunks.size()); ++Chunk)
+	{
+		const yr::plan::Chunk& C = Court.map.chunks[static_cast<size_t>(Chunk)];
+		if (B.at.x < C.x0 - 1.0 || B.at.x > C.x1 + 1.0 || B.at.z < C.z0 - 1.0 || B.at.z > C.z1 + 1.0) continue;
+		T.World->SpawnActor<AYRPlanChunk>()->Show(yr::mesh::BuildCourtChunk(Court, Chunk), Library(T.World, yr::Layout::Court));
+	}
+	FHitResult Hit;
+	TestTrue(TEXT("it stops a body"), TraceHit(T.World, YRConv::ToUE(Before.x, Before.z, 1.0), YRConv::ToUE(Behind.x, Behind.z, 1.0), Hit));
 	return true;
 }
 

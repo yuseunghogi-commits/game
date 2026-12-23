@@ -102,6 +102,10 @@ enum class Surface : uint8_t {
   PoolTile,       // glazed, 10 cm, tinted; vertex colour alpha = how much light the water throws on it
   Mosaic,         // 2.5 cm, tinted; alpha as well
   Ripple,         // the top of water that moves: vertex colour = two sets of ripples, UV0 = how far they have come (RippleCode)
+  // Level 8; tinted by the vertex colour
+  MossBed,        // ground with nothing but moss on it
+  LimeWall,       // white concrete under old limewash
+  Drape,          // curtains: coarse linen; vertex colour alpha = how much light comes through from behind
   Count
 };
 constexpr int kSurfaces = static_cast<int>(Surface::Count);

@@ -1,4 +1,4 @@
-# Status: UE 5.9, Levels 0 to 7
+# Status: UE 5.9, Levels 0 to 8
 
 **Verified here** means built and run in this environment (Linux, g++ 13 / clang 18, no Unreal, no GPU).
 **Seen in UE** means seen on the user's PC in UE 5.9 (their screenshots and build output).
@@ -36,6 +36,8 @@
 | Level 6: streaming out of doors, mist, street lamps, flags, front doors, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 7: map, ripples and way out, floors at different heights, meshes, collision, textures, sounds | **verified here** (see "Level 7" below); not seen yet |
 | Level 7: streaming, moving water, wading and lapping, windows as lamps, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
+| Level 8: map, windows, scenes behind them, way out, meshes, collision, textures, sounds | **verified here** (see "Level 8" below); not seen yet |
+| Level 8: streaming, windows that change, climbing in, what is heard at them, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Way from Level 0 to Level 1 | not made (put off by the user) |
 | Save/load, sound playback, unlit section, automation tests | not seen yet |
 | Performance on an integrated GPU | **too slow**: see "GPU cost" below |
@@ -47,23 +49,25 @@ See `Docs/test-results.log`.
 | Suite | Tests | Checks | Failures |
 |---|---|---|---|
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
-| `yr_mesh_tests` (Level 0) | 15 | 26,537 | 0 |
+| `yr_mesh_tests` (Level 0) | 15 | 27,305 | 0 |
 | `yr_level_tests` (Level 0) | 8 | 455 | 0 |
 | `yr_level1_tests` (Level 1) | 12 | 80,549 | 0 |
-| `yr_level1_mesh_tests` (Level 1) | 20 | 135,298 | 0 |
+| `yr_level1_mesh_tests` (Level 1) | 20 | 140,482 | 0 |
 | `yr_level2_tests` (Level 2) | 13 | 126,394 | 0 |
-| `yr_level2_mesh_tests` (Level 2) | 9 | 107,670 | 0 |
+| `yr_level2_mesh_tests` (Level 2) | 9 | 111,804 | 0 |
 | `yr_level3_tests` (Level 3) | 17 | 175,637 | 0 |
-| `yr_level3_mesh_tests` (Level 3) | 13 | 12,783 | 0 |
+| `yr_level3_mesh_tests` (Level 3) | 13 | 12,807 | 0 |
 | `yr_level4_tests` (Level 4) | 19 | 488,335 | 0 |
-| `yr_level4_mesh_tests` (Level 4) | 15 | 4,097 | 0 |
+| `yr_level4_mesh_tests` (Level 4) | 15 | 4,115 | 0 |
 | `yr_level5_tests` (Level 5) | 21 | 189,223 | 0 |
-| `yr_level5_mesh_tests` (Level 5) | 13 | 3,400,859 | 0 |
+| `yr_level5_mesh_tests` (Level 5) | 13 | 3,400,958 | 0 |
 | `yr_level6_tests` (Level 6) | 21 | 937,347 | 0 |
-| `yr_level6_mesh_tests` (Level 6) | 17 | 942,501 | 0 |
-| `yr_level7_tests` (Level 7) | 19 | 527 | 0 |
+| `yr_level6_mesh_tests` (Level 6) | 17 | 942,537 | 0 |
+| `yr_level7_tests` (Level 7) | 19 | 529 | 0 |
 | `yr_level7_mesh_tests` (Level 7) | 15 | 2,312 | 0 |
-| `yr_asset_tests` | 16 | 2,266 | 0 |
+| `yr_level8_tests` (Level 8) | 18 | 10,806 | 0 |
+| `yr_level8_mesh_tests` (Level 8) | 15 | 9,852 | 0 |
+| `yr_asset_tests` | 17 | 2,292 | 0 |
 
 - All suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
 - The mesher is also clean under `-Wconversion -Wfloat-conversion`; the generator has a few warnings there (sizes turned into fractions, bytes cut from larger numbers), all meant.
@@ -586,7 +590,7 @@ the genre; this one's name, plan, tiles, water, sounds and way out were made for
 - In about one place in seven a second set crosses the first: it only comes back off a wall. Where the water does not move at
   all, nothing leads on.
 - They start in the middle of a dark round basin. Steps with two rails go down there under the water: that is the way out.
-  Nothing has to be found, opened or changed. It leads on: for now back to Level 0.
+  Nothing has to be found, opened or changed. It leads on to Level 8.
 
 ### Shapes and collision: tested here
 
@@ -605,6 +609,53 @@ and the screen going dark on the steps that lead on. `yr_setup.run()` has to be 
 
 One wades as fast as one walks, and nothing of the water shows round the legs. The water is opaque: the bed is not seen.
 Nobody has measured what this level costs on an integrated GPU.
+
+## Level 8
+
+Bryony Court: courtyards indoors, with walls that are nothing but windows, and layers of small rooms behind those. Too many
+windows that all look alike are a common sight in the genre; this one's name, plan, look, sounds and way out were made for this game.
+
+### The map: tested here
+
+- 360 x 300 m: 5,732 rooms and corridors on 86,561 m2, 30 yards of together 13,743 m2, each facing another way, 6,794 doorways,
+  12 folded passages, 2,638 lamps, 6,316 things.
+- 748 stretches of wall with four windows each, one above the other. On the ground floor 419 have their curtains drawn, 116 are
+  open on a room one can see into (and go into, by its door), 149 can have a scene behind them, 64 are gates.
+- Every doorway can be passed. 98.65 % of the floor can be walked to; the rest lies behind the windows with scenes. 6 more seeds build as well.
+- From the start to the right yard it is 313 m. At most 32 lamps are wanted at once (budget 40).
+
+### The way out (this gives the answer away)
+
+- In every yard a few windows have their curtains open. Behind each lies a piece of Level 2, 3, 4, 5 or 6. Most show it as it was
+  before the player came. Of what the player did there three things can be seen: in the inn, for one, the picture hangs straight,
+  the lever is down and the barred door stands open.
+- 12 yards show none of these things (363 m from the right one, on average), 10 one at a time (248 m), 7 two (126 m). One window
+  of one yard shows all three: that is the way out. Beside it another shows the same place with one thing missing.
+- The pale path of each yard leads to the gate that is on the way to the right one.
+- A wrong window lets one in too, but one comes out at the window on the other side of the same yard.
+- When the scenes of a yard have been seen and then been out of sight for 0.7 s, other windows are open, and curtain rings are
+  heard. The right one is never the same twice running.
+- It leads back to Level 0: there is no level after it.
+
+### Shapes and collision: tested here
+
+- 3.7 million triangles over the whole map, at most 26,692 in one chunk, at most 469 collision boxes in one.
+- A chunk takes 3.5 ms to build at the median, 9 ms at most; the windows of a yard 2.5 ms at most (this container's CPU).
+- What a window shows is a room built at its true size, 4.4 to 4.8 m deep, and then pressed into 2.4 m so that from 2 m before the
+  window it looks as deep as it is. From the side it looks a little shallower. It has no gaps from any side one can look in from.
+- Each of the three things changes at least 0.12 % of what is seen through the window from 2 m straight before it: some 28 by 28
+  points on a screen of 1920 x 1080, for the smallest, the school's clock. From one side some of them are hidden.
+- Nobody can walk through a window. Climbing is a fade, not a movement.
+
+### The game layer: not compiled
+
+First to look at: whether scenes stand in their windows as soon as a yard comes into view, whether they look like rooms, the
+curtains with a light behind them (`MI_YRDrape`), windows changing behind one's back and never in sight, climbing in at a wrong
+one (dark, then the other side of the yard, looking into it) and at the right one. `yr_setup.run()` has to be run once more
+after building. In-engine test: `YellowRooms.Court.Windows`. Pictures: `Docs/preview/level8-views.jpg` (the small path tracer, not Unreal).
+
+What is behind the windows is the same for everyone: it does not look up what this player really did in those levels.
+Sight reaches 75 m here, so that the far side of a yard is always there. Nobody has measured what that costs on an integrated GPU.
 
 ## GPU cost (integrated GPU laptop)
 
@@ -721,7 +772,7 @@ the look.
 
 ## Not in this milestone
 
-- The way from Level 0 to Level 1; levels after Level 7.
+- The way from Level 0 to Level 1; levels after Level 8.
 - Levels 0 and 1 at the size of the later ones (500 x 500 m).
 - Menus.
 - Packaging.

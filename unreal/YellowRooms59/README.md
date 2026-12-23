@@ -30,7 +30,10 @@ prototype (`src/yellowrooms/`) are unchanged.
 > out of doors. Level 5's way out leads there.
 >
 > **Level 7**, Marram Baths (some 500 x 450 m of tiled halls that open into one another, most of them knee-deep in water), likewise.
-> Level 6's way out leads there; its own leads back to Level 0 for now.
+> Level 6's way out leads there.
+>
+> **Level 8**, Bryony Court (some 360 x 300 m of small rooms behind the windows of thirty indoor courtyards), likewise. Level 7's
+> way out leads there; its own leads back to Level 0, for it is the last one.
 
 ## Layout
 
@@ -40,7 +43,7 @@ YellowRooms59/
   Source/
     YellowRooms/                  the one game module
       Spatial/                    spatial core, C++17, no Unreal types (copy of the 5.4 project's YRSpatial; what differs on purpose is listed in Tools/check_core_sync.sh)
-      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh and YRCarMesh (Level 1), YRPipeMesh (Level 2), YRHotelMesh (Level 3), YRSchoolMesh (Level 4), YRMallMesh (Level 5), YRSuburbMesh (Level 6), YRPoolsMesh (Level 7); YRPlanMeshParts is shared by the later ones
+      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh and YRCarMesh (Level 1), YRPipeMesh (Level 2), YRHotelMesh (Level 3), YRSchoolMesh (Level 4), YRMallMesh (Level 5), YRSuburbMesh (Level 6), YRPoolsMesh (Level 7), YRCourtMesh (Level 8); YRPlanMeshParts is shared by the later ones
       Public/, Private/           the Unreal game layer (new, UE 5.9)
   Tests/Core/                     standalone CMake build: core tests (24, unchanged), mesher and level tests of every level, asset tests
   Tools/AssetGen/                 generator of the textures (PNG) and sounds (WAV), C++17
@@ -66,7 +69,7 @@ When `Content/SourceArt` or `yr_setup.py` changed, as with every new level, run 
 
 ## Walking the later levels
 
-Project Settings → Game → **Yellow Rooms** → World → **Start Level** = *Level 1* to *Level 7*, then Play. Set it back to
+Project Settings → Game → **Yellow Rooms** → World → **Start Level** = *Level 1* to *Level 8*, then Play. Set it back to
 *Level 0* the same way. F5 / F9 keep one save for all; loading it goes to the level it was made in.
 
 ## First build (Windows, UE 5.9.0)

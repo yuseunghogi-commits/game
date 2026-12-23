@@ -24,7 +24,8 @@ int main(int argc, char** argv) {
       {"T_YRDisplays.png", Displays}, {"T_YRSigns.png", SignBoxes}, {"T_YRInlays.png", Inlays}, {"T_YRPosters.png", Posters}, {"T_YRWater.png", Water},
       {"T_YRSiding.png", Siding}, {"T_YRShingle.png", Shingle}, {"T_YRAsphalt.png", Asphalt}, {"T_YRPaving.png", Paving}, {"T_YRLawn.png", Lawn}, {"T_YRHedge.png", Hedge},
       {"T_YRCrown.png", Crown}, {"T_YRPanes.png", Panes}, {"T_YRWaysigns.png", Waysigns},
-      {"T_YRPoolTile.png", PoolTile}, {"T_YRMosaic.png", Mosaic}, {"T_YRWaterLight.png", WaterLight}};
+      {"T_YRPoolTile.png", PoolTile}, {"T_YRMosaic.png", Mosaic}, {"T_YRWaterLight.png", WaterLight},
+      {"T_YRMossBed.png", MossBed}, {"T_YRLimeWall.png", LimeWall}, {"T_YRDrape.png", Drape}};
   struct S { const char* name; Sound (*fn)(); } snd[] = {{"S_YRHumLoop.wav", HumLoop}, {"S_YRFlicker.wav", FlickerBuzz},
              {"S_YRGarageLoop.wav", GarageLoop}, {"S_YRDrip.wav", Drip},
              {"S_YRExitKey.wav", ExitKey}, {"S_YRExitDenied.wav", ExitDenied}, {"S_YRExitOpen.wav", ExitOpen},
@@ -39,7 +40,8 @@ int main(int argc, char** argv) {
              {"S_YRNightLoop.wav", NightLoop}, {"S_YRMusicBox.wav", MusicBox}, {"S_YRBoxFlag.wav", BoxFlag}, {"S_YRDoorRattle.wav", DoorRattle},
              {"S_YRDoorKnock.wav", DoorKnock}, {"S_YRHouseLatch.wav", HouseLatch}, {"S_YRHouseDoor.wav", HouseDoor},
              {"S_YRPoolLoop.wav", PoolLoop}, {"S_YRLapLoop.wav", LapLoop}, {"S_YRWadeA.wav", WadeA}, {"S_YRWadeB.wav", WadeB}, {"S_YRWadeC.wav", WadeC},
-             {"S_YRPoolDrop.wav", PoolDrop}, {"S_YRPoolUnder.wav", PoolUnder}};
+             {"S_YRPoolDrop.wav", PoolDrop}, {"S_YRPoolUnder.wav", PoolUnder},
+             {"S_YRCourtLoop.wav", CourtLoop}, {"S_YRCourtClimb.wav", CourtClimb}, {"S_YRCourtRail.wav", CourtRail}};
   int failed = 0;
   for (const T& t : tex) {
     const std::string p = dir + "/" + t.name;

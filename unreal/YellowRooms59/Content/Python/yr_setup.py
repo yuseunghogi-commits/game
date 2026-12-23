@@ -18,6 +18,7 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Audio/S_YRMall*        Level 5: the music, the air, the ruin, the turn of an age, the handles, the bolts, the gate
     Audio/S_YRNightLoop, S_YRMusicBox, S_YRBoxFlag, S_YRDoorRattle, S_YRDoorKnock, S_YRHouseLatch, S_YRHouseDoor   Level 6
     Audio/S_YRPool*, S_YRLapLoop, S_YRWade*   Level 7: its halls, moving water, steps in it, a drop, going under
+    Audio/S_YRCourt*       Level 8: its yards, climbing in at a window, curtains drawn somewhere
     Materials/M_YRSurface  master: BaseTex * Tint * vertex colour * macro variation (UV1)
     Materials/M_YRLens     master: lens texture, emissive scaled by vertex colour red and
                            per-instance custom data 0 (brightness, driven at runtime)
@@ -34,7 +35,7 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Materials/M_YRPane     master, Level 4: a window's glass, or the sky over a yard
     Materials/M_YRMoss     master, Level 5: moss, cut out where the texture's fourth channel and vertex alpha say it has grown
     Materials/M_YRLeaf     master, Level 5: cut-out plants; M_YRCrown the same for Level 6's trees, hedges and wire
-    Materials/M_YRLit      master, Level 5: signs and shop windows (Level 6: windows of houses, street signs); vertex alpha is how brightly they are lit from inside
+    Materials/M_YRLit      master, Level 5: signs and shop windows (Level 6: windows of houses, street signs; Level 8: curtains with a light behind them); vertex alpha is how brightly they are lit from inside
     Materials/M_YRPool     master, Level 7: as M_YRSunlit, with the light that moving water throws back up on it
     Materials/M_YRRipple   master, Level 7: the water; it works out itself what it mirrors
     Materials/MI_YR<Surface>Sun  their instances, one per yr::mesh::Sunlit surface
@@ -102,7 +103,9 @@ def import_textures():
                        ("T_YRSiding", True), ("T_YRShingle", True), ("T_YRAsphalt", True), ("T_YRPaving", True), ("T_YRLawn", True),
                        ("T_YRHedge", True), ("T_YRCrown", True), ("T_YRPanes", True), ("T_YRWaysigns", True),
                        # Level 7
-                       ("T_YRPoolTile", True), ("T_YRMosaic", True), ("T_YRWaterLight", False)):
+                       ("T_YRPoolTile", True), ("T_YRMosaic", True), ("T_YRWaterLight", False),
+                       # Level 8
+                       ("T_YRMossBed", True), ("T_YRLimeWall", True), ("T_YRDrape", True)):
         t = import_file(name + ".png", ROOT + "/Textures")
         t.set_editor_property("srgb", srgb)
         t.set_editor_property("compression_settings",
@@ -120,7 +123,7 @@ def import_sounds():
                  "S_YRSchoolLoop.wav", "S_YRSchoolChildren.wav", "S_YRSchoolOrgan.wav",
                  "S_YRMallMusic.wav", "S_YRMallLoop.wav", "S_YRMallRuin.wav",
                  "S_YRNightLoop.wav", "S_YRMusicBox.wav",
-                 "S_YRPoolLoop.wav", "S_YRLapLoop.wav"):
+                 "S_YRPoolLoop.wav", "S_YRLapLoop.wav", "S_YRCourtLoop.wav"):
         loop = import_file(name, ROOT + "/Audio")
         loop.set_editor_property("looping", True)
         EAL.save_loaded_asset(loop)
@@ -130,7 +133,8 @@ def import_sounds():
                  "S_YRSchoolBell.wav", "S_YRSchoolStrike.wav", "S_YRSchoolWheel.wav", "S_YRSchoolDoors.wav",
                  "S_YRMallTurn.wav", "S_YRMallHandle.wav", "S_YRMallStuck.wav", "S_YRMallBolt.wav", "S_YRMallGate.wav",
                  "S_YRBoxFlag.wav", "S_YRDoorRattle.wav", "S_YRDoorKnock.wav", "S_YRHouseLatch.wav", "S_YRHouseDoor.wav",
-                 "S_YRWadeA.wav", "S_YRWadeB.wav", "S_YRWadeC.wav", "S_YRPoolDrop.wav", "S_YRPoolUnder.wav"):
+                 "S_YRWadeA.wav", "S_YRWadeB.wav", "S_YRWadeC.wav", "S_YRPoolDrop.wav", "S_YRPoolUnder.wav",
+                 "S_YRCourtClimb.wav", "S_YRCourtRail.wav"):
         import_file(name, ROOT + "/Audio")
 
 
@@ -639,7 +643,8 @@ def build_lit_master(picture):
     colour = math2(mat, MUL, -450, 0, tex, vcol, "RGB")
     MEL.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
     lit = math2(mat, MUL, -450, 250, scalar(mat, -650, 300, "Luminance", 200.0), vcol, "", "A")
-    MEL.connect_material_property(math2(mat, MUL, -200, 150, colour, lit), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    glow = expr(mat, unreal.MaterialExpressionVectorParameter, -450, 450, parameter_name="Glow", default_value=unreal.LinearColor(1, 1, 1, 1))
+    MEL.connect_material_property(math2(mat, MUL, -50, 150, math2(mat, MUL, -200, 150, colour, lit), glow), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     MEL.connect_material_property(scalar(mat, -200, 350, "Roughness", 0.2), "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(scalar(mat, -200, 450, "Specular", 0.5), "", unreal.MaterialProperty.MP_SPECULAR)
     MEL.recompile_material(mat)
@@ -770,6 +775,11 @@ def run():
     ripple = build_ripple_master(tex["T_YRWaterLight"])
     instance("MI_YRRipple", ripple)
     instance("MI_YRRippleSun", ripple)
+    # Level 8: moss, old whitewash, and curtains, some with a light behind them
+    for name, rough, spec, macro, broad in (("MossBed", 0.95, 0.20, 0.14, 0.22), ("LimeWall", 0.90, 0.28, 0.07, 0.09)):
+        instance("MI_YR" + name, concrete, {"BaseTex": tex["T_YR" + name]},
+                 {"MacroAmount": macro, "Broad": broad, "PaintLine": -10.0, "Roughness": rough, "Specular": spec, "DampTone": 1.0, "Puddles": 0.0})
+    instance("MI_YRDrape", lit, {"BaseTex": tex["T_YRDrape"]}, {"Luminance": 150.0, "Roughness": 0.92, "Specular": 0.2}, {"Glow": (1.0, 0.80, 0.50, 1)})
     log("done: textures, sounds and materials under " + ROOT)
 
 

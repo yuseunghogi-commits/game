@@ -64,6 +64,7 @@ constexpr double kPavingRepeat = 1.2;    // two by two slabs
 constexpr double kLawnRepeat = 1.6;
 constexpr double kHedgeRepeat = 1.2;
 constexpr double kPoolTileRepeat = 1.2; // twelve by twelve
+constexpr double kMossBedRepeat = 1.6, kLimeRepeat = 2.4, kDrapeRepeat = 0.6;
 constexpr double kMosaicRepeat = 0.6;   // twenty-four by twenty-four
 constexpr double kWaterLightRepeat = 1 / .6; // yr_setup.py lays it (moving)
 constexpr double kWetRepeat = 25.0;     // used by the material (yr_setup.py), not the mesher
@@ -141,6 +142,10 @@ const char* StreetName(int k); // what the k-th board says
 Image PoolTile();        // 1024 px per kPoolTileRepeat: glazed, 10 cm; pale, takes the colour it is given
 Image Mosaic();          // 1024 px per kMosaicRepeat: the same in little, 2.5 cm
 Image WaterLight();      // 512 px per kWaterLightRepeat, linear: the light that ripples throw (R); a quarter is as much as without them
+// Level 8 (original too): yards of windows
+Image MossBed();         // 1024 px per kMossBedRepeat: ground with nothing but moss
+Image LimeWall();        // 1024 px per kLimeRepeat: whitewashed concrete
+Image Drape();           // 512 px per kDrapeRepeat: coarse linen; pale, takes the colour it is given
 
 Sound HumLoop();     // 4 s seamless loop: ballast hum and tube buzz
 Sound FlickerBuzz(); // short one-shot: a tube stuttering
@@ -194,6 +199,9 @@ Sound WadeB();
 Sound WadeC();
 Sound PoolDrop();    // one-shot: a drop from high up
 Sound PoolUnder();   // one-shot: the water closes overhead
+Sound CourtLoop();   // 16 s seamless loop: a yard where nothing moves
+Sound CourtClimb();  // one-shot: through a curtain, over the sill and down
+Sound CourtRail();   // one-shot: curtains drawn somewhere behind one
 
 std::vector<uint8_t> EncodePng(const Image& img);
 std::vector<uint8_t> EncodeWav(const Sound& s);

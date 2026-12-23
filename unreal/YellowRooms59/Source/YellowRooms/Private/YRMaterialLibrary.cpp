@@ -81,6 +81,9 @@ namespace
 		case Surface::PoolTile: return FLinearColor(0.78f, 0.76f, 0.70f);
 		case Surface::Mosaic: return FLinearColor(0.12f, 0.24f, 0.21f);
 		case Surface::Ripple: return FLinearColor(0.018f, 0.055f, 0.042f);
+		case Surface::MossBed: return FLinearColor(0.10f, 0.12f, 0.04f);
+		case Surface::LimeWall: return FLinearColor(0.52f, 0.54f, 0.51f);
+		case Surface::Drape: return FLinearColor(0.27f, 0.36f, 0.28f);
 		default: return FLinearColor::Gray;
 		}
 	}
@@ -161,6 +164,12 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 	{
 		Room = Sound(TEXT("S_YRPoolLoop"));
 		for (const TCHAR* Name : {TEXT("S_YRLapLoop"), TEXT("S_YRWadeA"), TEXT("S_YRWadeB"), TEXT("S_YRWadeC"), TEXT("S_YRPoolDrop"), TEXT("S_YRPoolUnder")}) Named.Add(Name, Sound(Name));
+	}
+	if (Layout == yr::Layout::Court)
+	{
+		Room = Sound(TEXT("S_YRCourtLoop"));
+		// and what is heard at the windows: the places behind them
+		for (const TCHAR* Name : {TEXT("S_YRCourtClimb"), TEXT("S_YRCourtRail"), TEXT("S_YRPipeLoop"), TEXT("S_YRInnLoop"), TEXT("S_YRSchoolLoop"), TEXT("S_YRMallLoop"), TEXT("S_YRNightLoop")}) Named.Add(Name, Sound(Name));
 	}
 	if (!Hum) UE_LOG(LogYRMaterials, Warning, TEXT("Hum loop not found under %s/Audio: the world will be silent."), *Root);
 }

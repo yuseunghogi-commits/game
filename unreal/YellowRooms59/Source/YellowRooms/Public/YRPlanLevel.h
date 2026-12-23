@@ -5,7 +5,7 @@
 //   yr::plan::LampField, yr::AssignLights -----------> AYRLightRig (the lamps that matter)
 //
 // What is particular to one level (its shapes, its way out, what can be changed in it) is in a
-// class of its own: UYRPipeLevel, UYRHotelLevel, UYRSchoolLevel, UYRMallLevel, UYRSuburbLevel, UYRPoolsLevel. YRPlanKinds() lists them in the order they are played.
+// class of its own: UYRPipeLevel, UYRHotelLevel, UYRSchoolLevel, UYRMallLevel, UYRSuburbLevel, UYRPoolsLevel, UYRCourtLevel. YRPlanKinds() lists them in the order they are played.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -106,6 +106,8 @@ class YELLOWROOMS_API AYRPlanDoor : public AActor
 public:
 	AYRPlanDoor();
 	void Build(const yr::mesh::DoorLeaf& Built, const UYRMaterialLibrary* InLibrary);
+	/** No leaf, only fixtures: something that shows another state now and then. */
+	void Furnish(const UYRMaterialLibrary* InLibrary) { Library = InLibrary; }
 	/** Show fixture 0 or 1 as this. */
 	void Fit(int32 Which, const yr::mesh::Piece& Piece);
 	/** 0 shut, 1 against the side. It cannot be walked through while it is still in the way. */
@@ -146,6 +148,8 @@ public:
 	/** What could be done with what is being looked at, for the bottom of the screen; empty for nothing. */
 	virtual FString AimHint(const FVector& Eye, const FVector& Look) const { return FString(); }
 	virtual void Use(const FVector& Eye, const FVector& Look) {}
+	/** The player is to stand somewhere else from this moment on; asked each frame before anything looks round. */
+	virtual bool TakesElsewhere(yr::plan::Pose& To) { return false; }
 	/** The way out stands open: the next level is made ready. */
 	virtual bool IsWayOutOpen() const { return false; }
 	/** Has the player left by it? */
@@ -185,6 +189,7 @@ protected:
 	void Rebuild(int32 Chunk);
 	/** The same, unless it is not up at the moment anyway. */
 	void RebuildIfUp(int32 Chunk) { if (Chunks.Contains(Chunk)) Rebuild(Chunk); }
+	bool IsUp(int32 Chunk) const { return Chunks.Contains(Chunk); }
 	/** Every chunk that is up. */
 	TArray<int32> ChunksUp() const { TArray<int32> Up; Chunks.GetKeys(Up); return Up; }
 

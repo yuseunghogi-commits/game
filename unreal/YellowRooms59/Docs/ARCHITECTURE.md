@@ -192,7 +192,8 @@ yr::hotel::Level the map of Level 3                               UYRSchoolLevel
 yr::school::Level the map of Level 4                             UYRMallLevel   Level 5: the ages, the bars, the handles, the music
 yr::mall::Level  the map of Level 5                               UYRSuburbLevel Level 6: the two houses that are one, flags, the mist
 yr::suburb::Level the map of Level 6                             UYRPoolsLevel  Level 7: wading, the lapping of the water
-yr::pools::Level the map of Level 7
+yr::pools::Level the map of Level 7                               UYRCourtLevel  Level 8: windows that change, climbing in at them
+yr::court::Level the map of Level 8
 ```
 
 - **The map** (`Plan`) is a list of polygons, each open floor or solid, later ones over earlier ones. `Finish()` works
@@ -222,6 +223,13 @@ yr::pools::Level the map of Level 7
   halves' flags. The flags about the player are one small mesh of their own; no chunk is ever built again.
 - **Nothing changes** in Level 7. Which way the ripples run (`pools::At`) is worked out from the map and laid into the water's
   corners; the material moves them. `pools::At` is also what decides how loud the lapping is.
+- **What changes** in Level 8 is which windows are open and on what (`court::State`; `court::Watch` changes a yard once nobody has
+  looked for a moment). No chunk is built again: what the windows of a yard show is one mesh of its own (`BuildCourtScenes`), made
+  when the yard comes near and when its windows change. A lamp behind drawn curtains has no current (`LampPower`).
+- **Climbing** (Level 8): `UYRPlanLevel::TakesElsewhere` lets a level say where the player stands from this frame on; the subsystem asks it
+  where it also looks for folded passages, before anything looks round.
+- **Rooms behind windows** (Level 8) are built at their true size and then pressed flat towards the window (`PressScene`): points move along
+  the line to an eye 2 m before it, so from there nothing moves.
 - **Floors at different heights** (Level 7): `Plan` stays flat, `Level::FloorHeight` says how high each shape lies. Nothing is under the
   lowest floor but the catch-all; what carries the rest are `pools::Slab`s, spawned with the ground (`UYRPlanLevel::GroundBoxes`).
 - **Water** (`M_YRRipple`) is opaque and works out what it mirrors from the row of windows of its hall and from how light the hall is,

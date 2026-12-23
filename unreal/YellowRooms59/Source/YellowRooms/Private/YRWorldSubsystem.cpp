@@ -356,6 +356,13 @@ void UYRWorldSubsystem::HandleSeams(APawn* Pawn)
 		if (Place)
 		{
 			yr::plan::Pose B{Bx, Bz, YRConv::YawFromUE(OldYaw)};
+			if (yr::plan::Pose To; Place->TakesElsewhere(To))
+			{
+				const FVector Target(To.x * YRConv::M, To.z * YRConv::M, Now.Z);
+				Place->Prepare(Target, 6.0);
+				Carry(Pawn, Target, OldYaw, YRConv::YawToUE(To.yaw));
+				return;
+			}
 			if (Place->GetMap()->CrossFold({Ax, Az}, B) >= 0)
 			{
 				const FVector Target(B.x * YRConv::M, B.z * YRConv::M, Now.Z);

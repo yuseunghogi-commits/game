@@ -59,6 +59,8 @@ add_executable(yr_level6_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level6Tests.cpp)
 target_link_libraries(yr_level6_tests PRIVATE yr_core)
 add_executable(yr_level7_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level7Tests.cpp)
 target_link_libraries(yr_level7_tests PRIVATE yr_core)
+add_executable(yr_level8_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level8Tests.cpp)
+target_link_libraries(yr_level8_tests PRIVATE yr_core)
 add_executable(yr_level3_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level3MeshTests.cpp)
 target_link_libraries(yr_level3_mesh_tests PRIVATE yr_mesh)
 add_executable(yr_level4_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level4MeshTests.cpp)
@@ -69,11 +71,13 @@ add_executable(yr_level6_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level6MeshTests.
 target_link_libraries(yr_level6_mesh_tests PRIVATE yr_mesh)
 add_executable(yr_level7_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level7MeshTests.cpp)
 target_link_libraries(yr_level7_mesh_tests PRIVATE yr_mesh)
+add_executable(yr_level8_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level8MeshTests.cpp)
+target_link_libraries(yr_level8_mesh_tests PRIVATE yr_mesh)
 
 foreach(t yr_core yr_mesh yr_core_tests yr_mesh_tests yr_level_tests yr_level1_tests yr_level1_mesh_tests yr_level2_tests yr_level2_mesh_tests
         yr_level3_tests yr_level3_mesh_tests yr_level4_tests yr_level4_mesh_tests
         yr_level5_tests yr_level5_mesh_tests yr_level6_tests yr_level6_mesh_tests
-        yr_level7_tests yr_level7_mesh_tests)
+        yr_level7_tests yr_level7_mesh_tests yr_level8_tests yr_level8_mesh_tests)
   if(MSVC)
     target_compile_options(${t} PRIVATE /W4 /WX /EHs-c-)
   else()

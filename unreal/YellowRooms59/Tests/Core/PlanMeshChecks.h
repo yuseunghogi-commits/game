@@ -238,7 +238,7 @@ inline void Closed(const Built& all, const std::function<double(int)>& open = nu
 }
 
 /** Whoever walks stops where the wall is seen, not before and not behind it. */
-inline void CollisionWhereTheWallsAre(const Built& all, const std::function<bool(P2)>& stands = nullptr) { // `stands`: something is built there
+inline void CollisionWhereTheWallsAre(const Built& all, const std::function<bool(P2)>& stands = nullptr, const std::function<bool(P2)>& shut = nullptr) { // `stands`: something is built there; `shut`: open to the eye, but nobody gets in
   const Plan& m = *all.map;
   const Solids solid(all);
   const Things things(m);
@@ -252,11 +252,13 @@ inline void CollisionWhereTheWallsAre(const Built& all, const std::function<bool
     inside += solid.Has(q.x, 1, q.z);
     const double a = r.Range(0, 2 * kPi);
     const P2 d{std::cos(a), std::sin(a)};
-    const double to = m.Ray(q, d, 12);
+    double to = m.Ray(q, d, 12);
+    if (shut) for (double t = .02; t < std::min(to, 12.0); t += .02) if (shut(q + d * t)) { to = t; break; }
     if (to >= 12) continue;
-    if (m.FloorAt(q + d * (to + .02)) < 0 && !solid.Has(q.x + d.x * (to + .02), 1, q.z + d.z * (to + .02), .025) && through++ < 5) std::printf("      no collision at %.3f %.3f\n", q.x + d.x * to, q.z + d.z * to);
+    if (shut && shut(q + d * (to + .02))) { if (!solid.Has(q.x + d.x * (to + .02), 1, q.z + d.z * (to + .02), .025) && through++ < 5) std::printf("      no collision in the opening at %.3f %.3f\n", q.x + d.x * to, q.z + d.z * to); }
+    else if (m.FloorAt(q + d * (to + .02)) < 0 && !solid.Has(q.x + d.x * (to + .02), 1, q.z + d.z * (to + .02), .025) && through++ < 5) std::printf("      no collision at %.3f %.3f\n", q.x + d.x * to, q.z + d.z * to);
     const P2 e = q + d * (to * r.Range(0, .97)); // nothing stands before the wall but what can be seen there
-    if (m.Clear(e, .1) < .03 || !solid.Has(e.x, 1, e.z) || things.At(e, .02)) continue;
+    if (m.Clear(e, .1) < .03 || !solid.Has(e.x, 1, e.z) || things.At(e, .02) || (shut && shut(e))) continue;
     if (early++ < 5) std::printf("      collision only at %.3f %.3f, %.3f m from the wall\n", e.x, e.z, m.Clear(e, .3));
   }
   CHECK(through == 0 && early == 0 && inside == 0, "%d walls without collision, %d places with collision only, %d of them on open floor", through, early, inside);

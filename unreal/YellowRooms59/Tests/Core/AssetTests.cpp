@@ -36,7 +36,8 @@ static const std::vector<Named>& All() {
                                  {"signs", SignBoxes(), false}, {"inlays", Inlays(), false}, {"posters", Posters(), false}, {"water", Water(), true},
                                  {"siding", Siding(), true}, {"shingle", Shingle(), true}, {"asphalt", Asphalt(), true}, {"paving", Paving(), true}, {"lawn", Lawn(), true}, {"hedge", Hedge(), true},
                                  {"crown", Crown(), false}, {"panes", Panes(), false}, {"waysigns", Waysigns(), false},
-                                 {"pooltile", PoolTile(), true}, {"mosaic", Mosaic(), true}, {"waterlight", WaterLight(), true}};
+                                 {"pooltile", PoolTile(), true}, {"mosaic", Mosaic(), true}, {"waterlight", WaterLight(), true},
+                                 {"mossbed", MossBed(), true}, {"limewall", LimeWall(), true}, {"drape", Drape(), true}};
   return v;
 }
 
@@ -275,7 +276,8 @@ TEST(sounds_valid_and_seamless) {
       {"bell", SchoolBell(), 3, 6}, {"strike", SchoolStrike(), 1, 3}, {"wheel", SchoolWheel(), .5, 2}, {"doors", SchoolDoors(), 2, 4},
       {"turn", MallTurn(), 1.5, 4}, {"handle", MallHandle(), .8, 3}, {"stuck", MallStuck(), .3, 2}, {"drawn", MallBolt(), .5, 3}, {"gate", MallGate(), 2, 5},
       {"flag", BoxFlag(), .3, 1.5}, {"rattle", DoorRattle(), .5, 2}, {"knocks", DoorKnock(), .8, 3}, {"latch", HouseLatch(), .5, 3}, {"front door", HouseDoor(), 1.2, 4},
-      {"wade a", WadeA(), .3, 2}, {"wade b", WadeB(), .3, 2}, {"wade c", WadeC(), .3, 2}, {"pool drop", PoolDrop(), .3, 5}, {"under", PoolUnder(), 1, 6}};
+      {"wade a", WadeA(), .3, 2}, {"wade b", WadeB(), .3, 2}, {"wade c", WadeC(), .3, 2}, {"pool drop", PoolDrop(), .3, 5}, {"under", PoolUnder(), 1, 6},
+      {"climbing in", CourtClimb(), .5, 3}, {"curtain rings", CourtRail(), .5, 3}};
   for (const auto& q : lock) {
     int top = 0;
     double mean = 0, first = 0;
@@ -289,7 +291,7 @@ TEST(sounds_valid_and_seamless) {
       {"school", SchoolLoop(), 8, 3000}, {"children", SchoolChildren(), 16, 6000}, {"organ", SchoolOrgan(), 0, 9000},
       {"mall", MallLoop(), 8, 3000}, {"ruin", MallRuin(), 16, 7000}, {"music", MallMusic(), 0, 9000},
       {"night", NightLoop(), 16, 6000}, {"box", MusicBox(), 0, 9000},
-      {"baths", PoolLoop(), 16, 4000}, {"lapping", LapLoop(), 8, 6000}};
+      {"baths", PoolLoop(), 16, 4000}, {"lapping", LapLoop(), 8, 6000}, {"yards", CourtLoop(), 16, 3000}};
   for (const auto& q : bed) {
     double step = 0, mean = 0, level = 0;
     int top = 0;
@@ -313,6 +315,7 @@ TEST(deterministic) {
   CHECK(Terrazzo().px == Terrazzo().px && Foliage().px == Foliage().px && Displays().px == Displays().px && SignBoxes().px == SignBoxes().px && MallMusic().samples == MallMusic().samples && MallRuin().samples == MallRuin().samples && MallGate().samples == MallGate().samples, "and Level 5's");
   CHECK(Siding().px == Siding().px && Lawn().px == Lawn().px && Crown().px == Crown().px && Panes().px == Panes().px && Waysigns().px == Waysigns().px && NightLoop().samples == NightLoop().samples && MusicBox().samples == MusicBox().samples && HouseDoor().samples == HouseDoor().samples, "and Level 6's");
   CHECK(PoolTile().px == PoolTile().px && Mosaic().px == Mosaic().px && WaterLight().px == WaterLight().px && PoolLoop().samples == PoolLoop().samples && WadeA().samples == WadeA().samples && PoolUnder().samples == PoolUnder().samples, "and Level 7's");
+  CHECK(MossBed().px == MossBed().px && LimeWall().px == LimeWall().px && Drape().px == Drape().px && CourtLoop().samples == CourtLoop().samples && CourtClimb().samples == CourtClimb().samples && CourtRail().samples == CourtRail().samples, "and Level 8's");
 }
 
 /** Sixteen drawings in chalk, none like another and none reaching into the next: the five signs of the days above all. */
@@ -439,6 +442,22 @@ TEST(pools_sheets) {
   CHECK(std::abs(mean - .25) < .03 && most > 150, "light is neither made nor lost: %.3f", mean);
 }
 
+/** The yards': moss is green and full of small shadows, limewash pale and nearly without colour, linen pale enough to take any. */
+TEST(court_sheets) {
+  const struct { const char* name; Image img; double low, high, green, rough; } all[] = {
+      {"moss", MossBed(), 40, 130, 1.04, 14}, {"limewash", LimeWall(), 185, 235, .97, 2}, {"linen", Drape(), 180, 240, .97, 4}};
+  for (const auto& q : all) {
+    double sum[3] = {}, dev = 0;
+    const double n = static_cast<double>(q.img.w) * q.img.h;
+    for (int y = 0; y < q.img.h; ++y) for (int x = 0; x < q.img.w; ++x) {
+      for (int c = 0; c < 3; ++c) sum[c] += static_cast<double>(q.img.At(x, y, c)) / n;
+      dev += std::abs(static_cast<double>(q.img.At(x, y, 1)) - static_cast<double>(q.img.At((x + 4) % q.img.w, y, 1))) / n;
+    }
+    std::printf("    %s: mean %.0f %.0f %.0f, from one place to the next %.1f\n", q.name, sum[0], sum[1], sum[2], dev);
+    CHECK(sum[1] > q.low && sum[1] < q.high && sum[1] > q.green * sum[0] && sum[1] >= sum[2] && dev > q.rough, "%s: %.0f %.0f %.0f, %.1f", q.name, sum[0], sum[1], sum[2], dev);
+  }
+}
+
 TEST(repeats_match_mesher) {
   using yr::mesh::RepeatMetres;
   using yr::mesh::Surface;
@@ -456,6 +475,7 @@ TEST(repeats_match_mesher) {
   CHECK(RepeatMetres(Surface::Terrazzo) == kTerrazzoRepeat && RepeatMetres(Surface::Panels) == kPanelsRepeat && RepeatMetres(Surface::Moss) == kMossRepeat && RepeatMetres(Surface::Goods) == kGoodsRepeat && RepeatMetres(Surface::Water) == kWaterRepeat, "Level 5's repeats");
   CHECK(RepeatMetres(Surface::Siding) == kSidingRepeat && RepeatMetres(Surface::Shingle) == kShingleRepeat && RepeatMetres(Surface::Asphalt) == kAsphaltRepeat && RepeatMetres(Surface::Paving) == kPavingRepeat && RepeatMetres(Surface::Lawn) == kLawnRepeat && RepeatMetres(Surface::Hedge) == kHedgeRepeat, "Level 6's repeats");
   CHECK(RepeatMetres(Surface::PoolTile) == kPoolTileRepeat && RepeatMetres(Surface::Mosaic) == kMosaicRepeat, "Level 7's repeats");
+  CHECK(RepeatMetres(Surface::MossBed) == kMossBedRepeat && RepeatMetres(Surface::LimeWall) == kLimeRepeat && RepeatMetres(Surface::Drape) == kDrapeRepeat, "Level 8's repeats");
   CHECK(kWetRepeat / 4.0 == 6.25, "the puddle map's tiling in yr_setup.py is 4 / 25");
   CHECK(yr::mesh::kMacroRepeat == kMacroRepeat, "macro repeat");
   // texel density: 0.5 to 1.5 mm per texel on the big surfaces

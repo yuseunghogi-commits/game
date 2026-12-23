@@ -8,6 +8,7 @@
 #include "Core/YRMall.h"
 #include "Core/YRSchool.h"
 #include "Core/YRPools.h"
+#include "Core/YRCourt.h"
 #include "Core/YRSuburb.h"
 
 #include <cstdio>
@@ -51,5 +52,18 @@ int main() {
     { yr::mall::Level l; const bool ok = yr::mall::Build(l, seed); Sum s; Map(s, l.map); for (const auto& p : l.signs) s.Add(p.at.x, p.at.z, p.name, p.w); for (const auto& p : l.shuts) s.Add(p.at.x, p.w, p.look); for (const auto& p : l.skies) s.Add(p.at.x, p.l, p.turn); for (const auto& p : l.lines) s.Add(p.a.x, p.b.z); s.Add(l.handle[0].x, l.handle[1].z, l.start.x); Say("level5", seed, ok, s); }
     { yr::suburb::Level l; const bool ok = yr::suburb::Build(l, seed); Sum s; Map(s, l.map); for (const auto& h : l.houses) s.Add(h.at.x, h.at.z, h.turn, h.look, h.number, h.differs); for (const auto& w : l.windows) s.Add(w.at.x, w.y, w.lit, w.look); for (const auto& f : l.fences) s.Add(f.a.x, f.b.z, f.high); for (const auto& p : l.posts) { s.Add(p.at.x); for (const auto& b : p.boards) s.Add(static_cast<int>(b.what), b.turn, b.name); } s.Add(l.in, l.out, l.start.x, l.start.yaw); Say("level6", seed, ok, s); }
     { yr::pools::Level l; const bool ok = yr::pools::Build(l, seed); Sum s; Map(s, l.map); for (double y : l.floor) s.Add(y); for (const auto& w : l.windows) s.Add(w.at.x, w.at.z, w.count, w.sun); for (const auto& c : l.columns) s.Add(c.at.x, c.at.z, c.r, c.sides); for (const auto& f : l.flights) s.Add(f.at.x, f.at.z, f.count); for (const auto& b : l.slabs) s.Add(b.at.x, b.turn, b.top); for (const auto& w : l.waters) for (const auto& p : w.springs) s.Add(p.at.x, p.start); s.Add(l.start.x, l.start.yaw, l.door.x); Say("level7", seed, ok, s); }
+    {
+      yr::court::Level l;
+      const bool ok = yr::court::Build(l, seed);
+      Sum s;
+      Map(s, l.map);
+      for (double y : l.floor) s.Add(y);
+      for (const auto& b : l.bays) s.Add(b.at.x, b.at.z, b.n.x, static_cast<int>(b.what), b.across, b.lit, b.look);
+      yr::court::State t = yr::court::Begin(l);
+      for (int k = 0; k < static_cast<int>(l.yards.size()); ++k) yr::court::Draw(l, t, k);
+      for (const auto& w : t.shows) s.Add(w.scene, w.marks);
+      s.Add(l.start.x, l.right, t.Right(l));
+      Say("level8", seed, ok, s);
+    }
   }
 }
