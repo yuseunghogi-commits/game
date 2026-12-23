@@ -74,6 +74,11 @@ Sound Drip();        // one drop into a puddle, with the hall answering
 Sound ExitKey();     // a key of the pad beside the way out
 Sound ExitDenied();  // the wrong number
 Sound ExitOpen();    // the right one: the bolt, then old hinges
+Sound PipeLoop();    // 8 s seamless loop: machines that never quite stopped, and what still runs in the pipes
+Sound MagnetLoop();  // 4 s seamless loop: the magnet that holds the iron door
+Sound PipeKnock();   // one-shot: a pipe knocking somewhere, twice or three times
+Sound TubeTurn();    // one-shot: a tube turned in its holder, glass and tin
+Sound IronDoor();    // one-shot: the magnet lets go and the iron door gives way
 
 std::vector<uint8_t> EncodePng(const Image& img);
 std::vector<uint8_t> EncodeWav(const Sound& s);

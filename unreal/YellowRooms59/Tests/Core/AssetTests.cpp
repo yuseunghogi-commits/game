@@ -27,7 +27,8 @@ static const std::vector<Named>& All() {
                                  {"floor", ConcreteFloor(), true}, {"paint", RoadPaint(), true}, {"concrete", ConcreteWall(), true},
                                  {"slab", ConcreteCeiling(), true}, {"marks", ColumnMarks(), false}, {"metal", Metal(), true},
                                  {"timber", Timber(), true}, {"wet", Wet(), true},
-                                 {"blocks", BlockWall(), true}, {"stains", Stains(), false}, {"dust", CarDust(), true}};
+                                 {"blocks", BlockWall(), true}, {"stains", Stains(), false}, {"dust", CarDust(), true},
+                                 {"peel", PeelPaint(), true}, {"brick", BrickWall(), true}, {"wrap", PipeWrap(), true}, {"rust", RustMetal(), true}};
   return v;
 }
 
@@ -105,6 +106,31 @@ TEST(colours_are_restrained) {
     CHECK(m > 110 && m < 190, "%s mean %.0f", n.name, m);
     CHECK(name == "timber" ? sat > 0.2 && sat < 0.45 : sat < 0.10, "%s saturation %.2f", n.name, sat);
   }
+  // Level 2: pale paint and canvas that take the colour they are given; brick and rust are brown, not orange
+  const struct { const char* name; double low, high, dull, most; } own[] = {{"peel", 160, 210, 0, .10}, {"wrap", 150, 210, 0, .14}, {"brick", 70, 130, .15, .42}, {"rust", 60, 120, .2, .55}};
+  for (const auto& o : own)
+    for (const Named& n : All()) {
+      if (std::string(n.name) != o.name) continue;
+      Stats(n.img, m, sat);
+      std::printf("    %-9s mean %.0f saturation %.2f\n", n.name, m, sat);
+      CHECK(m > o.low && m < o.high && sat >= o.dull && sat < o.most, "%s mean %.0f saturation %.2f", n.name, m, sat);
+    }
+}
+
+/** Paint comes off here and there: most of the wall keeps it, and no part of the repeat stands out. */
+TEST(old_paint_mostly_holds) {
+  const Image p = PeelPaint();
+  int bare = 0, most = 0, least = 1 << 30;
+  for (int cj = 0; cj < 4; ++cj)
+    for (int ci = 0; ci < 4; ++ci) {
+      int here = 0;
+      for (int y = 0; y < 256; ++y) for (int x = 0; x < 256; ++x) here += p.At(ci * 256 + x, cj * 256 + y, 0) - p.At(ci * 256 + x, cj * 256 + y, 2) > 14; // bare plaster is browner
+      bare += here;
+      most = std::max(most, here);
+      least = std::min(least, here);
+    }
+  std::printf("    %.0f%% bare, %.0f%% to %.0f%% from one part to another\n", bare / 10485.76, least / 655.36, most / 655.36);
+  CHECK(bare > 0.02 * 1048576 && bare < 0.25 * 1048576 && most < 0.45 * 65536, "%.3f, %.3f", bare / 1048576.0, most / 65536.0);
 }
 
 /** Paint covers most of a line but not all of it, and where it is gone the floor shows, unbroken. */
@@ -222,7 +248,8 @@ TEST(sounds_valid_and_seamless) {
   peak = 0;
   for (int16_t s : drip.samples) peak = std::max(peak, std::abs(static_cast<int>(s)));
   CHECK(!drip.loop && drip.samples.back() == 0 && peak > 3000 && peak < 32767, "drop ends on silence, unclipped (%d)", peak);
-  const struct { const char* name; Sound s; double least, most; } lock[] = {{"key", ExitKey(), 0.05, 0.5}, {"denied", ExitDenied(), 0.3, 2}, {"open", ExitOpen(), 2, 4}};
+  const struct { const char* name; Sound s; double least, most; } lock[] = {{"key", ExitKey(), 0.05, 0.5}, {"denied", ExitDenied(), 0.3, 2}, {"open", ExitOpen(), 2, 4},
+      {"knock", PipeKnock(), 1, 3}, {"tube", TubeTurn(), 0.5, 1.5}, {"iron", IronDoor(), 2, 4}};
   for (const auto& q : lock) {
     int top = 0;
     double mean = 0, first = 0;
@@ -232,6 +259,16 @@ TEST(sounds_valid_and_seamless) {
     CHECK(!q.s.loop && q.s.samples.back() == 0 && top > 3000 && top < 32767 && len > q.least && len < q.most, "%s: ends on silence, unclipped (%d), %.2f s", q.name, top, len);
     CHECK(first > 0.1 * top && std::abs(mean / static_cast<double>(q.s.samples.size())) < 100, "%s: answers at once, no offset", q.name);
   }
+  const struct { const char* name; Sound s; int seconds; double step; } bed[] = {{"pipes", PipeLoop(), 8, 3000}, {"magnet", MagnetLoop(), 4, 6000}};
+  for (const auto& q : bed) {
+    double step = 0, mean = 0, level = 0;
+    int top = 0;
+    for (size_t i = 1; i < q.s.samples.size(); ++i) { step = std::max(step, std::abs(static_cast<double>(q.s.samples[i]) - q.s.samples[i - 1])); top = std::max(top, std::abs(static_cast<int>(q.s.samples[i]))); mean += q.s.samples[i]; level += std::abs(static_cast<double>(q.s.samples[i])); }
+    const double over = std::abs(static_cast<double>(q.s.samples.front()) - q.s.samples.back()), n = static_cast<double>(q.s.samples.size());
+    std::printf("    %s: wrap step %.0f, largest step %.0f, peak %d, mean level %.0f\n", q.name, over, step, top, level / n);
+    CHECK(q.s.loop && q.s.samples.size() == static_cast<size_t>(q.s.rate * q.seconds) && over <= step, "%s: a seamless loop of %d s", q.name, q.seconds);
+    CHECK(top > 3000 && top < 32767 && step < q.step && std::abs(mean / n) < 200, "%s: unclipped (%d), step %.0f, offset %.0f", q.name, top, step, mean / n);
+  }
   const std::vector<uint8_t> wav = EncodeWav(hum);
   CHECK(wav.size() == 44 + hum.samples.size() * 2 && std::memcmp(wav.data(), "RIFF", 4) == 0 && std::memcmp(&wav[8], "WAVE", 4) == 0, "wav header");
 }
@@ -240,6 +277,7 @@ TEST(deterministic) {
   CHECK(Wallpaper().px == Wallpaper().px && Carpet().px == Carpet().px && HumLoop().samples == HumLoop().samples, "same bytes every run");
   CHECK(ConcreteWall().px == ConcreteWall().px && Timber().px == Timber().px && ColumnMarks().px == ColumnMarks().px && GarageLoop().samples == GarageLoop().samples && Drip().samples == Drip().samples, "Level 1's too");
   CHECK(BlockWall().px == BlockWall().px && Stains().px == Stains().px && CarDust().px == CarDust().px && ExitKey().samples == ExitKey().samples && ExitDenied().samples == ExitDenied().samples && ExitOpen().samples == ExitOpen().samples, "and the cars' and the lock's");
+  CHECK(PeelPaint().px == PeelPaint().px && BrickWall().px == BrickWall().px && PipeWrap().px == PipeWrap().px && RustMetal().px == RustMetal().px && PipeLoop().samples == PipeLoop().samples && IronDoor().samples == IronDoor().samples && TubeTurn().samples == TubeTurn().samples, "and Level 2's");
 }
 
 TEST(repeats_match_mesher) {
@@ -252,6 +290,7 @@ TEST(repeats_match_mesher) {
   CHECK(RepeatMetres(Surface::ConcreteWall) == kConcreteRepeat && RepeatMetres(Surface::ConcreteCeiling) == kConcreteRepeat, "concrete repeat");
   CHECK(RepeatMetres(Surface::Metal) == kMetalRepeat && RepeatMetres(Surface::Timber) == kTimberRepeat, "metal and timber repeat");
   CHECK(RepeatMetres(Surface::BlockWall) == kBlockRepeat && RepeatMetres(Surface::CarPaint) == kDustRepeat, "blockwork and dust repeat");
+  CHECK(RepeatMetres(Surface::PeelPaint) == kPeelRepeat && RepeatMetres(Surface::BrickWall) == kBrickRepeat && RepeatMetres(Surface::PipeWrap) == kWrapRepeat && RepeatMetres(Surface::RustMetal) == kRustRepeat, "Level 2's repeats");
   CHECK(kWetRepeat / 4.0 == 6.25, "the puddle map's tiling in yr_setup.py is 4 / 25");
   CHECK(yr::mesh::kMacroRepeat == kMacroRepeat, "macro repeat");
   // texel density: 0.5 to 1.5 mm per texel on the big surfaces

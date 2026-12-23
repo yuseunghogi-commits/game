@@ -786,6 +786,112 @@ Sound ExitOpen() {
   return InHall(v, rate, 0.8, 0.40);
 }
 
+Sound PipeLoop() {
+  // a pump that turns over somewhere, its bearings worn, and steam or water passing in the pipes overhead
+  Sound s;
+  s.loop = true;
+  const int n = s.rate * 8, fade = s.rate;
+  uint32_t st = 4242;
+  double low = 0, low2 = 0, band = 0, slow = 0;
+  std::vector<double> raw(static_cast<size_t>(n + fade));
+  for (double& x : raw) {
+    st = st * 1664525u + 1013904223u;
+    const double w = (st >> 8) / 16777216.0 - 0.5;
+    low += 0.014 * (w - low); low2 += 0.014 * (low - low2);
+    const double f = 2 * kPi * 740 / s.rate; // what rushes along inside, about 740 Hz and soft
+    slow += f * (w - slow * 0.9 - band); band += f * slow;
+    x = 11 * low2 + 0.055 * slow;
+  }
+  double sum = 0;
+  for (int i = 0; i < n; ++i) {
+    double& v = raw[static_cast<size_t>(i)];
+    if (i < fade) { const double q = static_cast<double>(i) / fade; v = v * std::sqrt(q) + raw[static_cast<size_t>(n + i)] * std::sqrt(1 - q); }
+    sum += v;
+  }
+  s.samples.resize(static_cast<size_t>(n));
+  for (int i = 0; i < n; ++i) {
+    const double t = static_cast<double>(i) / s.rate;
+    double v = raw[static_cast<size_t>(i)] - sum / n;
+    v *= 1 + 0.22 * std::sin(2 * kPi * 0.125 * t);
+    // 49 Hz and its partials; every turn of the shaft (6.125 a second, 49 in the loop) it labours a little
+    const double turn = 2 * kPi * 6.125 * t, load = 1 + 0.35 * std::pow(0.5 + 0.5 * std::sin(turn), 6);
+    v += load * (0.13 * std::sin(2 * kPi * 49 * t) + 0.09 * std::sin(2 * kPi * 98 * t + 0.4) + 0.035 * std::sin(2 * kPi * 147 * t + 1.1) + 0.018 * std::sin(2 * kPi * 294 * t + 0.2));
+    s.samples[static_cast<size_t>(i)] = static_cast<int16_t>(std::lround(std::max(-1.0, std::min(1.0, v * 0.55)) * 32767));
+  }
+  return s;
+}
+
+Sound MagnetLoop() {
+  // mains hum with a loose plate buzzing on it
+  Sound s;
+  s.loop = true;
+  const int n = s.rate * 4;
+  s.samples.resize(static_cast<size_t>(n));
+  for (int i = 0; i < n; ++i) {
+    const double t = static_cast<double>(i) / s.rate, a = 2 * kPi * 120 * t;
+    double v = 0.40 * std::sin(a) + 0.20 * std::sin(2 * a + 0.5) + 0.10 * std::sin(3 * a + 1.2);
+    const double plate = std::sin(a + 0.8), rattle = plate > 0.55 ? (plate - 0.55) * 2.2 : 0;
+    v += rattle * (0.45 + 0.25 * std::sin(2 * kPi * 1.25 * t) + 0.18 * std::sin(2 * kPi * 3.5 * t + 1)) * std::sin(2 * kPi * 1320 * t);
+    s.samples[static_cast<size_t>(i)] = static_cast<int16_t>(std::lround(std::max(-1.0, std::min(1.0, v * 0.36)) * 32767));
+  }
+  return s;
+}
+
+Sound PipeKnock() {
+  const int rate = Sound().rate;
+  std::vector<double> v(static_cast<size_t>(rate * 26 / 10), 0.0);
+  const double at[] = {0, 0.31, 0.55}, gain[] = {1.0, 0.7, 0.42};
+  for (int k = 0; k < 3; ++k) Knock(v, rate, at[k], gain[k], 236 - 4 * k, 0.24, 1.3, 61 + static_cast<uint32_t>(k));
+  double lp = 0;
+  double sum = 0;
+  for (double& x : v) { lp += 0.16 * (x - lp); x = lp; sum += x; } // through walls
+  for (double& x : v) x -= sum / static_cast<double>(v.size());
+  return InHall(v, rate, 1.1, 0.50);
+}
+
+Sound TubeTurn() {
+  const int rate = Sound().rate;
+  std::vector<double> v(static_cast<size_t>(rate * 12 / 10), 0.0);
+  uint32_t st = 815;
+  for (int k = 0; k < 7; ++k) { // the pins scrape round in the holder
+    const double t0 = 0.02 + 0.030 * k;
+    for (size_t i = static_cast<size_t>(t0 * rate), j = 0; j < static_cast<size_t>(rate / 45); ++i, ++j) {
+      st = st * 1664525u + 1013904223u;
+      const double t = static_cast<double>(j) / rate;
+      v[i] += 0.30 * ((st >> 8) / 16777216.0 - 0.5) * std::exp(-t * 260);
+    }
+  }
+  Knock(v, rate, 0, 0.30, 1450, 0.012, 0.2, 71);
+  Knock(v, rate, 0.27, 0.50, 2350, 0.050, 0.15, 72); // glass against tin
+  Knock(v, rate, 0.36, 0.26, 2710, 0.070, 0.05, 73);
+  return InHall(v, rate, 0.55, 0.60);
+}
+
+Sound IronDoor() {
+  const int rate = Sound().rate;
+  std::vector<double> v(static_cast<size_t>(rate * 34 / 10), 0.0);
+  for (size_t i = 0; i < static_cast<size_t>(rate * 12 / 100); ++i) { // the hum dies away
+    const double t = static_cast<double>(i) / rate, a = 2 * kPi * (120 - 260 * t) * t;
+    v[i] += 0.45 * (1 - t / 0.12) * (std::sin(a) + 0.5 * std::sin(2 * a));
+  }
+  Knock(v, rate, 0.10, 1.2, 148, 0.16, 2.0, 81); // the plate falls off the magnet
+  Knock(v, rate, 0.17, 0.6, 121, 0.20, 1.4, 82);
+  double phase = 0, a = 0, b = 0;
+  uint32_t st = 9001;
+  for (size_t i = static_cast<size_t>(0.35 * rate); i < v.size(); ++i) { // rust on rust
+    const double t = static_cast<double>(i) / rate - 0.35, all = 2.1;
+    if (t > all) break;
+    st = st * 1664525u + 1013904223u;
+    const double w = (st >> 8) / 16777216.0 - 0.5, rough = 1 + 0.55 * std::sin(2 * kPi * 1.9 * t) + 0.35 * std::sin(2 * kPi * 5.3 * t + 0.6);
+    phase += (41 - 16 * t / all) * rough / rate;
+    const double saw = 2 * (phase - std::floor(phase)) - 1, f = 2 * kPi * 330 / rate, x = 0.55 * saw + 0.6 * w;
+    a += f * (x - a * 0.7 - b); b += f * a;
+    v[i] += 0.32 * std::sin(kPi * std::min(1.0, t / all)) * a;
+  }
+  Knock(v, rate, 2.42, 0.8, 104, 0.22, 2.2, 83);
+  return InHall(v, rate, 1.0, 0.36);
+}
+
 // ------------------------------------------------------------------ encoders
 uint32_t Crc32(const uint8_t* p, size_t n, uint32_t crc) {
   static uint32_t table[256];

@@ -18,7 +18,9 @@ int main(int argc, char** argv) {
       {"T_YRPeelPaint.png", PeelPaint}, {"T_YRBrickWall.png", BrickWall}, {"T_YRPipeWrap.png", PipeWrap}, {"T_YRRustMetal.png", RustMetal}};
   struct S { const char* name; Sound (*fn)(); } snd[] = {{"S_YRHumLoop.wav", HumLoop}, {"S_YRFlicker.wav", FlickerBuzz},
              {"S_YRGarageLoop.wav", GarageLoop}, {"S_YRDrip.wav", Drip},
-             {"S_YRExitKey.wav", ExitKey}, {"S_YRExitDenied.wav", ExitDenied}, {"S_YRExitOpen.wav", ExitOpen}};
+             {"S_YRExitKey.wav", ExitKey}, {"S_YRExitDenied.wav", ExitDenied}, {"S_YRExitOpen.wav", ExitOpen},
+             {"S_YRPipeLoop.wav", PipeLoop}, {"S_YRMagnetLoop.wav", MagnetLoop}, {"S_YRPipeKnock.wav", PipeKnock},
+             {"S_YRTubeTurn.wav", TubeTurn}, {"S_YRIronDoor.wav", IronDoor}};
   int failed = 0;
   for (const T& t : tex) {
     const std::string p = dir + "/" + t.name;

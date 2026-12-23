@@ -12,6 +12,7 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Audio/S_YRHumLoop      looping ballast hum; Audio/S_YRFlicker one-shot buzz
     Audio/S_YRGarageLoop   Level 1's looping ventilation; Audio/S_YRDrip one-shot drop
     Audio/S_YRExit*        the keypad and the door of Level 1's way out
+    Audio/S_YRPipeLoop, S_YRMagnetLoop, S_YRPipeKnock, S_YRTubeTurn, S_YRIronDoor   Level 2
     Materials/M_YRSurface  master: BaseTex * Tint * vertex colour * macro variation (UV1)
     Materials/M_YRLens     master: lens texture, emissive scaled by vertex colour red and
                            per-instance custom data 0 (brightness, driven at runtime)
@@ -70,7 +71,9 @@ def import_textures():
                        ("T_YRConcreteFloor", True), ("T_YRRoadPaint", True), ("T_YRConcreteWall", True),
                        ("T_YRConcreteCeiling", True), ("T_YRMetal", True), ("T_YRTimber", True),
                        ("T_YRBlockWall", True), ("T_YRStains", True), ("T_YRCarDust", True),
-                       ("T_YRColumnMarks", False), ("T_YRWet", False)):
+                       ("T_YRColumnMarks", False), ("T_YRWet", False),
+                       # Level 2
+                       ("T_YRPeelPaint", True), ("T_YRBrickWall", True), ("T_YRPipeWrap", True), ("T_YRRustMetal", True)):
         t = import_file(name + ".png", ROOT + "/Textures")
         t.set_editor_property("srgb", srgb)
         t.set_editor_property("compression_settings",
@@ -83,11 +86,12 @@ def import_textures():
 
 
 def import_sounds():
-    for name in ("S_YRHumLoop.wav", "S_YRGarageLoop.wav"):
+    for name in ("S_YRHumLoop.wav", "S_YRGarageLoop.wav", "S_YRPipeLoop.wav", "S_YRMagnetLoop.wav"):
         loop = import_file(name, ROOT + "/Audio")
         loop.set_editor_property("looping", True)
         EAL.save_loaded_asset(loop)
-    for name in ("S_YRFlicker.wav", "S_YRDrip.wav", "S_YRExitKey.wav", "S_YRExitDenied.wav", "S_YRExitOpen.wav"):
+    for name in ("S_YRFlicker.wav", "S_YRDrip.wav", "S_YRExitKey.wav", "S_YRExitDenied.wav", "S_YRExitOpen.wav",
+                 "S_YRPipeKnock.wav", "S_YRTubeTurn.wav", "S_YRIronDoor.wav"):
         import_file(name, ROOT + "/Audio")
 
 
@@ -391,6 +395,14 @@ def run():
     instance("MI_YRCarGlass", surface, dust, {"Roughness": 0.16, "Specular": 0.5, "MacroAmount": 0.0}, {"Tint": (1.2, 1.2, 1.2, 1)})
     instance("MI_YRCarTrim", surface, {"BaseTex": white}, {"Roughness": 0.75, "Specular": 0.3, "MacroAmount": 0.05})
     instance("MI_YRKeyGlow", build_glow_master(tex["T_YRColumnMarks"]), None, {"Luminance": 60.0})
+    # Level 2: the paint of the walls comes with the mesh; where it has gone the plaster or brick shows
+    instance("MI_YRPeelPaint", concrete, {"BaseTex": tex["T_YRPeelPaint"]},
+             {"MacroAmount": 0.18, "Broad": 0.22, "PaintLine": 0.36, "DampTone": 1.0, "Puddles": 0.0, "Roughness": 0.62, "Specular": 0.35})
+    instance("MI_YRBrickWall", concrete, {"BaseTex": tex["T_YRBrickWall"]},
+             {"MacroAmount": 0.22, "Broad": 0.26, "PaintLine": 0.30, "DampTone": 1.0, "Puddles": 0.0, "Roughness": 0.92, "Specular": 0.25})
+    instance("MI_YRPipeWrap", surface, {"BaseTex": tex["T_YRPipeWrap"]}, {"Roughness": 0.88, "Specular": 0.3, "MacroAmount": 0.14})
+    instance("MI_YRRustMetal", surface, {"BaseTex": tex["T_YRRustMetal"]}, {"Roughness": 0.82, "Specular": 0.35, "MacroAmount": 0.14})
+    instance("MI_YRWarmTube", lens, {"LensTex": white}, {"Luminance": 1300.0}, {"Tint": (1.0, 0.80, 0.46, 1)})
     log("done: textures, sounds and materials under " + ROOT)
 
 
