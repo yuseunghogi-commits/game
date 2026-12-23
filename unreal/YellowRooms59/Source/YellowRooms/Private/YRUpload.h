@@ -28,7 +28,8 @@ namespace YRUpload
 	/** A core-frame buffer as Unreal section arrays (centimetres, Unreal axes, winding reversed). */
 	inline void ToSection(const yr::mesh::Buffer& In, FSection& Out)
 	{
-		const yr::mesh::Buffer B = yr::mesh::EngineFrame(In);
+		yr::mesh::Buffer B = yr::mesh::EngineFrame(In);
+		yr::mesh::NearUv(B);
 		const int32 Nv = static_cast<int32>(B.Verts());
 		Out.V.SetNumUninitialized(Nv); Out.N.SetNumUninitialized(Nv);
 		Out.UV0.SetNumUninitialized(Nv); Out.UV1.SetNumUninitialized(Nv);

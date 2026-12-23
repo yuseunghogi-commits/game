@@ -41,6 +41,18 @@ namespace
 		case Surface::PipeWrap: return FLinearColor(0.45f, 0.43f, 0.37f);
 		case Surface::RustMetal: return FLinearColor(0.17f, 0.085f, 0.045f);
 		case Surface::WarmTube: return FLinearColor(1.f, 0.80f, 0.46f);
+		case Surface::BellPaper: return FLinearColor(0.40f, 0.32f, 0.26f);
+		case Surface::WovenCarpet: return FLinearColor(0.12f, 0.09f, 0.07f);
+		case Surface::Panelling:
+		case Surface::Parquet:
+		case Surface::Wood: return FLinearColor(0.16f, 0.08f, 0.045f);
+		case Surface::Picture: return FLinearColor(0.14f, 0.12f, 0.09f);
+		case Surface::Plaster: return FLinearColor(0.60f, 0.57f, 0.50f);
+		case Surface::Tile: return FLinearColor(0.66f, 0.68f, 0.64f);
+		case Surface::Cloth: return FLinearColor(0.40f, 0.36f, 0.30f);
+		case Surface::Gloss: return FLinearColor(0.55f, 0.50f, 0.40f);
+		case Surface::ShadeGlass: return FLinearColor(1.f, 0.82f, 0.55f);
+		case Surface::Plate: return FLinearColor(0.45f, 0.32f, 0.13f);
 		default: return FLinearColor::Gray;
 		}
 	}
@@ -92,7 +104,19 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 	TubeTurnSound = bPipes ? Sound(TEXT("S_YRTubeTurn")) : nullptr;
 	MagnetSound = bPipes ? Sound(TEXT("S_YRMagnetLoop")) : nullptr;
 	IronDoorSound = bPipes ? Sound(TEXT("S_YRIronDoor")) : nullptr;
+	Named.Reset();
+	if (Layout == yr::Layout::Inn)
+	{
+		Room = Sound(TEXT("S_YRInnLoop"));
+		for (const TCHAR* Name : {TEXT("S_YRInnWaltz"), TEXT("S_YRInnTidy"), TEXT("S_YRInnSwitch"), TEXT("S_YRInnLever"), TEXT("S_YRInnBolt")}) Named.Add(Name, Sound(Name));
+	}
 	if (!Hum) UE_LOG(LogYRMaterials, Warning, TEXT("Hum loop not found under %s/Audio: the world will be silent."), *Root);
+}
+
+USoundBase* UYRMaterialLibrary::Find(const TCHAR* Name) const
+{
+	const TObjectPtr<USoundBase>* S = Named.Find(Name);
+	return S ? S->Get() : nullptr;
 }
 
 UMaterialInterface* UYRMaterialLibrary::Get(yr::mesh::Surface S) const

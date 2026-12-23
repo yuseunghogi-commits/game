@@ -698,6 +698,17 @@ int AimedAt(const Level& level, V3 eye, V3 look) {
   return best;
 }
 
+bool InView(const Level& level, int thing, const Camera2D& cam) {
+  const V3 at = PlaceOf(level, thing);
+  const P2 d{at.x - cam.x, at.z - cam.z};
+  const double far = plan::Length(d);
+  if (far > 34) return false;
+  // yaw 0 looks along -z; close by, something is seen past the edge of the picture too
+  const double ahead = -d.x * std::sin(cam.yaw) - d.z * std::cos(cam.yaw);
+  if (ahead < far * std::cos(std::min(1.5, cam.hfov / 2 + .09)) - .25) return false;
+  return level.map.Sees({cam.x, cam.z}, {at.x, at.z});
+}
+
 bool Keeper::Untidy(int thing) const { return std::find(queue.begin(), queue.end(), thing) != queue.end(); }
 
 void Keeper::Touch(int thing) {

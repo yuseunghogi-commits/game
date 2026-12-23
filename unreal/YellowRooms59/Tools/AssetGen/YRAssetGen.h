@@ -40,6 +40,14 @@ constexpr double kPeelRepeat = 3.6;
 constexpr double kBrickRepeat = 1.2;    // five bricks by sixteen courses
 constexpr double kWrapRepeat = 0.8;
 constexpr double kRustRepeat = 1.0;
+constexpr double kBellRepeat = 0.6;     // four rows of sprigs
+constexpr double kWovenRepeat = 1.0;
+constexpr double kPanelRepeat = 0.95;   // two panels, as high as the panelling
+constexpr double kWoodRepeat = 1.2;
+constexpr double kParquetRepeat = 1.0;
+constexpr double kPlasterRepeat = 2.0;
+constexpr double kTileRepeat = 0.8;     // eight by eight
+constexpr double kClothRepeat = 0.4;
 constexpr double kWetRepeat = 25.0;     // used by the material (yr_setup.py), not the mesher
 
 Image Wallpaper();   // 1024 px per kWallpaperRepeat
@@ -67,6 +75,17 @@ Image BrickWall();       // 1024 px per kBrickRepeat
 Image PipeWrap();        // 512 px per kWrapRepeat: painted canvas, wound round (u along the pipe)
 Image RustMetal();       // 512 px per kRustRepeat
 
+// Level 3 (original too): an inn. All but the pictures are pale and take the colour they are given
+Image BellPaper();       // 1024 px per kBellRepeat: wallpaper, a sprig of bell flowers
+Image WovenCarpet();     // 1024 px per kWovenRepeat: a net with rosettes
+Image Panelling();       // 1024 px per kPanelRepeat
+Image Wood();            // 1024 px per kWoodRepeat: polished, the grain along u
+Image Parquet();         // 1024 px per kParquetRepeat: herringbone
+Image Plaster();         // 512 px per kPlasterRepeat: smooth and painted
+Image Tile();            // 1024 px per kTileRepeat: glazed, 10 cm
+Image Cloth();           // 512 px per kClothRepeat
+Image Pictures();        // 1024 x 768 px: twelve pictures, 4 x 3
+
 Sound HumLoop();     // 4 s seamless loop: ballast hum and tube buzz
 Sound FlickerBuzz(); // short one-shot: a tube stuttering
 Sound GarageLoop();  // 8 s seamless loop: far-off ventilation in a large hall
@@ -79,6 +98,13 @@ Sound MagnetLoop();  // 4 s seamless loop: the magnet that holds the iron door
 Sound PipeKnock();   // one-shot: a pipe knocking somewhere, twice or three times
 Sound TubeTurn();    // one-shot: a tube turned in its holder, glass and tin
 Sound IronDoor();    // one-shot: the magnet lets go and the iron door gives way
+
+Sound InnWaltz();    // 30 s seamless loop: what the inn's phonographs play, written for this game
+Sound InnLoop();     // 8 s seamless loop: the house at night
+Sound InnTidy();     // one-shot: something small put back
+Sound InnSwitch();   // one-shot: a lamp's little chain
+Sound InnLever();    // one-shot: the lever, and what it moves far away
+Sound InnBolt();     // one-shot: the bolt of the way out
 
 std::vector<uint8_t> EncodePng(const Image& img);
 std::vector<uint8_t> EncodeWav(const Sound& s);

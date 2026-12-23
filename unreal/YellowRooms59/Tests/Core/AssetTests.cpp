@@ -28,7 +28,9 @@ static const std::vector<Named>& All() {
                                  {"slab", ConcreteCeiling(), true}, {"marks", ColumnMarks(), false}, {"metal", Metal(), true},
                                  {"timber", Timber(), true}, {"wet", Wet(), true},
                                  {"blocks", BlockWall(), true}, {"stains", Stains(), false}, {"dust", CarDust(), true},
-                                 {"peel", PeelPaint(), true}, {"brick", BrickWall(), true}, {"wrap", PipeWrap(), true}, {"rust", RustMetal(), true}};
+                                 {"peel", PeelPaint(), true}, {"brick", BrickWall(), true}, {"wrap", PipeWrap(), true}, {"rust", RustMetal(), true},
+                                 {"bells", BellPaper(), true}, {"woven", WovenCarpet(), true}, {"panels", Panelling(), true}, {"wood", Wood(), true},
+                                 {"parquet", Parquet(), true}, {"plaster", Plaster(), true}, {"tile", Tile(), true}, {"cloth", Cloth(), true}, {"pictures", Pictures(), false}};
   return v;
 }
 
@@ -71,7 +73,10 @@ TEST(textures_tile_seamlessly) {
     const double h = SeamRatio(n.img, true), v = SeamRatio(n.img, false);
     std::printf("    %-9s seam/inner  horizontal %.2f  vertical %.2f\n", n.name, h, v);
     // the ceiling tile is deliberately darker at its bevelled edge; it still has to match across
-    CHECK(h < 1.6 && v < 1.6, "%s wraps without a visible seam (%.2f, %.2f)", n.name, h, v);
+    // panelling stands on the floor, once from its foot to its top; the herringbone's joints lie on the seam
+    const std::string name = n.name;
+    const double most = name == "panels" || name == "parquet" ? 2.0 : 1.6;
+    CHECK(h < most && (v < most || name == "panels"), "%s wraps without a visible seam (%.2f, %.2f)", n.name, h, v);
   }
 }
 
@@ -107,7 +112,10 @@ TEST(colours_are_restrained) {
     CHECK(name == "timber" ? sat > 0.2 && sat < 0.45 : sat < 0.10, "%s saturation %.2f", n.name, sat);
   }
   // Level 2: pale paint and canvas that take the colour they are given; brick and rust are brown, not orange
-  const struct { const char* name; double low, high, dull, most; } own[] = {{"peel", 160, 210, 0, .10}, {"wrap", 150, 210, 0, .14}, {"brick", 70, 130, .15, .42}, {"rust", 60, 120, .2, .55}};
+  const struct { const char* name; double low, high, dull, most; } own[] = {{"peel", 160, 210, 0, .10}, {"wrap", 150, 210, 0, .14}, {"brick", 70, 130, .15, .42}, {"rust", 60, 120, .2, .55},
+      // Level 3: pale stock that takes the colour it is given
+      {"bells", 160, 225, 0, .14}, {"woven", 85, 150, 0, .25}, {"panels", 130, 200, .08, .30}, {"wood", 130, 200, .08, .30}, {"parquet", 110, 180, .2, .50},
+      {"plaster", 190, 235, 0, .05}, {"tile", 190, 240, 0, .06}, {"cloth", 160, 225, 0, .06}};
   for (const auto& o : own)
     for (const Named& n : All()) {
       if (std::string(n.name) != o.name) continue;
@@ -249,7 +257,8 @@ TEST(sounds_valid_and_seamless) {
   for (int16_t s : drip.samples) peak = std::max(peak, std::abs(static_cast<int>(s)));
   CHECK(!drip.loop && drip.samples.back() == 0 && peak > 3000 && peak < 32767, "drop ends on silence, unclipped (%d)", peak);
   const struct { const char* name; Sound s; double least, most; } lock[] = {{"key", ExitKey(), 0.05, 0.5}, {"denied", ExitDenied(), 0.3, 2}, {"open", ExitOpen(), 2, 4},
-      {"knock", PipeKnock(), 1, 3}, {"tube", TubeTurn(), 0.5, 1.5}, {"iron", IronDoor(), 2, 4}};
+      {"knock", PipeKnock(), 1, 3}, {"tube", TubeTurn(), 0.5, 1.5}, {"iron", IronDoor(), 2, 4},
+      {"tidy", InnTidy(), .1, 1.5}, {"switch", InnSwitch(), .1, 1}, {"lever", InnLever(), .5, 4}, {"bolt", InnBolt(), .3, 3}};
   for (const auto& q : lock) {
     int top = 0;
     double mean = 0, first = 0;
@@ -259,14 +268,14 @@ TEST(sounds_valid_and_seamless) {
     CHECK(!q.s.loop && q.s.samples.back() == 0 && top > 3000 && top < 32767 && len > q.least && len < q.most, "%s: ends on silence, unclipped (%d), %.2f s", q.name, top, len);
     CHECK(first > 0.1 * top && std::abs(mean / static_cast<double>(q.s.samples.size())) < 100, "%s: answers at once, no offset", q.name);
   }
-  const struct { const char* name; Sound s; int seconds; double step; } bed[] = {{"pipes", PipeLoop(), 8, 3000}, {"magnet", MagnetLoop(), 4, 6000}};
+  const struct { const char* name; Sound s; int seconds; double step; } bed[] = {{"pipes", PipeLoop(), 8, 3000}, {"magnet", MagnetLoop(), 4, 6000}, {"inn", InnLoop(), 8, 3000}, {"waltz", InnWaltz(), 0, 9000}};
   for (const auto& q : bed) {
     double step = 0, mean = 0, level = 0;
     int top = 0;
     for (size_t i = 1; i < q.s.samples.size(); ++i) { step = std::max(step, std::abs(static_cast<double>(q.s.samples[i]) - q.s.samples[i - 1])); top = std::max(top, std::abs(static_cast<int>(q.s.samples[i]))); mean += q.s.samples[i]; level += std::abs(static_cast<double>(q.s.samples[i])); }
     const double over = std::abs(static_cast<double>(q.s.samples.front()) - q.s.samples.back()), n = static_cast<double>(q.s.samples.size());
     std::printf("    %s: wrap step %.0f, largest step %.0f, peak %d, mean level %.0f\n", q.name, over, step, top, level / n);
-    CHECK(q.s.loop && q.s.samples.size() == static_cast<size_t>(q.s.rate * q.seconds) && over <= step, "%s: a seamless loop of %d s", q.name, q.seconds);
+    CHECK(q.s.loop && (q.seconds ? q.s.samples.size() == static_cast<size_t>(q.s.rate * q.seconds) : n > 25.0 * q.s.rate && n < 40.0 * q.s.rate) && over <= step, "%s: a seamless loop of %d s", q.name, q.seconds);
     CHECK(top > 3000 && top < 32767 && step < q.step && std::abs(mean / n) < 200, "%s: unclipped (%d), step %.0f, offset %.0f", q.name, top, step, mean / n);
   }
   const std::vector<uint8_t> wav = EncodeWav(hum);
@@ -278,6 +287,23 @@ TEST(deterministic) {
   CHECK(ConcreteWall().px == ConcreteWall().px && Timber().px == Timber().px && ColumnMarks().px == ColumnMarks().px && GarageLoop().samples == GarageLoop().samples && Drip().samples == Drip().samples, "Level 1's too");
   CHECK(BlockWall().px == BlockWall().px && Stains().px == Stains().px && CarDust().px == CarDust().px && ExitKey().samples == ExitKey().samples && ExitDenied().samples == ExitDenied().samples && ExitOpen().samples == ExitOpen().samples, "and the cars' and the lock's");
   CHECK(PeelPaint().px == PeelPaint().px && BrickWall().px == BrickWall().px && PipeWrap().px == PipeWrap().px && RustMetal().px == RustMetal().px && PipeLoop().samples == PipeLoop().samples && IronDoor().samples == IronDoor().samples && TubeTurn().samples == TubeTurn().samples, "and Level 2's");
+  CHECK(BellPaper().px == BellPaper().px && WovenCarpet().px == WovenCarpet().px && Panelling().px == Panelling().px && Wood().px == Wood().px && Pictures().px == Pictures().px && InnWaltz().samples == InnWaltz().samples && InnLever().samples == InnLever().samples, "and Level 3's");
+}
+
+/** Twelve pictures, each filling its cell, no two alike. */
+TEST(picture_sheet) {
+  const Image m = Pictures();
+  using yr::mesh::kPictureCols;
+  using yr::mesh::kPictureRows;
+  const int cw = m.w / kPictureCols, ch = m.h / kPictureRows;
+  CHECK(cw * kPictureCols == m.w && ch * kPictureRows == m.h, "cells of whole pixels");
+  std::vector<std::vector<double>> small;
+  for (int c = 0; c < kPictureCols * kPictureRows; ++c) {
+    std::vector<double> s(64 * 3, 0.0);
+    for (int y = 0; y < ch; ++y) for (int x = 0; x < cw; ++x) for (int k = 0; k < 3; ++k) s[static_cast<size_t>((y * 8 / ch * 8 + x * 8 / cw) * 3 + k)] += m.At(c % kPictureCols * cw + x, c / kPictureCols * ch + y, k) * 64.0 / (cw * ch);
+    for (size_t o = 0; o < small.size(); ++o) { double d = 0; for (size_t k = 0; k < s.size(); ++k) d += std::abs(s[k] - small[o][k]) / static_cast<double>(s.size()); CHECK(d > 6, "pictures %zu and %d look alike (%.1f)", o, c, d); }
+    small.push_back(s);
+  }
 }
 
 TEST(repeats_match_mesher) {
@@ -291,6 +317,8 @@ TEST(repeats_match_mesher) {
   CHECK(RepeatMetres(Surface::Metal) == kMetalRepeat && RepeatMetres(Surface::Timber) == kTimberRepeat, "metal and timber repeat");
   CHECK(RepeatMetres(Surface::BlockWall) == kBlockRepeat && RepeatMetres(Surface::CarPaint) == kDustRepeat, "blockwork and dust repeat");
   CHECK(RepeatMetres(Surface::PeelPaint) == kPeelRepeat && RepeatMetres(Surface::BrickWall) == kBrickRepeat && RepeatMetres(Surface::PipeWrap) == kWrapRepeat && RepeatMetres(Surface::RustMetal) == kRustRepeat, "Level 2's repeats");
+  CHECK(RepeatMetres(Surface::BellPaper) == kBellRepeat && RepeatMetres(Surface::WovenCarpet) == kWovenRepeat && RepeatMetres(Surface::Panelling) == kPanelRepeat && RepeatMetres(Surface::Wood) == kWoodRepeat && RepeatMetres(Surface::Parquet) == kParquetRepeat &&
+        RepeatMetres(Surface::Plaster) == kPlasterRepeat && RepeatMetres(Surface::Tile) == kTileRepeat && RepeatMetres(Surface::Cloth) == kClothRepeat, "Level 3's repeats");
   CHECK(kWetRepeat / 4.0 == 6.25, "the puddle map's tiling in yr_setup.py is 4 / 25");
   CHECK(yr::mesh::kMacroRepeat == kMacroRepeat, "macro repeat");
   // texel density: 0.5 to 1.5 mm per texel on the big surfaces

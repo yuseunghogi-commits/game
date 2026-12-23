@@ -1,4 +1,4 @@
-# Status: UE 5.9, Levels 0, 1 and 2
+# Status: UE 5.9, Levels 0 to 3
 
 **Verified here** means built and run in this environment (Linux, g++ 13 / clang 18, no Unreal, no GPU).
 **Seen in UE** means seen on the user's PC in UE 5.9 (their screenshots and build output).
@@ -26,6 +26,8 @@
 | Level 1: tubes going off and on, wear and stains, cars | rules, meshes and textures **verified here**; materials and lights checked only against stand-ins; not built, not seen |
 | Level 2: map, circuits, meshes, collision, textures, sounds | **verified here** (see "Level 2" below); not seen yet |
 | Level 2: streaming, lights, lamps that come out, iron door, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
+| Level 3: map, what is put right again, meshes, collision, textures, sounds | **verified here** (see "Level 3" below); not seen yet |
+| Level 3: streaming, lights, lamps, pictures, lever, bolt and door, music, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Way from Level 0 to Level 1 | not made (put off by the user) |
 | Save/load, sound playback, unlit section, automation tests | not seen yet |
 | Performance on an integrated GPU | **too slow**: see "GPU cost" below |
@@ -37,15 +39,17 @@ See `Docs/test-results.log`.
 | Suite | Tests | Checks | Failures |
 |---|---|---|---|
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
-| `yr_mesh_tests` (Level 0) | 15 | 12,841 | 0 |
+| `yr_mesh_tests` (Level 0) | 15 | 14,377 | 0 |
 | `yr_level_tests` (Level 0) | 8 | 455 | 0 |
 | `yr_level1_tests` (Level 1) | 12 | 80,549 | 0 |
-| `yr_level1_mesh_tests` (Level 1) | 20 | 50,626 | 0 |
+| `yr_level1_mesh_tests` (Level 1) | 20 | 64,450 | 0 |
 | `yr_level2_tests` (Level 2) | 13 | 126,394 | 0 |
-| `yr_level2_mesh_tests` (Level 2) | 9 | 49,175 | 0 |
-| `yr_asset_tests` | 11 | 623 | 0 |
+| `yr_level2_mesh_tests` (Level 2) | 9 | 64,211 | 0 |
+| `yr_level3_tests` (Level 3) | 17 | 175,637 | 0 |
+| `yr_level3_mesh_tests` (Level 3) | 12 | 12,550 | 0 |
+| `yr_asset_tests` | 12 | 756 | 0 |
 
-- All eight suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
+- All suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
 - The mesher and generator are also clean under `-Wconversion -Wfloat-conversion`.
 - The mesher, asset and level suites of Levels 0 and 1 pass under AddressSanitizer + UndefinedBehaviorSanitizer (g++).
 - **Mesher facts checked over all 64 regions** (several seeds where noted):
@@ -350,7 +354,7 @@ Three seeds are looked at closely, more of them briefly.
   tells it from the rest. It ends at the lamp of a tunnel.
 - Any lamp in a tunnel can be taken out of its holder. An ordinary one darkens the 2 to 8 on its circuit. The one the
   wire ends at darkens its whole district and frees the door. Putting it back holds the door again.
-- The dark behind the door leads on: for now back to Level 0.
+- The dark behind the door leads on to Level 3.
 
 ### Shapes and collision: tested here
 
@@ -364,13 +368,58 @@ Three seeds are looked at closely, more of them briefly.
 Written against the 5.9 API from memory and checked with clang against declarations of it only. First to look at:
 `FKBoxElem::Rotation` (turned boxes), `Async(EAsyncExecution::Thread, ...)` returning a `TSharedPtr`,
 `UAudioComponent::AttenuationSettings` set at runtime (the lock's hum), three directional lights at once.
-`YellowRooms.Pipes.Chunk` is an in-engine test for the first of these; it has not been run.
+`YellowRooms.Plan.Chunk` is an in-engine test for the first of these, on every later level; it has not been run.
 
 ### Look: previewed here
 
 `Docs/preview/level2-views.jpg` is drawn by a small path tracer made for this project from the very meshes and
 textures the game uses, with the light values in `UYRSettings` and an imitation of UE's tone curve. It is not an Unreal
 picture. Brightness on screen, material detail and speed are unknown until it runs there.
+
+## Texture coordinates on large maps
+
+The engine stores a procedural mesh's texture coordinates as 16 bit floats. On a map 480 m across that is too coarse:
+the pattern on a door frame or a picture would have been pulled about. `yr::mesh::NearUv` now moves every piece's
+coordinates close to zero, by whole repeats, before they are handed over; the large-scale tones of the materials repeat
+every 100 m for the same reason. Tested for every level by rounding to 16 bits here; not yet seen in Unreal. Because the
+materials changed, `yr_setup.run()` has to be run once more after building.
+
+## Level 3
+
+The Lily Bell Inn: corridors, guest rooms, staff rooms and halls in perfect order, and nobody about. An inn is a common
+kind of place in the genre; this one's name, plan, look, waltz, rules and way out were made for this game.
+
+### The map: tested here
+
+Two seeds are looked at closely, six more briefly.
+
+- 480 x 380 m with about 128,000 m2 of floor: some 5,200 rooms (guest rooms, baths, staff rooms, odd ones), 14 lounges,
+  5 dining rooms, 5 ballrooms; whole wings set in at an angle, walls at 58 to 61 different angles.
+- 6,700 doorways, 6,000 doors that stay shut with their numbers, 10,000 pictures, 8,000 lamps, 17,700 pieces of furniture.
+- 99.5 % of the floor where a person fits can be walked to. Every doorway can be passed.
+- At most 20 lamps light what is in view, about 6 as a rule. In 11 of 13,200 places in view a far lamp is left out.
+
+### The way out (this gives the answer away)
+
+- A dark door 26 to 49 m from the start is bolted. The lever that draws the bolt is in a staff room 120 to 176 m away on foot.
+- The inn puts everything right again that is out of order: one thing at a time, in the order it was disturbed, seven
+  seconds each, and only while nobody looks at it. The lever is one of these things.
+- Pulling the lever alone gives too little time. Putting out lamps and tilting pictures first keeps the inn busy: the row
+  of small lights over the lever shows how many things wait, and the waltz slows down with them.
+- The door leads on: for now back to Level 0.
+
+### Shapes and collision: tested here
+
+- 10.9 million triangles over the whole map, at most 76,286 in one chunk (about 24,000 as a rule), at most ten chunks at once.
+- A chunk takes 3.7 ms to build at the median and 15 ms at most (this container's CPU, while other tests ran).
+- Checked: every wall, floor and ceiling is covered exactly once, collision stands where walls are drawn and none where one
+  can walk, no furniture can be walked through, door numbers read right, both ends of a folded passage are alike.
+
+### The game layer: not compiled
+
+First to look at: `USTRUCT` settings (`FYRPlanLighting`) in the project settings, `SpawnSoundAtLocation` with looping
+sounds, `URectLightComponent::SourceWidth` read back, `NewObject` with a class from a table. In-engine test:
+`YellowRooms.Inn.Door`. Pictures of the level: `Docs/preview/level3-views.jpg` (the small path tracer again, not Unreal).
 
 ## GPU cost (integrated GPU laptop)
 
@@ -487,7 +536,7 @@ the look.
 
 ## Not in this milestone
 
-- The way from Level 0 to Level 1; levels after Level 2.
+- The way from Level 0 to Level 1; levels after Level 3.
 - Levels 0 and 1 at the size of the later ones (500 x 500 m).
 - Menus.
 - Packaging.

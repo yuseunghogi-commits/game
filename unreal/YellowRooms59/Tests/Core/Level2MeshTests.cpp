@@ -4,6 +4,7 @@
 #include "Core/YRPlanLight.h"
 #include "Core/YRRng.h"
 #include "Mesh/YRPipeMesh.h"
+#include "UvChecks.h"
 
 #include <algorithm>
 #include <chrono>
@@ -105,6 +106,7 @@ TEST(buffers_and_surfaces) {
       if (k && bad < 5) std::printf("      chunk %d %s: %d backwards\n", c.chunk, SurfaceName(static_cast<Surface>(s)), k);
       bad += k;
       if (c.chunk % 10 == 0) engine += Backwards(EngineFrame(b));
+      if (c.chunk % 5 == 0) CHECK(uvchecks::UvMoved(b) == 0, "chunk %d %s: texture coordinates", c.chunk, SurfaceName(static_cast<Surface>(s)));
       n += b.Tris();
     }
     CHECK(c.main.collision.empty(), "collision comes as turned boxes");

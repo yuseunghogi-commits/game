@@ -5,15 +5,12 @@
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
-#include "ProceduralMeshComponent.h"
 #include "Sound/SoundAttenuation.h"
 #include "Sound/SoundBase.h"
-#include "YRCollisionSet.h"
 #include "YRConvert.h"
 #include "YRMaterialLibrary.h"
 #include "YRSaveGame.h"
 #include "YRSettings.h"
-#include "YRUpload.h"
 #include "Mesh/YRPipeMesh.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogYRPipes, Log, All);
@@ -29,13 +26,6 @@ namespace
 
 AYRIronDoor::AYRIronDoor()
 {
-	PrimaryActorTick.bCanEverTick = false;
-	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
-	Root->SetMobility(EComponentMobility::Movable);
-	RootComponent = Root;
-	Leaf = YRUpload::MakeMesh(this, TEXT("Leaf"), Root);
-	Lock = YRUpload::MakeMesh(this, TEXT("Lock"), Root);
-	LeafCollision = YRUpload::MakeCollision(this, TEXT("LeafCollision"), Root);
 	Magnet = CreateDefaultSubobject<UAudioComponent>(TEXT("Magnet"));
 	Magnet->SetupAttachment(Root);
 	Magnet->bAutoActivate = false;
@@ -43,12 +33,7 @@ AYRIronDoor::AYRIronDoor()
 
 void AYRIronDoor::Build(const yr::pipes::Level& Level, const UYRMaterialLibrary* InLibrary)
 {
-	Library = InLibrary;
-	const yr::mesh::IronLeaf Built = yr::mesh::BuildIronLeaf(Level);
-	YRUpload::ShowPiece(Leaf, Built.piece, Library);
-	Leaf->SetRelativeLocation(YRConv::ToUE(Built.x, Built.z));
-	Turn = Built.swing * yr::mesh::kExitSwingDeg; // from +x towards +z is from X towards Y: a positive yaw
-	LeafCollision->SetTurnedBoxes({Built.shut});
+	AYRPlanDoor::Build(yr::mesh::BuildIronLeaf(Level), InLibrary);
 	Close = NewObject<USoundAttenuation>(this);
 	Close->Attenuation.FalloffDistance = 550.f; // heard at the door, not down the tunnel
 	Magnet->SetRelativeLocation(YRConv::ToUE(Level.door.x, Level.door.z, Level.door.h));
@@ -58,31 +43,17 @@ void AYRIronDoor::Build(const yr::pipes::Level& Level, const UYRMaterialLibrary*
 
 void AYRIronDoor::SetHeld(const yr::pipes::Level& Level, bool bHeld)
 {
-	YRUpload::ShowPiece(Lock, yr::mesh::BuildIronLock(Level, bHeld), Library);
+	Fit(0, yr::mesh::BuildIronLock(Level, bHeld));
 	if (bHeld && Library && Library->MagnetLoop()) Magnet->Play();
 	else Magnet->Stop();
 }
 
-void AYRIronDoor::Swing(double Open)
-{
-	Leaf->SetRelativeRotation(FRotator(0.0, Turn * Open, 0.0));
-	LeafCollision->SetSolid(Open < 0.7);
-}
-
 // ---------------------------------------------------------------------------------------- the level
 
-FYRPipeMap UYRPipeLevel::LayOut(uint32 Seed)
+void UYRPipeLevel::Take(const FYRMapPtr& InMap)
 {
-	FYRPipeMap Made = MakeShared<yr::pipes::Level, ESPMode::ThreadSafe>();
-	// a seed without a valid layout has never been met; the next ones follow from it, so a save finds the same map
-	for (uint32 Try = 0; Try < 8; ++Try)
-		if (yr::pipes::Build(*Made, Seed + Try * 7919u)) return Made;
-	return nullptr;
-}
-
-void UYRPipeLevel::Take(const FYRPipeMap& InMap)
-{
-	Pipes = InMap;
+	Super::Take(InMap);
+	Pipes = &In(InMap);
 	Map = &Pipes->map;
 	Fuses.out.clear();
 	const UYRSettings& Cfg = UYRSettings::Get();
@@ -90,11 +61,13 @@ void UYRPipeLevel::Take(const FYRPipeMap& InMap)
 	Style.RadiusCm = Cfg.PipeRadiusCm;
 	Style.BounceFraction = Cfg.PipeBounceFraction;
 	Style.MinUnshadowedCm = Cfg.PipeMinUnshadowedRadiusCm;
+	Style.AmbientLux = Cfg.PipeAmbientLux;
 	Style.SightM = 40.0;
 	Style.HumVolume = 0.16f;
 	Style.Cold = FLinearColor(0.90f, 1.f, 0.93f);
 	Style.Warm = FLinearColor(1.f, 0.80f, 0.46f);
 	Style.Floor = FLinearColor(1.f, 0.96f, 0.88f); // bare concrete
+	Style.Ambient = FLinearColor(0.95f, 1.f, 0.90f);
 }
 
 bool UYRPipeLevel::Restore(const UYRSaveGame& From)
@@ -187,6 +160,23 @@ void UYRPipeLevel::Use(const FVector& Eye, const FVector& Look)
 	Door->SetHeld(*Pipes, !bFree);
 	// far away iron swings; down here only a trace of it arrives
 	if (bFree && Library->IronDoor()) UGameplayStatics::PlaySound2D(this, Library->IronDoor(), 0.16f, 0.8f);
+}
+
+bool UYRPipeLevel::IsWayOutOpen() const { return yr::pipes::DoorFree(*Pipes, Fuses); }
+
+void UYRPipeLevel::Noises(const yr::Camera2D& Cam)
+{
+	// a drop on the floor, a knock along a pipe under the ceiling
+	if (Time >= NextDrip)
+	{
+		NextDrip = Time + FMath::FRandRange(3.0, 12.0);
+		Somewhere(Cam, 2.0, 14.0, 0.05, Library->Drip(), FMath::FRandRange(0.35f, 0.7f));
+	}
+	if (Time >= NextKnock)
+	{
+		NextKnock = Time + FMath::FRandRange(15.0, 60.0);
+		Somewhere(Cam, 6.0, 20.0, 2.2, Library->Knock(), FMath::FRandRange(0.4f, 0.8f));
+	}
 }
 
 bool UYRPipeLevel::IsPastWayOut(const FVector& Where) const

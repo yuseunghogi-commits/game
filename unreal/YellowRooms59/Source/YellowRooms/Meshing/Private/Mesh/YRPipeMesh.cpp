@@ -1,7 +1,7 @@
 #include "Mesh/YRPipeMesh.h"
 
 #include "Core/YRRng.h"
-#include "YRMeshParts.h"
+#include "YRPlanMeshParts.h"
 
 namespace yr {
 namespace mesh {
@@ -14,100 +14,7 @@ using plan::Poly;
 
 namespace {
 
-constexpr double kPi = 3.14159265358979323846;
-
-struct Tint { float r, g, b; };
-void Paint(Writer& w, Tint t, double k = 1) {
-  const auto c = [&](float v) { return static_cast<float>(std::min(1.0, v * k)); }; // colours travel as 8 bits
-  w.r = c(t.r);
-  w.g = c(t.g);
-  w.bl = c(t.b);
-}
 V3 Of(pipes::V3 q) { return {q.x, q.y, q.z}; }
-V3 Add(V3 a, V3 b, double k = 1) { return {a.x + b.x * k, a.y + b.y * k, a.z + b.z * k}; }
-
-/** The upright frame of something turned about the vertical: u along it, v across, y up. */
-struct Frame {
-  double x, z, c, s;
-  Frame(double px, double pz, double turn) : x(px), z(pz), c(std::cos(turn)), s(std::sin(turn)) {}
-  V3 At(double u, double y, double v) const { return {x + c * u - s * v, y, z + s * u + c * v}; }
-  V3 Dir(double u, double y, double v) const { return {c * u - s * v, y, s * u + c * v}; }
-};
-
-/** Four corners with texture coordinates of their own (m). */
-void Face(Writer& w, const V3 (&p)[4], V3 n, const double (&uv)[8], const float (&k)[4]) {
-  for (int i = 0; i < 4; ++i) w.Push(p[i], n, uv[i * 2], uv[i * 2 + 1], k[i]);
-  w.Close(p[0], p[1], p[2], n);
-}
-/** A box in a frame, its texture running with it. */
-void Block(Writer& w, const Frame& f, double u0, double y0, double v0, double u1, double y1, double v1, bool top = true, bool bottom = false) {
-  const float one[4] = {1, 1, 1, 1};
-  const auto side = [&](double au, double av, double bu, double bv, V3 n) {
-    const V3 p[4] = {f.At(au, y0, av), f.At(bu, y0, bv), f.At(bu, y1, bv), f.At(au, y1, av)};
-    const double l0 = std::abs(n.x) + std::abs(n.z) > 0 ? au + av : 0, l1 = bu + bv;
-    Face(w, p, n, {l0, -y0, l1, -y0, l1, -y1, l0, -y1}, one);
-  };
-  side(u0, v0, u1, v0, f.Dir(0, 0, -1));
-  side(u0, v1, u1, v1, f.Dir(0, 0, 1));
-  side(u0, v0, u0, v1, f.Dir(-1, 0, 0));
-  side(u1, v0, u1, v1, f.Dir(1, 0, 0));
-  for (int e = 0; e < 2; ++e) {
-    if (!(e ? top : bottom)) continue;
-    const double y = e ? y1 : y0;
-    const V3 p[4] = {f.At(u0, y, v0), f.At(u1, y, v0), f.At(u1, y, v1), f.At(u0, y, v1)};
-    Face(w, p, {0, e ? 1.0 : -1.0, 0}, {u0, v0, u1, v0, u1, v1, u0, v1}, one);
-  }
-}
-
-/** Two directions square to a line and to each other; `spin` turns those of an upright one. */
-void Across(V3 d, V3& a, V3& b, double spin = 0) {
-  a = std::abs(d.y) > 0.9 ? V3{std::cos(spin), 0, std::sin(spin)} : Norm(Cross(d, V3{0, 1, 0}));
-  b = Cross(a, d);
-}
-/** Round (or, with few sides, square) stock from a to b, `r0` thick there and `r1` here. */
-void Tube(Writer& w, V3 a, V3 b, double r0, double r1, int sides, double along = 0, double spin = 0) {
-  const V3 d = Norm(Sub(b, a));
-  const double l = std::sqrt(Dot(Sub(b, a), Sub(b, a)));
-  if (l < 1e-6) return;
-  V3 p, q;
-  Across(d, p, q, spin);
-  const double lean = (r0 - r1) / l;
-  for (int k = 0; k < sides; ++k) {
-    V3 c[4], n[4];
-    for (int i = 0; i < 4; ++i) {
-      const double t = 2 * kPi * (k + (i == 1 || i == 2)) / sides + kPi / sides;
-      const V3 o = Add({p.x * std::cos(t), p.y * std::cos(t), p.z * std::cos(t)}, q, std::sin(t));
-      c[i] = i < 2 ? Add(a, o, r0) : Add(b, o, r1);
-      n[i] = Norm(Add(o, d, lean));
-      const double span = 2 * kPi * std::max(r0, r1) / sides;
-      w.Push(c[i], n[i], (i < 2 ? 0 : l) + along, (k + (i == 1 || i == 2)) * span);
-    }
-    w.Close(c[0], c[1], c[2], Norm(Add(n[0], n[1])));
-  }
-}
-/** A flat round end. */
-void Disc(Writer& w, V3 m, V3 n, double r, int sides, double spin = 0) {
-  V3 p, q;
-  Across(n, p, q, spin);
-  const auto At = [&](int k) { const double t = 2 * kPi * k / sides + kPi / sides; return Add(Add(m, p, r * std::cos(t)), q, r * std::sin(t)); };
-  for (int k = 1; k + 1 < sides; k += 2) {
-    const V3 c[4] = {At(0), At(k), At(k + 1), At(std::min(k + 2, sides - 1))};
-    for (const V3& v : c) w.Push(v, n, Dot(Sub(v, m), p), Dot(Sub(v, m), q));
-    w.Close(c[0], c[1], c[2], n);
-  }
-}
-/** A round lump where two lengths of pipe meet. */
-void Ball(Writer& w, V3 m, double r, int around, int up, double spin = 0) {
-  const auto Dir = [&](int i, int j) { const double t = 2 * kPi * i / around + spin, e = kPi * j / up - kPi / 2; return V3{std::cos(e) * std::cos(t), std::sin(e), std::cos(e) * std::sin(t)}; };
-  for (int j = 0; j < up; ++j)
-    for (int i = 0; i < around; ++i) {
-      const V3 n[4] = {Dir(i, j), Dir(i + 1, j), Dir(i + 1, j + 1), Dir(i, j + 1)};
-      for (int k = 0; k < 4; ++k) w.Push(Add(m, n[k], r), n[k], (i + (k == 1 || k == 2)) * r, (j + (k > 1)) * r);
-      const V3 mid = Norm(Add(Add(n[0], n[1]), Add(n[2], n[3])));
-      const V3 p0 = Add(m, n[0], r), p1 = Add(m, n[1], r), p2 = Add(m, n[2], r), p3 = Add(m, n[3], r);
-      if (j) w.Close(p0, p1, p2, mid); else w.Close(p0, p2, p3, mid);
-    }
-}
 
 // ------------------------------------------------------------------ paint
 struct Finish { Tint low, top, floor; double band, water; Surface wall; };
@@ -128,72 +35,11 @@ Finish FinishOf(const Level& L, int zone, int kind) {
   return f;
 }
 
-/** Darker towards whatever stands on the floor: there is no ambient occlusion in the game. */
-float Contact(double gap) { const double t = std::max(0.0, 1 - gap / 0.55); return static_cast<float>(1 - 0.5 * t * t); }
-
-/** Which folded passage a point lies in, or -1: inside one everything counts in its own frame. */
-int FoldAt(const Level& L, P2 q) {
-  for (size_t k = 0; k < L.map.folds.size(); ++k) { const plan::Fold& f = L.map.folds[k]; if (std::abs(f.x - q.x) < 5 && std::abs(f.z - q.z) < 5) return static_cast<int>(k); }
-  return -1;
-}
-
 // ------------------------------------------------------------------ floor, slab and walls
 void Ground(Piece& p, const Level& L, int shape) {
   const plan::Shape& s = L.map.shapes[static_cast<size_t>(shape)];
   const Finish f = FinishOf(L, s.zone, s.kind);
-  const P2 u = plan::Unit(s.p[1] - s.p[0]), v = plan::Left(u);
-  const int fold = s.kind == pipes::Folded ? FoldAt(L, s.p[0]) : -1;
-  // sliced so that the shade along the walls has corners to hang on
-  double lo[2] = {1e9, 1e9}, hi[2] = {-1e9, -1e9};
-  for (P2 q : s.p) { const double c[2] = {plan::Dot(q, u), plan::Dot(q, v)}; for (int k = 0; k < 2; ++k) { lo[k] = std::min(lo[k], c[k]); hi[k] = std::max(hi[k], c[k]); } }
-  std::vector<double> at[2];
-  for (int k = 0; k < 2; ++k) {
-    const double l = hi[k] - lo[k];
-    if (l > 1.2) { at[k].push_back(lo[k] + .45); at[k].push_back(hi[k] - .45); }
-    const int n = static_cast<int>(l / 2.2);
-    for (int i = 1; i < n; ++i) at[k].push_back(lo[k] + .45 + (l - .9) * i / n);
-    std::sort(at[k].begin(), at[k].end());
-  }
-  std::vector<Poly> parts = L.map.Showing(shape);
-  for (int k = 0; k < 2; ++k)
-    for (double c : at[k]) {
-      std::vector<Poly> next;
-      const P2 on = (k ? v : u) * c, dir = k ? u : v * -1;
-      for (const Poly& q : parts) for (const Poly& h : {plan::LeftOf(q, on, dir), plan::LeftOf(q, on, dir * -1)}) if (h.size() > 2 && plan::Area(h) > 1e-5) next.push_back(h);
-      parts = std::move(next);
-    }
-  Writer floor = W(p, Surface::ConcreteFloor), slab = W(p, Surface::ConcreteCeiling);
-  Paint(floor, f.floor);
-  floor.a = static_cast<float>(f.water);
-  Paint(slab, {.44f, .42f, .38f});
-  slab.a = static_cast<float>(f.water * .8);
-  for (const Poly& q : parts) {
-    for (int e = 0; e < 2; ++e) {
-      Writer& w = e ? slab : floor;
-      const V3 n{0, e ? -1.0 : 1.0, 0};
-      const double y = e ? s.height : 0;
-      const uint32_t base = static_cast<uint32_t>(w.b.Verts());
-      for (P2 c : q) { const P2 t = fold < 0 ? c : plan::ToFold(L.map.folds[static_cast<size_t>(fold)], c); w.Push({c.x, y, c.z}, n, t.x, t.z, Contact(L.map.Clear(c, .55))); }
-      for (uint32_t k = 1; k + 1 < q.size(); ++k) {
-        // an outline keeps its inside on the left with z up the page: seen from above that is clockwise in (x, y, z)
-        const uint32_t i1 = base + k + (e ? 0 : 1), i2 = base + k + (e ? 1 : 0);
-        w.b.idx.insert(w.b.idx.end(), {base, i1, i2});
-      }
-    }
-  }
-}
-
-/** A stain, its middle at `at`, `u` and `v` from there to its right edge and its foot; just off the surface. */
-void Mark(Piece& p, int cell, V3 at, V3 u, V3 v, V3 n, double strength) {
-  Writer m = W(p, Surface::Stain);
-  const V3 o = Add(at, n, 0.004);
-  m.r = static_cast<float>(strength);
-  m.g = m.bl = 1;
-  const V3 c[4] = {Add(Add(o, u, -1), v), Add(Add(o, u), v), Add(Add(o, u), v, -1), Add(Add(o, u, -1), v, -1)};
-  m.Quad(c[0], c[1], c[2], c[3], n);
-  float* uv = &m.b.uv0[(m.b.Verts() - 4) * 2];
-  const double cu = cell % kStainCols, cv = cell / kStainCols, us[4] = {cu, cu + 1, cu + 1, cu}, vs[4] = {cv + 1, cv + 1, cv, cv};
-  for (int i = 0; i < 4; ++i) { uv[i * 2] = static_cast<float>(us[i] / kStainCols); uv[i * 2 + 1] = static_cast<float>(vs[i] / kStainRows); }
+  LayFlat(p, L.map, shape, s.kind == pipes::Folded, {Surface::ConcreteFloor, f.floor, static_cast<float>(f.water)}, {Surface::ConcreteCeiling, {.44f, .42f, .38f}, static_cast<float>(f.water * .8)});
 }
 
 void Upright(ChunkBuild& out, const Level& L, int side) {
@@ -202,7 +48,7 @@ void Upright(ChunkBuild& out, const Level& L, int side) {
   const Finish f = FinishOf(L, open.zone, open.kind);
   const P2 e = plan::Unit(s.b - s.a);
   const double l = plan::Length(s.b - s.a);
-  const int fold = open.kind == pipes::Folded ? FoldAt(L, s.a) : -1;
+  const int fold = open.kind == pipes::Folded ? FoldAt(L.map, s.a) : -1;
   double from = plan::Dot(s.a, e);
   if (fold >= 0) { const plan::Fold& o = L.map.folds[static_cast<size_t>(fold)]; const P2 a = plan::ToFold(o, s.a), b = plan::ToFold(o, s.b); from = plan::Dot(a, plan::Unit(b - a)); }
   Writer w = W(out.main, f.wall);
@@ -222,22 +68,7 @@ void Upright(ChunkBuild& out, const Level& L, int side) {
   part(f.band + (f.wall == Surface::PeelPaint && open.kind != pipes::WayOut ? .035 : 0), head, f.top, 1, 1);
   part(head, open.height, f.top, 1, .62f);
   if (s.y0 > 0) return;
-  // its collision reaches into the wall, but not out of the far side of a sharp corner
-  constexpr double thick = .2, thin = .02;
-  const auto Deep = [&](double t) { for (double d : {.05, .1, .15, .2}) if (L.map.HeightAt(s.a + e * t - s.n * d) > 0) return false; return true; };
-  double t0 = 0, t1 = l;
-  while (t0 < l && !Deep(std::min(l, t0 + .01))) t0 += .06;
-  while (t1 > t0 && !Deep(std::max(0.0, t1 - .01))) t1 -= .06;
-  const auto box = [&](double from_, double to, double deep) {
-    if (to - from_ < 1e-4) return;
-    const P2 m = s.a + e * ((from_ + to) / 2) - s.n * (deep / 2);
-    out.solid.push_back({m.x, m.z, std::atan2(e.z, e.x), (to - from_) / 2, deep / 2, 0, s.y1});
-  };
-  t0 = std::min(t0, l);
-  t1 = std::max(t1, t0);
-  box(0, t0, thin);
-  box(t0, t1, thick);
-  box(t1, l, thin);
+  WallSolid(out, L.map, s);
   // what has run down it
   if (l < 1.4 || open.kind == pipes::Folded || open.kind == pipes::Doorway || open.kind == pipes::WayOut) return;
   Rng r(Hash(L.seed, static_cast<uint32_t>(side), 212));
@@ -271,7 +102,7 @@ void PipePiece(Piece& p, const Level& L, const pipes::Pipe& i) {
   const V3 a = Of(i.a), b = Of(i.b), d = Norm(Sub(b, a));
   const double l = std::sqrt(Dot(Sub(b, a), Sub(b, a)));
   // its paint and what it was wrapped in follow the folded passage it runs through, if any
-  const int fold = FoldAt(L, {(i.a.x + i.b.x) / 2, (i.a.z + i.b.z) / 2});
+  const int fold = FoldAt(L.map, {(i.a.x + i.b.x) / 2, (i.a.z + i.b.z) / 2});
   V3 o = a, e = d;
   double spin = 0;
   if (fold >= 0) {

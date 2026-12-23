@@ -16,6 +16,8 @@ public:
 	/** Levels laid out once and for all (Level 2 on): which layout this was, and what the player has changed in it. */
 	UPROPERTY() int64 MapPrint = 0;
 	UPROPERTY() TArray<int32> LampsOut;
+	/** From Level 3 on: what has been changed, as the level numbers it, in the order it was. */
+	UPROPERTY() TArray<int32> Changed;
 	UPROPERTY() FVector PlayerLocation = FVector::ZeroVector;
 	UPROPERTY() FRotator PlayerRotation = FRotator::ZeroRotator;
 };

@@ -36,6 +36,8 @@ public:
 	void SetBounce(int32 K, bool bOn, const FVector& Where, float InnerDeg, float OuterDeg, float RadiusCm, float Candela, const FLinearColor& Colour);
 	/** How much of its full light the lamp that light `K` stands for gives off this moment (0 to 1); its companion follows. Cheap when nothing changed. */
 	void SetShare(int32 K, float Share);
+	/** How large the lamp is that light `K` stands for (cm: its length and width). Cheap when nothing changed. */
+	void SetSource(int32 K, const FVector2D& SourceCm);
 	int32 NumOn() const;
 
 	/**

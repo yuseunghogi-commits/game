@@ -80,14 +80,18 @@ void UYRWorldSubsystem::Begin()
 	TickFn.RegisterTickFunction(W->PersistentLevel);
 
 	const double T0 = FPlatformTime::Seconds();
-	if (Cfg.StartLevel == EYRStartLevel::Level2)
-		if (const FYRPipeMap Map = UYRPipeLevel::LayOut(static_cast<uint32>(Seed)))
+	const int32 Kind = static_cast<int32>(Cfg.StartLevel) - static_cast<int32>(EYRStartLevel::Level2);
+	if (YRPlanKinds().IsValidIndex(Kind))
+	{
+		if (const FYRMapPtr Map = YRPlanKinds()[Kind].LayOut(static_cast<uint32>(Seed)))
 		{
-			EnterPipes(Map, Seed, nullptr);
+			EnterPlan(Kind, Map, Seed, nullptr);
 			WorldBuildMs = static_cast<float>(Ms(T0));
-			UE_LOG(LogYRWorld, Log, TEXT("level2 laid out and built round its start in %.1f ms (seed %d)"), WorldBuildMs, Seed);
+			UE_LOG(LogYRWorld, Log, TEXT("%s laid out and built round its start in %.1f ms (seed %d)"), YRPlanKinds()[Kind].Id, WorldBuildMs, Seed);
 			return;
 		}
+		UE_LOG(LogYRWorld, Error, TEXT("%s failed to build (seed %d): starting in Level 0"), YRPlanKinds()[Kind].Id, Seed);
+	}
 	const yr::LevelProfile& Chosen = Cfg.StartLevel == EYRStartLevel::Level1 ? yr::Level1() : yr::Level0();
 	if (!yr::BuildStartingWorld(World, static_cast<uint32>(Seed), Start, Chosen))
 		UE_LOG(LogYRWorld, Error, TEXT("Starting world failed to build (%s, seed %d)"), UTF8_TO_TCHAR(Chosen.id.c_str()), Seed);
@@ -117,18 +121,18 @@ void UYRWorldSubsystem::DressLevel()
 	FActorSpawnParameters P;
 	P.Name = MakeUniqueObjectName(GetWorld()->PersistentLevel, AYRLightRig::StaticClass(), TEXT("YRLightRig"));
 	Rig = GetWorld()->SpawnActor<AYRLightRig>(AYRLightRig::StaticClass(), FTransform::Identity, P);
-	const float RadiusCm = Place ? Cfg.PipeRadiusCm : bHall ? Cfg.TubeRadiusCm : Cfg.LightRadiusCm;
+	const float RadiusCm = Place ? Place->GetStyle().RadiusCm : bHall ? Cfg.TubeRadiusCm : Cfg.LightRadiusCm;
 	if (Rig)
 	{
-		Rig->CreatePool(Cfg.LightBudget, Cfg.ShadowedLights, RadiusCm, Place ? FVector2D(116.0, 8.0) : bHall ? FVector2D(120.0, 8.0) : FVector2D(110.0, 50.0));
-		if (Place) Rig->CreateAmbient(Cfg.PipeAmbientLux, FLinearColor(0.95f, 1.f, 0.90f), true);
+		Rig->CreatePool(Cfg.LightBudget, Cfg.ShadowedLights, RadiusCm, Place ? Place->GetStyle().SourceCm : bHall ? FVector2D(120.0, 8.0) : FVector2D(110.0, 50.0));
+		if (Place) Rig->CreateAmbient(Place->GetStyle().AmbientLux, Place->GetStyle().Ambient, true);
 		else Rig->CreateAmbient(bHall ? Cfg.TubeAmbientLux : Cfg.AmbientLux, bHall ? FLinearColor(0.93f, 1.f, 0.94f) : FLinearColor(1.f, 0.93f, 0.78f));
 	}
 	LightField = yr::LightField(RadiusCm / YRConv::M);
 	PendingReach.Reset();
 	SlotFixture.Reset();
-	// Level 0's troffers stay slightly warm on camera; the later levels' tubes are left as they are
-	if (PostProcess) PostProcess->Settings.WhiteTemp = bHall || Place ? 6500.f : 5400.f;
+	// Level 0's troffers stay slightly warm on camera; Level 1's tubes are left as they are
+	if (PostProcess) PostProcess->Settings.WhiteTemp = Place ? Place->GetStyle().WhiteTemp : bHall ? 6500.f : 5400.f;
 
 	for (UAudioComponent* Old : {Hum.Get(), RoomTone.Get()}) if (Old) Old->Stop();
 	Hum = nullptr;
@@ -140,7 +144,7 @@ void UYRWorldSubsystem::DressLevel()
 	}
 	if (USoundBase* Loop = Library->RoomLoop())
 	{
-		RoomTone = UGameplayStatics::CreateSound2D(this, Loop, 0.7f, 1.f, 0.f, nullptr, true, false);
+		RoomTone = UGameplayStatics::CreateSound2D(this, Loop, Place ? Place->GetStyle().RoomVolume : 0.7f, 1.f, 0.f, nullptr, true, false);
 		if (RoomTone) RoomTone->Play();
 	}
 	if (Library->Drip() && !DripRange)
@@ -169,7 +173,8 @@ void UYRWorldSubsystem::BuildShell()
 	M->RegisterComponent();
 	for (int32 S = 0; S < yr::mesh::kSurfaces; ++S)
 	{
-		const yr::mesh::Buffer B = yr::mesh::EngineFrame(Piece.surf[static_cast<size_t>(S)]);
+		yr::mesh::Buffer B = yr::mesh::EngineFrame(Piece.surf[static_cast<size_t>(S)]);
+		yr::mesh::NearUv(B);
 		if (B.Empty()) continue;
 		TArray<FVector> V, N;
 		TArray<FVector2D> UV, UV1;
@@ -773,7 +778,7 @@ void UYRWorldSubsystem::PressKeypad(bool bClear)
 		Play(Library->ExitOpen(), Way.z, 0.9f);
 		Rebuild(World.exit.region); // the closed room behind it turns into a doorway; the leaf still fills it
 		LightField.Changed(World, {World.exit.region});
-		AskForPipes(); // the door leads there
+		AskForPlan(0); // the door leads there
 		break;
 	case yr::PadReply::Wrong:
 		ExitShow = EExitShow::Refusing;
@@ -817,6 +822,7 @@ void UYRWorldSubsystem::TickExit(APawn* Pawn, float DeltaSeconds)
 		if (ExitShow == EExitShow::Opening && ExitTime >= yr::kExitSwingTo) ExitShow = EExitShow::Still;
 		PoseExit(false);
 	}
+	else if (Place->IsWayOutOpen() && YRPlanKinds().IsValidIndex(PlaceKind + 1)) AskForPlan(PlaceKind + 1);
 
 	APlayerController* PC = Cast<APlayerController>(Pawn->GetController());
 	if (ExitShow != EExitShow::Leaving)
@@ -830,19 +836,20 @@ void UYRWorldSubsystem::TickExit(APawn* Pawn, float DeltaSeconds)
 		return;
 	}
 	if (ExitTime < kLeaveSeconds) return;
-	const bool bFromFirst = !Place;
-	FYRPipeMap Pipes;
-	if (bFromFirst)
+	const FString From = Place ? FString(YRPlanKinds()[PlaceKind].Name) : FString(TEXT("Level 1"));
+	const int32 NextKind = Place ? PlaceKind + 1 : 0;
+	FYRMapPtr Map;
+	if (YRPlanKinds().IsValidIndex(NextKind))
 	{
-		AskForPipes();
+		AskForPlan(NextKind);
 		if (!NextMap.IsReady()) return; // it stays dark until the next place is there
-		Pipes = NextMap.Get();
-		NextMap = TFuture<FYRPipeMap>();
+		Map = NextMap.Get();
+		NextMap = TFuture<FYRMapPtr>();
 	}
-	if (Pipes) EnterPipes(Pipes, Seed, nullptr);
+	if (Map) EnterPlan(NextKind, Map, Seed, nullptr);
 	else
 	{
-		// There is no level after the second one yet, so it leads back to the first of all.
+		// There is no level after the last one, so it leads back to the first of all.
 		yr::World Next;
 		yr::StartInfo There{};
 		if (!yr::BuildStartingWorld(Next, static_cast<uint32>(Seed), There, yr::Level0()))
@@ -850,15 +857,16 @@ void UYRWorldSubsystem::TickExit(APawn* Pawn, float DeltaSeconds)
 		Start = There;
 		EnterWorld(MoveTemp(Next), Seed, YRConv::ToUE(There.x, There.z, 1.0), FRotator(0.0, YRConv::YawToUE(There.yaw), 0.0));
 	}
-	if (AYRPlayerController* YRPC = Cast<AYRPlayerController>(PC)) YRPC->Say(bFromFirst ? TEXT("You got out of Level 1") : TEXT("You got out of Level 2"), 6.0);
+	if (AYRPlayerController* YRPC = Cast<AYRPlayerController>(PC)) YRPC->Say(TEXT("You got out of ") + From, 6.0);
 }
 
-void UYRWorldSubsystem::AskForPipes()
+void UYRWorldSubsystem::AskForPlan(int32 Kind)
 {
-	if (NextMap.IsValid() && NextMapSeed == Seed) return;
+	if (NextMap.IsValid() && NextMapSeed == Seed && NextMapKind == Kind) return;
 	if (NextMap.IsValid()) NextMap.Wait();
 	NextMapSeed = Seed;
-	NextMap = Async(EAsyncExecution::Thread, [Wanted = static_cast<uint32>(Seed)]() { return UYRPipeLevel::LayOut(Wanted); });
+	NextMapKind = Kind;
+	NextMap = Async(EAsyncExecution::Thread, [LayOut = YRPlanKinds()[Kind].LayOut, Wanted = static_cast<uint32>(Seed)]() { return LayOut(Wanted); });
 }
 
 bool UYRWorldSubsystem::SaveToSlot(const FString& Slot)
@@ -877,12 +885,12 @@ bool UYRWorldSubsystem::LoadFromSlot(const FString& Slot)
 {
 	UYRSaveGame* S = Cast<UYRSaveGame>(UGameplayStatics::LoadGameFromSlot(Slot, 0));
 	if (!S) return false;
-	if (S->Level == TEXT("level2"))
+	for (int32 Kind = 0; Kind < YRPlanKinds().Num(); ++Kind)
 	{
-		const UYRPipeLevel* Here = Cast<UYRPipeLevel>(Place.Get());
-		const FYRPipeMap Map = Here && Seed == static_cast<int32>(S->Seed) ? Here->GetPipes() : UYRPipeLevel::LayOut(static_cast<uint32>(S->Seed));
+		if (S->Level != YRPlanKinds()[Kind].Id) continue;
+		const FYRMapPtr Map = Place && PlaceKind == Kind && Seed == static_cast<int32>(S->Seed) ? Place->GetHeld() : YRPlanKinds()[Kind].LayOut(static_cast<uint32>(S->Seed));
 		if (!Map) return false;
-		EnterPipes(Map, static_cast<int32>(S->Seed), S);
+		EnterPlan(Kind, Map, static_cast<int32>(S->Seed), S);
 		return true;
 	}
 	yr::World Loaded;
@@ -905,6 +913,7 @@ void UYRWorldSubsystem::DropLevel(bool bKeepActors)
 	}
 	if (Place) Place->Close();
 	Place = nullptr;
+	PlaceKind = -1;
 	// per-level state that must not carry over into the next
 	Tried.clear();
 	PressedKey = yr::exitpad::kNone;
@@ -931,21 +940,23 @@ void UYRWorldSubsystem::EnterWorld(yr::World&& Next, int32 NextSeed, const FVect
 	PutPlayer(Where, Look);
 }
 
-void UYRWorldSubsystem::EnterPipes(const FYRPipeMap& Map, int32 NextSeed, const UYRSaveGame* Saved)
+void UYRWorldSubsystem::EnterPlan(int32 Kind, const FYRMapPtr& Map, int32 NextSeed, const UYRSaveGame* Saved)
 {
+	const FYRPlanKind& What = YRPlanKinds()[Kind];
 	DropLevel(false);
 	World = yr::World();
 	if (Shell) Shell->Destroy();
 	Shell = nullptr;
 	Seed = NextSeed;
 	Level = yr::LevelProfile();
-	Level.id = "level2";
-	Level.layout = yr::Layout::Pipes;
-	UYRPipeLevel* Next = NewObject<UYRPipeLevel>(this);
+	Level.id = TCHAR_TO_UTF8(What.Id);
+	Level.layout = What.Layout;
+	UYRPlanLevel* Next = NewObject<UYRPlanLevel>(this, What.Class());
 	Next->Take(Map);
 	const bool bAsSaved = Saved && Next->Restore(*Saved);
-	if (Saved && !bAsSaved) UE_LOG(LogYRWorld, Warning, TEXT("The save was made on another layout of Level 2: starting at its beginning"));
+	if (Saved && !bAsSaved) UE_LOG(LogYRWorld, Warning, TEXT("The save was made on another layout of %s: starting at its beginning"), What.Name);
 	Place = Next;
+	PlaceKind = Kind;
 	DressLevel();
 	Next->Open(Rig, Library, Hum, DripRange);
 	PutPlayer(bAsSaved ? Saved->PlayerLocation : Next->StartLocation(), bAsSaved ? Saved->PlayerRotation : Next->StartRotation());

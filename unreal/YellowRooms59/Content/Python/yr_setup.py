@@ -13,6 +13,7 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Audio/S_YRGarageLoop   Level 1's looping ventilation; Audio/S_YRDrip one-shot drop
     Audio/S_YRExit*        the keypad and the door of Level 1's way out
     Audio/S_YRPipeLoop, S_YRMagnetLoop, S_YRPipeKnock, S_YRTubeTurn, S_YRIronDoor   Level 2
+    Audio/S_YRInn*         Level 3: the waltz, the house at night, and what is put right in it
     Materials/M_YRSurface  master: BaseTex * Tint * vertex colour * macro variation (UV1)
     Materials/M_YRLens     master: lens texture, emissive scaled by vertex colour red and
                            per-instance custom data 0 (brightness, driven at runtime)
@@ -73,7 +74,10 @@ def import_textures():
                        ("T_YRBlockWall", True), ("T_YRStains", True), ("T_YRCarDust", True),
                        ("T_YRColumnMarks", False), ("T_YRWet", False),
                        # Level 2
-                       ("T_YRPeelPaint", True), ("T_YRBrickWall", True), ("T_YRPipeWrap", True), ("T_YRRustMetal", True)):
+                       ("T_YRPeelPaint", True), ("T_YRBrickWall", True), ("T_YRPipeWrap", True), ("T_YRRustMetal", True),
+                       # Level 3
+                       ("T_YRBellPaper", True), ("T_YRWovenCarpet", True), ("T_YRPanelling", True), ("T_YRWood", True),
+                       ("T_YRParquet", True), ("T_YRPlaster", True), ("T_YRTile", True), ("T_YRCloth", True), ("T_YRPictures", True)):
         t = import_file(name + ".png", ROOT + "/Textures")
         t.set_editor_property("srgb", srgb)
         t.set_editor_property("compression_settings",
@@ -86,12 +90,14 @@ def import_textures():
 
 
 def import_sounds():
-    for name in ("S_YRHumLoop.wav", "S_YRGarageLoop.wav", "S_YRPipeLoop.wav", "S_YRMagnetLoop.wav"):
+    for name in ("S_YRHumLoop.wav", "S_YRGarageLoop.wav", "S_YRPipeLoop.wav", "S_YRMagnetLoop.wav",
+                 "S_YRInnLoop.wav", "S_YRInnWaltz.wav"):
         loop = import_file(name, ROOT + "/Audio")
         loop.set_editor_property("looping", True)
         EAL.save_loaded_asset(loop)
     for name in ("S_YRFlicker.wav", "S_YRDrip.wav", "S_YRExitKey.wav", "S_YRExitDenied.wav", "S_YRExitOpen.wav",
-                 "S_YRPipeKnock.wav", "S_YRTubeTurn.wav", "S_YRIronDoor.wav"):
+                 "S_YRPipeKnock.wav", "S_YRTubeTurn.wav", "S_YRIronDoor.wav",
+                 "S_YRInnTidy.wav", "S_YRInnSwitch.wav", "S_YRInnLever.wav", "S_YRInnBolt.wav"):
         import_file(name, ROOT + "/Audio")
 
 
@@ -193,6 +199,13 @@ def build_lens_master(lens_tex):
     return mat
 
 
+def macro_uv(mat, x, y, tiling=1.0):
+    """UV1 times `tiling`. The engine keeps a procedural mesh's coordinates as 16 bit floats, so the C++ moves each
+    piece's UV1 by whole steps of 25 (yr::mesh::NearUv): that may not show, so 25 x tiling must be a whole number."""
+    assert abs(tiling * 25.0 - round(tiling * 25.0)) < 1e-6, tiling
+    return expr(mat, unreal.MaterialExpressionTextureCoordinate, x, y, coordinate_index=1, u_tiling=tiling, v_tiling=tiling)
+
+
 def math2(mat, cls, x, y, a, b, a_out="", b_out=""):
     """A two-input node; an input given as a number becomes the node's constant."""
     e = expr(mat, cls, x, y)
@@ -230,9 +243,9 @@ def build_concrete_master(white, macro, wet):
     MASKS = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
     mat = new_material("M_YRConcrete")
     mat.set_editor_property("used_with_instanced_static_meshes", True)
-    uv1 = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1500, 200, coordinate_index=1)
+    uv1 = macro_uv(mat, -1500, 200)
     # UV1 counts in 4 m steps (yr::mesh::kMacroRepeat); the puddle map repeats every 25 m
-    uvw = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1500, 500, coordinate_index=1, u_tiling=4.0 / 25.0, v_tiling=4.0 / 25.0)
+    uvw = macro_uv(mat, -1500, 500, 4.0 / 25.0)
     base = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1200, -250, parameter_name="BaseTex", texture=white)
     mac = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1200, 150, parameter_name="MacroTex", texture=macro, sampler_type=MASKS)
     pud = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1200, 450, parameter_name="WetTex", texture=wet, sampler_type=MASKS)
@@ -247,8 +260,8 @@ def build_concrete_master(white, macro, wet):
     # the paint a surface was given (vertex colour) is worn off here and there, down to a paler, greyer tone;
     # PaintLine: how much of it is gone (0.43 a good deal, -10 none)
     worn = []
-    for tiling, share, y in ((1.3, 0.68, -900), (6.1, 0.32, -700)):
-        uvp = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1800, y, coordinate_index=1, u_tiling=tiling, v_tiling=tiling)
+    for tiling, share, y in ((1.32, 0.68, -900), (6.12, 0.32, -700)):
+        uvp = macro_uv(mat, -1800, y, tiling)
         tex = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1600, y, parameter_name="MacroTex", texture=macro, sampler_type=MASKS)
         link(uvp, "", tex, "UVs")
         worn.append(math2(mat, MUL, -1350, y, tex, share, "G"))
@@ -263,7 +276,7 @@ def build_concrete_master(white, macro, wet):
     def drift(sample, name, value, y):
         return math2(mat, ADD, -500, y, math2(mat, MUL, -650, y, math2(mat, SUB, -850, y, sample, 0.5, "R"),
                                               math2(mat, MUL, -850, y + 100, scalar(mat, -1000, y + 120, name, value), 2.0)), 1.0)
-    uvb = math2(mat, ADD, -1650, 900, expr(mat, unreal.MaterialExpressionTextureCoordinate, -1800, 900, coordinate_index=1, u_tiling=0.21, v_tiling=0.21), 0.37)
+    uvb = math2(mat, ADD, -1650, 900, macro_uv(mat, -1800, 900, 0.2), 0.37)
     far = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1500, 900, parameter_name="MacroTex", texture=macro, sampler_type=MASKS)
     link(uvb, "", far, "UVs")
     mottle = math2(mat, MUL, -400, 200, drift(mac, "MacroAmount", 0.28, 200), drift(far, "Broad", 0.26, 900))
@@ -283,8 +296,8 @@ def build_mark_master(marks, concrete, macro):
     MASKS = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
     mat = new_material("M_YRMark")
     mat.set_editor_property("used_with_instanced_static_meshes", True)
-    uvc = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1300, 150, coordinate_index=1, u_tiling=4.0 / 2.4, v_tiling=4.0 / 2.4)
-    uvf = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1300, 400, coordinate_index=1, u_tiling=3.1, v_tiling=3.1)
+    uvc = macro_uv(mat, -1300, 150, 1.68)  # the concrete at about its own size
+    uvf = macro_uv(mat, -1300, 400, 3.12)
     mark = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1000, -200, parameter_name="MarkTex", texture=marks, sampler_type=MASKS)
     conc = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1000, 150, parameter_name="ConcreteTex", texture=concrete)
     flake = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1000, 400, parameter_name="MacroTex", texture=macro, sampler_type=MASKS)
@@ -294,7 +307,7 @@ def build_mark_master(marks, concrete, macro):
     letter = expr(mat, unreal.MaterialExpressionVectorParameter, -1000, -400, parameter_name="LetterColour",
                   default_value=unreal.LinearColor(0.58, 0.565, 0.51, 1))
     paint = lerp(mat, -600, -50, vcol, letter, mark, "R")
-    left = saturate(mat, -500, 400, math2(mat, MUL, -650, 400, math2(mat, SUB, -800, 400, flake, 0.36, "G"), 9.0))
+    left = saturate(mat, -500, 400, math2(mat, MUL, -650, 400, math2(mat, SUB, -800, 400, flake, scalar(mat, -950, 550, "FlakeLine", 0.36), "G"), 9.0))
     whole = expr(mat, unreal.MaterialExpressionLinearInterpolate, -300, 100)
     link(conc, "RGB", whole, "A")
     link(paint, "", whole, "B")
@@ -403,6 +416,15 @@ def run():
     instance("MI_YRPipeWrap", surface, {"BaseTex": tex["T_YRPipeWrap"]}, {"Roughness": 0.88, "Specular": 0.3, "MacroAmount": 0.14})
     instance("MI_YRRustMetal", surface, {"BaseTex": tex["T_YRRustMetal"]}, {"Roughness": 0.82, "Specular": 0.35, "MacroAmount": 0.14})
     instance("MI_YRWarmTube", lens, {"LensTex": white}, {"Luminance": 1300.0}, {"Tint": (1.0, 0.80, 0.46, 1)})
+    # Level 3: papers, woods and cloths take their colour from the mesh. From Wood on, the later levels use them too
+    for name, rough, spec, macro in (("BellPaper", 0.80, 0.30, 0.10), ("WovenCarpet", 0.96, 0.20, 0.14), ("Panelling", 0.46, 0.45, 0.08),
+                                     ("Parquet", 0.38, 0.45, 0.10), ("Wood", 0.44, 0.45, 0.08), ("Plaster", 0.88, 0.30, 0.10),
+                                     ("Tile", 0.24, 0.50, 0.05), ("Cloth", 0.95, 0.20, 0.06)):
+        instance("MI_YR" + name, surface, {"BaseTex": tex["T_YR" + name]}, {"Roughness": rough, "Specular": spec, "MacroAmount": macro})
+    instance("MI_YRPicture", surface, {"BaseTex": tex["T_YRPictures"]}, {"Roughness": 0.55, "Specular": 0.4, "MacroAmount": 0.05})
+    instance("MI_YRGloss", surface, {"BaseTex": white}, {"Roughness": 0.28, "Specular": 0.5, "MacroAmount": 0.05})
+    instance("MI_YRShadeGlass", lens, {"LensTex": white}, {"Luminance": 380.0}, {"Tint": (1.0, 0.82, 0.55, 1)})
+    instance("MI_YRPlate", mark, None, {"FlakeLine": -10.0, "Roughness": 0.4}, {"LetterColour": (0.03, 0.025, 0.02, 1)})
     log("done: textures, sounds and materials under " + ROOT)
 
 

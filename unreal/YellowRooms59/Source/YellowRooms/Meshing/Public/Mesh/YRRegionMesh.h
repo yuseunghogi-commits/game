@@ -57,6 +57,19 @@ enum class Surface : uint8_t {
   PipeWrap,       // canvas round a hot pipe
   RustMetal,
   WarmTube,       // the tubes of the yellow districts; as TubeLens
+  // Level 3; all tinted by the vertex colour. From Wood on, plain stock for the later levels too
+  BellPaper,      // wallpaper with sprigs of bell flowers
+  WovenCarpet,
+  Panelling,      // the lower part of the walls: the texture stands on the floor, 0.95 m high
+  Parquet,
+  Picture,        // twelve pictures, 4 x 3: UV0 picks one
+  Wood,           // polished, the grain along u
+  Plaster,        // smooth and painted
+  Tile,           // glazed, 10 cm
+  Cloth,
+  Gloss,          // brass, china, enamel
+  ShadeGlass,     // lamp shades of milk glass; vertex colour red = brightness, as TubeLens
+  Plate,          // number plates: characters of the ColumnMark sheet, dark on the vertex colour
   Count
 };
 constexpr int kSurfaces = static_cast<int>(Surface::Count);
@@ -64,6 +77,8 @@ const char* SurfaceName(Surface s);
 /** Texture repeat (m) of a surface's UV0; UV1 is the same plan/height coordinate over kMacroRepeat. */
 double RepeatMetres(Surface s);
 constexpr double kMacroRepeat = 4.0;
+constexpr double kPanelHigh = 0.95; // of Panelling
+constexpr int kPictureCols = 4, kPictureRows = 3;
 /** Is this surface part of that kind of level? (The game loads materials for these only.) */
 bool Used(Surface s, Layout layout);
 /** The surface that glows in that kind of level (its colours follow the lights). */
@@ -151,6 +166,14 @@ void SetLensBrightness(Buffer& lens, const std::vector<LensRef>& refs, const std
 
 /** Convert a buffer to Unreal's frame: centimetres, (x, z, y) -> (X, Y, Z), winding reversed. */
 Buffer EngineFrame(const Buffer& b);
+/**
+ * Bring texture coordinates close to 0. The engine keeps a procedural mesh's coordinates as 16 bit floats,
+ * and those of a world hundreds of metres across are too large for that: the pattern on small things would
+ * be pulled about. Each connected piece moves by whole repeats of its texture (UV0) and by whole
+ * kMacroSteps (UV1, after which everything the materials make of it repeats), so nothing shows.
+ */
+constexpr double kMacroSteps = 25.0;
+void NearUv(Buffer& b);
 /** Collision box in Unreal's frame: centre and half extent (cm). */
 void EngineBox(const Box& b, double centre[3], double half[3]);
 

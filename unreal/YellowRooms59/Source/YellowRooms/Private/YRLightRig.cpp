@@ -83,6 +83,15 @@ void AYRLightRig::SetLight(int32 K, bool bOn, const FVector& Where, float Radius
 	Apply(K);
 }
 
+void AYRLightRig::SetSource(int32 K, const FVector2D& SourceCm)
+{
+	if (!Lights.IsValidIndex(K)) return;
+	URectLightComponent* L = Lights[K];
+	const float W = static_cast<float>(SourceCm.X), H = static_cast<float>(SourceCm.Y);
+	if (L->SourceWidth != W) L->SetSourceWidth(W);
+	if (L->SourceHeight != H) L->SetSourceHeight(H);
+}
+
 void AYRLightRig::SetBounce(int32 K, bool bOn, const FVector& Where, float InnerDeg, float OuterDeg, float RadiusCm, float Candela, const FLinearColor& Colour)
 {
 	if (!Bounce.IsValidIndex(K)) return;

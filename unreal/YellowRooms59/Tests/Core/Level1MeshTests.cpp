@@ -9,6 +9,7 @@
 #include "Core/YRLighting.h"
 #include "Core/YRPassage.h"
 #include "Mesh/YRRegionMesh.h"
+#include "UvChecks.h"
 
 #include <algorithm>
 #include <array>
@@ -123,6 +124,7 @@ TEST(buffers_and_surfaces) {
         for (int s = 0; s < kSurfaces; ++s) {
           const Buffer& f = p->surf[s];
           CHECK(Consistent(f), "%s region %d %s", q.name.c_str(), b.region, SurfaceName(static_cast<Surface>(s)));
+          CHECK(uvchecks::UvMoved(f) == 0, "%s region %d %s: texture coordinates", q.name.c_str(), b.region, SurfaceName(static_cast<Surface>(s)));
           CHECK(f.Empty() || Used(static_cast<Surface>(s), Layout::Bays), "%s region %d uses %s", q.name.c_str(), b.region, SurfaceName(static_cast<Surface>(s)));
           const bool curved = static_cast<Surface>(s) == Surface::CarPaint || static_cast<Surface>(s) == Surface::CarGlass || static_cast<Surface>(s) == Surface::CarTrim;
           bad += BadWinding(f, curved);

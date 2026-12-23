@@ -222,6 +222,25 @@ TEST(put_right_one_by_one_unseen) {
   CHECK(k.queue.empty(), "put right by hand");
 }
 
+/** What the inn's keeper waits for: only what is in the picture and behind no wall counts as watched. */
+TEST(what_is_watched) {
+  const Level& l = Samples()[0];
+  int asked = 0, back = 0, wrong = 0;
+  for (size_t k = 0; k < l.pictures.size(); k += 7) {
+    const hotel::Picture& p = l.pictures[k];
+    const int thing = hotel::PictureThing(static_cast<int>(k));
+    const P2 eye = p.at + p.n * 1.2;
+    if (l.map.FloorAt(eye) < 0 || !l.map.Sees(eye, p.at + p.n * .03)) continue; // another wall stands closer than that
+    const P2 d = p.at - eye;
+    const double at = std::atan2(-d.x, -d.z); // the yaw that looks at it
+    ++asked;
+    wrong += !hotel::InView(l, thing, {eye.x, eye.z, at, 1.6}) + !hotel::InView(l, thing, {eye.x, eye.z, at + .7, 1.6}) + hotel::InView(l, thing, {eye.x, eye.z, at + 1.5, 1.6}) + hotel::InView(l, thing, {eye.x, eye.z, at + kPi, 1.6});
+    const P2 behind = p.at - p.n * 1.0; // on the other side of its wall, looking its way
+    if (l.map.FloorAt(behind) >= 0) { ++back; wrong += hotel::InView(l, thing, {behind.x, behind.z, at + kPi, 1.6}); }
+  }
+  CHECK(asked > 200 && back > 50 && wrong == 0, "%d of %d and %d", wrong, asked, back);
+}
+
 TEST(the_way_out) {
   for (const Level& l : Samples()) {
     const Plan& m = l.map;

@@ -274,6 +274,18 @@ const char* SurfaceName(Surface s) {
     case Surface::PipeWrap: return "PipeWrap";
     case Surface::RustMetal: return "RustMetal";
     case Surface::WarmTube: return "WarmTube";
+    case Surface::BellPaper: return "BellPaper";
+    case Surface::WovenCarpet: return "WovenCarpet";
+    case Surface::Panelling: return "Panelling";
+    case Surface::Parquet: return "Parquet";
+    case Surface::Picture: return "Picture";
+    case Surface::Wood: return "Wood";
+    case Surface::Plaster: return "Plaster";
+    case Surface::Tile: return "Tile";
+    case Surface::Cloth: return "Cloth";
+    case Surface::Gloss: return "Gloss";
+    case Surface::ShadeGlass: return "ShadeGlass";
+    case Surface::Plate: return "Plate";
     default: return "?";
   }
 }
@@ -292,6 +304,12 @@ double RepeatMetres(Surface s) {
     case Surface::PeelPaint: return 3.6;
     case Surface::BrickWall: return 1.2;
     case Surface::PipeWrap: return 0.8;
+    case Surface::BellPaper: return 0.6;
+    case Surface::Panelling: return kPanelHigh;
+    case Surface::Wood: return 1.2;
+    case Surface::Plaster: return 2.0;
+    case Surface::Tile: return 0.8;
+    case Surface::Cloth: return 0.4;
     default: return 1.0;
   }
 }
@@ -301,12 +319,13 @@ bool Used(Surface s, Layout layout) {
   switch (layout) {
     case Layout::Partitions: return s < Surface::ConcreteFloor;
     case Layout::Bays: return s >= Surface::ConcreteFloor && s < Surface::PeelPaint;
+    case Layout::Inn: return s >= Surface::BellPaper || s == Surface::Metal || s == Surface::Timber || s == Surface::KeyGlow || s == Surface::TubeLens;
     default: break;
   }
   switch (s) {
     case Surface::ConcreteFloor: case Surface::ConcreteCeiling: case Surface::Metal: case Surface::Timber: case Surface::TubeLens:
     case Surface::Stain: case Surface::CarTrim: case Surface::KeyGlow: return true;
-    default: return s >= Surface::PeelPaint;
+    default: return s >= Surface::PeelPaint && s <= Surface::WarmTube;
   }
 }
 Surface LensSurface(Layout layout) { return layout == Layout::Partitions ? Surface::TrofferLens : Surface::TubeLens; }
@@ -386,6 +405,29 @@ Buffer EngineFrame(const Buffer& b) {
   }
   for (size_t t = 0; t + 2 < o.idx.size(); t += 3) std::swap(o.idx[t + 1], o.idx[t + 2]);
   return o;
+}
+
+void NearUv(Buffer& b) {
+  const size_t n = b.Verts();
+  // corners that share a triangle belong together
+  std::vector<uint32_t> up(n);
+  for (size_t k = 0; k < n; ++k) up[k] = static_cast<uint32_t>(k);
+  const auto Top = [&](uint32_t k) { while (up[k] != k) k = up[k] = up[up[k]]; return k; };
+  for (size_t t = 0; t + 2 < b.idx.size(); t += 3) for (size_t c = 1; c < 3; ++c) up[Top(b.idx[t + c])] = Top(b.idx[t]);
+  struct Reach { float lo[4] = {1e9f, 1e9f, 1e9f, 1e9f}, hi[4] = {-1e9f, -1e9f, -1e9f, -1e9f}; };
+  std::vector<Reach> of(n);
+  const auto At = [&](size_t k, size_t c) -> float& { return c < 2 ? b.uv0[k * 2 + c] : b.uv1[k * 2 + c - 2]; };
+  for (size_t k = 0; k < n; ++k) {
+    Reach& r = of[Top(static_cast<uint32_t>(k))];
+    for (size_t c = 0; c < 4; ++c) { r.lo[c] = std::min(r.lo[c], At(k, c)); r.hi[c] = std::max(r.hi[c], At(k, c)); }
+  }
+  for (size_t k = 0; k < n; ++k) {
+    const Reach& r = of[Top(static_cast<uint32_t>(k))];
+    for (size_t c = 0; c < 4; ++c) {
+      const double mid = (static_cast<double>(r.lo[c]) + r.hi[c]) / 2, step = c < 2 ? 1 : kMacroSteps;
+      At(k, c) = static_cast<float>(At(k, c) - step * (c < 2 ? std::floor(mid) : std::floor(mid / step + .5)));
+    }
+  }
 }
 
 void EngineBox(const Box& b, double centre[3], double half[3]) {

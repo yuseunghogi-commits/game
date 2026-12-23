@@ -1,4 +1,4 @@
-# Yellow Rooms — Unreal Engine 5.9 (Levels 0, 1 and 2)
+# Yellow Rooms — Unreal Engine 5.9 (Levels 0 to 3)
 
 Yellow Rooms is an original liminal-space game, inspired by the general mood of "Backrooms" Level 0.
 It is not a reconstruction of any existing work. This folder holds the UE 5.9-native game layer:
@@ -11,11 +11,14 @@ prototype (`src/yellowrooms/`) are unchanged.
 > integrated GPUs, and several systems have not been tried in the engine yet. See `Docs/STATUS.md`.
 >
 > **Level 1** (concrete car park and warehouse) is complete enough to walk through, but it has **not been
-> built or seen in UE yet**. Play starts in Level 0; see "Walking Level 1 or 2" below. There is no way from
+> built or seen in UE yet**. Play starts in Level 0; see "Walking the later levels" below. There is no way from
 > Level 0 to Level 1 yet. Level 1 has a way out (see `Docs/STATUS.md`, which gives the answer away).
 >
 > **Level 2** (some 500 x 500 m of pipe tunnels, machine rooms and stores) can be walked and left, but it too has
-> **not been built or seen in UE yet**. Level 1's way out leads there; its own leads back to Level 0 for now.
+> **not been built or seen in UE yet**. Level 1's way out leads there.
+>
+> **Level 3**, the Lily Bell Inn (some 480 x 380 m of corridors, guest rooms and halls that somebody keeps in order), likewise.
+> Level 2's way out leads there; its own leads back to Level 0 for now.
 
 ## Layout
 
@@ -25,7 +28,7 @@ YellowRooms59/
   Source/
     YellowRooms/                  the one game module
       Spatial/                    spatial core, C++17, no Unreal types (copy of the 5.4 project's YRSpatial; what differs on purpose is listed in Tools/check_core_sync.sh)
-      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh and YRCarMesh (Level 1), YRPipeMesh (Level 2)
+      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh and YRCarMesh (Level 1), YRPipeMesh (Level 2), YRHotelMesh (Level 3); YRPlanMeshParts is shared by the later ones
       Public/, Private/           the Unreal game layer (new, UE 5.9)
   Tests/Core/                     standalone CMake build: core tests (24, unchanged), mesher and level tests of every level, asset tests
   Tools/AssetGen/                 generator of the textures (PNG) and sounds (WAV), C++17
@@ -46,11 +49,11 @@ tar -xmf "C:\path\to\YellowRooms59.zip" -C "C:\path\to\folder" YellowRooms59/Sou
 ```
 
 Then build. Lines with `Compile [x64]` must appear; if there are none, the new code was not built.
-When `Content/SourceArt` or `yr_setup.py` changed, as with Levels 1 and 2, run the import (step 5 below) once more.
+When `Content/SourceArt` or `yr_setup.py` changed, as with every new level, run the import (step 5 below) once more.
 
-## Walking Level 1 or 2
+## Walking the later levels
 
-Project Settings → Game → **Yellow Rooms** → World → **Start Level** = *Level 1* or *Level 2*, then Play. Set it back to
+Project Settings → Game → **Yellow Rooms** → World → **Start Level** = *Level 1*, *Level 2* or *Level 3*, then Play. Set it back to
 *Level 0* the same way. F5 / F9 keep one save for all; loading it goes to the level it was made in.
 
 ## First build (Windows, UE 5.9.0)
@@ -90,7 +93,7 @@ calls that were most likely to have changed by 5.9.
 | Mouse | look |
 | Shift (hold) | run |
 | C or Left Ctrl | crouch (toggle) |
-| Left click or E | from close by: press the key of a keypad that is looked at; in Level 2, take a tunnel's lamp out of its holder or put it back |
+| Left click or E | from close by: press the key of a keypad that is looked at; in Level 2, take a tunnel's lamp out of its holder or put it back; in Level 3, put a wall lamp out or light it, tilt or straighten a picture, pull the lever |
 | Right click or Q | on a keypad, from close by: clear what was typed |
 | Esc or Tab | release / recapture the mouse (in the editor, Esc ends Play-In-Editor: use Tab) |
 | F3 | world statistics overlay |
@@ -109,7 +112,7 @@ cmake --build build/core -j
 ```
 
 ```bash
-./build/core/yr_core_tests && ./build/core/yr_mesh_tests && ./build/core/yr_level_tests && ./build/core/yr_level1_tests && ./build/core/yr_level1_mesh_tests && ./build/core/yr_level2_tests && ./build/core/yr_level2_mesh_tests && ./build/core/yr_asset_tests
+for t in build/core/yr_*_tests; do $t || break; done
 ```
 
 `Docs/test-results.log` has the latest results. To regenerate the source art after changing
@@ -132,6 +135,6 @@ You can also run them from Session Frontend → Automation, filtered to `YellowR
 Project Settings → Game → **Yellow Rooms** (stored in `Config/DefaultGame.ini`) holds:
 - start level, seed and generation budget;
 - light pool size and shadowed share;
-- troffer lumens and fixed exposure, and the light values of Levels 1 and 2;
+- troffer lumens and fixed exposure, and the light values of the later levels;
 - eye height, movement speeds and mouse sensitivity;
 - the winding flip (see `Docs/STATUS.md`).

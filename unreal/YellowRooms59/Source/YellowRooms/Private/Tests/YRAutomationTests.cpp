@@ -11,10 +11,12 @@
 #include "YRCollisionSet.h"
 #include "YRConvert.h"
 #include "YRMaterialLibrary.h"
+#include "YRHotelLevel.h"
 #include "YRPipeLevel.h"
 #include "YRRegionActor.h"
 #include "Core/YRExit.h"
 #include "Core/YRGenerate.h"
+#include "Mesh/YRHotelMesh.h"
 #include "Mesh/YRRegionMesh.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
@@ -214,46 +216,73 @@ bool FYRWayOutTest::RunTest(const FString& Parameters)
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRPipeChunkTest, "YellowRooms.Pipes.Chunk", kFlags)
-bool FYRPipeChunkTest::RunTest(const FString& Parameters)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRPlanChunkTest, "YellowRooms.Plan.Chunk", kFlags)
+bool FYRPlanChunkTest::RunTest(const FString& Parameters)
 {
-	// Level 2: a chunk is solid the moment it is shown, its walls stand where the plan has them (at any
-	// angle), taking a lamp out changes no component, and a parked chunk leaves nothing behind.
+	// Each of the later levels: the chunk of its start is solid the moment it is shown, its walls stand where the
+	// plan has them (at any angle), showing it again changes no component, and a parked chunk leaves nothing behind.
 	FYRTestWorld T;
-	const FYRPipeMap Map = UYRPipeLevel::LayOut(20190513);
-	if (!TestTrue(TEXT("Level 2 is laid out"), Map.IsValid())) return false;
-	UYRMaterialLibrary* Lib = Library(T.World, yr::Layout::Pipes);
-	const yr::plan::P2 Eye{Map->start.x, Map->start.z};
-	const int32 Chunk = Map->map.ChunkOf(Map->map.FloorAt(Eye));
-	yr::pipes::Fuses Fuses;
-	AYRPlanChunk* A = T.World->SpawnActor<AYRPlanChunk>();
-	A->Show(yr::mesh::BuildPipeChunk(*Map, Chunk, Fuses), Lib);
-	const int32 Components = A->NumOwnedComponents(), Boxes = A->NumCollisionBoxes();
-	TestTrue(TEXT("has collision"), Boxes > 4);
-
-	int32 Asked = 0, Right = 0;
-	for (int32 K = 0; K < 72; ++K)
+	for (const FYRPlanKind& Kind : YRPlanKinds())
 	{
-		const double Angle = 2.0 * UE_DOUBLE_PI * K / 72;
-		const yr::plan::P2 Dir{FMath::Cos(Angle), FMath::Sin(Angle)};
-		const double To = Map->map.Ray(Eye, Dir, 6.0);
-		// only walls of this chunk, and past no machine or shelf (the plan's rays do not see those)
-		if (To >= 5.9 || Map->map.ChunkOf(Map->map.FloorAt(Eye + Dir * (To - 0.05))) != Chunk) continue;
-		++Asked;
-		FHitResult Hit;
-		const FVector From = YRConv::ToUE(Eye.x, Eye.z, 1.9);
-		if (!TraceHit(T.World, From, YRConv::ToUE(Eye.x + Dir.x * (To + 0.2), Eye.z + Dir.z * (To + 0.2), 1.9), Hit)) continue;
-		if ((Hit.ImpactPoint - From).Size2D() < To * YRConv::M + 3.0) ++Right;
-	}
-	TestTrue(TEXT("walls all round were asked for"), Asked > 20);
-	TestEqual(TEXT("every wall stops a trace no later than the plan says"), Right, Asked);
+		const auto Say = [&Kind](const TCHAR* What) { return FString(Kind.Name) + TEXT(": ") + What; };
+		const FYRMapPtr Made = Kind.LayOut(20190513);
+		if (!TestTrue(Say(TEXT("laid out")), Made.IsValid())) return false;
+		UYRPlanLevel* Level = NewObject<UYRPlanLevel>(T.World, Kind.Class());
+		Level->Take(Made);
+		const yr::plan::Plan& Map = *Level->GetMap();
+		yr::plan::P2 Eye;
+		YRConv::FromUE(Level->StartLocation(), Eye.x, Eye.z);
+		const int32 Chunk = Map.ChunkOf(Map.FloorAt(Eye));
+		AYRPlanChunk* A = T.World->SpawnActor<AYRPlanChunk>();
+		A->Show(Level->BuildChunk(Chunk), Library(T.World, Kind.Layout));
+		const int32 Components = A->NumOwnedComponents(), Boxes = A->NumCollisionBoxes();
+		TestTrue(Say(TEXT("has collision")), Boxes > 4);
 
-	for (int Lamp : Map->map.chunks[static_cast<size_t>(Chunk)].lamps) if (Map->map.lamps[static_cast<size_t>(Lamp)].within) { Fuses.Turn(Lamp); break; }
-	A->Show(yr::mesh::BuildPipeChunk(*Map, Chunk, Fuses), Lib);
-	TestEqual(TEXT("components after a rebuild"), A->NumOwnedComponents(), Components);
-	TestEqual(TEXT("boxes after a rebuild"), A->NumCollisionBoxes(), Boxes);
-	A->Park();
-	TestEqual(TEXT("nothing solid once parked"), A->NumCollisionBoxes(), 0);
+		int32 Asked = 0, Right = 0;
+		for (int32 K = 0; K < 72; ++K)
+		{
+			const double Angle = 2.0 * UE_DOUBLE_PI * K / 72;
+			const yr::plan::P2 Dir{FMath::Cos(Angle), FMath::Sin(Angle)};
+			const double To = Map.Ray(Eye, Dir, 9.0);
+			// only walls of this chunk; what stands before them may stop a trace sooner (the plan's rays do not see it)
+			if (To >= 8.9 || Map.ChunkOf(Map.FloorAt(Eye + Dir * (To - 0.05))) != Chunk) continue;
+			++Asked;
+			FHitResult Hit;
+			const FVector From = YRConv::ToUE(Eye.x, Eye.z, 1.9);
+			if (!TraceHit(T.World, From, YRConv::ToUE(Eye.x + Dir.x * (To + 0.2), Eye.z + Dir.z * (To + 0.2), 1.9), Hit)) continue;
+			if ((Hit.ImpactPoint - From).Size2D() < To * YRConv::M + 3.0) ++Right;
+		}
+		TestTrue(Say(TEXT("walls all round were asked for")), Asked > 15);
+		TestEqual(Say(TEXT("every wall stops a trace no later than the plan says")), Right, Asked);
+
+		A->Show(Level->BuildChunk(Chunk), Library(T.World, Kind.Layout));
+		TestEqual(Say(TEXT("components after a rebuild")), A->NumOwnedComponents(), Components);
+		TestEqual(Say(TEXT("boxes after a rebuild")), A->NumCollisionBoxes(), Boxes);
+		A->Park();
+		TestEqual(Say(TEXT("nothing solid once parked")), A->NumCollisionBoxes(), 0);
+		A->Destroy();
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRInnDoorTest, "YellowRooms.Inn.Door", kFlags)
+bool FYRInnDoorTest::RunTest(const FString& Parameters)
+{
+	// Level 3's dark door stops whoever comes while it is shut, and lets them through once it stands open.
+	FYRTestWorld T;
+	const FYRMapPtr Made = UYRHotelLevel::LayOut(20190513);
+	if (!TestTrue(TEXT("Level 3 is laid out"), Made.IsValid())) return false;
+	const yr::hotel::Level& Inn = UYRHotelLevel::In(Made);
+	AYRPlanDoor* Door = T.World->SpawnActor<AYRPlanDoor>();
+	Door->Build(yr::mesh::BuildHotelDoor(Inn), Library(T.World, yr::Layout::Inn));
+	const yr::plan::P2 In{FMath::Cos(Inn.door.turn), FMath::Sin(Inn.door.turn)};
+	const FVector P0 = YRConv::ToUE(Inn.door.x - In.x, Inn.door.z - In.z, 1.2), P1 = YRConv::ToUE(Inn.door.x + In.x, Inn.door.z + In.z, 1.2);
+	FHitResult Hit;
+	Door->Swing(0.0);
+	TestTrue(TEXT("shut: blocks"), TraceHit(T.World, P0, P1, Hit));
+	Door->Swing(1.0);
+	TestFalse(TEXT("open: lets through"), TraceHit(T.World, P0, P1, Hit));
+	Door->Destroy();
 	return true;
 }
 

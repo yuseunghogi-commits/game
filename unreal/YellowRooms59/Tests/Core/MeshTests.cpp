@@ -5,6 +5,7 @@
 #include "Core/YRDirector.h"
 #include "Core/YRGeom.h"
 #include "Mesh/YRRegionMesh.h"
+#include "UvChecks.h"
 
 #include <chrono>
 #include <cmath>
@@ -78,7 +79,10 @@ TEST(buffers_consistent_all_regions) {
   for (int r = 0; r < kRN * kRN; ++r) {
     const RegionBuild b = BuildRegion(w, r);
     for (const Piece* p : Pieces(b))
-      for (int s = 0; s < kSurfaces; ++s) CHECK(Consistent(p->surf[s]), "region %d surface %s", r, SurfaceName(static_cast<Surface>(s)));
+      for (int s = 0; s < kSurfaces; ++s) {
+        CHECK(Consistent(p->surf[s]), "region %d surface %s", r, SurfaceName(static_cast<Surface>(s)));
+        CHECK(uvchecks::UvMoved(p->surf[s]) == 0, "region %d surface %s: texture coordinates", r, SurfaceName(static_cast<Surface>(s)));
+      }
     CHECK(!Surf(b.main, Surface::Wallpaper).Empty() || w.Region(r).content.walls.empty(), "region %d has walls but no wallpaper", r);
     CHECK(!Surf(b.main, Surface::Carpet).Empty(), "region %d floor", r);
     CHECK(!Surf(b.main, Surface::CeilingTile).Empty() && !Surf(b.main, Surface::CeilingGrid).Empty(), "region %d ceiling", r);

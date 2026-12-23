@@ -5,25 +5,43 @@
 //   yr::plan::LampField, yr::AssignLights -----------> AYRLightRig (the lamps that matter)
 //
 // What is particular to one level (its shapes, its way out, what can be changed in it) is in a
-// class of its own: UYRPipeLevel.
+// class of its own: UYRPipeLevel, UYRHotelLevel. YRPlanKinds() lists them in the order they are played.
 #pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Templates/SharedPointer.h"
 #include "UObject/Object.h"
+#include "Core/YRGenerate.h"
 #include "Core/YRPlan.h"
 #include "Core/YRPlanLight.h"
 #include "Core/YRSense.h"
-#include "Mesh/YRPipeMesh.h"
+#include "Mesh/YRPlanMesh.h"
 #include "YRPlanLevel.generated.h"
 
 class AYRLightRig;
 class UAudioComponent;
 class UProceduralMeshComponent;
 class USoundAttenuation;
+class USoundBase;
 class UYRCollisionSet;
 class UYRMaterialLibrary;
 class UYRSaveGame;
+
+/** A level laid out, whichever it is: made on any thread, played as often as wanted. */
+struct FYRMap { virtual ~FYRMap() = default; };
+template <class TLevel> struct TYRMap final : FYRMap { TLevel Level; };
+using FYRMapPtr = TSharedPtr<FYRMap, ESPMode::ThreadSafe>;
+
+/** Lay a level out for a seed (about a second). Touches nothing of the engine: may run on any thread. */
+template <class TLevel> FYRMapPtr YRLayOut(uint32 Seed, bool (*Build)(TLevel&, uint32_t))
+{
+	TSharedPtr<TYRMap<TLevel>, ESPMode::ThreadSafe> Made = MakeShared<TYRMap<TLevel>, ESPMode::ThreadSafe>();
+	// a seed without a valid layout is rare; the next ones follow from it, so a save finds the same map
+	for (uint32 Try = 0; Try < 8; ++Try)
+		if (Build(Made->Level, Seed + Try * 7919u)) return Made;
+	return nullptr;
+}
 
 /** One 20 m chunk of the map: its surfaces, its collision and its lamps' tubes. Fixed components, reused from a pool. */
 UCLASS(NotPlaceable)
@@ -47,9 +65,10 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UYRCollisionSet> Collision;
 	int32 Chunk = -1;
 
-	/** The tubes of one colour as uploaded, kept to update their brightness alone. */
+	/** The lamps' glass of one colour as uploaded, kept to update their brightness alone. */
 	struct FTubes
 	{
+		int32 Section = 0; // its surface
 		yr::mesh::Buffer Mesh;
 		std::vector<yr::mesh::LensRef> Lamps;
 		TArray<FVector> V, N;
@@ -62,9 +81,39 @@ private:
 /** How the lamps of a level burn and what they light. */
 struct FYRPlanLook
 {
-	float Lumens = 3000.f, RadiusCm = 900.f, BounceFraction = 0.3f, MinUnshadowedCm = 200.f, HumVolume = 0.12f;
+	float Lumens = 3000.f, RadiusCm = 900.f, BounceFraction = 0.3f, MinUnshadowedCm = 200.f, AmbientLux = 45.f;
+	float HumVolume = 0.12f, RoomVolume = 0.7f;
+	float WhiteTemp = 6500.f;   // the camera's
 	double SightM = 40.0;
-	FLinearColor Cold = FLinearColor::White, Warm = FLinearColor::White, Floor = FLinearColor::White;
+	double DropM = 0.03;        // the light hangs this far below the middle of its lamp
+	FVector2D SourceCm = FVector2D(116.0, 8.0);
+	FLinearColor Cold = FLinearColor::White, Warm = FLinearColor::White, Floor = FLinearColor::White, Ambient = FLinearColor::White;
+};
+
+/**
+ * A door that opens, and what belongs to it: the leaf on its hinge with its collision, and two fixtures
+ * that show another state now and then (a lock, a bolt, a lever). The way out of a level.
+ */
+UCLASS(NotPlaceable)
+class YELLOWROOMS_API AYRPlanDoor : public AActor
+{
+	GENERATED_BODY()
+public:
+	AYRPlanDoor();
+	void Build(const yr::mesh::DoorLeaf& Built, const UYRMaterialLibrary* InLibrary);
+	/** Show fixture 0 or 1 as this. */
+	void Fit(int32 Which, const yr::mesh::Piece& Piece);
+	/** 0 shut, 1 against the side. It cannot be walked through while it is still in the way. */
+	void Swing(double Open);
+
+protected:
+	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Root;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> Leaf;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> Fixture0;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> Fixture1;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UYRCollisionSet> LeafCollision;
+	UPROPERTY() TObjectPtr<const UYRMaterialLibrary> Library;
+	double Turn = 0; // degrees when it stands open
 };
 
 UCLASS()
@@ -72,7 +121,13 @@ class YELLOWROOMS_API UYRPlanLevel : public UObject
 {
 	GENERATED_BODY()
 public:
-	/** Put the ground down and start. The map must have been handed over (each level has its own way). */
+	/** The map to play, before Open. */
+	virtual void Take(const FYRMapPtr& InMap) { Held = InMap; }
+	const FYRMapPtr& GetHeld() const { return Held; }
+	/** Put back what a saved game had changed, after Take; false when it was made on another layout. */
+	virtual bool Restore(const UYRSaveGame& From) { return false; }
+	const FYRPlanLook& GetStyle() const { return Style; }
+	/** Put the ground down and start. */
 	virtual void Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAudioComponent* InHum, USoundAttenuation* InRange);
 	/** Remove everything that was put into the world. */
 	virtual void Close();
@@ -86,11 +141,15 @@ public:
 	/** What could be done with what is being looked at, for the bottom of the screen; empty for nothing. */
 	virtual FString AimHint(const FVector& Eye, const FVector& Look) const { return FString(); }
 	virtual void Use(const FVector& Eye, const FVector& Look) {}
-	/** Has the player left by the way out? */
+	/** The way out stands open: the next level is made ready. */
+	virtual bool IsWayOutOpen() const { return false; }
+	/** Has the player left by it? */
 	virtual bool IsPastWayOut(const FVector& Where) const { return false; }
 	virtual void Save(UYRSaveGame& Into) const {}
 	virtual FString DebugText() const;
 
+	/** A chunk of the map as it is at the moment. */
+	virtual yr::mesh::ChunkBuild BuildChunk(int32 Chunk) const { return yr::mesh::ChunkBuild(); }
 	const yr::plan::Plan* GetMap() const { return Map; }
 	/** Choose the lights anew this frame (after a teleport). */
 	void LookAgain() { LightTimer = 1.0; }
@@ -98,14 +157,24 @@ public:
 	int32 Builds = 0;
 
 protected:
-	virtual yr::mesh::ChunkBuild BuildChunk(int32 Chunk) const { return yr::mesh::ChunkBuild(); }
 	/** What a lamp gives when it burns, 0 to 1; 0 for one without current. */
 	virtual float LampPower(int32 Lamp) const { return 1.f; }
+	/** How large it is (cm, along its length and across). */
+	virtual FVector2D LampSize(const yr::plan::Lamp& Lamp) const { return Style.SourceCm; }
+	/** What is heard of a lamp close by that comes on again; none for null. */
+	virtual USoundBase* StrikeSound() const;
+	/** What is heard now and then somewhere about. */
+	virtual void Noises(const yr::Camera2D& Cam) {}
+	/** One such sound, `From` to `To` metres off, unless that is in the solid. */
+	void Somewhere(const yr::Camera2D& Cam, double From, double To, double Height, USoundBase* Sound, float Volume);
 	/** Current was cut or came back somewhere: ask for every lamp's power again. */
 	void PowerChanged();
 	void Rebuild(int32 Chunk);
+	/** The same, unless it is not up at the moment anyway. */
+	void RebuildIfUp(int32 Chunk) { if (Chunks.Contains(Chunk)) Rebuild(Chunk); }
 
-	const yr::plan::Plan* Map = nullptr;
+	FYRMapPtr Held;
+	const yr::plan::Plan* Map = nullptr; // Held's
 	FYRPlanLook Style;
 	double Time = 0; // s since the level was entered: the lamps keep time by it
 
@@ -118,7 +187,6 @@ private:
 	void Stream(double X, double Z, int32 Budget, double MustM);
 	void UpdateLamps(const yr::Camera2D& Cam);
 	void UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds);
-	void Noises(const yr::Camera2D& Cam);
 
 	UPROPERTY() TObjectPtr<AActor> Ground;
 	UPROPERTY() TMap<int32, TObjectPtr<AYRPlanChunk>> Chunks;
@@ -134,5 +202,16 @@ private:
 	double LightTimer = 0;
 	TArray<uint64> SlotLamp;
 	TArray<int32> Pending; // lamps whose light is to be worked out, the nearest last
-	double NextStrike = 0, NextDrip = 0, NextKnock = 0;
+	double NextStrike = 0;
 };
+
+/** The levels of this kind, in the order they are played: Level 2 first. */
+struct FYRPlanKind
+{
+	const TCHAR* Id;       // as saves name it
+	const TCHAR* Name;     // as the player reads it
+	yr::Layout Layout;     // which surfaces and sounds it uses
+	UClass* (*Class)();
+	FYRMapPtr (*LayOut)(uint32 Seed);
+};
+const TArray<FYRPlanKind>& YRPlanKinds();

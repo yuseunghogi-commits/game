@@ -23,7 +23,7 @@
 #include "Core/YRExit.h"
 #include "Core/YRLightField.h"
 #include "Mesh/YRRegionMesh.h"
-#include "YRPipeLevel.h"
+#include "YRPlanLevel.h"
 #include "YRWorldSubsystem.generated.h"
 
 class AYRRegionActor;
@@ -107,10 +107,10 @@ private:
 	void PoseExit(bool bRebuilt);
 	/** Replace the world and put the player into it. */
 	void EnterWorld(yr::World&& Next, int32 NextSeed, const FVector& Where, const FRotator& Look);
-	/** The same with Level 2; `Saved`: as it was left, else from its start. */
-	void EnterPipes(const FYRPipeMap& Map, int32 NextSeed, const UYRSaveGame* Saved);
-	/** Have Level 2 laid out in the background, so that the way there does not wait for it. */
-	void AskForPipes();
+	/** The same with one of the later levels (its place in YRPlanKinds); `Saved`: as it was left, else from its start. */
+	void EnterPlan(int32 Kind, const FYRMapPtr& Map, int32 NextSeed, const UYRSaveGame* Saved);
+	/** Have one of them laid out in the background, so that the way there does not wait for it. */
+	void AskForPlan(int32 Kind);
 	/** Remove the present level from the world. */
 	void DropLevel(bool bKeepActors);
 	void PutPlayer(const FVector& Where, const FRotator& Look);
@@ -140,8 +140,9 @@ private:
 	bool bBegun = false;
 	/** The level laid out once that is being played; then World is empty and there is no Director. */
 	UPROPERTY() TObjectPtr<UYRPlanLevel> Place;
-	TFuture<FYRPipeMap> NextMap;
-	int32 NextMapSeed = 0;
+	int32 PlaceKind = -1; // which of YRPlanKinds it is
+	TFuture<FYRMapPtr> NextMap;
+	int32 NextMapSeed = 0, NextMapKind = -1;
 	yr::StartInfo Start{};
 	int32 Seed = 0;
 

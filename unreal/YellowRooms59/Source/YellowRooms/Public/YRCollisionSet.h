@@ -9,7 +9,7 @@
 
 #include "CoreMinimal.h"
 #include "Components/PrimitiveComponent.h"
-#include "Mesh/YRPipeMesh.h"
+#include "Mesh/YRPlanMesh.h"
 #include "Mesh/YRRegionMesh.h"
 #include "YRCollisionSet.generated.h"
 

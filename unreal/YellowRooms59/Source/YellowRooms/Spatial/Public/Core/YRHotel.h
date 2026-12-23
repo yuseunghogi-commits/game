@@ -13,6 +13,7 @@
 #pragma once
 
 #include "YRPlan.h"
+#include "YRSense.h"
 
 namespace yr {
 namespace hotel {
@@ -68,6 +69,9 @@ inline int PictureOf(int thing) { return thing > 0 && !(thing & 1) ? thing / 2 -
 V3 PlaceOf(const Level& level, int thing);
 /** What someone looking along `look` (unit, y up) from `eye` means, within reach; -1 for nothing. */
 int AimedAt(const Level& level, V3 eye, V3 look);
+
+/** Can it be seen from there now: inside the field of view, no wall between, not lost in the distance? */
+bool InView(const Level& level, int thing, const Camera2D& cam);
 
 /** How long putting one thing right takes (s). */
 constexpr double kTidySeconds = 7.0;

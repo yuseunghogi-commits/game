@@ -11,7 +11,29 @@ enum class EYRStartLevel : uint8
 {
 	Level0 UMETA(DisplayName = "Level 0"),
 	Level1 UMETA(DisplayName = "Level 1"),
-	Level2 UMETA(DisplayName = "Level 2")
+	Level2 UMETA(DisplayName = "Level 2"),
+	Level3 UMETA(DisplayName = "Level 3")
+};
+
+/** How the lamps of one of the later levels light it. What each value does is told at Level 2's. */
+USTRUCT()
+struct FYRPlanLighting
+{
+	GENERATED_BODY()
+	FYRPlanLighting() = default;
+	FYRPlanLighting(float InLumens, float InAmbient, float InBounce, float InRadius = 900.f, float InMin = 200.f)
+		: Lumens(InLumens), AmbientLux(InAmbient), BounceFraction(InBounce), RadiusCm(InRadius), MinUnshadowedRadiusCm(InMin) {}
+
+	/** Luminous flux of a full-brightness lamp (lm). */
+	UPROPERTY(EditAnywhere, Category = "Lighting") float Lumens = 3200.f;
+	/** Even light everywhere (lux). */
+	UPROPERTY(EditAnywhere, Category = "Lighting", meta = (ClampMin = "0", ClampMax = "400")) float AmbientLux = 45.f;
+	/** Light the floor sends back up, as a fraction of the lamp's flux. */
+	UPROPERTY(EditAnywhere, Category = "Lighting", meta = (ClampMin = "0", ClampMax = "1")) float BounceFraction = 0.35f;
+	/** Attenuation radius of a pool light (cm). */
+	UPROPERTY(EditAnywhere, Category = "Lighting", meta = (ClampMin = "300", ClampMax = "1600")) float RadiusCm = 900.f;
+	/** An unshadowed light cut shorter than this is not used (cm). */
+	UPROPERTY(EditAnywhere, Category = "Lighting") float MinUnshadowedRadiusCm = 200.f;
 };
 
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Yellow Rooms"))
@@ -97,6 +119,9 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 2)", meta = (ClampMin = "0", ClampMax = "400")) float PipeAmbientLux = 45.f;
 	/** An unshadowed light cut shorter than this is not used (cm): the tunnels are narrower than Level 0's rooms. */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 2)") float PipeMinUnshadowedRadiusCm = 200.f;
+
+	/** Level 3: small warm lamps on the walls and clusters of them in the halls (set in the offline preview). */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 3)") FYRPlanLighting InnLight = FYRPlanLighting(4000.f, 80.f, 0.4f);
 
 	/** Eye height above the floor, standing and crouched (cm). Next Play. */
 	UPROPERTY(Config, EditAnywhere, Category = "Player", meta = (ClampMin = "110", ClampMax = "175")) float EyeHeightCm = 145.f;

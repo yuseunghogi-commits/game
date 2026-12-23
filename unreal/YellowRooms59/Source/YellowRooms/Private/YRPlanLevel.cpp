@@ -11,8 +11,10 @@
 #include "Sound/SoundBase.h"
 #include "YRCollisionSet.h"
 #include "YRConvert.h"
+#include "YRHotelLevel.h"
 #include "YRLightRig.h"
 #include "YRMaterialLibrary.h"
+#include "YRPipeLevel.h"
 #include "YRSettings.h"
 #include "YRUpload.h"
 #include "Core/YRLighting.h"
@@ -24,13 +26,21 @@ namespace
 	constexpr double kNearM = 14.0;
 	/** A chunk out of reach and out of sight is kept this long (s): turning back does not build it again. */
 	constexpr double kKeepSeconds = 6.0;
-	constexpr yr::mesh::Surface kTubes[2] = {yr::mesh::Surface::TubeLens, yr::mesh::Surface::WarmTube};
 	double Ms(double Since) { return (FPlatformTime::Seconds() - Since) * 1000.0; }
 	double GapTo(const yr::plan::Chunk& C, yr::plan::P2 Q)
 	{
 		const double Dx = FMath::Max(0.0, FMath::Max(C.x0 - Q.x, Q.x - C.x1)), Dz = FMath::Max(0.0, FMath::Max(C.z0 - Q.z, Q.z - C.z1));
 		return FMath::Sqrt(Dx * Dx + Dz * Dz);
 	}
+}
+
+const TArray<FYRPlanKind>& YRPlanKinds()
+{
+	static const TArray<FYRPlanKind> Kinds = {
+		{TEXT("level2"), TEXT("Level 2"), yr::Layout::Pipes, &UYRPipeLevel::StaticClass, &UYRPipeLevel::LayOut},
+		{TEXT("level3"), TEXT("Level 3"), yr::Layout::Inn, &UYRHotelLevel::StaticClass, &UYRHotelLevel::LayOut},
+	};
+	return Kinds;
 }
 
 // ---------------------------------------------------------------------------------------- one chunk
@@ -61,7 +71,8 @@ void AYRPlanChunk::Show(const yr::mesh::ChunkBuild& Built, const UYRMaterialLibr
 	for (int32 K = 0; K < 2; ++K)
 	{
 		FTubes& T = Tubes[K];
-		T.Mesh = Built.main.surf[static_cast<size_t>(kTubes[K])];
+		T.Section = static_cast<int32>(Built.lens[K]);
+		T.Mesh = Built.main.surf[static_cast<size_t>(Built.lens[K])];
 		T.Lamps = K == 0 ? Built.cold : Built.warm;
 		T.Shown.assign(T.Lamps.size(), -1.f);
 		YRUpload::FSection Sec;
@@ -90,7 +101,7 @@ void AYRPlanChunk::ShowLamps(const std::vector<float>& Brightness)
 		yr::mesh::SetLensBrightness(T.Mesh, T.Lamps, Brightness);
 		TArray<FLinearColor> Now;
 		YRUpload::Colours(T.Mesh, Now);
-		Surfaces->UpdateMeshSection_LinearColor(static_cast<int32>(kTubes[K]), T.V, T.N, T.UV0, T.UV1, TArray<FVector2D>(), TArray<FVector2D>(), Now, TArray<FProcMeshTangent>(), false);
+		Surfaces->UpdateMeshSection_LinearColor(T.Section, T.V, T.N, T.UV0, T.UV1, TArray<FVector2D>(), TArray<FVector2D>(), Now, TArray<FProcMeshTangent>(), false);
 	}
 }
 
@@ -104,7 +115,40 @@ void AYRPlanChunk::Park()
 	for (FTubes& T : Tubes) T = FTubes();
 }
 
+// ---------------------------------------------------------------------------------------- a door
+
+AYRPlanDoor::AYRPlanDoor()
+{
+	PrimaryActorTick.bCanEverTick = false;
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	Root->SetMobility(EComponentMobility::Movable);
+	RootComponent = Root;
+	Leaf = YRUpload::MakeMesh(this, TEXT("Leaf"), Root);
+	Fixture0 = YRUpload::MakeMesh(this, TEXT("Fixture0"), Root);
+	Fixture1 = YRUpload::MakeMesh(this, TEXT("Fixture1"), Root);
+	LeafCollision = YRUpload::MakeCollision(this, TEXT("LeafCollision"), Root);
+}
+
+void AYRPlanDoor::Build(const yr::mesh::DoorLeaf& Built, const UYRMaterialLibrary* InLibrary)
+{
+	Library = InLibrary;
+	YRUpload::ShowPiece(Leaf, Built.piece, Library);
+	Leaf->SetRelativeLocation(YRConv::ToUE(Built.x, Built.z));
+	Turn = Built.swing * yr::mesh::kExitSwingDeg; // from +x towards +z is from X towards Y: a positive yaw
+	LeafCollision->SetTurnedBoxes({Built.shut});
+}
+
+void AYRPlanDoor::Fit(int32 Which, const yr::mesh::Piece& Piece) { YRUpload::ShowPiece(Which ? Fixture1 : Fixture0, Piece, Library); }
+
+void AYRPlanDoor::Swing(double Open)
+{
+	Leaf->SetRelativeRotation(FRotator(0.0, Turn * Open, 0.0));
+	LeafCollision->SetSolid(Open < 0.7);
+}
+
 // ---------------------------------------------------------------------------------------- the level
+
+USoundBase* UYRPlanLevel::StrikeSound() const { return Library->Flicker(); }
 
 void UYRPlanLevel::Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAudioComponent* InHum, USoundAttenuation* InRange)
 {
@@ -115,8 +159,6 @@ void UYRPlanLevel::Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAudi
 	Field = yr::plan::LampField(Style.RadiusCm / YRConv::M);
 	Burning.assign(Map->lamps.size(), 0.f);
 	PowerChanged();
-	NextDrip = 8.0;
-	NextKnock = 20.0;
 
 	// one floor for the whole map: nothing here has a hole in it, and it never has to be streamed
 	FActorSpawnParameters P;
@@ -254,6 +296,7 @@ void UYRPlanLevel::Tick(APawn* Pawn, const yr::Camera2D& Cam, float DeltaSeconds
 
 void UYRPlanLevel::UpdateLamps(const yr::Camera2D& Cam)
 {
+	USoundBase* Strike = StrikeSound();
 	for (auto& KV : Chunks)
 	{
 		if (!KV.Value) continue;
@@ -263,9 +306,9 @@ void UYRPlanLevel::UpdateLamps(const yr::Camera2D& Cam)
 			float& Now = Burning[static_cast<size_t>(K)];
 			const float Was = Now, Full = Power[static_cast<size_t>(K)];
 			Now = Full > 0.f ? Full * static_cast<float>(yr::TubeLight(L.key, L.style, Time)) : 0.f;
-			if (Was > 0.02f || Now < 0.05f || Time < NextStrike || !Library->Flicker()) continue;
+			if (Was > 0.02f || Now < 0.05f || Time < NextStrike || !Strike) continue;
 			if (FMath::Square(L.x - Cam.x) + FMath::Square(L.z - Cam.z) > 11.0 * 11.0) continue;
-			UGameplayStatics::PlaySoundAtLocation(this, Library->Flicker(), YRConv::ToUE(L.x, L.z, L.y), 0.35f, FMath::FRandRange(0.9f, 1.15f), 0.f, Range);
+			UGameplayStatics::PlaySoundAtLocation(this, Strike, YRConv::ToUE(L.x, L.z, L.y), 0.35f, FMath::FRandRange(0.9f, 1.15f), 0.f, Range);
 			NextStrike = Time + 0.9; // with several lamps about, not a rattle
 		}
 		KV.Value->ShowLamps(Burning); // tubes are only sent when one changed
@@ -332,7 +375,8 @@ void UYRPlanLevel::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds)
 		const float Full = Power[static_cast<size_t>(S.key)], Flux = Style.Lumens * Full;
 		const FLinearColor Colour = L.warm ? Style.Warm : Style.Cold;
 		Rig->SetShare(K, Burning[static_cast<size_t>(S.key)] / Full);
-		Rig->SetLight(K, true, YRConv::ToUE(L.x, L.z, L.y - 0.03), static_cast<float>(S.radius * YRConv::M), Flux, Colour, static_cast<float>(FMath::RadiansToDegrees(L.turn)));
+		Rig->SetSource(K, LampSize(L));
+		Rig->SetLight(K, true, YRConv::ToUE(L.x, L.z, L.y - Style.DropM), static_cast<float>(S.radius * YRConv::M), Flux, Colour, static_cast<float>(FMath::RadiansToDegrees(L.turn)));
 		// what the floor sends back up: a cone that at no height leaves the leak-free radius (YRLightField.h)
 		const double Rise = Map->HeightAt({L.x, L.z}) - Cfg.BounceHeightCm / YRConv::M;
 		const yr::BounceCone Cone = yr::plan::BounceOf(Field.Get(*Map, static_cast<int32>(S.key)), S.radius, Rise);
@@ -343,27 +387,13 @@ void UYRPlanLevel::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds)
 	if (Hum) Hum->SetVolumeMultiplier(FMath::Clamp(NearLit / 3.f, 0.f, 1.f) * Style.HumVolume);
 }
 
-void UYRPlanLevel::Noises(const yr::Camera2D& Cam)
+void UYRPlanLevel::Somewhere(const yr::Camera2D& Cam, double From, double To, double Height, USoundBase* Sound, float Volume)
 {
-	// somewhere round the player: a drop on the floor, a knock along a pipe under the ceiling
-	const auto Somewhere = [&](double From, double To, double Height, USoundBase* Sound, float Volume)
-	{
-		if (!Sound) return;
-		const double Angle = FMath::FRandRange(0.0, 2.0 * UE_DOUBLE_PI), Away = FMath::FRandRange(From, To);
-		const yr::plan::P2 At{Cam.x + Away * FMath::Cos(Angle), Cam.z + Away * FMath::Sin(Angle)};
-		if (Map->FloorAt(At) < 0) return; // in the solid: this one is left out
-		UGameplayStatics::PlaySoundAtLocation(this, Sound, YRConv::ToUE(At.x, At.z, Height), Volume, FMath::FRandRange(0.85f, 1.15f), 0.f, Range);
-	};
-	if (Time >= NextDrip)
-	{
-		NextDrip = Time + FMath::FRandRange(3.0, 12.0);
-		Somewhere(2.0, 14.0, 0.05, Library->Drip(), FMath::FRandRange(0.35f, 0.7f));
-	}
-	if (Time >= NextKnock)
-	{
-		NextKnock = Time + FMath::FRandRange(15.0, 60.0);
-		Somewhere(6.0, 20.0, 2.2, Library->Knock(), FMath::FRandRange(0.4f, 0.8f));
-	}
+	if (!Sound) return;
+	const double Angle = FMath::FRandRange(0.0, 2.0 * UE_DOUBLE_PI), Away = FMath::FRandRange(From, To);
+	const yr::plan::P2 At{Cam.x + Away * FMath::Cos(Angle), Cam.z + Away * FMath::Sin(Angle)};
+	if (Map->FloorAt(At) < 0) return; // in the solid: this one is left out
+	UGameplayStatics::PlaySoundAtLocation(this, Sound, YRConv::ToUE(At.x, At.z, Height), Volume, FMath::FRandRange(0.85f, 1.15f), 0.f, Range);
 }
 
 FString UYRPlanLevel::DebugText() const

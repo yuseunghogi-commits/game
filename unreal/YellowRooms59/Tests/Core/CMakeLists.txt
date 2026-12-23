@@ -8,6 +8,7 @@
 #   ./build/core/yr_level2_tests # later levels' maps, and Level 2's layout, circuits and way out
 #   ./build/core/yr_level2_mesh_tests # Level 2: meshes and collision
 #   ./build/core/yr_level3_tests # Level 3: the inn's layout, the rule of tidying and the way out
+#   ./build/core/yr_level3_mesh_tests # Level 3: meshes and collision
 cmake_minimum_required(VERSION 3.16)
 project(YRCoreTests CXX)
 set(CMAKE_CXX_STANDARD 17)
@@ -42,9 +43,11 @@ add_executable(yr_level2_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level2MeshTests.
 target_link_libraries(yr_level2_mesh_tests PRIVATE yr_mesh)
 add_executable(yr_level3_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level3Tests.cpp)
 target_link_libraries(yr_level3_tests PRIVATE yr_core)
+add_executable(yr_level3_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level3MeshTests.cpp)
+target_link_libraries(yr_level3_mesh_tests PRIVATE yr_mesh)
 
 foreach(t yr_core yr_mesh yr_core_tests yr_mesh_tests yr_level_tests yr_level1_tests yr_level1_mesh_tests yr_level2_tests yr_level2_mesh_tests
-        yr_level3_tests)
+        yr_level3_tests yr_level3_mesh_tests)
   if(MSVC)
     target_compile_options(${t} PRIVATE /W4 /WX /EHs-c-)
   else()
@@ -55,7 +58,8 @@ endforeach()
 
 # source-art generator (textures and sounds) and its tests
 set(ART ${CMAKE_CURRENT_SOURCE_DIR}/../../Tools/AssetGen)
-add_library(yr_art STATIC ${ART}/YRAssetGen.cpp)
+file(GLOB ART_SRC ${ART}/YRAssetGen*.cpp)
+add_library(yr_art STATIC ${ART_SRC})
 target_include_directories(yr_art PUBLIC ${ART})
 add_executable(yr_assetgen ${ART}/Main.cpp)
 target_link_libraries(yr_assetgen PRIVATE yr_art)

@@ -1,4 +1,4 @@
-#include "YRAssetGen.h"
+#include "YRAssetGenParts.h"
 
 #include <algorithm>
 #include <cmath>
@@ -7,88 +7,8 @@
 
 namespace yrart {
 
-namespace {
+using namespace parts;
 
-constexpr double kPi = 3.14159265358979323846;
-
-double Hash2(int x, int y, uint32_t seed) {
-  uint32_t h = static_cast<uint32_t>(x) * 374761393u + static_cast<uint32_t>(y) * 668265263u + seed * 2246822519u;
-  h = (h ^ (h >> 13)) * 1274126177u;
-  h ^= h >> 16;
-  return h / 4294967296.0;
-}
-
-/** Tileable value noise on an integer period. */
-double TileNoise(double x, double y, int period, uint32_t seed) {
-  const int xi = static_cast<int>(std::floor(x)), yi = static_cast<int>(std::floor(y));
-  const double xf = x - xi, yf = y - yi;
-  const double u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
-  auto M = [&](int n) { return ((n % period) + period) % period; };
-  const double a = Hash2(M(xi), M(yi), seed), b = Hash2(M(xi + 1), M(yi), seed);
-  const double c = Hash2(M(xi), M(yi + 1), seed), d = Hash2(M(xi + 1), M(yi + 1), seed);
-  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
-}
-
-/** Tileable fractal noise; x, y in [0, 1) tile space. */
-double Fbm(double x, double y, int basePeriod, int octaves, uint32_t seed) {
-  double sum = 0, amp = 1, norm = 0;
-  int p = basePeriod;
-  for (int o = 0; o < octaves; ++o) {
-    sum += amp * TileNoise(x * p, y * p, p, seed + static_cast<uint32_t>(o) * 17u);
-    norm += amp;
-    amp *= 0.5;
-    p *= 2;
-  }
-  return sum / norm;
-}
-
-/**
- * Even grain, a texel or two wide, about 0 (deviation 0.11). Fbm this fine shows its lattice as a
- * weave, like cloth; this has none. Tiles.
- */
-double Grain(double u, double v, int size, uint32_t seed) {
-  const int x = static_cast<int>(u * size), y = static_cast<int>(v * size);
-  double sum = 0;
-  for (int j = -1; j <= 1; ++j)
-    for (int i = -1; i <= 1; ++i) sum += (i ? 1 : 2) * (j ? 1 : 2) * Hash2((x + i + size) % size, (y + j + size) % size, seed);
-  return sum / 16 - 0.5;
-}
-
-double Smooth(double a, double b, double x) {
-  const double t = std::min(1.0, std::max(0.0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-}
-
-uint8_t To8(double v) { return static_cast<uint8_t>(std::min(255.0, std::max(0.0, v))); }
-
-Image Make(int w, int h, bool linear, const std::function<void(int, int, double&, double&, double&)>& fn) {
-  Image img;
-  img.w = w; img.h = h; img.channels = 3; img.linear = linear;
-  img.px.resize(static_cast<size_t>(w) * h * 3);
-  for (int y = 0; y < h; ++y)
-    for (int x = 0; x < w; ++x) {
-      double r = 0, g = 0, b = 0;
-      fn(x, y, r, g, b);
-      uint8_t* p = &img.px[(static_cast<size_t>(y) * w + x) * 3];
-      p[0] = To8(r); p[1] = To8(g); p[2] = To8(b);
-    }
-  return img;
-}
-
-void Put32(std::vector<uint8_t>& o, uint32_t v) { o.push_back(v >> 24); o.push_back((v >> 16) & 255); o.push_back((v >> 8) & 255); o.push_back(v & 255); }
-void Put32le(std::vector<uint8_t>& o, uint32_t v) { o.push_back(v & 255); o.push_back((v >> 8) & 255); o.push_back((v >> 16) & 255); o.push_back(v >> 24); }
-void Put16le(std::vector<uint8_t>& o, uint16_t v) { o.push_back(v & 255); o.push_back(v >> 8); }
-uint32_t Get32(const uint8_t* p) { return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | p[3]; }
-
-void Chunk(std::vector<uint8_t>& o, const char* type, const std::vector<uint8_t>& data) {
-  Put32(o, static_cast<uint32_t>(data.size()));
-  std::vector<uint8_t> td(type, type + 4);
-  td.insert(td.end(), data.begin(), data.end());
-  o.insert(o.end(), td.begin(), td.end());
-  Put32(o, Crc32(td.data(), td.size()));
-}
-
-} // namespace
 
 // ------------------------------------------------------------------ textures
 Image Wallpaper() {
@@ -203,23 +123,6 @@ Image Macro() {
 // ------------------------------------------------------------------ textures, Level 1
 namespace {
 
-/** Tileable value noise with its own period each way: long streaks. */
-double Streak(double u, double v, int across, int down, uint32_t seed) {
-  const double x = u * across, y = v * down;
-  const int xi = static_cast<int>(std::floor(x)), yi = static_cast<int>(std::floor(y));
-  const double xf = x - xi, yf = y - yi, a = xf * xf * (3 - 2 * xf), b = yf * yf * (3 - 2 * yf);
-  auto at = [&](int i, int j) { return Hash2(((i % across) + across) % across, ((j % down) + down) % down, seed); };
-  return (at(xi, yi) * (1 - a) + at(xi + 1, yi) * a) * (1 - b) + (at(xi, yi + 1) * (1 - a) + at(xi + 1, yi + 1) * a) * b;
-}
-
-/** Pores and grains, one candidate per cell of an n x n grid: 0 away from them, 1 in their middle. */
-double Specks(double u, double v, int n, double share, double size, uint32_t seed) {
-  const int i = static_cast<int>(u * n), j = static_cast<int>(v * n);
-  if (Hash2(i, j, seed) > share) return 0;
-  const double cx = 0.3 + 0.4 * Hash2(i, j, seed + 1), cy = 0.3 + 0.4 * Hash2(i, j, seed + 2), r = size * (0.5 + 0.5 * Hash2(i, j, seed + 3));
-  return 1 - Smooth(r * 0.6, r, std::hypot(u * n - i - cx, v * n - j - cy));
-}
-
 /** Trowelled concrete, worn matt: the tone of one point of the floor. */
 double FloorTone(double u, double v) {
   const double soft = Fbm(u, v, 4, 6, 51) - 0.5, fine = Grain(u, v, 1024, 52);
@@ -229,7 +132,6 @@ double FloorTone(double u, double v) {
   return k;
 }
 
-using Line = std::vector<std::pair<double, double>>;
 /** The characters as strokes in a unit box (y down), corners cut as on lettering made with tape. */
 std::vector<Line> Character(int c) {
   constexpr double e = 0.30, d = 0.12, H = 0.5;
@@ -264,12 +166,6 @@ std::vector<Line> Character(int c) {
   }
 }
 constexpr int kSolidCell = 25; // all paint: a lamp
-
-double Segment(double px, double py, double ax, double ay, double bx, double by) {
-  const double dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 > 0 ? std::min(1.0, std::max(0.0, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
-  return std::hypot(px - ax - t * dx, py - ay - t * dy);
-}
-double ToSrgb(double x) { return x <= 0.0031308 ? 12.92 * x : 1.055 * std::pow(x, 1 / 2.4) - 0.055; }
 
 /** A crack: a line that wanders across its cell and splits twice. */
 struct Crack {
@@ -696,53 +592,6 @@ Sound Drip() {
   return s;
 }
 
-namespace {
-/** One knock on steel: a click, a few ringing partials and a dull body, added at `at` seconds. */
-void Knock(std::vector<double>& v, int rate, double at, double gain, double pitch, double ring, double body, uint32_t seed) {
-  const double partial[] = {1.0, 1.83, 2.94, 4.31}, share[] = {0.42, 0.30, 0.20, 0.12};
-  uint32_t st = seed * 2654435761u + 12345u;
-  double lp = 0;
-  for (size_t i = static_cast<size_t>(at * rate), j = 0; i < v.size(); ++i, ++j) {
-    const double t = static_cast<double>(j) / rate;
-    if (t > 1.2) break;
-    st = st * 1664525u + 1013904223u;
-    const double w = (st >> 8) / 16777216.0 - 0.5;
-    lp += 0.35 * (w - lp);
-    double x = 1.6 * lp * std::exp(-t * 420);
-    for (int k = 0; k < 4; ++k) x += share[k] * std::sin(2 * kPi * pitch * partial[k] * t + k) * std::exp(-t * (1 + 0.6 * k) / ring);
-    x += body * std::sin(2 * kPi * 92 * t) * std::exp(-t * 26);
-    v[i] += gain * x * std::min(1.0, static_cast<double>(j) / 24);
-  }
-}
-/** The same sounds again out of the hall, duller each time; then to samples, ending on silence. */
-Sound InHall(std::vector<double> v, int rate, double wet, double level) {
-  const std::vector<double> dry = v;
-  const double at[] = {0.079, 0.167, 0.281, 0.43}, gain[] = {0.5, 0.36, 0.22, 0.12};
-  for (int e = 0; e < 4; ++e) {
-    double lp = 0;
-    const size_t off = static_cast<size_t>(at[e] * rate);
-    for (size_t i = off; i < v.size(); ++i) { lp += 0.32 / (1 + e) * (dry[i - off] - lp); v[i] += wet * gain[e] * lp; }
-  }
-  Sound s;
-  s.rate = rate;
-  const size_t n = v.size(), tail = 960;
-  s.samples.resize(n);
-  for (size_t i = 0; i < n; ++i) {
-    const double out = i + tail > n ? static_cast<double>(n - 1 - i) / tail : 1;
-    s.samples[i] = static_cast<int16_t>(std::lround(std::max(-1.0, std::min(1.0, v[i] * out * level)) * 32767));
-  }
-  return s;
-}
-/** A small loudspeaker: a tone with its odd partials, clipped at both ends without a click. */
-void Beep(std::vector<double>& v, int rate, double at, double len, double hz, double loud) {
-  const size_t from = static_cast<size_t>(at * rate), n = static_cast<size_t>(len * rate);
-  for (size_t i = 0; i < n && from + i < v.size(); ++i) {
-    const double t = static_cast<double>(i) / rate, edge = std::min(1.0, std::min(t, len - t) / 0.004), a = 2 * kPi * hz * t;
-    v[from + i] += 0.5 * loud * edge * (std::sin(a) + 0.33 * std::sin(3 * a) + 0.18 * std::sin(5 * a));
-  }
-}
-
-} // namespace
 
 Sound ExitKey() {
   const int rate = Sound().rate;

@@ -186,26 +186,32 @@ yr::plan::Plan   shapes, walls,    BuildPipeChunk(level, chunk)   UYRPlanLevel  
                  lamps, folds        -> render buffers per surface   UYRPipeLevel  Level 2: lamps that come out, iron door, saving
 yr::plan::LampField  what a lamp     -> turned collision boxes    AYRPlanChunk   one 20 m chunk, pooled
                  lights, what is     -> which vertices are whose  AYRIronDoor    leaf, lock and its hum
-                 in view               lamp
-yr::pipes::Level the map of Level 2
+                 in view               lamp                      AYRPlanDoor    a leaf on its hinge and two fixtures
+yr::pipes::Level the map of Level 2                               UYRHotelLevel  Level 3: what is put out of order and right again
+yr::hotel::Level the map of Level 3
 ```
 
 - **The map** (`Plan`) is a list of polygons, each open floor or solid, later ones over earlier ones. `Finish()` works
   out the walls: every place where open floor meets solid or a lower ceiling. Shapes are cut against each other with
   exact ordering, so that floors are covered exactly once at any angle.
 - **Chunks** are 20 m squares; each shape belongs to the one its middle is in. `Plan::Around(q, near, far)` names the
-  chunks within `near` or in sight within `far`: at most ten in Level 2. The game builds one per frame, nearest
+  chunks within `near` or in sight within `far`: at most ten in Levels 2 and 3. The game builds one per frame, nearest
   first, keeps those just left for six seconds, and returns their actors to a pool.
 - **Folded passages** are Level 0's seams again: `Plan::CrossFold` moves the player from the middle of one passage to
   the middle of its partner, which looks the same from there. The partner's surroundings are built as one comes near.
 - **Lights**: the same `AssignLights` rule as elsewhere (an unshadowed light never reaches past a wall), with
   candidates from `plan::LampField`, which measures distances to walls instead of reading a grid. The even fill
   comes from three directional lights instead of two, because a wall may face any way.
+- **Which levels there are** and in what order: `YRPlanKinds()` in `YRPlanLevel.cpp`. Everything else asks that list: the
+  start level, saves, and where a way out leads.
 - **What changes** in Level 2 is only which lamps are out (`pipes::Fuses`). A save holds the seed, those lamps and
   the pose. Lamps are saved by number, so `pipes::Print` is saved too: if a later version lays the map out
   differently, the save starts at the level's beginning instead of darkening the wrong lamps.
-- **Going there**: `UYRWorldSubsystem::EnterPipes` drops the region world and its director and opens the level. The
-  map takes about a second to work out; that happens on a thread of its own from the moment Level 1's door opens.
+- **What changes** in Level 3 is a queue of things out of order (`hotel::Keeper`): the lever, lamps, pictures. The keeper
+  takes the first while it is not in view. Only the chunk of a picture is built again; lamps just lose their current.
+- **Going there**: `UYRWorldSubsystem::EnterPlan` drops the region world and its director and opens the level. The
+  map takes about a second to work out; that happens on a thread of its own from the moment the way out before it opens.
 
-A further level of this kind needs: a builder that fills a `Plan`, a `Build…Chunk` in `Meshing/`, and a subclass of
-`UYRPlanLevel` for what is particular to it.
+A further level of this kind needs: a builder that fills a `Plan` (`YRPlanKit` has the common parts), a `Build…Chunk` in
+`Meshing/` (`YRPlanMeshParts`), a subclass of `UYRPlanLevel` for what is particular to it, and a line in `YRPlanKinds()`.
+`Tests/Core/PlanChecks.h` and `PlanMeshChecks.h` hold the checks every such level has to pass.
