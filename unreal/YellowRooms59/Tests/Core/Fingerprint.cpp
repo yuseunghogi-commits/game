@@ -5,6 +5,7 @@
 #include "Core/YRGenerate.h"
 #include "Core/YRHotel.h"
 #include "Core/YRPipes.h"
+#include "Core/YRMall.h"
 #include "Core/YRSchool.h"
 
 #include <cstdio>
@@ -45,5 +46,6 @@ int main() {
     { yr::pipes::Level l; const bool ok = yr::pipes::Build(l, seed); Sum s; Map(s, l.map); for (const auto& f : l.fittings) s.Add(f.at.x, f.at.z); Say("level2", seed, ok, s); }
     { yr::hotel::Level l; const bool ok = yr::hotel::Build(l, seed); Sum s; Map(s, l.map); for (const auto& p : l.pictures) s.Add(p.at.x, p.w, p.look); for (const auto& p : l.shuts) s.Add(p.at.x, p.number); for (const auto& o : l.openings) s.Add(o.a.x); Say("level3", seed, ok, s); }
     { yr::school::Level l; const bool ok = yr::school::Build(l, seed); Sum s; Map(s, l.map); for (const auto& w : l.windows) s.Add(w.at.x, w.at.z, w.count, w.sun); for (const auto& h : l.hung) s.Add(h.at.x, h.y, h.look); for (const auto& p : l.shuts) s.Add(p.at.x, p.number); for (int e : l.week.ends) s.Add(e); Say("level4", seed, ok, s); }
+    { yr::mall::Level l; const bool ok = yr::mall::Build(l, seed); Sum s; Map(s, l.map); for (const auto& p : l.signs) s.Add(p.at.x, p.at.z, p.name, p.w); for (const auto& p : l.shuts) s.Add(p.at.x, p.w, p.look); for (const auto& p : l.skies) s.Add(p.at.x, p.l, p.turn); for (const auto& p : l.lines) s.Add(p.a.x, p.b.z); s.Add(l.handle[0].x, l.handle[1].z, l.start.x); Say("level5", seed, ok, s); }
   }
 }

@@ -292,6 +292,16 @@ const char* SurfaceName(Surface s) {
     case Surface::Ground: return "Ground";
     case Surface::Chalk: return "Chalk";
     case Surface::WindowGlass: return "WindowGlass";
+    case Surface::Terrazzo: return "Terrazzo";
+    case Surface::Panels: return "Panels";
+    case Surface::Moss: return "Moss";
+    case Surface::Foliage: return "Foliage";
+    case Surface::Goods: return "Goods";
+    case Surface::Display: return "Display";
+    case Surface::SignBox: return "SignBox";
+    case Surface::Inlay: return "Inlay";
+    case Surface::Poster: return "Poster";
+    case Surface::Water: return "Water";
     default: return "?";
   }
 }
@@ -320,6 +330,7 @@ double RepeatMetres(Surface s) {
     case Surface::Louvre: return 0.5;
     case Surface::Books: return 1.2;
     case Surface::Ground: return 2.4;
+    case Surface::Terrazzo: case Surface::Panels: case Surface::Moss: case Surface::Goods: return 1.2;
     default: return 1.0;
   }
 }
@@ -335,6 +346,13 @@ bool Used(Surface s, Layout layout) {
         case Surface::Timber: case Surface::TubeLens: case Surface::Stain: case Surface::Panelling: case Surface::Parquet: case Surface::Wood: case Surface::Plaster:
         case Surface::Cloth: case Surface::Gloss: case Surface::ShadeGlass: case Surface::Plate: return true;
         default: return s >= Surface::FloorTile && s <= Surface::WindowGlass;
+      }
+    case Layout::Mall:
+      switch (s) {
+        case Surface::ConcreteFloor: case Surface::ConcreteCeiling: case Surface::BlockWall: case Surface::Metal: case Surface::Timber: case Surface::TubeLens: case Surface::Stain:
+        case Surface::WovenCarpet: case Surface::Panelling: case Surface::Parquet: case Surface::Wood: case Surface::Plaster: case Surface::Tile: case Surface::Cloth: case Surface::Gloss:
+        case Surface::ShadeGlass: case Surface::FloorTile: case Surface::Louvre: case Surface::Books: case Surface::Ground: case Surface::WindowGlass: return true;
+        default: return s >= Surface::Terrazzo && s <= Surface::Water;
       }
     default: break;
   }

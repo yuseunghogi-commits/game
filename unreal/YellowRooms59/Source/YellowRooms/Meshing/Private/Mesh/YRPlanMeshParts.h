@@ -69,7 +69,7 @@ void Ball(Writer& w, V3 m, double r, int around, int up, double spin = 0);
 
 /** A frame that may lean any way: x along, y up, z out of it. `off` shifts the texture, so that no two pieces show the same part of it. */
 struct Base {
-  V3 o, x{1, 0, 0}, y{0, 1, 0}, z{0, 0, 1};
+  V3 o{0, 0, 0}, x{1, 0, 0}, y{0, 1, 0}, z{0, 0, 1};
   double off = 0;
   V3 At(double a, double b, double c) const { return Add(Add(Add(o, x, a), y, b), z, c); }
   V3 Dir(double a, double b, double c) const { return Add(Add(V3{x.x * a, x.y * a, x.z * a}, y, b), z, c); }
@@ -106,8 +106,9 @@ int FoldAt(const plan::Plan& m, plan::P2 q);
 
 /** What a floor or a ceiling is made of. */
 struct Coat { Surface s; Tint t; float a = 1; };
-/** The floor and the ceiling of what shows of a shape, darker along the walls. `folded`: it is part of a folded passage. */
-void LayFlat(Piece& p, const plan::Plan& m, int shape, bool folded, const Coat& under, const Coat& over);
+/** The floor and the ceiling of what shows of a shape, darker along the walls. `folded`: it is part of a folded passage.
+    `turn`: which way the textures run; `open`: left out of the ceiling. */
+void LayFlat(Piece& p, const plan::Plan& m, int shape, bool folded, const Coat& under, const Coat& over, double turn = 0, const std::vector<plan::Poly>* open = nullptr);
 /** A stain, its middle at `at`, `u` and `v` from there to its right edge and its foot; just off the surface. */
 void Mark(Piece& p, int cell, V3 at, V3 u, V3 v, V3 n, double strength);
 /** A raised panel lying on something upright, its grain running up. */

@@ -32,6 +32,8 @@ public:
 	 * runs along an axis, three where walls stand at any angle.
 	 */
 	void CreateAmbient(float Lux, const FLinearColor& Colour, bool bAnyAngle = false);
+	/** Another strength and colour for it, once created. Cheap when nothing changed. */
+	void SetAmbient(float Lux, const FLinearColor& Colour);
 	/**
 	 * Place the floor-bounce companion of light `K` (an upward spot light at `Where`), or switch it off.
 	 * Half angles in degrees. It casts no shadow: its cone must stay clear of walls (yr::BounceFor).
@@ -55,6 +57,8 @@ private:
 	UPROPERTY() TArray<TObjectPtr<URectLightComponent>> Lights;
 	UPROPERTY() TArray<TObjectPtr<USpotLightComponent>> Bounce;
 	UPROPERTY() TArray<TObjectPtr<UDirectionalLightComponent>> Ambient;
+	TArray<float> AmbientShare; // what each of them gives, for a Lux of 1
+	FLinearColor AmbientColour = FLinearColor::White;
 	int32 ShadowedCount = 0;
 
 	/** Light `K` and its companion at full brightness, and how much of that shows. */

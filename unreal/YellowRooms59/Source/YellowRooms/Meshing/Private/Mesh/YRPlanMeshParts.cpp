@@ -172,7 +172,7 @@ int FoldAt(const plan::Plan& m, P2 q) {
   return -1;
 }
 
-void LayFlat(Piece& p, const plan::Plan& m, int shape, bool folded, const Coat& under, const Coat& over) {
+void LayFlat(Piece& p, const plan::Plan& m, int shape, bool folded, const Coat& under, const Coat& over, double turn, const std::vector<Poly>* open) {
   const plan::Shape& s = m.shapes[static_cast<size_t>(shape)];
   const P2 u = plan::Unit(s.p[1] - s.p[0]), v = plan::Left(u);
   const int fold = folded ? FoldAt(m, s.p[0]) : -1;
@@ -200,13 +200,20 @@ void LayFlat(Piece& p, const plan::Plan& m, int shape, bool folded, const Coat& 
   floor.a = under.a;
   Paint(slab, over.t);
   slab.a = over.a;
-  for (const Poly& q : parts) {
-    for (int e = 0; e < 2; ++e) {
+  std::vector<Poly> above = parts;
+  if (open) for (const Poly& hole : *open) {
+    std::vector<Poly> next;
+    for (const Poly& q : above) for (const Poly& h : plan::Without(q, hole)) if (h.size() > 2 && plan::Area(h) > 1e-6) next.push_back(h);
+    above = std::move(next);
+  }
+  const double tc = std::cos(turn), ts = std::sin(turn);
+  for (int e = 0; e < 2; ++e) {
+    for (const Poly& q : e ? above : parts) {
       Writer& w = e ? slab : floor;
       const V3 n{0, e ? -1.0 : 1.0, 0};
       const double y = e ? s.height : 0;
       const uint32_t base = static_cast<uint32_t>(w.b.Verts());
-      for (P2 c : q) { const P2 t = fold < 0 ? c : plan::ToFold(m.folds[static_cast<size_t>(fold)], c); w.Push({c.x, y, c.z}, n, t.x, t.z, Contact(m.Clear(c, .55))); }
+      for (P2 c : q) { const P2 t = fold >= 0 ? plan::ToFold(m.folds[static_cast<size_t>(fold)], c) : turn == 0 ? c : P2{c.x * tc + c.z * ts, c.z * tc - c.x * ts}; w.Push({c.x, y, c.z}, n, t.x, t.z, Contact(m.Clear(c, .55))); }
       for (uint32_t k = 1; k + 1 < q.size(); ++k) {
         // an outline keeps its inside on the left with z up the page: seen from above that is clockwise in (x, y, z)
         const uint32_t i1 = base + k + (e ? 0 : 1), i2 = base + k + (e ? 1 : 0);
@@ -384,7 +391,8 @@ void Stock::Radiator() {
 }
 void ThingSolid(ChunkBuild& out, const plan::Prop& o, bool round) {
   if (!round) { out.solid.push_back({o.x, o.z, o.turn, o.w / 2, o.d / 2, 0, o.h}); return; }
-  for (int i = 0; i < 4; ++i) out.solid.push_back({o.x, o.z, o.turn + (i + .5) * kPi / 4, o.w * .5 * std::cos(kPi / 8), o.w * .5 * std::sin(kPi / 8), 0, o.h});
+  const int n = o.w > 2 ? 8 : 4; // half as many boxes as corners
+  for (int i = 0; i < n; ++i) out.solid.push_back({o.x, o.z, o.turn + (i + .5) * kPi / n, o.w * .5 * std::cos(kPi / (2 * n)), o.w * .5 * std::sin(kPi / (2 * n)), 0, o.h});
 }
 
 } // namespace parts

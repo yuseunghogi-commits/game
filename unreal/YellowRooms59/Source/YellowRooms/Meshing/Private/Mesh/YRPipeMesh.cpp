@@ -408,7 +408,7 @@ ChunkBuild BuildPipeChunk(const Level& L, int chunk, const pipes::Fuses& fuses) 
     const plan::Shape& s = L.map.shapes[static_cast<size_t>(k)];
     if (s.kind == pipes::Folded || s.kind == pipes::Doorway || s.kind == pipes::WayOut || !r.Chance(s.kind == pipes::Tunnel ? .22 : .8)) continue;
     P2 q{};
-    for (P2 v : s.p) q = q + v * (1.0 / s.p.size());
+    for (P2 v : s.p) q = q + v * (1.0 / static_cast<double>(s.p.size()));
     q = q + (s.p[0] - q) * r.Range(-.4, .4);
     const double size = r.Range(.3, .8);
     if (L.map.TopAt(q) != k || L.map.Clear(q, 1) < size) continue;

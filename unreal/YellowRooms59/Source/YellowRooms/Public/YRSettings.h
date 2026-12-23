@@ -13,7 +13,8 @@ enum class EYRStartLevel : uint8
 	Level1 UMETA(DisplayName = "Level 1"),
 	Level2 UMETA(DisplayName = "Level 2"),
 	Level3 UMETA(DisplayName = "Level 3"),
-	Level4 UMETA(DisplayName = "Level 4")
+	Level4 UMETA(DisplayName = "Level 4"),
+	Level5 UMETA(DisplayName = "Level 5")
 };
 
 /** How the lamps of one of the later levels light it. What each value does is told at Level 2's. */
@@ -125,6 +126,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 3)") FYRPlanLighting InnLight = FYRPlanLighting(4000.f, 80.f, 0.4f);
 	/** Level 4: globes in the corridors, and every window a lamp of its own: the sun and the sky come in by it (set in the offline preview). */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 4)") FYRPlanLighting SchoolLight = FYRPlanLighting(4000.f, 80.f, 0.4f);
+	/** Level 5: panels in the ceiling, and in its last age the sky through the torn roof (set in the offline preview). */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 5)") FYRPlanLighting MallLight = FYRPlanLighting(6500.f, 80.f, 0.4f, 800.f);
 
 	/** Eye height above the floor, standing and crouched (cm). Next Play. */
 	UPROPERTY(Config, EditAnywhere, Category = "Player", meta = (ClampMin = "110", ClampMax = "175")) float EyeHeightCm = 145.f;

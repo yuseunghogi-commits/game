@@ -247,20 +247,6 @@ Image WindowHaze() {
 }
 
 // ------------------------------------------------------------------ sounds
-namespace {
-struct Whiten { uint32_t st; double operator()() { st = st * 1664525u + 1013904223u; return (st >> 8) / 16777216.0 - .5; } };
-/** The same again and again out of a large, far room, round the end of the loop. */
-void Far(std::vector<double>& v, int rate, double soft, double wet) {
-  const size_t n = v.size();
-  std::vector<double> dry = v;
-  double lp = 0;
-  for (int pass = 0; pass < 2; ++pass) for (size_t i = 0; i < n; ++i) { lp += soft * (dry[i] - lp); if (pass) v[i] = lp; }
-  dry = v;
-  const double at[] = {.061, .113, .187, .271, .389, .523, .701}, gain[] = {.60, .52, .44, .36, .28, .20, .14};
-  for (int e = 0; e < 7; ++e) { const size_t off = static_cast<size_t>(at[e] * rate); for (size_t i = 0; i < n; ++i) v[i] += wet * gain[e] * dry[(i + n - off) % n]; }
-}
-double Peak(const std::vector<double>& v) { double m = 1e-9; for (double x : v) m = std::max(m, std::abs(x)); return m; }
-} // namespace
 
 Sound SchoolLoop() {
   // corridors in the late afternoon: air, a pane that trembles now and then

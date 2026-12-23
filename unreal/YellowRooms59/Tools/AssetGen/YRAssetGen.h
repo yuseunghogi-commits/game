@@ -52,6 +52,11 @@ constexpr double kFloorTileRepeat = 0.8; // four by four
 constexpr double kLouvreRepeat = 0.5;   // ten slats
 constexpr double kBooksRepeat = 1.2;    // four rows
 constexpr double kGroundRepeat = 2.4;
+constexpr double kTerrazzoRepeat = 1.2;  // two by two squares
+constexpr double kPanelsRepeat = 1.2;    // two by two panels of the ceiling
+constexpr double kMossRepeat = 1.2;
+constexpr double kGoodsRepeat = 1.2;     // four rows
+constexpr double kWaterRepeat = 1.0;
 constexpr double kWetRepeat = 25.0;     // used by the material (yr_setup.py), not the mesher
 
 Image Wallpaper();   // 1024 px per kWallpaperRepeat
@@ -98,6 +103,19 @@ Image Ground();          // 1024 px per kGroundRepeat: trodden earth, stones, le
 Image ChalkSheet();      // 1024 px, linear: 4 x 4 drawings (yr::mesh::kChalkDay and the others); R = how much chalk
 Image WindowHaze();      // 256 px, one pane
 
+// Level 5 (original too): a shopping centre in four ages
+Image Terrazzo();        // 1024 px per kTerrazzoRepeat: pale, takes the colour it is given
+Image Panels();          // 1024 px per kPanelsRepeat: a hung ceiling with its grid
+Image Moss();            // 1024 px per kMossRepeat, with a fourth channel: where it grows first
+Image Foliage();         // 2048 x 1024 px, with a fourth channel (cover): 4 x 2 plants (yr::mesh::kLeafFrond and the others)
+Image Goods();           // 1024 px per kGoodsRepeat: what stands on shelves, four rows of 0.3 m
+Image Displays();        // 2048 x 1024 px: 4 x 2, six shop windows, a vending machine's, a booth's
+Image SignBoxes();       // 1024 px: 2 x 12 names of shops
+Image Inlays();          // 1024 x 512 px, linear: 4 x 2 figures in the floor (yr::mesh::kInlayLeaf and the others); R = how much metal
+Image Posters();         // 1024 x 1020 px: 4 x 3
+Image Water();           // 512 px per kWaterRepeat
+const char* ShopName(int k); // what the k-th sign says
+
 Sound HumLoop();     // 4 s seamless loop: ballast hum and tube buzz
 Sound FlickerBuzz(); // short one-shot: a tube stuttering
 Sound GarageLoop();  // 8 s seamless loop: far-off ventilation in a large hall
@@ -125,6 +143,15 @@ Sound SchoolBell();     // one-shot: lessons are over
 Sound SchoolStrike();   // one-shot: one dull stroke of the clock
 Sound SchoolWheel();    // one-shot: a hand wheel turned once
 Sound SchoolDoors();    // one-shot: the two shutters of the way out
+
+Sound MallMusic();   // 41.7 s seamless loop: what comes from the loudspeakers, written for this game; the game plays it slower with every age
+Sound MallLoop();    // 8 s seamless loop: air from many grilles
+Sound MallRuin();    // 16 s seamless loop: wind through torn roofs, water, two birds
+Sound MallTurn();    // one-shot: the light goes and comes back, a year or thirty later
+Sound MallHandle();  // one-shot: a handle turned, and what runs from it through the walls
+Sound MallStuck();   // one-shot: the same handle when rust holds it
+Sound MallBolt();    // one-shot: a long bolt drawn out of the floor
+Sound MallGate();    // one-shot: the two leaves of the gate
 
 std::vector<uint8_t> EncodePng(const Image& img);
 std::vector<uint8_t> EncodeWav(const Sound& s);

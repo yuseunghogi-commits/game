@@ -30,6 +30,8 @@
 | Level 3: streaming, lights, lamps, pictures, lever, bolt and door, music, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 4: map, clock and way out, meshes, collision, textures, sounds, the sum that puts the sun on the walls | **verified here** (see "Level 4" below); not seen yet |
 | Level 4: streaming, windows as lamps, sunlit materials, clock, shutters, organ and children, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
+| Level 5: map, ages and way out, meshes of all four ages, collision, textures, sounds, music | **verified here** (see "Level 5" below); not seen yet |
+| Level 5: streaming, growing older and younger, bars, handles, escalator gate, music, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Way from Level 0 to Level 1 | not made (put off by the user) |
 | Save/load, sound playback, unlit section, automation tests | not seen yet |
 | Performance on an integrated GPU | **too slow**: see "GPU cost" below |
@@ -41,20 +43,22 @@ See `Docs/test-results.log`.
 | Suite | Tests | Checks | Failures |
 |---|---|---|---|
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
-| `yr_mesh_tests` (Level 0) | 15 | 20,905 | 0 |
+| `yr_mesh_tests` (Level 0) | 15 | 23,465 | 0 |
 | `yr_level_tests` (Level 0) | 8 | 455 | 0 |
 | `yr_level1_tests` (Level 1) | 12 | 80,549 | 0 |
-| `yr_level1_mesh_tests` (Level 1) | 20 | 97,282 | 0 |
+| `yr_level1_mesh_tests` (Level 1) | 20 | 114,562 | 0 |
 | `yr_level2_tests` (Level 2) | 13 | 126,394 | 0 |
-| `yr_level2_mesh_tests` (Level 2) | 9 | 77,354 | 0 |
+| `yr_level2_mesh_tests` (Level 2) | 9 | 91,134 | 0 |
 | `yr_level3_tests` (Level 3) | 17 | 175,637 | 0 |
-| `yr_level3_mesh_tests` (Level 3) | 13 | 12,607 | 0 |
+| `yr_level3_mesh_tests` (Level 3) | 13 | 12,687 | 0 |
 | `yr_level4_tests` (Level 4) | 19 | 488,335 | 0 |
-| `yr_level4_mesh_tests` (Level 4) | 15 | 3,965 | 0 |
-| `yr_asset_tests` | 13 | 942 | 0 |
+| `yr_level4_mesh_tests` (Level 4) | 15 | 4,025 | 0 |
+| `yr_level5_tests` (Level 5) | 21 | 189,223 | 0 |
+| `yr_level5_mesh_tests` (Level 5) | 13 | 3,400,463 | 0 |
+| `yr_asset_tests` | 14 | 1,859 | 0 |
 
 - All suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
-- The mesher and generator are also clean under `-Wconversion -Wfloat-conversion`.
+- The mesher is also clean under `-Wconversion -Wfloat-conversion`; the generator has a few warnings there (sizes turned into fractions, bytes cut from larger numbers), all meant.
 - The mesher, asset and level suites of Levels 0 and 1 pass under AddressSanitizer + UndefinedBehaviorSanitizer (g++).
 - **Mesher facts checked over all 64 regions** (several seeds where noted):
   - every triangle faces along its normal, in the core frame and after `EngineFrame`;
@@ -447,7 +451,7 @@ A school is a common kind of place in the genre; this one's name, plan, look, tu
   how many lessons that day has. A row of eight clocks in each staff room shows when each lesson ends.
 - A wrong time: the clock strikes once for each lesson that is over by then. The right time: a bell, and the shutters open.
 - Afterwards every clock in the building shows the new time. A save keeps it.
-- The shutters lead on: for now back to Level 0.
+- The shutters lead on to Level 5.
 
 ### Shapes and collision: tested here
 
@@ -467,6 +471,43 @@ First to look at: the `Custom` nodes that `yr_setup.py` makes (if one fails, the
 turn to the grey default material), the height taken from the world position, the masked chalk, lights that shine sideways from
 the windows, and the time it takes to rebuild the clock while its hands turn. `yr_setup.run()` has to be run once more after
 building. In-engine test: `YellowRooms.School.Door`. Pictures: `Docs/preview/level4-views.jpg` (the small path tracer, not Unreal).
+
+## Level 5
+
+Tansy Cross: a shopping centre at night that is four ages old, one at a time: new, worn, left behind, in ruins.
+A deserted shopping centre is a common kind of place in the genre; this one's name, plan, look, shop names, tune, ages and way
+out were made for this game.
+
+### The map: tested here
+
+- 520 x 340 m with about 147,000 m2 of floor: some 3,730 rooms (1,690 shops, 1,700 stores, 310 odd ones), supermarkets, food
+  halls, cinema lobbies, small patios, and narrow staff corridors behind the shops.
+- 5,535 doorways, 3,300 shop signs, 1,106 shut rollers, 968 shop windows, 955 windows in the ceiling, 6,018 lamps, about 18,200 things.
+- Every doorway can be passed, and 99.5 % of the floor a person fits on can be walked to, with and without the folded passages.
+- At most 35 lamps are wanted at once in the first ages (budget 40, 24 of them with shadows); in 3 of 300 places a view wants more than there are.
+
+### The way out (this gives the answer away)
+
+- In the middle is the Well, a court with a dead escalator, and a way leads all round it. Once round it, the way the brass leaves
+  in the floor grow (acorn, sapling, tree, stump), makes everything one age older; once round the other way, one age younger.
+- The grille before the Well falls away only in the last age.
+- The gate at the escalator hangs on two bolts, drawn by two handles far behind the shops (205 and 197 m on foot; painted lines
+  on the floor lead there). One handle's room is shut off once the place is no longer new, the other's is boarded up while it
+  is new. In the later ages both handles are rusted fast. What has been drawn stays drawn.
+- A save keeps the age and the bolts. The gate leads on: for now back to Level 0.
+
+### Shapes and collision: tested here, for each age
+
+- 4.6 to 5.2 million triangles over the whole map, at most 45,570 in one chunk, at most 454 collision boxes in one.
+- A chunk takes 2.5 to 5 ms to build at the median and 19 ms at most (this container's CPU). When the age changes, one chunk is
+  built again per frame while the light is low.
+
+### The game layer: not compiled
+
+First to look at: the cut-out moss and leaves (`M_YRMoss`, `M_YRLeaf`), the shop signs' glow (`M_YRLit`), the change of age (the
+light dips for about a second and a half), whether the fill light's colour follows the age, and the music, which slows as the
+place gets older. `yr_setup.run()` has to be run once more after building. In-engine test: `YellowRooms.Mall.Gate`. Pictures:
+`Docs/preview/level5-views.jpg` (the small path tracer, not Unreal). In them the undersides of some leaves are nearly black.
 
 ## GPU cost (integrated GPU laptop)
 
@@ -583,7 +624,7 @@ the look.
 
 ## Not in this milestone
 
-- The way from Level 0 to Level 1; levels after Level 4.
+- The way from Level 0 to Level 1; levels after Level 5.
 - Levels 0 and 1 at the size of the later ones (500 x 500 m).
 - Menus.
 - Packaging.

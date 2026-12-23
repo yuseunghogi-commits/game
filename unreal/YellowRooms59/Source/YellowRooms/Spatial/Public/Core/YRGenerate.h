@@ -78,6 +78,7 @@ enum class Layout : uint8_t {
   Pipes,      // Level 2: not a World but a Plan (YRPipes); named here for what it is made of
   Inn,        // Level 3: the same, an inn (YRHotel)
   School,     // Level 4: the same, a school (YRSchool)
+  Mall,       // Level 5: the same, a shopping centre (YRMall)
 };
 
 /**

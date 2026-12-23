@@ -13,6 +13,7 @@
 #include "YRConvert.h"
 #include "YRHotelLevel.h"
 #include "YRLightRig.h"
+#include "YRMallLevel.h"
 #include "YRMaterialLibrary.h"
 #include "YRPipeLevel.h"
 #include "YRSchoolLevel.h"
@@ -41,6 +42,7 @@ const TArray<FYRPlanKind>& YRPlanKinds()
 		{TEXT("level2"), TEXT("Level 2"), yr::Layout::Pipes, &UYRPipeLevel::StaticClass, &UYRPipeLevel::LayOut},
 		{TEXT("level3"), TEXT("Level 3"), yr::Layout::Inn, &UYRHotelLevel::StaticClass, &UYRHotelLevel::LayOut},
 		{TEXT("level4"), TEXT("Level 4"), yr::Layout::School, &UYRSchoolLevel::StaticClass, &UYRSchoolLevel::LayOut},
+		{TEXT("level5"), TEXT("Level 5"), yr::Layout::Mall, &UYRMallLevel::StaticClass, &UYRMallLevel::LayOut},
 	};
 	return Kinds;
 }
@@ -150,6 +152,12 @@ void AYRPlanDoor::Swing(double Open)
 
 // ---------------------------------------------------------------------------------------- the level
 
+float UYRPlanLevel::LampNow(int32 Lamp) const
+{
+	const yr::plan::Lamp& L = Map->lamps[static_cast<size_t>(Lamp)];
+	return static_cast<float>(yr::TubeLight(L.key, L.style, Time));
+}
+
 USoundBase* UYRPlanLevel::StrikeSound() const { return Library->Flicker(); }
 
 void UYRPlanLevel::Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAudioComponent* InHum, USoundAttenuation* InRange)
@@ -212,10 +220,7 @@ void UYRPlanLevel::Rebuild(int32 Chunk)
 #endif
 	A->Show(BuildChunk(Chunk), Library);
 	for (int K : Map->chunks[static_cast<size_t>(Chunk)].lamps)
-	{
-		const yr::plan::Lamp& L = Map->lamps[static_cast<size_t>(K)];
-		Burning[static_cast<size_t>(K)] = Power[static_cast<size_t>(K)] * static_cast<float>(yr::TubeLight(L.key, L.style, Time));
-	}
+		Burning[static_cast<size_t>(K)] = Power[static_cast<size_t>(K)] * LampNow(K);
 	A->ShowLamps(Burning);
 	++Builds;
 	LastBuildMs = static_cast<float>(Ms(T0));
@@ -307,7 +312,7 @@ void UYRPlanLevel::UpdateLamps(const yr::Camera2D& Cam)
 			const yr::plan::Lamp& L = Map->lamps[static_cast<size_t>(K)];
 			float& Now = Burning[static_cast<size_t>(K)];
 			const float Was = Now, Full = Power[static_cast<size_t>(K)];
-			Now = Full > 0.f ? Full * static_cast<float>(yr::TubeLight(L.key, L.style, Time)) : 0.f;
+			Now = Full > 0.f ? Full * LampNow(K) : 0.f;
 			if (Was > 0.02f || Now < 0.05f || Time < NextStrike || !Strike) continue;
 			if (FMath::Square(L.x - Cam.x) + FMath::Square(L.z - Cam.z) > 11.0 * 11.0) continue;
 			UGameplayStatics::PlaySoundAtLocation(this, Strike, YRConv::ToUE(L.x, L.z, L.y), 0.35f, FMath::FRandRange(0.9f, 1.15f), 0.f, Range);

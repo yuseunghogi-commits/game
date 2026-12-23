@@ -169,8 +169,8 @@ inline void BuffersAndSurfaces(const Built& all, yr::Layout layout, const std::v
   for (Surface s : needed) CHECK(used.count(static_cast<int>(s)), "nothing is made of %s", yr::mesh::SurfaceName(s));
 }
 
-/** Floor under every open spot, a ceiling over it, and every wall covered from its foot to its top, once. `open`: m2 of a wall that are windows. */
-inline void Closed(const Built& all, const std::function<double(int)>& open = nullptr) {
+/** Floor under every open spot, a ceiling over it, and every wall covered from its foot to its top, once. `open`: m2 of a wall that are windows; `overhead`: m2 of ceiling that are open. */
+inline void Closed(const Built& all, const std::function<double(int)>& open = nullptr, double overhead = 0) {
   const Plan& m = *all.map;
   double floor = 0, roof = 0, want = 0;
   for (size_t k = 0; k < m.shapes.size(); ++k) if (!m.shapes[k].solid) for (const Poly& p : m.Showing(static_cast<int>(k))) want += yr::plan::Area(p);
@@ -220,12 +220,12 @@ inline void Closed(const Built& all, const std::function<double(int)>& open = nu
       if (std::abs(got - whole) > .004 + whole * .002) { if (gaps++ < 6) std::printf("      wall at %.2f %.2f to %.2f %.2f, %.2f to %.2f: %.3f m2 of %.3f\n", w.a.x, w.a.z, w.b.x, w.b.z, w.y0, w.y1, got, whole); missing += whole - got; }
     }
   }
-  CHECK(std::abs(floor - want) < want * 2e-5 + 1 && std::abs(roof - want) < want * 2e-5 + 1, "%.1f m2 of floor and %.1f of ceiling for %.1f", floor, roof, want);
+  CHECK(std::abs(floor - want) < want * 2e-5 + 1 && std::abs(roof + overhead - want) < want * 2e-5 + 1, "%.1f m2 of floor and %.1f of ceiling for %.1f", floor, roof + overhead, want);
   CHECK(gaps == 0, "%d walls are not covered once, %.2f m2 missing", gaps, missing);
 }
 
 /** Whoever walks stops where the wall is seen, not before and not behind it. */
-inline void CollisionWhereTheWallsAre(const Built& all) {
+inline void CollisionWhereTheWallsAre(const Built& all, const std::function<bool(P2)>& stands = nullptr) { // `stands`: something is built there
   const Plan& m = *all.map;
   const Solids solid(all);
   const Things things(m);
@@ -235,7 +235,7 @@ inline void CollisionWhereTheWallsAre(const Built& all) {
     const P2 q{r.Range(1, m.w - 1), r.Range(1, m.d - 1)};
     if (m.FloorAt(q) < 0 || m.Clear(q, .1) < .06) continue;
     ++tried;
-    if (things.At(q, .05)) continue;
+    if (things.At(q, .05) || (stands && stands(q))) continue;
     inside += solid.Has(q.x, 1, q.z);
     const double a = r.Range(0, 2 * kPi);
     const P2 d{std::cos(a), std::sin(a)};

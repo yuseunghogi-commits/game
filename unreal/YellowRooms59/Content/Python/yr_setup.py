@@ -15,6 +15,7 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Audio/S_YRPipeLoop, S_YRMagnetLoop, S_YRPipeKnock, S_YRTubeTurn, S_YRIronDoor   Level 2
     Audio/S_YRInn*         Level 3: the waltz, the house at night, and what is put right in it
     Audio/S_YRSchool*      Level 4: its corridors, far-off children, a reed organ, the clock, the bell, the shutters
+    Audio/S_YRMall*        Level 5: the music, the air, the ruin, the turn of an age, the handles, the bolts, the gate
     Materials/M_YRSurface  master: BaseTex * Tint * vertex colour * macro variation (UV1)
     Materials/M_YRLens     master: lens texture, emissive scaled by vertex colour red and
                            per-instance custom data 0 (brightness, driven at runtime)
@@ -29,6 +30,9 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
                            the windows drawn by the surface itself (UV2, UV3; the sun is set at runtime)
     Materials/M_YRChalk, M_YRChalkSun  masters, Level 4: strokes of chalk and crayon, cut out
     Materials/M_YRPane     master, Level 4: a window's glass, or the sky over a yard
+    Materials/M_YRMoss     master, Level 5: moss, cut out where the texture's fourth channel and vertex alpha say it has grown
+    Materials/M_YRLeaf     master, Level 5: cut-out plants
+    Materials/M_YRLit      master, Level 5: signs and shop windows; vertex alpha is how brightly they are lit from inside
     Materials/MI_YR<Surface>Sun  their instances, one per yr::mesh::Sunlit surface
     Materials/MI_YR<Surface> one instance per yr::mesh::Surface (names must match the C++)
 
@@ -86,7 +90,10 @@ def import_textures():
                        ("T_YRParquet", True), ("T_YRPlaster", True), ("T_YRTile", True), ("T_YRCloth", True), ("T_YRPictures", True),
                        # Level 4
                        ("T_YRFloorTile", True), ("T_YRLouvre", True), ("T_YRBooks", True), ("T_YRGround", True),
-                       ("T_YRChalk", False), ("T_YRWindowHaze", True)):
+                       ("T_YRChalk", False), ("T_YRWindowHaze", True),
+                       # Level 5
+                       ("T_YRTerrazzo", True), ("T_YRPanels", True), ("T_YRMoss", True), ("T_YRFoliage", True), ("T_YRGoods", True),
+                       ("T_YRDisplays", True), ("T_YRSigns", True), ("T_YRInlays", False), ("T_YRPosters", True), ("T_YRWater", True)):
         t = import_file(name + ".png", ROOT + "/Textures")
         t.set_editor_property("srgb", srgb)
         t.set_editor_property("compression_settings",
@@ -101,14 +108,16 @@ def import_textures():
 def import_sounds():
     for name in ("S_YRHumLoop.wav", "S_YRGarageLoop.wav", "S_YRPipeLoop.wav", "S_YRMagnetLoop.wav",
                  "S_YRInnLoop.wav", "S_YRInnWaltz.wav",
-                 "S_YRSchoolLoop.wav", "S_YRSchoolChildren.wav", "S_YRSchoolOrgan.wav"):
+                 "S_YRSchoolLoop.wav", "S_YRSchoolChildren.wav", "S_YRSchoolOrgan.wav",
+                 "S_YRMallMusic.wav", "S_YRMallLoop.wav", "S_YRMallRuin.wav"):
         loop = import_file(name, ROOT + "/Audio")
         loop.set_editor_property("looping", True)
         EAL.save_loaded_asset(loop)
     for name in ("S_YRFlicker.wav", "S_YRDrip.wav", "S_YRExitKey.wav", "S_YRExitDenied.wav", "S_YRExitOpen.wav",
                  "S_YRPipeKnock.wav", "S_YRTubeTurn.wav", "S_YRIronDoor.wav",
                  "S_YRInnTidy.wav", "S_YRInnSwitch.wav", "S_YRInnLever.wav", "S_YRInnBolt.wav",
-                 "S_YRSchoolBell.wav", "S_YRSchoolStrike.wav", "S_YRSchoolWheel.wav", "S_YRSchoolDoors.wav"):
+                 "S_YRSchoolBell.wav", "S_YRSchoolStrike.wav", "S_YRSchoolWheel.wav", "S_YRSchoolDoors.wav",
+                 "S_YRMallTurn.wav", "S_YRMallHandle.wav", "S_YRMallStuck.wav", "S_YRMallBolt.wav", "S_YRMallGate.wav"):
         import_file(name, ROOT + "/Audio")
 
 
@@ -497,6 +506,48 @@ def build_glow_master(marks):
     return mat
 
 
+def build_cutout_master(name, picture, macro, grows):
+    """Plants, cut out by the picture's fourth channel. `grows`: moss, which vertex alpha lets come through from its cushions outwards."""
+    MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract
+    mat = new_material(name)
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    mat.set_editor_property("opacity_mask_clip_value", 0.3333)
+    base = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -900, -100, parameter_name="BaseTex", texture=picture)
+    vcol = expr(mat, unreal.MaterialExpressionVertexColor, -900, 150)
+    mac = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -900, 350, parameter_name="MacroTex", texture=macro,
+               sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    link(macro_uv(mat, -1150, 350), "", mac, "UVs")
+    drift = math2(mat, ADD, -450, 350, math2(mat, MUL, -600, 350, math2(mat, SUB, -750, 350, mac, 0.5, "R"), scalar(mat, -750, 500, "MacroAmount", 0.4)), 1.0)
+    MEL.connect_material_property(math2(mat, MUL, -200, 0, math2(mat, MUL, -450, 0, base, vcol, "RGB"), drift), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    if grows:
+        MEL.connect_material_property(math2(mat, ADD, -200, 200, math2(mat, MUL, -450, 200, base, 0.5, "A"), math2(mat, SUB, -450, 250, vcol, 0.5, "A")),
+                                      "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    else:
+        MEL.connect_material_property(base, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+    MEL.connect_material_property(scalar(mat, -200, 450, "Roughness", 0.9), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(scalar(mat, -200, 550, "Specular", 0.2), "", unreal.MaterialProperty.MP_SPECULAR)
+    MEL.recompile_material(mat)
+    EAL.save_loaded_asset(mat)
+    return mat
+
+
+def build_lit_master(picture):
+    """A picture that may be lit from behind: vertex alpha times Luminance, on top of the light that falls on it."""
+    MUL = unreal.MaterialExpressionMultiply
+    mat = new_material("M_YRLit")
+    tex = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -800, -100, parameter_name="BaseTex", texture=picture)
+    vcol = expr(mat, unreal.MaterialExpressionVertexColor, -800, 150)
+    colour = math2(mat, MUL, -450, 0, tex, vcol, "RGB")
+    MEL.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    lit = math2(mat, MUL, -450, 250, scalar(mat, -650, 300, "Luminance", 200.0), vcol, "", "A")
+    MEL.connect_material_property(math2(mat, MUL, -200, 150, colour, lit), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    MEL.connect_material_property(scalar(mat, -200, 350, "Roughness", 0.2), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(scalar(mat, -200, 450, "Specular", 0.5), "", unreal.MaterialProperty.MP_SPECULAR)
+    MEL.recompile_material(mat)
+    EAL.save_loaded_asset(mat)
+    return mat
+
+
 def instance(name, parent, textures=None, scalars=None, vectors=None):
     path = ROOT + "/Materials/" + name
     mi = EAL.load_asset(path) if EAL.does_asset_exist(path) else TOOLS.create_asset(
@@ -581,12 +632,24 @@ def run():
             instance("MI_YR" + name, surface, sheet, {"Roughness": rough, "Specular": spec, "MacroAmount": macro})
     instance("MI_YRGlossSun", sunlit, {"BaseTex": white}, {"Roughness": 0.34, "Specular": 0.5, "MacroAmount": 0.05})
     sunmark = build_mark_master(tex["T_YRColumnMarks"], tex["T_YRConcreteWall"], tex["T_YRMacro"], sun=True)
-    instance("MI_YRChalk", build_chalk_master(tex["T_YRChalk"]))
+    chalk = build_chalk_master(tex["T_YRChalk"])
+    instance("MI_YRChalk", chalk)
     instance("MI_YRChalkSun", build_chalk_master(tex["T_YRChalk"], sun=True))
     instance("MI_YRPlateSun", sunmark, None, {"FlakeLine": -10.0, "Roughness": 0.4}, {"LetterColour": (0.03, 0.025, 0.02, 1)})
     pane = build_pane_master(tex["T_YRWindowHaze"])
-    instance("MI_YRWindowGlass", pane)
+    instance("MI_YRWindowGlass", pane, None, None, {"SkyLight": (260.0, 285.0, 275.0, 1)})  # Level 5: an overcast morning over its torn roof
     instance("MI_YRWindowGlassSun", pane)
+    # Level 5: the same in four ages, which are in the mesh and its colours
+    for name, base, rough, spec, macro in (("Terrazzo", "T_YRTerrazzo", 0.26, 0.45, 0.10), ("Panels", "T_YRPanels", 0.94, 0.30, 0.08),
+                                           ("Goods", "T_YRGoods", 0.55, 0.40, 0.06), ("Poster", "T_YRPosters", 0.42, 0.40, 0.05),
+                                           ("Water", "T_YRWater", 0.05, 0.55, 0.0)):
+        instance("MI_YR" + name, surface, {"BaseTex": tex[base]}, {"Roughness": rough, "Specular": spec, "MacroAmount": macro})
+    instance("MI_YRMoss", build_cutout_master("M_YRMoss", tex["T_YRMoss"], tex["T_YRMacro"], True))
+    instance("MI_YRFoliage", build_cutout_master("M_YRLeaf", tex["T_YRFoliage"], tex["T_YRMacro"], False), None, {"MacroAmount": 0.2, "Roughness": 0.6, "Specular": 0.3})
+    lit = build_lit_master(tex["T_YRSigns"])
+    instance("MI_YRSignBox", lit, {"BaseTex": tex["T_YRSigns"]}, {"Luminance": 260.0, "Roughness": 0.34})
+    instance("MI_YRDisplay", lit, {"BaseTex": tex["T_YRDisplays"]}, {"Luminance": 190.0, "Roughness": 0.12})
+    instance("MI_YRInlay", chalk, {"MarkTex": tex["T_YRInlays"]}, {"Roughness": 0.3, "Specular": 0.6})
     log("done: textures, sounds and materials under " + ROOT)
 
 

@@ -5,7 +5,7 @@
 //   yr::plan::LampField, yr::AssignLights -----------> AYRLightRig (the lamps that matter)
 //
 // What is particular to one level (its shapes, its way out, what can be changed in it) is in a
-// class of its own: UYRPipeLevel, UYRHotelLevel, UYRSchoolLevel. YRPlanKinds() lists them in the order they are played.
+// class of its own: UYRPipeLevel, UYRHotelLevel, UYRSchoolLevel, UYRMallLevel. YRPlanKinds() lists them in the order they are played.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -159,6 +159,8 @@ public:
 protected:
 	/** What a lamp gives when it burns, 0 to 1; 0 for one without current. */
 	virtual float LampPower(int32 Lamp) const { return 1.f; }
+	/** The share of that it gives at this moment. */
+	virtual float LampNow(int32 Lamp) const;
 	/** How large it is (cm, along its length and across). */
 	virtual FVector2D LampSize(int32 Lamp) const { return Style.SourceCm; }
 	/** The colour of its light. */
@@ -174,6 +176,8 @@ protected:
 	void Rebuild(int32 Chunk);
 	/** The same, unless it is not up at the moment anyway. */
 	void RebuildIfUp(int32 Chunk) { if (Chunks.Contains(Chunk)) Rebuild(Chunk); }
+	/** Every chunk that is up. */
+	TArray<int32> ChunksUp() const { TArray<int32> Up; Chunks.GetKeys(Up); return Up; }
 
 	FYRMapPtr Held;
 	const yr::plan::Plan* Map = nullptr; // Held's

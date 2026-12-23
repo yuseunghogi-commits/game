@@ -59,6 +59,16 @@ namespace
 		case Surface::Ground: return FLinearColor(0.14f, 0.11f, 0.075f);
 		case Surface::Chalk: return FLinearColor(0.05f, 0.065f, 0.055f);
 		case Surface::WindowGlass: return FLinearColor(1.f, 0.72f, 0.48f);
+		case Surface::Terrazzo: return FLinearColor(0.60f, 0.56f, 0.49f);
+		case Surface::Panels: return FLinearColor(0.68f, 0.67f, 0.62f);
+		case Surface::Moss: return FLinearColor(0.09f, 0.14f, 0.045f);
+		case Surface::Foliage: return FLinearColor(0.07f, 0.13f, 0.04f);
+		case Surface::Goods: return FLinearColor(0.35f, 0.27f, 0.20f);
+		case Surface::Display: return FLinearColor(0.32f, 0.29f, 0.24f);
+		case Surface::SignBox: return FLinearColor(0.62f, 0.56f, 0.44f);
+		case Surface::Inlay: return FLinearColor(0.22f, 0.15f, 0.08f);
+		case Surface::Poster: return FLinearColor(0.35f, 0.32f, 0.28f);
+		case Surface::Water: return FLinearColor(0.03f, 0.05f, 0.045f);
 		default: return FLinearColor::Gray;
 		}
 	}
@@ -86,7 +96,8 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 		if (!M)
 		{
 			bComplete = false;
-			if (S == yr::mesh::Surface::Stain) continue; // it only darkens what is behind it: no opaque stand-in
+			// these only darken, or are cut out of, what is behind them: no opaque stand-in
+			if (S == yr::mesh::Surface::Stain || S == yr::mesh::Surface::Moss || S == yr::mesh::Surface::Foliage || S == yr::mesh::Surface::Inlay) continue;
 			if (!Basic) Basic = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 			if (Basic)
 			{
@@ -130,6 +141,8 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 		Room = Sound(TEXT("S_YRSchoolLoop"));
 		for (const TCHAR* Name : {TEXT("S_YRSchoolChildren"), TEXT("S_YRSchoolOrgan"), TEXT("S_YRSchoolBell"), TEXT("S_YRSchoolStrike"), TEXT("S_YRSchoolWheel"), TEXT("S_YRSchoolDoors")}) Named.Add(Name, Sound(Name));
 	}
+	if (Layout == yr::Layout::Mall)
+		for (const TCHAR* Name : {TEXT("S_YRMallMusic"), TEXT("S_YRMallLoop"), TEXT("S_YRMallRuin"), TEXT("S_YRMallTurn"), TEXT("S_YRMallHandle"), TEXT("S_YRMallStuck"), TEXT("S_YRMallBolt"), TEXT("S_YRMallGate")}) Named.Add(Name, Sound(Name));
 	if (!Hum) UE_LOG(LogYRMaterials, Warning, TEXT("Hum loop not found under %s/Audio: the world will be silent."), *Root);
 }
 

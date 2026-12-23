@@ -19,7 +19,9 @@ int main(int argc, char** argv) {
       {"T_YRBellPaper.png", BellPaper}, {"T_YRWovenCarpet.png", WovenCarpet}, {"T_YRPanelling.png", Panelling}, {"T_YRWood.png", Wood},
       {"T_YRParquet.png", Parquet}, {"T_YRPlaster.png", Plaster}, {"T_YRTile.png", Tile}, {"T_YRCloth.png", Cloth}, {"T_YRPictures.png", Pictures},
       {"T_YRFloorTile.png", FloorTile}, {"T_YRLouvre.png", Louvre}, {"T_YRBooks.png", Books}, {"T_YRGround.png", Ground}, {"T_YRChalk.png", ChalkSheet},
-      {"T_YRWindowHaze.png", WindowHaze}};
+      {"T_YRWindowHaze.png", WindowHaze},
+      {"T_YRTerrazzo.png", Terrazzo}, {"T_YRPanels.png", Panels}, {"T_YRMoss.png", Moss}, {"T_YRFoliage.png", Foliage}, {"T_YRGoods.png", Goods},
+      {"T_YRDisplays.png", Displays}, {"T_YRSigns.png", SignBoxes}, {"T_YRInlays.png", Inlays}, {"T_YRPosters.png", Posters}, {"T_YRWater.png", Water}};
   struct S { const char* name; Sound (*fn)(); } snd[] = {{"S_YRHumLoop.wav", HumLoop}, {"S_YRFlicker.wav", FlickerBuzz},
              {"S_YRGarageLoop.wav", GarageLoop}, {"S_YRDrip.wav", Drip},
              {"S_YRExitKey.wav", ExitKey}, {"S_YRExitDenied.wav", ExitDenied}, {"S_YRExitOpen.wav", ExitOpen},
@@ -28,7 +30,9 @@ int main(int argc, char** argv) {
              {"S_YRInnWaltz.wav", InnWaltz}, {"S_YRInnLoop.wav", InnLoop}, {"S_YRInnTidy.wav", InnTidy}, {"S_YRInnSwitch.wav", InnSwitch},
              {"S_YRInnLever.wav", InnLever}, {"S_YRInnBolt.wav", InnBolt},
              {"S_YRSchoolLoop.wav", SchoolLoop}, {"S_YRSchoolChildren.wav", SchoolChildren}, {"S_YRSchoolOrgan.wav", SchoolOrgan}, {"S_YRSchoolBell.wav", SchoolBell},
-             {"S_YRSchoolStrike.wav", SchoolStrike}, {"S_YRSchoolWheel.wav", SchoolWheel}, {"S_YRSchoolDoors.wav", SchoolDoors}};
+             {"S_YRSchoolStrike.wav", SchoolStrike}, {"S_YRSchoolWheel.wav", SchoolWheel}, {"S_YRSchoolDoors.wav", SchoolDoors},
+             {"S_YRMallMusic.wav", MallMusic}, {"S_YRMallLoop.wav", MallLoop}, {"S_YRMallRuin.wav", MallRuin}, {"S_YRMallTurn.wav", MallTurn},
+             {"S_YRMallHandle.wav", MallHandle}, {"S_YRMallStuck.wav", MallStuck}, {"S_YRMallBolt.wav", MallBolt}, {"S_YRMallGate.wav", MallGate}};
   int failed = 0;
   for (const T& t : tex) {
     const std::string p = dir + "/" + t.name;

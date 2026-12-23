@@ -31,7 +31,9 @@ static const std::vector<Named>& All() {
                                  {"peel", PeelPaint(), true}, {"brick", BrickWall(), true}, {"wrap", PipeWrap(), true}, {"rust", RustMetal(), true},
                                  {"bells", BellPaper(), true}, {"woven", WovenCarpet(), true}, {"panels", Panelling(), true}, {"wood", Wood(), true},
                                  {"parquet", Parquet(), true}, {"plaster", Plaster(), true}, {"tile", Tile(), true}, {"cloth", Cloth(), true}, {"pictures", Pictures(), false},
-                                 {"cement", FloorTile(), true}, {"louvre", Louvre(), true}, {"books", Books(), true}, {"ground", Ground(), true}, {"chalk", ChalkSheet(), false}, {"haze", WindowHaze(), false}};
+                                 {"cement", FloorTile(), true}, {"louvre", Louvre(), true}, {"books", Books(), true}, {"ground", Ground(), true}, {"chalk", ChalkSheet(), false}, {"haze", WindowHaze(), false},
+                                 {"terrazzo", Terrazzo(), true}, {"grid", Panels(), true}, {"moss", Moss(), true}, {"foliage", Foliage(), false}, {"goods", Goods(), false}, {"displays", Displays(), false},
+                                 {"signs", SignBoxes(), false}, {"inlays", Inlays(), false}, {"posters", Posters(), false}, {"water", Water(), true}};
   return v;
 }
 
@@ -86,7 +88,8 @@ TEST(colours_are_restrained) {
     double s = 0, sa = 0;
     const size_t px = static_cast<size_t>(im.w) * im.h;
     for (size_t i = 0; i < px; ++i) {
-      const double r = im.px[i * 3], g = im.px[i * 3 + 1], b = im.px[i * 3 + 2];
+      const size_t at = i * static_cast<size_t>(im.channels);
+      const double r = im.px[at], g = im.px[at + 1], b = im.px[at + 2];
       const double mx = std::max(r, std::max(g, b)), mn = std::min(r, std::min(g, b));
       s += (r + g + b) / 3;
       sa += mx > 0 ? (mx - mn) / mx : 0;
@@ -118,7 +121,9 @@ TEST(colours_are_restrained) {
       {"bells", 160, 225, 0, .14}, {"woven", 85, 150, 0, .25}, {"panels", 130, 200, .08, .30}, {"wood", 130, 200, .08, .30}, {"parquet", 110, 180, .2, .50},
       {"plaster", 190, 235, 0, .05}, {"tile", 190, 240, 0, .06}, {"cloth", 160, 225, 0, .06},
       // Level 4
-      {"cement", 110, 190, .05, .30}, {"louvre", 130, 205, 0, .08}, {"books", 45, 100, .15, .45}, {"ground", 80, 140, .1, .4}, {"haze", 170, 235, 0, .06}};
+      {"cement", 110, 190, .05, .30}, {"louvre", 130, 205, 0, .08}, {"books", 45, 100, .15, .45}, {"ground", 80, 140, .1, .4}, {"haze", 170, 235, 0, .06},
+      // Level 5
+      {"terrazzo", 165, 225, 0, .14}, {"grid", 180, 235, 0, .08}, {"moss", 90, 160, .25, .6}, {"water", 90, 150, 0, .10}};
   for (const auto& o : own)
     for (const Named& n : All()) {
       if (std::string(n.name) != o.name) continue;
@@ -262,7 +267,8 @@ TEST(sounds_valid_and_seamless) {
   const struct { const char* name; Sound s; double least, most; } lock[] = {{"key", ExitKey(), 0.05, 0.5}, {"denied", ExitDenied(), 0.3, 2}, {"open", ExitOpen(), 2, 4},
       {"knock", PipeKnock(), 1, 3}, {"tube", TubeTurn(), 0.5, 1.5}, {"iron", IronDoor(), 2, 4},
       {"tidy", InnTidy(), .1, 1.5}, {"switch", InnSwitch(), .1, 1}, {"lever", InnLever(), .5, 4}, {"bolt", InnBolt(), .3, 3},
-      {"bell", SchoolBell(), 3, 6}, {"strike", SchoolStrike(), 1, 3}, {"wheel", SchoolWheel(), .5, 2}, {"doors", SchoolDoors(), 2, 4}};
+      {"bell", SchoolBell(), 3, 6}, {"strike", SchoolStrike(), 1, 3}, {"wheel", SchoolWheel(), .5, 2}, {"doors", SchoolDoors(), 2, 4},
+      {"turn", MallTurn(), 1.5, 4}, {"handle", MallHandle(), .8, 3}, {"stuck", MallStuck(), .3, 2}, {"drawn", MallBolt(), .5, 3}, {"gate", MallGate(), 2, 5}};
   for (const auto& q : lock) {
     int top = 0;
     double mean = 0, first = 0;
@@ -273,14 +279,15 @@ TEST(sounds_valid_and_seamless) {
     CHECK(first > 0.1 * top && std::abs(mean / static_cast<double>(q.s.samples.size())) < 100, "%s: answers at once, no offset", q.name);
   }
   const struct { const char* name; Sound s; int seconds; double step; } bed[] = {{"pipes", PipeLoop(), 8, 3000}, {"magnet", MagnetLoop(), 4, 6000}, {"inn", InnLoop(), 8, 3000}, {"waltz", InnWaltz(), 0, 9000},
-      {"school", SchoolLoop(), 8, 3000}, {"children", SchoolChildren(), 16, 6000}, {"organ", SchoolOrgan(), 0, 9000}};
+      {"school", SchoolLoop(), 8, 3000}, {"children", SchoolChildren(), 16, 6000}, {"organ", SchoolOrgan(), 0, 9000},
+      {"mall", MallLoop(), 8, 3000}, {"ruin", MallRuin(), 16, 7000}, {"music", MallMusic(), 0, 9000}};
   for (const auto& q : bed) {
     double step = 0, mean = 0, level = 0;
     int top = 0;
     for (size_t i = 1; i < q.s.samples.size(); ++i) { step = std::max(step, std::abs(static_cast<double>(q.s.samples[i]) - q.s.samples[i - 1])); top = std::max(top, std::abs(static_cast<int>(q.s.samples[i]))); mean += q.s.samples[i]; level += std::abs(static_cast<double>(q.s.samples[i])); }
     const double over = std::abs(static_cast<double>(q.s.samples.front()) - q.s.samples.back()), n = static_cast<double>(q.s.samples.size());
     std::printf("    %s: wrap step %.0f, largest step %.0f, peak %d, mean level %.0f\n", q.name, over, step, top, level / n);
-    CHECK(q.s.loop && (q.seconds ? q.s.samples.size() == static_cast<size_t>(q.s.rate * q.seconds) : n > 25.0 * q.s.rate && n < 40.0 * q.s.rate) && over <= step, "%s: a seamless loop of %d s", q.name, q.seconds);
+    CHECK(q.s.loop && (q.seconds ? q.s.samples.size() == static_cast<size_t>(q.s.rate * q.seconds) : n > 25.0 * q.s.rate && n < 45.0 * q.s.rate) && over <= step, "%s: a seamless loop of %d s", q.name, q.seconds);
     CHECK(top > 3000 && top < 32767 && step < q.step && std::abs(mean / n) < 200, "%s: unclipped (%d), step %.0f, offset %.0f", q.name, top, step, mean / n);
   }
   const std::vector<uint8_t> wav = EncodeWav(hum);
@@ -294,6 +301,7 @@ TEST(deterministic) {
   CHECK(PeelPaint().px == PeelPaint().px && BrickWall().px == BrickWall().px && PipeWrap().px == PipeWrap().px && RustMetal().px == RustMetal().px && PipeLoop().samples == PipeLoop().samples && IronDoor().samples == IronDoor().samples && TubeTurn().samples == TubeTurn().samples, "and Level 2's");
   CHECK(BellPaper().px == BellPaper().px && WovenCarpet().px == WovenCarpet().px && Panelling().px == Panelling().px && Wood().px == Wood().px && Pictures().px == Pictures().px && InnWaltz().samples == InnWaltz().samples && InnLever().samples == InnLever().samples, "and Level 3's");
   CHECK(FloorTile().px == FloorTile().px && Books().px == Books().px && Ground().px == Ground().px && ChalkSheet().px == ChalkSheet().px && SchoolOrgan().samples == SchoolOrgan().samples && SchoolChildren().samples == SchoolChildren().samples && SchoolDoors().samples == SchoolDoors().samples, "and Level 4's");
+  CHECK(Terrazzo().px == Terrazzo().px && Foliage().px == Foliage().px && Displays().px == Displays().px && SignBoxes().px == SignBoxes().px && MallMusic().samples == MallMusic().samples && MallRuin().samples == MallRuin().samples && MallGate().samples == MallGate().samples, "and Level 5's");
 }
 
 /** Sixteen drawings in chalk, none like another and none reaching into the next: the five signs of the days above all. */
@@ -330,6 +338,42 @@ TEST(picture_sheet) {
   }
 }
 
+/** Cells of the mall's sheets: none empty, none like another, none reaching into the next. */
+TEST(mall_sheets) {
+  using namespace yr::mesh;
+  const struct { const char* name; Image img; int cols, rows; double differ; bool apart; } all[] = {
+      {"plants", Foliage(), kLeafCols, kLeafRows, 6, true}, {"figures", Inlays(), kInlayCols, kInlayRows, 8, false}, {"windows", Displays(), kDisplayCols, kDisplayRows, 6, false}, {"posters", Posters(), kPosterCols, kPosterRows, 6, false}, {"signs", SignBoxes(), kSignCols, kSignRows, 3, false}};
+  for (const auto& q : all) {
+    const int cw = q.img.w / q.cols, ch = q.img.h / q.rows;
+    CHECK(cw * q.cols == q.img.w, "%s: cells of whole texels", q.name);
+    std::vector<std::vector<double>> small;
+    for (int c = 0; c < q.cols * q.rows; ++c) {
+      std::vector<double> s(12 * 12, 0.0);
+      double least = 255, most = 0, rim = 0;
+      for (int y = 0; y < ch; ++y) for (int x = 0; x < cw; ++x) {
+        const int px = c % q.cols * cw + x, py = c / q.cols * q.img.h / q.rows + y;
+        const double v = q.img.channels == 4 ? q.img.At(px, py, 3) : (q.img.At(px, py, 0) + q.img.At(px, py, 1) + q.img.At(px, py, 2)) / 3.0;
+        s[static_cast<size_t>(y * 12 / ch * 12 + x * 12 / cw)] += v * 144.0 / (cw * ch);
+        least = std::min(least, v); most = std::max(most, v);
+        if (q.apart && (x < 2 || x >= cw - 2) && y < ch * 3 / 4) rim = std::max(rim, v);
+      }
+      CHECK(most - least > 90, "%s: cell %d shows something", q.name, c);
+      CHECK(!q.apart || rim < 255 * .5 || c == kLeafIvy, "%s: cell %d reaches into the next (%.0f)", q.name, c, rim);
+      for (size_t o = 0; o < small.size(); ++o) { double d = 0; for (size_t k = 0; k < s.size(); ++k) d += std::abs(s[k] - small[o][k]) / static_cast<double>(s.size()); CHECK(d > q.differ, "%s: cells %zu and %d look alike (%.1f)", q.name, o, c, d); }
+      small.push_back(s);
+    }
+  }
+  // each shop is called something else, and its box has a plain margin on the left, for boxes longer than the name
+  const Image signs = SignBoxes();
+  for (int k = 0; k < kSignCols * kSignRows; ++k) {
+    for (int o = 0; o < k; ++o) CHECK(std::strcmp(ShopName(k), ShopName(o)) != 0, "%s twice", ShopName(k));
+    const int cw = signs.w / kSignCols, x0 = k % kSignCols * cw, y = (2 * (k / kSignCols) + 1) * signs.h / (2 * kSignRows);
+    int least = 255, most = 0;
+    for (int x = 1; x < 8; ++x) { least = std::min<int>(least, signs.At(x0 + x, y, 0)); most = std::max<int>(most, signs.At(x0 + x, y, 0)); }
+    CHECK(most - least < 16, "%s: its margin is plain", ShopName(k));
+  }
+}
+
 TEST(repeats_match_mesher) {
   using yr::mesh::RepeatMetres;
   using yr::mesh::Surface;
@@ -344,6 +388,7 @@ TEST(repeats_match_mesher) {
   CHECK(RepeatMetres(Surface::BellPaper) == kBellRepeat && RepeatMetres(Surface::WovenCarpet) == kWovenRepeat && RepeatMetres(Surface::Panelling) == kPanelRepeat && RepeatMetres(Surface::Wood) == kWoodRepeat && RepeatMetres(Surface::Parquet) == kParquetRepeat &&
         RepeatMetres(Surface::Plaster) == kPlasterRepeat && RepeatMetres(Surface::Tile) == kTileRepeat && RepeatMetres(Surface::Cloth) == kClothRepeat, "Level 3's repeats");
   CHECK(RepeatMetres(Surface::FloorTile) == kFloorTileRepeat && RepeatMetres(Surface::Louvre) == kLouvreRepeat && RepeatMetres(Surface::Books) == kBooksRepeat && RepeatMetres(Surface::Ground) == kGroundRepeat, "Level 4's repeats");
+  CHECK(RepeatMetres(Surface::Terrazzo) == kTerrazzoRepeat && RepeatMetres(Surface::Panels) == kPanelsRepeat && RepeatMetres(Surface::Moss) == kMossRepeat && RepeatMetres(Surface::Goods) == kGoodsRepeat && RepeatMetres(Surface::Water) == kWaterRepeat, "Level 5's repeats");
   CHECK(kWetRepeat / 4.0 == 6.25, "the puddle map's tiling in yr_setup.py is 4 / 25");
   CHECK(yr::mesh::kMacroRepeat == kMacroRepeat, "macro repeat");
   // texel density: 0.5 to 1.5 mm per texel on the big surfaces

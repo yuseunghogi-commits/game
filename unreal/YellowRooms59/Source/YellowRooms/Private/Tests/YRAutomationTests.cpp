@@ -12,12 +12,14 @@
 #include "YRConvert.h"
 #include "YRMaterialLibrary.h"
 #include "YRHotelLevel.h"
+#include "YRMallLevel.h"
 #include "YRPipeLevel.h"
 #include "YRSchoolLevel.h"
 #include "YRRegionActor.h"
 #include "Core/YRExit.h"
 #include "Core/YRGenerate.h"
 #include "Mesh/YRHotelMesh.h"
+#include "Mesh/YRMallMesh.h"
 #include "Mesh/YRRegionMesh.h"
 #include "Mesh/YRSchoolMesh.h"
 
@@ -314,6 +316,52 @@ bool FYRSchoolDoorTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("open: lets through"), TraceHit(T.World, P0, P1, Hit));
 	}
 	for (AYRPlanDoor* Leaf : Leaves) Leaf->Destroy();
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRMallGateTest, "YellowRooms.Mall.Gate", kFlags)
+bool FYRMallGateTest::RunTest(const FString& Parameters)
+{
+	// Level 5's gate stops whoever comes while it is bolted and lets them through once it stands open; what bars
+	// the other ways stops them too, and not when it is hidden.
+	FYRTestWorld T;
+	const FYRMapPtr Made = UYRMallLevel::LayOut(20190513);
+	if (!TestTrue(TEXT("Level 5 is laid out"), Made.IsValid())) return false;
+	const yr::mall::Level& Mall = UYRMallLevel::In(Made);
+	AYRPlanDoor* Leaves[2];
+	for (int32 K = 0; K < 2; ++K)
+	{
+		Leaves[K] = T.World->SpawnActor<AYRPlanDoor>();
+		Leaves[K]->Build(yr::mesh::BuildMallGate(Mall, K), Library(T.World, yr::Layout::Mall));
+	}
+	const yr::plan::P2 In{FMath::Cos(Mall.door.turn), FMath::Sin(Mall.door.turn)}, Across = yr::plan::Left(In);
+	FHitResult Hit;
+	for (double Side : {-0.5, 0.5})
+	{
+		const FVector P0 = YRConv::ToUE(Mall.door.x - In.x + Across.x * Side, Mall.door.z - In.z + Across.z * Side, 1.2);
+		const FVector P1 = YRConv::ToUE(Mall.door.x + In.x + Across.x * Side, Mall.door.z + In.z + Across.z * Side, 1.2);
+		for (AYRPlanDoor* Leaf : Leaves) Leaf->Swing(0.0);
+		TestTrue(TEXT("bolted: blocks"), TraceHit(T.World, P0, P1, Hit));
+		for (AYRPlanDoor* Leaf : Leaves) Leaf->Swing(1.0);
+		TestFalse(TEXT("open: lets through"), TraceHit(T.World, P0, P1, Hit));
+	}
+	for (AYRPlanDoor* Leaf : Leaves) Leaf->Destroy();
+	for (int32 K = 0; K < 3; ++K)
+	{
+		const yr::mesh::BarBuild Built = yr::mesh::BuildMallBar(Mall, static_cast<yr::mall::Bar>(K));
+		yr::mesh::DoorLeaf Leaf;
+		Leaf.piece = Built.piece;
+		Leaf.shut = Built.solid;
+		Leaf.x = Leaf.z = Leaf.swing = 0;
+		AYRPlanDoor* Bar = T.World->SpawnActor<AYRPlanDoor>();
+		Bar->Build(Leaf, Library(T.World, yr::Layout::Mall));
+		const yr::mall::Opening& Way = K == 0 ? Mall.grille : Mall.shutOff[K - 1];
+		const FVector P0 = YRConv::ToUE(Way.a.x - Way.n.x, Way.a.z - Way.n.z, 1.2), P1 = YRConv::ToUE(Way.b.x + Way.n.x, Way.b.z + Way.n.z, 1.2);
+		TestTrue(TEXT("a bar blocks"), TraceHit(T.World, P0, P1, Hit));
+		Bar->SetActorEnableCollision(false);
+		TestFalse(TEXT("and not when it is gone"), TraceHit(T.World, P0, P1, Hit));
+		Bar->Destroy();
+	}
 	return true;
 }
 

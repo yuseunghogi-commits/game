@@ -77,6 +77,17 @@ enum class Surface : uint8_t {
   Ground,         // trodden earth with leaves
   Chalk,          // strokes of chalk or crayon in the vertex colour, nothing between them: UV0 picks from a 4 x 4 sheet
   WindowGlass,    // panes with a bright haze behind them; glows as the sun stands to it (Buffer::sun)
+  // Level 5 and later; tinted by the vertex colour
+  Terrazzo,       // polished stone chips in slabs of 0.6 m
+  Panels,         // ceiling panels of 0.6 m in their grid
+  Moss,           // grows out of what lies under it: vertex colour alpha = how far it has come (0 none, 1 all of it)
+  Foliage,        // leaves and nothing between them, both sides drawn: UV0 picks from a 4 x 2 sheet
+  Goods,          // what stands on a shop's shelves, four rows of 0.3 m, 1.2 m long
+  Display,        // the inside of a shop behind its window, 4 x 2 pictures; vertex colour alpha = how lit
+  SignBox,        // a shop's name in light, 2 x 12 names; vertex colour alpha = how lit
+  Inlay,          // brass or paint let into the floor and nothing between it, 4 x 2 pictures
+  Poster,         // twelve posters, 4 x 3
+  Water,          // standing water, dark
   Count
 };
 constexpr int kSurfaces = static_cast<int>(Surface::Count);
@@ -125,6 +136,18 @@ void SunDecode(double code, int& count, double& head);
 constexpr int kChalkCols = 4, kChalkRows = 4;
 /** Cells of the Chalk sheet: the signs of the five days, lines of writing, sums, a smear; crayon drawings; a map, a bird. */
 constexpr int kChalkDay = 0, kChalkWriting = 5, kChalkSums = 6, kChalkSmear = 7, kChalkDrawing = 8, kDrawings = 6, kChalkMap = 14, kChalkBird = 15;
+
+/** Cells of the sheets of Level 5. */
+constexpr int kLeafCols = 4, kLeafRows = 2;
+constexpr int kLeafFrond = 0, kLeafPalm = 1, kLeafIvy = 2, kLeafGrass = 3, kLeafTwig = 4, kLeafDead = 5, kLeafFern = 6, kLeafFallen = 7;
+constexpr int kGoodsRows = 4; // packets; jars and bottles; boxes; pots and toys
+constexpr int kDisplayCols = 4, kDisplayRows = 2, kDisplays = 6, kDisplayVending = 6, kDisplayBooth = 7;
+constexpr int kSignCols = 2, kSignRows = 12;
+constexpr double kSignAspect = 6; // a name is six times as long as it is high
+constexpr int kInlayCols = 4, kInlayRows = 2;
+/** The four pictures in the floor of the way round come first, in the order of the ages. */
+constexpr int kInlayLeaf = 4, kInlayBolt = 5, kInlayStripe = 6, kInlayRing = 7;
+constexpr int kPosterCols = 4, kPosterRows = 3;
 
 /** An axis-aligned collision box (core frame, metres; y up). */
 struct Box { double x0 = 0, y0 = 0, z0 = 0, x1 = 0, y1 = 0, z1 = 0; };

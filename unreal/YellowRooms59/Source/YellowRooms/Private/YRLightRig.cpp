@@ -116,6 +116,7 @@ void AYRLightRig::CreateAmbient(float Lux, const FLinearColor& Colour, bool bAny
 	if (Ambient.Num() || Lux <= 0.f) return;
 	// A directional light shines along its +X. Vert and Side are the parts of Lux that fall on
 	// floor/ceiling and across.
+	AmbientColour = Colour;
 	struct FAmbientDir { float Vert, Side, Yaw; };
 	TArray<FAmbientDir> Dirs;
 	if (bAnyAngle)
@@ -132,7 +133,8 @@ void AYRLightRig::CreateAmbient(float Lux, const FLinearColor& Colour, bool bAny
 		L->SetupAttachment(RootComponent);
 		L->SetMobility(EComponentMobility::Movable);
 		L->SetWorldRotation(FRotator(FMath::RadiansToDegrees(FMath::Atan2(D.Vert, D.Side)), D.Yaw, 0.f));
-		L->SetIntensity(Lux * FMath::Sqrt(D.Vert * D.Vert + D.Side * D.Side));
+		AmbientShare.Add(FMath::Sqrt(D.Vert * D.Vert + D.Side * D.Side));
+		L->SetIntensity(Lux * AmbientShare.Last());
 		L->SetLightColor(Colour);
 		L->SetCastShadows(false);
 		L->SetSpecularScale(0.f);
@@ -140,6 +142,18 @@ void AYRLightRig::CreateAmbient(float Lux, const FLinearColor& Colour, bool bAny
 		L->RegisterComponent();
 		Ambient.Add(L);
 	}
+}
+
+void AYRLightRig::SetAmbient(float Lux, const FLinearColor& Colour)
+{
+	for (int32 K = 0; K < Ambient.Num(); ++K)
+	{
+		if (!Ambient[K]) continue;
+		const float Wanted = Lux * AmbientShare[K];
+		if (!FMath::IsNearlyEqual(Ambient[K]->Intensity, Wanted, 0.01f)) Ambient[K]->SetIntensity(Wanted);
+		if (AmbientColour != Colour) Ambient[K]->SetLightColor(Colour);
+	}
+	AmbientColour = Colour;
 }
 
 int32 AYRLightRig::NumOn() const
