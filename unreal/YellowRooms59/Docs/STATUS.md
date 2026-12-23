@@ -1,4 +1,4 @@
-# Status: UE 5.9, Level 0 and Level 1
+# Status: UE 5.9, Levels 0, 1 and 2
 
 **Verified here** means built and run in this environment (Linux, g++ 13 / clang 18, no Unreal, no GPU).
 **Seen in UE** means seen on the user's PC in UE 5.9 (their screenshots and build output).
@@ -24,6 +24,8 @@
 | Level 1's way out: rules, door, keypad, sounds | **verified here** (see "Level 1's way out"); not seen yet |
 | Level 1's way out: keys, movement, fade, next place | written; checked only against stand-ins; not built, not seen |
 | Level 1: tubes going off and on, wear and stains, cars | rules, meshes and textures **verified here**; materials and lights checked only against stand-ins; not built, not seen |
+| Level 2: map, circuits, meshes, collision, textures, sounds | **verified here** (see "Level 2" below); not seen yet |
+| Level 2: streaming, lights, lamps that come out, iron door, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Way from Level 0 to Level 1 | not made (put off by the user) |
 | Save/load, sound playback, unlit section, automation tests | not seen yet |
 | Performance on an integrated GPU | **too slow**: see "GPU cost" below |
@@ -35,15 +37,17 @@ See `Docs/test-results.log`.
 | Suite | Tests | Checks | Failures |
 |---|---|---|---|
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
-| `yr_mesh_tests` (Level 0) | 15 | 12,201 | 0 |
+| `yr_mesh_tests` (Level 0) | 15 | 12,841 | 0 |
 | `yr_level_tests` (Level 0) | 8 | 455 | 0 |
 | `yr_level1_tests` (Level 1) | 12 | 80,549 | 0 |
-| `yr_level1_mesh_tests` (Level 1) | 20 | 44,866 | 0 |
-| `yr_asset_tests` | 10 | 586 | 0 |
+| `yr_level1_mesh_tests` (Level 1) | 20 | 50,626 | 0 |
+| `yr_level2_tests` (Level 2) | 13 | 126,394 | 0 |
+| `yr_level2_mesh_tests` (Level 2) | 9 | 49,175 | 0 |
+| `yr_asset_tests` | 11 | 623 | 0 |
 
-- All six suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
+- All eight suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
 - The mesher and generator are also clean under `-Wconversion -Wfloat-conversion`.
-- The mesher, asset and level suites of both levels pass under AddressSanitizer + UndefinedBehaviorSanitizer (g++).
+- The mesher, asset and level suites of Levels 0 and 1 pass under AddressSanitizer + UndefinedBehaviorSanitizer (g++).
 - **Mesher facts checked over all 64 regions** (several seeds where noted):
   - every triangle faces along its normal, in the core frame and after `EngineFrame`;
   - every core solid sample is inside a collision box, and no collision stands where the occupancy
@@ -322,6 +326,52 @@ dot and the keys at the bottom of the screen only while looking at a key from cl
 leaf swinging inwards on its left side; the fade. New engine calls: `StartCameraFade`, `ClearAllMeshSections`, `DrawRect`,
 `GetTextSize`. In the Session Frontend: `YellowRooms.Region.WayOut`. The new sounds, textures and materials need `yr_setup.run()` once more.
 
+## Level 2
+
+The pipe tunnels under everything. The kind of place is a familiar one of the genre; its map, look, sounds and way out
+were made for this game.
+
+### The map: tested here
+
+Three seeds are looked at closely, more of them briefly.
+
+- 500 x 500 m with about 90,000 m2 of floor: some 20 districts, each on a slanting grid of its own, 340 rooms (boilers,
+  tanks, switchgear, stores, brick rooms), about 4,000 lamps, walls at 65 to 74 different angles.
+- 99.95 % of the floor where a person fits can be walked to, 99.9 % without the folded passages. No room is shut.
+- 28 folded passages lead elsewhere; both ends look the same from the middle, and none leads next door.
+- Rooms get lamps by their size. About one in eight is dark for good; some 28 % of the lamps fail now and then, by
+  the same rule as Level 1's (never more than three flashes in a second).
+- At most 15 lamps light what is in view (there are 40 lights), and in 15,000 places in view none was missed.
+
+### The way out (this gives the answer away)
+
+- An iron door 23 to 26 m from the start is held by a magnet that hums; a red lamp burns over it.
+- One wire leaves the lock and runs under the ceiling with others, for 177 to 272 m. Only the shape of its brackets
+  tells it from the rest. It ends at the lamp of a tunnel.
+- Any lamp in a tunnel can be taken out of its holder. An ordinary one darkens the 2 to 8 on its circuit. The one the
+  wire ends at darkens its whole district and frees the door. Putting it back holds the door again.
+- The dark behind the door leads on: for now back to Level 0.
+
+### Shapes and collision: tested here
+
+- 8.5 million triangles over the whole map, but at most 25,210 in one chunk and at most ten chunks at once.
+- A chunk takes 3.6 ms to build at the median and 9.8 ms at most (this container's CPU, while other tests ran).
+- Checked: triangles face along their normals, nothing is covered twice, every wall has collision where it is drawn
+  and none where one can walk, both ends of a folded passage are alike, taking a lamp out changes that lamp only.
+
+### The game layer: not compiled
+
+Written against the 5.9 API from memory and checked with clang against declarations of it only. First to look at:
+`FKBoxElem::Rotation` (turned boxes), `Async(EAsyncExecution::Thread, ...)` returning a `TSharedPtr`,
+`UAudioComponent::AttenuationSettings` set at runtime (the lock's hum), three directional lights at once.
+`YellowRooms.Pipes.Chunk` is an in-engine test for the first of these; it has not been run.
+
+### Look: previewed here
+
+`Docs/preview/level2-views.jpg` is drawn by a small path tracer made for this project from the very meshes and
+textures the game uses, with the light values in `UYRSettings` and an imitation of UE's tone curve. It is not an Unreal
+picture. Brightness on screen, material detail and speed are unknown until it runs there.
+
 ## GPU cost (integrated GPU laptop)
 
 Measured by the user with `stat unit`, before the changes below: GPU 104-120 ms (about 9 fps) at default
@@ -437,8 +487,8 @@ the look.
 
 ## Not in this milestone
 
-- Light switches; any interaction but the lock of Level 1's way out.
-- The way from Level 0 to Level 1; levels after Level 1.
+- The way from Level 0 to Level 1; levels after Level 2.
+- Levels 0 and 1 at the size of the later ones (500 x 500 m).
 - Menus.
 - Packaging.
 - Hardware ray tracing settings.

@@ -690,12 +690,16 @@ struct Builder {
         At(o.at - u * (side * (o.w / 2 - .85)), o.turn + kPi / 2, 1);
         continue;
       }
-      const double run = std::max(o.w, o.d);
-      const int n = run > 11 ? 2 : 1;
-      for (int c = 0; c < n; ++c) {
-        if (r.Chance(.2)) continue; // dead long ago: nothing hangs there
-        const double t = n == 1 ? r.Range(-.12, .12) * run : (c - .5) * run * .5;
-        At(o.at + (longer ? u : v) * t, longer ? o.turn : o.turn + kPi / 2, static_cast<uint32_t>(c));
+      if (r.Chance(.1)) continue; // left dark long ago
+      const double run = std::max(o.w, o.d), side = std::min(o.w, o.d), gone = r.Range(.05, .4);
+      const int n = std::max(1, std::min(3, static_cast<int>(std::lround(run / 4.6)))), rows = side > 7.5 ? 2 : 1;
+      int hung = 0;
+      for (int c = 0; c < n * rows; ++c) {
+        if (r.Chance(gone) && (hung > 0 || c + 1 < n * rows)) continue; // some have been taken down
+        const double t = n == 1 ? r.Range(-.12, .12) * run : ((c % n + .5) / n - .5) * run, x = rows == 1 ? r.Range(-.1, .1) * side : (c / n - .5) * side * .5;
+        const size_t before = L.map.lamps.size();
+        At(o.at + (longer ? u : v) * t + (longer ? v : u) * x, longer ? o.turn : o.turn + kPi / 2, static_cast<uint32_t>(c));
+        hung += L.map.lamps.size() > before;
       }
     }
     // circuits: some eight lamps around one another in the same district

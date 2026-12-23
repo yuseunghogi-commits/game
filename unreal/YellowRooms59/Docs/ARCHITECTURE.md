@@ -101,7 +101,8 @@ recorded in `Docs/STATUS.md` and left untouched, as required.
   plus collision boxes), and a test there. The Unreal side needs no change unless the element
   introduces a new surface kind; in that case add the `Surface` value and an `MI_YR<Name>` in
   `yr_setup.py`.
-- A new level: a `yr::LevelProfile` (`YRGenerate.h`): its region grid, what it is built from, which phenomena
+- A new level from Level 2 on: a map laid out once (see "Levels laid out once" below).
+- A new level that rebuilds itself like Levels 0 and 1: a `yr::LevelProfile` (`YRGenerate.h`): its region grid, what it is built from, which phenomena
   happen. If it is built in a new way, it also gets a `yr::Layout` with its own builder, as Level 1 has. The core
   asks the world (`World::grid`, `World::RegionAt`, `EdgeOwner(world, ...)`), never the constants of Level 0's
   8 x 8 grid. The mesher and the material library ask for the world's `Layout`; what a level looks and sounds
@@ -172,3 +173,39 @@ aisle down the middle, a row of two 0.8 m columns, stalls on both sides.
 - **Cars** (`YRCarMesh.cpp`) are lofted from a handful of curves per body (saloon, hatchback, estate, van, one under a
   cover); colour, dust, hub caps and steering come from `Car::look`. About 3,000 triangles each, one collision box.
 - **Sound.** A low room tone everywhere, the hum only near a tube, a drop of water now and then somewhere around.
+
+## Levels laid out once (`YRPlan`, from Level 2 on)
+
+Levels 0 and 1 are region worlds: axis-aligned rectangles within 50 m of the origin that are rebuilt while nobody
+looks. The later levels are far larger and their walls stand at any angle, so they do not fit that grid. They are
+worked out once from the seed and then stay as they are.
+
+```
+Spatial/                           Meshing/                       Public/, Private/
+yr::plan::Plan   shapes, walls,    BuildPipeChunk(level, chunk)   UYRPlanLevel   streams chunks, follows lamps, lights, noises
+                 lamps, folds        -> render buffers per surface   UYRPipeLevel  Level 2: lamps that come out, iron door, saving
+yr::plan::LampField  what a lamp     -> turned collision boxes    AYRPlanChunk   one 20 m chunk, pooled
+                 lights, what is     -> which vertices are whose  AYRIronDoor    leaf, lock and its hum
+                 in view               lamp
+yr::pipes::Level the map of Level 2
+```
+
+- **The map** (`Plan`) is a list of polygons, each open floor or solid, later ones over earlier ones. `Finish()` works
+  out the walls: every place where open floor meets solid or a lower ceiling. Shapes are cut against each other with
+  exact ordering, so that floors are covered exactly once at any angle.
+- **Chunks** are 20 m squares; each shape belongs to the one its middle is in. `Plan::Around(q, near, far)` names the
+  chunks within `near` or in sight within `far`: at most ten in Level 2. The game builds one per frame, nearest
+  first, keeps those just left for six seconds, and returns their actors to a pool.
+- **Folded passages** are Level 0's seams again: `Plan::CrossFold` moves the player from the middle of one passage to
+  the middle of its partner, which looks the same from there. The partner's surroundings are built as one comes near.
+- **Lights**: the same `AssignLights` rule as elsewhere (an unshadowed light never reaches past a wall), with
+  candidates from `plan::LampField`, which measures distances to walls instead of reading a grid. The even fill
+  comes from three directional lights instead of two, because a wall may face any way.
+- **What changes** in Level 2 is only which lamps are out (`pipes::Fuses`). A save holds the seed, those lamps and
+  the pose. Lamps are saved by number, so `pipes::Print` is saved too: if a later version lays the map out
+  differently, the save starts at the level's beginning instead of darkening the wrong lamps.
+- **Going there**: `UYRWorldSubsystem::EnterPipes` drops the region world and its director and opens the level. The
+  map takes about a second to work out; that happens on a thread of its own from the moment Level 1's door opens.
+
+A further level of this kind needs: a builder that fills a `Plan`, a `Build…Chunk` in `Meshing/`, and a subclass of
+`UYRPlanLevel` for what is particular to it.

@@ -599,9 +599,9 @@ IronLeaf BuildIronLeaf(const Level& L) {
   out.shut = {f.At(-.02, 0, 0).x, f.At(-.02, 0, 0).z, d.turn, .05, d.w / 2, 0, d.h};
   const Frame at(0, 0, d.turn);
   Writer w = W(out.piece, Surface::RustMetal), m = W(out.piece, Surface::Metal);
-  Paint(w, {.50f, .47f, .45f});
+  Paint(w, {.27f, .34f, .42f}); // dark iron first, its rust second
   Block(w, at, -.025, .01, .01, .025, d.h - .01, d.w - .01, true, true);
-  Paint(w, {.40f, .38f, .36f});
+  Paint(w, {.21f, .27f, .34f});
   for (double y0 : {.01, d.h * .5 - .06, d.h - .13}) Block(w, at, -.036, y0, .01, .036, y0 + .12, d.w - .01, true, true);
   for (double v0 : {.01, d.w - .13}) Block(w, at, -.036, .01, v0, .036, d.h - .01, v0 + .12, true, true);
   Paint(m, {.20f, .19f, .18f});
