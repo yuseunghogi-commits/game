@@ -15,7 +15,10 @@ if [ ! -d "$base/Source/YRSpatial" ]; then echo "baseline project not found at $
 #   YRBays.*        new: Level 1's layout
 #   YRLightField.*  new: what each troffer lights and which of them light the view
 #   YRTube.*        new: how a failing lamp burns
-x=(-x YRExit.h -x YRExit.cpp -x YRGenerate.h -x YRGenerate.cpp -x YRTypes.h -x YRWorld.h -x YRWorld.cpp -x YRBays.h -x YRBays.cpp -x YRGeom.h -x YRGeom.cpp -x YRSense.cpp -x YRDirector.h -x YRDirector.cpp -x YRLightField.h -x YRLightField.cpp -x YRTube.h -x YRTube.cpp)
+#   YRPlan.*        new: maps of any size with walls at any angle, and passages that lead elsewhere (Level 2 on)
+#   YRPlanLight.*   new: what a lamp lights on such a map
+#   YRPipes.*       new: Level 2's layout, circuits and way out
+x=(-x YRExit.h -x YRExit.cpp -x YRGenerate.h -x YRGenerate.cpp -x YRTypes.h -x YRWorld.h -x YRWorld.cpp -x YRBays.h -x YRBays.cpp -x YRGeom.h -x YRGeom.cpp -x YRSense.cpp -x YRDirector.h -x YRDirector.cpp -x YRLightField.h -x YRLightField.cpp -x YRTube.h -x YRTube.cpp -x YRPlan.h -x YRPlan.cpp -x YRPlanLight.h -x YRPlanLight.cpp -x YRPipes.h -x YRPipes.cpp)
 diff -r "${x[@]}" "$here/Source/YellowRooms/Spatial/Public" "$base/Source/YRSpatial/Public"
 diff -r "${x[@]}" "$here/Source/YellowRooms/Spatial/Private/Core" "$base/Source/YRSpatial/Private/Core"
 cmp "$here/Tests/Core/CoreTests.cpp" "$base/Tests/Core/Main.cpp"

@@ -14,7 +14,8 @@ int main(int argc, char** argv) {
       {"T_YRConcreteFloor.png", ConcreteFloor}, {"T_YRRoadPaint.png", RoadPaint}, {"T_YRConcreteWall.png", ConcreteWall},
       {"T_YRConcreteCeiling.png", ConcreteCeiling}, {"T_YRColumnMarks.png", ColumnMarks}, {"T_YRMetal.png", Metal},
       {"T_YRTimber.png", Timber}, {"T_YRWet.png", Wet},
-      {"T_YRBlockWall.png", BlockWall}, {"T_YRStains.png", Stains}, {"T_YRCarDust.png", CarDust}};
+      {"T_YRBlockWall.png", BlockWall}, {"T_YRStains.png", Stains}, {"T_YRCarDust.png", CarDust},
+      {"T_YRPeelPaint.png", PeelPaint}, {"T_YRBrickWall.png", BrickWall}, {"T_YRPipeWrap.png", PipeWrap}, {"T_YRRustMetal.png", RustMetal}};
   struct S { const char* name; Sound (*fn)(); } snd[] = {{"S_YRHumLoop.wav", HumLoop}, {"S_YRFlicker.wav", FlickerBuzz},
              {"S_YRGarageLoop.wav", GarageLoop}, {"S_YRDrip.wav", Drip},
              {"S_YRExitKey.wav", ExitKey}, {"S_YRExitDenied.wav", ExitDenied}, {"S_YRExitOpen.wav", ExitOpen}};

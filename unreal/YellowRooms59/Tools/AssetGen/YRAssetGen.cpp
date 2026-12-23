@@ -437,6 +437,89 @@ Image BlockWall() {
   });
 }
 
+Image PeelPaint() {
+  // Many coats of gloss on plaster. Where damp got behind it the paint has gone, in scales with a lifted,
+  // shadowed edge; around those it is crazed.
+  const int S = 1024;
+  return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
+    const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
+    auto Gone = [&](double p, double q) { return 0.40 * Fbm(p, q, 7, 3, 141) + 0.60 * Fbm(p, q, 30, 3, 142); };
+    const double at = Gone(u, v), below = Gone(u, v - 0.0024 + (v < 0.0024 ? 1 : 0));
+    const double bare = Smooth(0.634, 0.644, at), lip = Smooth(0.612, 0.634, at) * (1 - bare), shade = std::max(0.0, Smooth(0.634, 0.644, below) - bare);
+    // cracks: where two fields of cells meet
+    const int n = 70;
+    double d1 = 9, d2 = 9;
+    const int ci = static_cast<int>(u * n), cj = static_cast<int>(v * n);
+    for (int j = -1; j <= 1; ++j)
+      for (int i = -1; i <= 1; ++i) {
+        const int hi = (ci + i + n) % n, hj = (cj + j + n) % n;
+        const double d = std::hypot(ci + i + Hash2(hi, hj, 143) - u * n, cj + j + Hash2(hi, hj, 144) - v * n);
+        if (d < d1) { d2 = d1; d1 = d; } else d2 = std::min(d2, d);
+      }
+    const double crack = (1 - Smooth(0.015, 0.06, d2 - d1)) * Smooth(0.52, 0.62, at);
+    double k = 1 + 0.10 * (Fbm(u, v, 5, 5, 145) - 0.5) + 0.05 * Grain(u, v, S, 146);
+    const double run = 0.6 * Streak(u, v, 12, 1, 147) + 0.4 * Streak(u, v, 70, 2, 148);
+    k *= 1 - 0.13 * Smooth(0.55, 0.85, run);
+    k *= 1 - 0.38 * crack;
+    k *= 1 + 0.07 * lip;
+    const double plaster = 0.62 + 0.30 * (Fbm(u, v, 9, 5, 149) - 0.5) + 0.22 * Grain(u, v, S, 150);
+    const double t = (1 - bare) * k + bare * plaster * (1 - 0.35 * shade);
+    r = 206 * t; g = (204 - 6 * bare) * t; b = (196 - 18 * bare) * t;
+    if (shade > 0) { r *= 1 - 0.45 * shade; g *= 1 - 0.45 * shade; b *= 1 - 0.45 * shade; }
+  });
+}
+
+Image BrickWall() {
+  // 0.24 x 0.075 m in stretcher bond, the joints struck back and sooty
+  const int S = 1024, across = 5, courses = 16;
+  const double metre = kBrickRepeat;
+  return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
+    const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
+    const double wu = u + 0.0016 * (Fbm(u, v, 30, 2, 151) - 0.5), wv = v + 0.0020 * (Fbm(u, v, 34, 2, 152) - 0.5);
+    const int row = static_cast<int>(std::floor(wv * courses));
+    const double a = wu * across + (row & 1 ? 0.5 : 0.0), e = a - std::floor(a), f = wv * courses - row;
+    const int col = (static_cast<int>(std::floor(a)) + across) % across, line = (row + courses) % courses;
+    const double joint = std::min(std::min(e, 1 - e) * metre / across, std::min(f, 1 - f) * metre / courses);
+    const double brick = Smooth(0.0042, 0.0072, joint), tone = Hash2(col, line, 153), hue = Hash2(col, line, 154);
+    double k = 0.74 + 0.40 * tone;
+    k *= 1 + 0.26 * (Fbm(u, v, 24, 4, 155) - 0.5) + 0.30 * Grain(u, v, S, 156);
+    k *= 1 - 0.30 * Specks(u, v, 150, 0.10, 0.40, 157);
+    k *= 1 - 0.16 * (1 - Smooth(0.007, 0.012, joint));
+    const double m = 0.80 + 0.24 * (Fbm(u, v, 40, 3, 158) - 0.5) + 0.26 * Grain(u, v, S, 159);
+    const double lime = Smooth(0.66, 0.80, Fbm(u, v, 5, 5, 160)) * 0.45; // salts coming out of the wall
+    const double br = (131 + 30 * hue) * k, bg = (98 + 12 * hue) * k, bb = (84 + 8 * hue) * k;
+    r = brick * br + (1 - brick) * 104 * m; g = brick * bg + (1 - brick) * 98 * m; b = brick * bb + (1 - brick) * 88 * m;
+    r += (176 - r) * lime; g += (172 - g) * lime; b += (162 - b) * lime;
+  });
+}
+
+Image PipeWrap() {
+  // canvas wound round the pipe and painted over: u along the pipe, the turns 0.1 m wide
+  const int S = 512, turns = 8;
+  return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
+    const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
+    const double t = u * turns + v + 0.10 * (Fbm(u, v, 6, 3, 161) - 0.5), e = t - std::floor(t);
+    const double weave = std::sin(2 * kPi * u * 128) * std::sin(2 * kPi * v * 128);
+    double k = 1 + 0.035 * weave + 0.16 * (Fbm(u, v, 6, 5, 162) - 0.5) + 0.10 * Grain(u, v, S, 163);
+    k *= 1 - 0.30 * (1 - Smooth(0.0, 0.07, e)) + 0.06 * Smooth(0.86, 0.98, e); // the edge of each turn lies on the last
+    const double dirt = Smooth(0.52, 0.80, Fbm(u, v, 5, 5, 164));
+    k *= 1 - 0.34 * dirt;
+    r = 208 * k; g = (204 - 8 * dirt) * k; b = (192 - 22 * dirt) * k;
+  });
+}
+
+Image RustMetal() {
+  const int S = 512;
+  return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
+    const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
+    const double old = Smooth(0.36, 0.62, 0.6 * Fbm(u, v, 5, 5, 171) + 0.4 * Fbm(u, v, 30, 3, 172)), fresh = Smooth(0.60, 0.76, Fbm(u, v, 12, 5, 173));
+    const double k = 1 + 0.30 * (Fbm(u, v, 40, 3, 174) - 0.5) + 0.30 * Grain(u, v, S, 175);
+    // dark mill skin, brown rust, and orange where it still runs
+    r = ((1 - old) * 88 + old * 122) * k; g = ((1 - old) * 78 + old * 84) * k; b = ((1 - old) * 70 + old * 58) * k;
+    r += (164 * k - r) * 0.7 * fresh; g += (101 * k - g) * 0.7 * fresh; b += (54 * k - b) * 0.7 * fresh;
+  });
+}
+
 Image Stains() {
   // what multiplies the surface behind it: white leaves it as it is
   const int S = 1024, cells = 4;

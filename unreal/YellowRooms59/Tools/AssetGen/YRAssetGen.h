@@ -36,6 +36,10 @@ constexpr double kMetalRepeat = 1.5;
 constexpr double kTimberRepeat = 1.12;  // eight boards
 constexpr double kBlockRepeat = 1.6;    // four blocks by eight courses
 constexpr double kDustRepeat = 1.5;
+constexpr double kPeelRepeat = 3.6;
+constexpr double kBrickRepeat = 1.2;    // five bricks by sixteen courses
+constexpr double kWrapRepeat = 0.8;
+constexpr double kRustRepeat = 1.0;
 constexpr double kWetRepeat = 25.0;     // used by the material (yr_setup.py), not the mesher
 
 Image Wallpaper();   // 1024 px per kWallpaperRepeat
@@ -56,6 +60,12 @@ Image BlockWall();       // 1024 px per kBlockRepeat: painted blockwork
 Image Stains();          // 1024 px: 4 x 4 marks that multiply what lies behind them (yr::mesh::kStainOil and the others)
 Image CarDust();         // 512 px per kDustRepeat
 Image Wet();             // 512 px per kWetRepeat, linear: where water gathers (R)
+
+// Level 2 (original too): service tunnels
+Image PeelPaint();       // 1024 px per kPeelRepeat: old gloss paint, crazed and coming off the plaster
+Image BrickWall();       // 1024 px per kBrickRepeat
+Image PipeWrap();        // 512 px per kWrapRepeat: painted canvas, wound round (u along the pipe)
+Image RustMetal();       // 512 px per kRustRepeat
 
 Sound HumLoop();     // 4 s seamless loop: ballast hum and tube buzz
 Sound FlickerBuzz(); // short one-shot: a tube stuttering

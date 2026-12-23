@@ -51,6 +51,12 @@ enum class Surface : uint8_t {
   CarGlass,       // panes and lamps
   CarTrim,        // tyres, plastic, covers
   KeyGlow,        // the keypad's keys and display: characters of the ColumnMark sheet that glow in the vertex colour
+  // Level 2 (which also uses the concrete, metal, timber, stains and tubes of Level 1)
+  PeelPaint,      // old gloss paint coming off plaster; painted in the vertex colour like ConcreteWall
+  BrickWall,      // bare brick, tinted
+  PipeWrap,       // canvas round a hot pipe
+  RustMetal,
+  WarmTube,       // the tubes of the yellow districts; as TubeLens
   Count
 };
 constexpr int kSurfaces = static_cast<int>(Surface::Count);

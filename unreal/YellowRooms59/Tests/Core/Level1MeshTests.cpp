@@ -136,8 +136,8 @@ TEST(buffers_and_surfaces) {
     CHECK(bad == 0 && badEngine == 0, "%s: %d and %d triangles face away from their normal", q.name.c_str(), bad, badEngine);
     CHECK(tris < 450000 && most < 20000, "%s: triangle budget", q.name.c_str());
   }
-  // no two levels share a surface, but for the dark: in Level 0's holes and behind Level 1's way out
-  for (int s = 0; s < kSurfaces; ++s) CHECK((Used(static_cast<Surface>(s), Layout::Bays) != Used(static_cast<Surface>(s), Layout::Partitions)) == (static_cast<Surface>(s) != Surface::HoleDark), "%s", SurfaceName(static_cast<Surface>(s)));
+  // the first two levels share no surface, but for the dark: in Level 0's holes and behind Level 1's way out
+  for (int s = 0; s < kSurfaces; ++s) if (Used(static_cast<Surface>(s), Layout::Bays) || Used(static_cast<Surface>(s), Layout::Partitions)) CHECK((Used(static_cast<Surface>(s), Layout::Bays) != Used(static_cast<Surface>(s), Layout::Partitions)) == (static_cast<Surface>(s) != Surface::HoleDark), "%s", SurfaceName(static_cast<Surface>(s)));
 }
 
 TEST(floor_and_slab_closed) {

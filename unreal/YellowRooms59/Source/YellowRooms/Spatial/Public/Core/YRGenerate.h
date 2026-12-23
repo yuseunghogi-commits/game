@@ -75,6 +75,7 @@ bool GenerateTx(const World& world, const std::map<int, Recipe>& recipes, uint32
 enum class Layout : uint8_t {
   Partitions, // Level 0: rooms and corridors of thin walls, laid out freely in each region (YRGenerate)
   Bays,       // Level 1: a concrete structure on a fixed column grid, with walls and crates in it (YRBays)
+  Pipes,      // Level 2: not a World but a Plan (YRPipes); named here for what it is made of
 };
 
 /**

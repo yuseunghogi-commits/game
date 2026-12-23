@@ -269,6 +269,11 @@ const char* SurfaceName(Surface s) {
     case Surface::CarGlass: return "CarGlass";
     case Surface::CarTrim: return "CarTrim";
     case Surface::KeyGlow: return "KeyGlow";
+    case Surface::PeelPaint: return "PeelPaint";
+    case Surface::BrickWall: return "BrickWall";
+    case Surface::PipeWrap: return "PipeWrap";
+    case Surface::RustMetal: return "RustMetal";
+    case Surface::WarmTube: return "WarmTube";
     default: return "?";
   }
 }
@@ -284,12 +289,27 @@ double RepeatMetres(Surface s) {
     case Surface::Timber: return 1.12;
     case Surface::BlockWall: return 1.6;
     case Surface::CarPaint: return 1.5;
+    case Surface::PeelPaint: return 3.6;
+    case Surface::BrickWall: return 1.2;
+    case Surface::PipeWrap: return 0.8;
     default: return 1.0;
   }
 }
 
-bool Used(Surface s, Layout layout) { return (s >= Surface::ConcreteFloor) == (layout == Layout::Bays) || s == Surface::HoleDark; }
-Surface LensSurface(Layout layout) { return layout == Layout::Bays ? Surface::TubeLens : Surface::TrofferLens; }
+bool Used(Surface s, Layout layout) {
+  if (s == Surface::HoleDark) return true;
+  switch (layout) {
+    case Layout::Partitions: return s < Surface::ConcreteFloor;
+    case Layout::Bays: return s >= Surface::ConcreteFloor && s < Surface::PeelPaint;
+    default: break;
+  }
+  switch (s) {
+    case Surface::ConcreteFloor: case Surface::ConcreteCeiling: case Surface::Metal: case Surface::Timber: case Surface::TubeLens:
+    case Surface::Stain: case Surface::CarTrim: case Surface::KeyGlow: return true;
+    default: return s >= Surface::PeelPaint;
+  }
+}
+Surface LensSurface(Layout layout) { return layout == Layout::Partitions ? Surface::TrofferLens : Surface::TubeLens; }
 double LampHeight(const World& w, int region) {
   if (LevelOf(w).layout != Layout::Bays) return kCeil;
   return w.Region(region).home == "service" ? bays::kLampLow : bays::kLamp;
