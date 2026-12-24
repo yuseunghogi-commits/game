@@ -194,7 +194,7 @@ yr::mall::Level  the map of Level 5                               UYRSuburbLevel
 yr::suburb::Level the map of Level 6                             UYRPoolsLevel  Level 7: wading, the lapping of the water
 yr::pools::Level the map of Level 7                               UYRCourtLevel  Level 13: windows that change, climbing in at them
 yr::court::Level the map of Level 13                              UYRStageLevel  Levels 8 to 12: shows and sounds a yr::stage::Stage
-yr::stage::Stage a level that runs by itself: stairs (Level 8), the sea (Level 9), the train and its station (Level 10)
+yr::stage::Stage a level that runs by itself: stairs (Level 8), the sea (Level 9), the train and its station (Level 10), the airport (Level 11)
 ```
 
 - **The map** (`Plan`) is a list of polygons, each open floor or solid, later ones over earlier ones. `Finish()` works
@@ -244,6 +244,10 @@ yr::stage::Stage a level that runs by itself: stairs (Level 8), the sea (Level 9
 - **A train that stands still** (Level 10): while one is on board, the origin is the train and the tunnel's pieces are placed anew every frame (`Want::shift`); once one steps
   out, the origin is the station and what is left of the train moves. `metro::Drive` alone knows speed, doors and how far it still slides; how far it slides is worked out from the square of the speed, so it is the same at any frame rate.
 - **What changes** in Level 10 is that `Drive`, whether the lamps have failed, and whether one has got out (`YRMetroStage.cpp`).
+- **Gates that are other gates** (Level 11): `port::Across` turns a place in one bridge into the same place in its partner's; `YRPortStage.cpp` moves the walker there half way
+  along. The bridges are alike down to their lamps, so nothing seen from inside changes. The light outside is the look (`LookOf`) of every part.
+- **Belts** (Level 11): `port::Sorter` moves everything that lies on them in lengths along `port::Line` and `port::Loop`; the walker's `carry` gives the way of whatever one stands on. What
+  changes besides: where the cases are, the shutters, the arm, the light, and whether one has the tag on.
 - **Kept ready** (`Want::asleep`): a part that will soon be needed is made and hidden: the farther pieces of the tunnel, and the station behind the short platform as long as the train is not near it.
 - **Ways along a lattice** (`kit::Net`, `YRNet.cpp`): lays a storey's passages along a turned lattice round what is there already, joins all openings, adds loops, and
   gives the ground beside them to rooms.

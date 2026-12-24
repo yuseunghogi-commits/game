@@ -320,6 +320,7 @@ const char* SurfaceName(Surface s) {
     case Surface::Drape: return "Drape";
     case Surface::Paper: return "Paper";
     case Surface::PileCarpet: return "PileCarpet";
+    case Surface::Slab: return "Slab";
     case Surface::Mud: return "Mud";
     case Surface::Sea: return "Sea";
     default: return "?";
@@ -361,6 +362,7 @@ double RepeatMetres(Surface s) {
     case Surface::LimeWall: return 2.4;
     case Surface::Drape: return 0.6;
     case Surface::PileCarpet: return 0.8;
+    case Surface::Slab: return 2.4;
     case Surface::Mud: return 2.5;
     case Surface::Sea: return 5.0;
     default: return 1.0;
@@ -410,6 +412,14 @@ bool Used(Surface s, Layout layout) {
       case Surface::ConcreteFloor: case Surface::ConcreteWall: case Surface::Metal: case Surface::Timber: case Surface::TubeLens: case Surface::Stain: case Surface::CarPaint: case Surface::CarGlass:
       case Surface::CarTrim: case Surface::BrickWall: case Surface::RustMetal: case Surface::Wood: case Surface::Plaster: case Surface::Tile: case Surface::Cloth: case Surface::Gloss:
       case Surface::ShadeGlass: case Surface::Terrazzo: case Surface::Shingle: case Surface::Mud: case Surface::Sea: return true;
+      default: return false;
+    }
+  if (layout == Layout::Port)
+    switch (s) {
+      case Surface::HoleDark: case Surface::ConcreteFloor: case Surface::ConcreteWall: case Surface::ConcreteCeiling: case Surface::Metal: case Surface::Timber: case Surface::TubeLens: case Surface::BlockWall:
+      case Surface::Stain: case Surface::CarTrim: case Surface::PeelPaint: case Surface::BrickWall: case Surface::RustMetal: case Surface::Wood: case Surface::Plaster: case Surface::Tile:
+      case Surface::Cloth: case Surface::Gloss: case Surface::Louvre: case Surface::Ground: case Surface::WindowGlass: case Surface::Panels: case Surface::Display: case Surface::Poster:
+      case Surface::Books: case Surface::Goods: case Surface::Foliage: case Surface::Paper: case Surface::PileCarpet: case Surface::Slab: return true;
       default: return false;
     }
   if (layout == Layout::Metro)

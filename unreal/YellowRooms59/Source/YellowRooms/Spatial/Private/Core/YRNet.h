@@ -48,5 +48,11 @@ private:
   std::vector<float> dearU_, dearV_;
 };
 
+/** Where a way comes out of something that was laid by hand. `tube`: it has to be reached; the others only if they can be. */
+struct Mouth { P2 at, out; double wide = 2.4; bool tube = false; double off = 2.2; int node = -1; // off: how far one goes straight on before the way turns; node: where it comes to
+  P2 Front() const { return at + out * 1.2; } };
+/** Joins all mouths by ways along the lattice, each by more than one, and lays them; `way` hears of each. */
+bool Connect(Kit& K, Net& net, std::vector<Mouth>& mouths, int loops, double wide, int kind, double height, const std::function<void(P2, P2, double)>& way);
+
 } // namespace kit
 } // namespace yr

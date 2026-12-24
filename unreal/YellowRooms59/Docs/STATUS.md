@@ -1,4 +1,4 @@
-# Status: UE 5.9, Levels 0 to 10, 0.5 and 13
+# Status: UE 5.9, Levels 0 to 11, 0.5 and 13
 
 **Verified here** means built and run in this environment (Linux, g++ 13 / clang 18, no Unreal, no GPU).
 **Seen in UE** means seen on the user's PC in UE 5.9 (their screenshots and build output).
@@ -42,6 +42,8 @@
 | Level 9: showing it, open sky and haze, wet mud, moving water, sounds, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 10: train, brake, tunnel, station on two storeys, walking, light, meshes, sounds, way out | **verified here**, played through by the tests (see "Level 10" below); not seen yet |
 | Level 10: showing it, straps and door leaves that move, sounds, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
+| Level 11: airport on two storeys, gates, belts, cases, tag, walking, light, meshes, sounds, way out | **verified here**, played through by the tests (see "Level 11" below); not seen yet |
+| Level 11: showing it, bags on the belts, shutters, sounds, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 13: map, windows, scenes behind them, way out, meshes, collision, textures, sounds | **verified here** (see "Level 13" below); not seen yet |
 | Level 13: streaming, windows that change, climbing in, what is heard at them, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 0.5: map, moving with any face as the floor, door in pieces, light, meshes, collision, textures, sounds | **verified here** (see "Level 0.5" below); not seen yet |
@@ -57,30 +59,31 @@ See `Docs/test-results.log`.
 | Suite | Tests | Checks | Failures |
 |---|---|---|---|
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
-| `yr_mesh_tests` (Level 0) | 15 | 28,329 | 0 |
+| `yr_mesh_tests` (Level 0) | 15 | 28,585 | 0 |
 | `yr_level_tests` (Level 0) | 8 | 455 | 0 |
-| `yr_level05_tests` (Level 0.5 and the corridor to it) | 19 | 6,334,613 | 0 |
-| `yr_level05_mesh_tests` (Level 0.5) | 9 | 28,005 | 0 |
+| `yr_level05_tests` (Level 0.5 and the corridor to it) | 19 | 6,334,765 | 0 |
+| `yr_level05_mesh_tests` (Level 0.5) | 9 | 28,023 | 0 |
 | `yr_level1_tests` (Level 1) | 12 | 80,549 | 0 |
-| `yr_level1_mesh_tests` (Level 1) | 20 | 147,395 | 0 |
+| `yr_level1_mesh_tests` (Level 1) | 20 | 149,123 | 0 |
 | `yr_level2_tests` (Level 2) | 13 | 126,750 | 0 |
-| `yr_level2_mesh_tests` (Level 2) | 9 | 117,316 | 0 |
+| `yr_level2_mesh_tests` (Level 2) | 9 | 118,694 | 0 |
 | `yr_level3_tests` (Level 3) | 17 | 175,257 | 0 |
-| `yr_level3_mesh_tests` (Level 3) | 13 | 12,841 | 0 |
+| `yr_level3_mesh_tests` (Level 3) | 13 | 12,849 | 0 |
 | `yr_level4_tests` (Level 4) | 19 | 486,572 | 0 |
-| `yr_level4_mesh_tests` (Level 4) | 15 | 4,243 | 0 |
+| `yr_level4_mesh_tests` (Level 4) | 15 | 4,249 | 0 |
 | `yr_level5_tests` (Level 5) | 21 | 187,488 | 0 |
-| `yr_level5_mesh_tests` (Level 5) | 13 | 4,872,703 | 0 |
+| `yr_level5_mesh_tests` (Level 5) | 13 | 4,872,736 | 0 |
 | `yr_level6_tests` (Level 6) | 21 | 933,172 | 0 |
-| `yr_level6_mesh_tests` (Level 6) | 17 | 952,359 | 0 |
+| `yr_level6_mesh_tests` (Level 6) | 17 | 952,371 | 0 |
 | `yr_level7_tests` (Level 7) | 19 | 534 | 0 |
 | `yr_level7_mesh_tests` (Level 7) | 15 | 2,337 | 0 |
 | `yr_level8_tests` (Level 8: everything) | 10 | 1,039 | 0 |
 | `yr_level9_tests` (Level 9: everything) | 9 | 1,607 | 0 |
 | `yr_level10_tests` (Level 10: everything) | 10 | 17,361 | 0 |
+| `yr_level11_tests` (Level 11: everything) | 14 | 21,917 | 0 |
 | `yr_level13_tests` (Level 13) | 18 | 10,842 | 0 |
-| `yr_level13_mesh_tests` (Level 13) | 15 | 10,296 | 0 |
-| `yr_asset_tests` | 19 | 2,988 | 0 |
+| `yr_level13_mesh_tests` (Level 13) | 15 | 10,406 | 0 |
+| `yr_asset_tests` | 19 | 3,020 | 0 |
 
 - One check of Level 13 measures time. It counted the time gone by and failed twice (4.04 ms instead of at most 3) while pictures were being drawn on the
   same machine; it now counts the time the program itself worked (0.02 ms).
@@ -817,6 +820,47 @@ Pictures: `Docs/preview/level10-views.jpg`, `level10-map.jpg` (drawn here, not U
 
 Nobody has measured what it costs on an integrated GPU.
 
+## Level 11
+
+An airport in the white middle of nowhere: all its lamps are on, nobody is there, and no flight is called. Empty terminals are a common sight in
+the genre; this airport's plan, look, sounds and way out were made for this game. It runs as a stage, like Levels 8 to 10.
+
+### The map: tested here
+
+- 600 x 500 m on two storeys, some 160,000 m2 of floor and 11 km of passages: a check-in hall of 244 x 50 m with four islands of desks, a long hall,
+  security, six piers of 180 to 250 m, lounges, shops, offices, washrooms, stores; below them staff passages, the hall where baggage is sorted, and the
+  baggage claim with three carousels. 30 to 34 gates, 15 stairs, 58 cases somebody has left.
+- Every place on foot reaches every other, round the cases that stand about, also when any one of the stairs is taken away; four numbers build and were walked through.
+- Beyond the panes: haze, the apron, aircraft at the gates.
+
+### The rules
+
+- Every gate is another gate of the same airport. In the middle of its bridge one walks on without a seam and comes out at the partner, in another pier; it is
+  never one in sight. The light outside is another one then: there are five, and going back the same way brings the last one back.
+- Cases can be carried, set down, and put on a belt at any desk. The first one that is put on a belt starts all of them, and the shutters of the sorting hall and
+  the baggage claim go up. Belts and moving walks carry whoever stands on them.
+
+### The way out (this gives the answer away)
+
+- What has a tag leaves the airport by the belt behind the sorting hall. What has none is turned aside by an arm and comes out at the baggage claim: cases, and
+  people as well. A reader over the belt shows which: green, or red. Whoever slips through behind a tagged case still comes round again at the end.
+- Three cases have a tag. They stand at the far ends of three piers. The tag comes off, and it sticks to one's sleeve.
+- With it on, one lies down among the baggage: the ride from a desk takes about two and a half minutes and ends beyond the wall.
+
+### Shapes, light, sounds: tested here
+
+- 1,677 parts, at most 60 of them up at once while walking, the largest with 68,000 triangles; bags, belts, shutters, flaps and the arm move.
+- A floor of its own (large pale slabs) and twelve sounds: the airport's air, belts, moving walks, belts starting, shutters, the reader's two answers, a case taken
+  and set down, rubber flaps, a tag torn off, steps on carpet.
+
+### The game layer: not compiled
+
+First to look at: whether the middle of a bridge is really without a seam (camera, sound and the parts behind one change in the same frame), whether bags ride on
+their belts and not in them, and whether one is carried smoothly down the chutes at 30 frames. In-engine test: `YellowRooms.Stage`.
+Pictures: `Docs/preview/level11-views.jpg`, `level11-map.jpg` (drawn here, not Unreal).
+
+Nobody has measured what it costs on an integrated GPU.
+
 ## Doorways that were walls (Levels 3 to 6 and 8, repaired with Level 10)
 
 The tests of Level 10 found rooms nobody could get into. Where two rooms are parted by a wall of only 15 cm, the program that fills in what cannot be
@@ -1005,7 +1049,7 @@ the look.
 
 ## Not in this milestone
 
-- Levels 11 and 12.
+- Level 12.
 - Levels 0 and 1 at the size of the later ones (500 x 500 m).
 - Menus.
 - Packaging.

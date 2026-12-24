@@ -1,6 +1,7 @@
 // Tests for Level 10 (YRMetro, YRMetroMesh, YRStationMesh, the stage that runs it): the train and its brake, the station on
 // two storeys, and the whole way from the one through the other to the airport's railway.
 #include "StageChecks.h"
+#include "TwoStoreys.h"
 
 #include "Core/YRMetro.h"
 #include "Mesh/YRMetroMesh.h"
@@ -28,42 +29,6 @@ std::unique_ptr<Stage> Laid(uint32_t seed) {
   return st;
 }
 bool Flat(const plan::Prop& p) { return p.kind == Rope; }
-
-/** Both storeys on foot, stairs and all: how far it is to the airport's hall from anywhere. */
-struct OnFoot {
-  const Level& l;
-  planchecks::Walk on[2];
-  std::vector<int32_t> far[2]; // steps of 10 cm; -1: not from there
-  explicit OnFoot(const Level& level) : l(level), on{planchecks::Walk(level.storeys[0].map, Flat), planchecks::Walk(level.storeys[1].map, Flat)} {}
-  int Near(int s, P2 q) const {
-    const planchecks::Walk& w = on[s];
-    for (int e = 0; e < 9; ++e) for (int j = -e; j <= e; ++j) for (int i = -e; i <= e; ++i) { const int c = w.At(q) + j * w.nx + i; if (std::max(std::abs(i), std::abs(j)) == e && c >= 0 && c < w.nx * w.nz && w.can[static_cast<size_t>(c)]) return c; }
-    return -1;
-  }
-  /** One or two of the stairs may be shut (-1: none is). */
-  void From(int storey, P2 start, int shut = -1) {
-    std::vector<std::pair<int, int>> ring{{storey, Near(storey, start)}}, late; // over the stairs it takes 130 steps
-    std::vector<std::vector<std::pair<int, int>>> due;
-    for (int s = 0; s < 2; ++s) far[s].assign(on[s].can.size(), -1);
-    if (ring[0].second < 0) return;
-    int ends[2][64];
-    for (size_t k = 0; k < l.stairs.size(); ++k) { ends[0][k] = Near(0, l.stairs[k].At(-.5, 0)); ends[1][k] = Near(1, l.stairs[k].At(kStairsLong + .5, 0)); }
-    std::vector<std::pair<int, int>> next;
-    far[storey][static_cast<size_t>(ring[0].second)] = 0;
-    for (int d = 1; !ring.empty() || d < static_cast<int>(due.size()); ++d) {
-      next.clear();
-      for (const auto& c : ring) {
-        const planchecks::Walk& w = on[c.first];
-        for (int e : {-1, 1, -w.nx, w.nx}) { const int o = c.second + e; if (o < 0 || o >= w.nx * w.nz || !w.can[static_cast<size_t>(o)] || far[c.first][static_cast<size_t>(o)] >= 0) continue; far[c.first][static_cast<size_t>(o)] = d; next.push_back({c.first, o}); }
-        for (size_t k = 0; k < l.stairs.size(); ++k) if (ends[c.first][k] == c.second && static_cast<int>(k) != shut) { if (due.size() < static_cast<size_t>(d) + 131) due.resize(static_cast<size_t>(d) + 131); due[static_cast<size_t>(d) + 130].push_back({1 - c.first, ends[1 - c.first][k]}); }
-      }
-      if (d < static_cast<int>(due.size())) for (const auto& c : due[static_cast<size_t>(d)]) if (c.second >= 0 && far[c.first][static_cast<size_t>(c.second)] < 0) { far[c.first][static_cast<size_t>(c.second)] = d; next.push_back(c); }
-      ring.swap(next);
-    }
-  }
-  double Share(int s) const { long all = 0, in = 0; for (size_t k = 0; k < far[s].size(); ++k) { all += on[s].can[k]; in += far[s][k] >= 0; } return static_cast<double>(in) / static_cast<double>(std::max(1L, all)); }
-  double Metres(int s, P2 q) const { const int c = Near(s, q); return c < 0 || far[s][static_cast<size_t>(c)] < 0 ? -1 : far[s][static_cast<size_t>(c)] * planchecks::Walk::h; }
-};
 
 struct Play {
   std::unique_ptr<Stage> st;
@@ -274,7 +239,7 @@ TEST(every_place_in_two_ways) {
   Samples();
   OnThreads(4, [&](int k) {
     const Level& l = Samples()[static_cast<size_t>(k)];
-    OnFoot w(l);
+    OnFoot<Level> w(l, Flat);
     w.From(1, l.airport);
     const double below = w.Share(0), above = w.Share(1), start = w.Metres(0, l.halls[0].mid);
     int cut = 0;
@@ -305,34 +270,18 @@ TEST(from_the_train_to_the_airport) {
     // it goes, and it does not come back
     p.Until([] { return false; }, 5);
     CHECK(p.g.Heard("TrainDoors") >= 2, "behind one the doors shut");
-    OnFoot w(p.l);
+    OnFoot<Level> w(p.l, Flat);
     w.From(1, p.l.airport);
-    // every step where it is nearer, looking a little ahead
-    int stuck = 0, legs = 0;
     size_t most = 0;
     double slowest = 0;
-    for (; legs < 6000 && !p.st->PastWayOut(); ++legs) {
-      const V3 e = p.st->ViewNow().eye;
-      const double feet = e.y - foot::kEyeHigh;
-      const P2 q{e.x, e.z};
-      P2 to = q;
-      bool stairs = false;
-      if (feet > .3 && feet < kUp - .3) for (const Stairs& s : p.l.stairs) { const P2 o = s.Of(q); if (o.x > 0 && o.x < kStairsLong && std::fabs(o.z) < s.wide / 2) { to = s.At(kStairsLong + .5, 0); stairs = true; } }
-      if (!stairs) {
-        const int s = feet > kUp / 2 ? 1 : 0;
-        int c = w.Near(s, q);
-        if (c < 0) { ++stuck; break; }
-        const int nx = w.on[s].nx;
-        for (int k = 0; k < 9; ++k) { for (int d : {-1, 1, -nx, nx}) { const int o = c + d; if (o >= 0 && static_cast<size_t>(o) < w.far[s].size() && w.far[s][static_cast<size_t>(o)] >= 0 && w.far[s][static_cast<size_t>(o)] < w.far[s][static_cast<size_t>(c)]) { c = o; break; } } }
-        to = {(c % nx + .5) * .1, (c / nx + .5) * .1};
-        if (s == 0) for (const Stairs& o : p.l.stairs) { const P2 u = o.Of(q); if (std::fabs(u.z) < o.wide / 2 + .3 && u.x > -1.1 && u.x < .6 && w.Metres(1, o.At(kStairsLong + .5, 0)) + 12.5 < w.Metres(0, o.At(-.5, 0)) + .3 && w.Metres(1, o.At(kStairsLong + .5, 0)) >= 0) to = o.At(1.4, 0); }
-      }
-      if (!p.g.Go(to.x, to.z, .25, 3, true)) ++stuck;
-      if (stuck > 30) break;
-      if (plan::Length(q - p.l.airport) < .8 && feet > kUp - .5) { p.g.Go(p.l.airport.x + std::cos(p.l.lastTurn) * 1.2, p.l.airport.z + std::sin(p.l.lastTurn) * 1.2, .2, 3); break; }
-      if (legs % 60 == 0) { std::vector<stage::Want> want; p.st->Wanted(want); most = std::max(most, want.size()); double near = 1e9; for (const auto& o : want) near = std::min(near, o.gap); slowest = std::max(slowest, near); }
-      if (legs == 400) Kept(*p.st, *twin, "in the station");
-    }
+    int stuck = 0;
+    const int legs = w.Lead(p.g, 6000, &stuck, [&](int leg, P2 q, double feet) {
+      if (p.st->PastWayOut()) return false;
+      if (plan::Length(q - p.l.airport) < .8 && feet > kUp - .5) { p.g.Go(p.l.airport.x + std::cos(p.l.lastTurn) * 1.2, p.l.airport.z + std::sin(p.l.lastTurn) * 1.2, .2, 3); return false; }
+      if (leg % 60 == 0) { std::vector<stage::Want> want; p.st->Wanted(want); most = std::max(most, want.size()); double near = 1e9; for (const auto& o : want) near = std::min(near, o.gap); slowest = std::max(slowest, near); }
+      if (leg == 400) Kept(*p.st, *twin, "in the station");
+      return true;
+    });
     const V3 e = p.st->ViewNow().eye;
     CHECK(p.st->PastWayOut(), "seed %u: at the airport (%.0f %.1f %.0f after %d legs, %d times stuck)", seed, e.x, e.y, e.z, legs, stuck);
     CHECK(most < 220 && slowest < 3, "at most %zu parts on the way", most);

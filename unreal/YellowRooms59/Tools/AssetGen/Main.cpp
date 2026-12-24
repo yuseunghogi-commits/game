@@ -27,7 +27,8 @@ int main(int argc, char** argv) {
       {"T_YRPoolTile.png", PoolTile}, {"T_YRMosaic.png", Mosaic}, {"T_YRWaterLight.png", WaterLight},
       {"T_YRMossBed.png", MossBed}, {"T_YRLimeWall.png", LimeWall}, {"T_YRDrape.png", Drape},
       {"T_YRPapers.png", Papers}, {"T_YRPileCarpet.png", PileCarpet},
-      {"T_YRMud.png", Mud}, {"T_YRMudBump.png", MudBump}, {"T_YRSeaBump.png", SeaBump}};
+      {"T_YRMud.png", Mud}, {"T_YRMudBump.png", MudBump}, {"T_YRSeaBump.png", SeaBump},
+      {"T_YRSlab.png", Slab}};
   struct S { const char* name; Sound (*fn)(); } snd[] = {{"S_YRHumLoop.wav", HumLoop}, {"S_YRFlicker.wav", FlickerBuzz},
              {"S_YRGarageLoop.wav", GarageLoop}, {"S_YRDrip.wav", Drip},
              {"S_YRExitKey.wav", ExitKey}, {"S_YRExitDenied.wav", ExitDenied}, {"S_YRExitOpen.wav", ExitOpen},
@@ -50,7 +51,10 @@ int main(int argc, char** argv) {
              {"S_YRSeaLoop.wav", SeaLoop}, {"S_YRTideLoop.wav", TideLoop}, {"S_YRUnderLoop.wav", UnderLoop}, {"S_YRHornFar.wav", HornFar}, {"S_YRHullCreak.wav", HullCreak},
              {"S_YRSplash.wav", Splash}, {"S_YRMudStepA.wav", MudStepA}, {"S_YRMudStepB.wav", MudStepB}, {"S_YRPlankStep.wav", PlankStep}, {"S_YRHullStep.wav", HullStep},
              {"S_YRTrainLoop.wav", TrainLoop}, {"S_YRTrainBrake.wav", TrainBrake}, {"S_YRStationLoop.wav", StationLoop}, {"S_YRRailBeat.wav", RailBeat}, {"S_YRTrainDoors.wav", TrainDoors},
-             {"S_YRTrainChime.wav", TrainChime}, {"S_YRBrakeHandle.wav", BrakeHandle}, {"S_YRLightsOut.wav", LightsOut}, {"S_YRTileStep.wav", TileStep}};
+             {"S_YRTrainChime.wav", TrainChime}, {"S_YRBrakeHandle.wav", BrakeHandle}, {"S_YRLightsOut.wav", LightsOut}, {"S_YRTileStep.wav", TileStep},
+             {"S_YRAirportLoop.wav", AirportLoop}, {"S_YRBeltLoop.wav", BeltLoop}, {"S_YRWalkLoop.wav", WalkLoop}, {"S_YRBeltStart.wav", BeltStart}, {"S_YRShutterUp.wav", ShutterUp},
+             {"S_YRReaderGood.wav", ReaderGood}, {"S_YRReaderBad.wav", ReaderBad}, {"S_YRCaseUp.wav", CaseUp}, {"S_YRCaseDown.wav", CaseDown}, {"S_YRFlapBrush.wav", FlapBrush},
+             {"S_YRTagTear.wav", TagTear}, {"S_YRCarpetStep.wav", CarpetStep}};
   int failed = 0;
   for (const T& t : tex) {
     const std::string p = dir + "/" + t.name;

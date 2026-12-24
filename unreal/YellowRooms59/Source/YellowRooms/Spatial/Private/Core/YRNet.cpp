@@ -210,5 +210,31 @@ void Net::Rooms(double skip, const std::vector<std::pair<int, int>>& sizes, cons
   }
 }
 
+bool Connect(Kit& K, Net& net, std::vector<Mouth>& mouths, int loops, double wide, int kind, double height, const std::function<void(P2, P2, double)>& way) {
+  std::vector<int> some;
+  for (Mouth& m : mouths) {
+    m.node = -1;
+    for (double off : {2.2, 3.6, 5.0, 6.4}) {
+      if (m.node >= 0 || (off > 2.3 && !net.Through(m.at + m.out * 2.0, m.at + m.out * off, .1))) continue;
+      m.node = net.Mouth(m.at + m.out * off, m.out, 20);
+      m.off = off;
+    }
+    if (m.node >= 0) some.push_back(m.node);
+    else if (m.tube) return false; // an opening more or less does not matter; stairs do
+  }
+  if (some.empty() || !net.JoinAll(some)) return false;
+  net.Rings(some, 170);
+  net.Loops(loops, 13);
+  for (const Net::Run& w : net.Runs()) { K.AddWay(w.a, w.b, wide, kind, 0, height); way(w.a, w.b, wide); }
+  for (const Mouth& m : mouths) {
+    if (m.node < 0) continue;
+    const P2 from = m.at + m.out * m.off, to = net.NodeOf(m.node);
+    K.Lay(plan::Strip(m.at - m.out * (m.tube ? .02 : .34), from + m.out * (wide / 2), m.wide), kind, 0, height);
+    if (plan::Length(to - from) > .4) { K.AddWay(from, to, wide, kind, 0, height); way(from, to, wide); }
+    K.kept.push_back(plan::Strip(m.at, from, m.wide + .8));
+  }
+  return true;
+}
+
 } // namespace kit
 } // namespace yr

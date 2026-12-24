@@ -3,6 +3,7 @@
 
 #include "YRDressing.h"
 #include "YRPlantRoom.h"
+#include "YRStationThing.h"
 
 #include <algorithm>
 #include <cmath>
@@ -85,21 +86,21 @@ WallLook LookOf(const Finish& f, double height, double foot) {
 // ---------------------------------------------------------------------------------------------------- things
 
 struct Maker {
-  const Level& L;
-  int storey;
+  const Tint line;
+  const Tint* shell;
   ChunkBuild& out;
   const plan::Prop& o;
   Piece& p;
   Rng r;
   Base b, f; // f: seen from its front
   double u, v;
-  Maker(const Level& l, int s, ChunkBuild& c, const plan::Prop& q) : L(l), storey(s), out(c), o(q), p(c.main), r(q.look), b(Standing(q.x, q.z, q.turn, Hash01(q.x, q.z, 12) * 7)), f(b), u(q.w / 2), v(q.d / 2) {
+  Maker(ChunkBuild& c, const plan::Prop& q, Tint of, const Tint* seats) : line(of), shell(seats), out(c), o(q), p(c.main), r(q.look), b(Standing(q.x, q.z, q.turn, Hash01(q.x, q.z, 12) * 7)), f(b), u(q.w / 2), v(q.d / 2) {
     f.x = b.Dir(-1, 0, 0);
     f.z = b.Dir(0, 0, -1);
   }
   Writer Of(Surface s, Tint t, double k = 1) { return mesh::Of(p, s, t, k); }
   Base Fore(double x, double y, double z) const { Base q = f; q.o = f.At(x, y, z); return q; }
-  Tint Line() const { return kLines[ToneAt(L, {o.x, o.z})]; }
+  Tint Line() const { return line; }
 
   void Bench_() {
     Writer w = Of(Surface::Wood, {.52f, .36f, .21f}), i = Of(Surface::Metal, {.22f, .23f, .22f});
@@ -109,7 +110,7 @@ struct Maker {
   }
   void Seats_() { // three seats of bent wood on one bar
     static const Tint shells[] = {{.50f, .29f, .13f}, {.16f, .30f, .30f}, {.44f, .15f, .10f}};
-    Writer w = Of(Surface::Gloss, shells[static_cast<int>(Hash01(std::floor(o.x / 30), std::floor(o.z / 30), 1224) * 3)]), i = Of(Surface::Metal, {.46f, .47f, .46f});
+    Writer w = Of(Surface::Gloss, shell ? *shell : shells[static_cast<int>(Hash01(std::floor(o.x / 30), std::floor(o.z / 30), 1224) * 3)]), i = Of(Surface::Metal, {.46f, .47f, .46f});
     Bar(i, f, -u + .1, .30, -.03, u - .1, .35, .03, false, 0);
     for (double x : {-u + .45, u - .45}) { Bar(i, f, x - .02, .03, -.03, x + .02, .30, .03, true, 0); Bar(i, f, x - .025, 0, -.27, x + .025, .03, .27, false, 0); }
     const int n = 4, gone = r.Chance(.14) ? r.Int(n) : -1;
@@ -322,8 +323,11 @@ struct Maker {
   }
 };
 
-/** A tube in a case under the ceiling. */
-void Fitting(Piece& p, const plan::Lamp& l, double top, bool wide) {
+} // namespace
+
+void parts::StationThing(ChunkBuild& out, const plan::Prop& o, Tint line, const Tint* shell) { Maker(out, o, line, shell).Make(); }
+
+void parts::TubeFitting(Piece& p, const plan::Lamp& l, double top, bool wide) {
   const Base b = Standing(l.x, l.z, l.turn).On(0, l.y, 0);
   const bool lit = l.power > 0;
   Writer c = Of(p, Surface::Gloss, {.74f, .73f, .67f}), t = W(p, lit ? Surface::TubeLens : Surface::Gloss);
@@ -333,6 +337,8 @@ void Fitting(Piece& p, const plan::Lamp& l, double top, bool wide) {
   Bar(c, b, -.64, 0, -w, .64, up > .3 ? .05 : up, w, false, up > .3 ? 0 : 8);
   Bar(t, b, -.61, -.018, -w + .025, .61, 0, w - .025, false, 8);
 }
+
+namespace {
 
 void OnTheWall(Piece& p, const Level& L, int storey, int side, const plan::Chunk& c) {
   const plan::Plan& m = L.storeys[storey].map;
@@ -480,8 +486,8 @@ ChunkBuild BuildMetroChunk(const Level& L, int storey, int chunk) {
     DressWall(out, m, k, look, {}, false);
     if (s.y0 <= 0) OnTheWall(out.main, L, storey, k, c);
   }
-  for (int k : c.props) Maker(L, storey, out, m.props[static_cast<size_t>(k)]).Make();
-  for (int k : c.lamps) { const plan::Lamp& l = m.lamps[static_cast<size_t>(k)]; const int kind = m.shapes[static_cast<size_t>(m.TopAt({l.x, l.z}))].kind; Fitting(out.main, l, m.HeightAt({l.x, l.z}), kind == Concourse || kind == Airport || kind == Last || kind == Waiting); }
+  for (int k : c.props) StationThing(out, m.props[static_cast<size_t>(k)], kLines[ToneAt(L, {m.props[static_cast<size_t>(k)].x, m.props[static_cast<size_t>(k)].z})]);
+  for (int k : c.lamps) { const plan::Lamp& l = m.lamps[static_cast<size_t>(k)]; const int kind = m.shapes[static_cast<size_t>(m.TopAt({l.x, l.z}))].kind; TubeFitting(out.main, l, m.HeightAt({l.x, l.z}), kind == Concourse || kind == Airport || kind == Last || kind == Waiting); }
   const auto Mine = [&](P2 q) { const int k = m.TopAt(q); return k >= 0 && m.ChunkOf(k) == chunk; };
   for (const metro::Hanging& s : L.signs) if (s.storey == storey && Mine(s.at)) Sign(out.main, L, s);
   if (storey == 1 && Mine(L.airport)) AirportEnd(out.main, L);
@@ -523,13 +529,18 @@ double LidAt(double u) { // straight over the flights, level over the landing
 }
 
 Piece BuildMetroStairs(const Level& L, int index) {
-  Piece p;
   const Stairs& s = L.stairs[static_cast<size_t>(index)];
-  Rng r(Hash(L.seed, static_cast<uint32_t>(index), 1234));
-  const Base b = Standing(s.foot.x, s.foot.z, s.turn, index * 2.3);
+  StairsLook look;
+  look.band = kLines[ToneAt(L, s.At(kStairsLong / 2, 0))];
+  return StairsPiece(s, look, Hash(L.seed, static_cast<uint32_t>(index), 1234));
+}
+
+Piece parts::StairsPiece(const Stairs& s, const StairsLook& look, uint32_t salt) {
+  Piece p;
+  Rng r(salt);
+  const Base b = Standing(s.foot.x, s.foot.z, s.turn, Hash01(s.foot.x, s.foot.z, 1235) * 7);
   const double w = s.wide / 2;
-  const Tint band = kLines[ToneAt(L, s.At(kStairsLong / 2, 0))];
-  Writer t = Of(p, Surface::Tile, kGlaze), l = Of(p, Surface::Tile, band), c = Of(p, Surface::Plaster, {.68f, .67f, .60f}), st = Of(p, Surface::Terrazzo, {.54f, .53f, .48f}), m = Of(p, Surface::Metal, {.52f, .52f, .50f}), dark = Of(p, Surface::CarTrim, {.07f, .07f, .07f});
+  Writer t = Of(p, look.wall, look.glaze), l = Of(p, look.wall, look.band), c = Of(p, Surface::Plaster, look.lid), st = Of(p, Surface::Terrazzo, look.step), m = Of(p, Surface::Metal, {.52f, .52f, .50f}), dark = Of(p, Surface::CarTrim, {.07f, .07f, .07f});
   // ---- steps
   double u = kStub;
   for (int k = 1; k <= kRisers; ++k) {
@@ -605,6 +616,27 @@ Piece BuildMetroStairs(const Level& L, int index) {
 
 // ---------------------------------------------------------------------------------------------------- light
 
+void parts::StairsLight(const Stairs& s, glow::Field& out, double candela, glow::V3 white) {
+  const Frame f(s.foot.x, s.foot.z, s.turn);
+  std::vector<yr::Upright> all;
+  StairsSolids(s, all);
+  for (size_t k = 0; k < all.size(); ++k) out.Add(all[k], k < 2 ? glow::V3{.58, .58, .52} : glow::V3{.38, .37, .33});
+  for (int k = 0; k < 12; ++k) { // the ceiling, in steps
+    const double a = kStub + (kStairsLong - 2 * kStub) * k / 12, e = kStub + (kStairsLong - 2 * kStub) * (k + 1) / 12, y = std::max(LidAt(a), LidAt(e));
+    const P2 q = s.At((a + e) / 2, 0);
+    out.Add({q.x, q.z, s.turn, (e - a) / 2, s.wide / 2, y, y + .3}, {.5, .49, .44});
+  }
+  for (double x : kStairLamps) {
+    glow::Source q;
+    q.at = G(f.At(x, LidAt(x) - .14, 0));
+    q.along = G(f.Dir(.5, 0, 0));
+    q.power = white * candela;
+    q.round = .4;
+    q.reach = 10;
+    out.lamps.push_back(q);
+  }
+}
+
 void MetroLight(const Level& L, glow::Field& out) {
   constexpr double kCandela = 780;
   const glow::V3 white{1.0, .985, .90}, cold{.88, .98, 1.0};
@@ -638,26 +670,7 @@ void MetroLight(const Level& L, glow::Field& out) {
       out.lamps.push_back(q);
     }
   }
-  for (const Stairs& s : L.stairs) {
-    const Frame f(s.foot.x, s.foot.z, s.turn);
-    std::vector<yr::Upright> all;
-    StairsSolids(s, all);
-    for (size_t k = 0; k < all.size(); ++k) out.Add(all[k], k < 2 ? glow::V3{.58, .58, .52} : glow::V3{.38, .37, .33});
-    for (int k = 0; k < 12; ++k) { // the ceiling, in steps
-      const double a = kStub + (kStairsLong - 2 * kStub) * k / 12, e = kStub + (kStairsLong - 2 * kStub) * (k + 1) / 12, y = std::max(LidAt(a), LidAt(e));
-      const P2 q = s.At((a + e) / 2, 0);
-      out.Add({q.x, q.z, s.turn, (e - a) / 2, s.wide / 2, y, y + .3}, {.5, .49, .44});
-    }
-    for (double x : kStairLamps) {
-      glow::Source q;
-      q.at = G(f.At(x, LidAt(x) - .14, 0));
-      q.along = G(f.Dir(.5, 0, 0));
-      q.power = white * (kCandela * .95);
-      q.round = .4;
-      q.reach = 10;
-      out.lamps.push_back(q);
-    }
-  }
+  for (const Stairs& s : L.stairs) StairsLight(s, out, kCandela * .95, white);
   // the trains that rush by: a wall that is never still, lit from within
   for (size_t h = 0; h < L.halls.size(); ++h) {
     const Platform& p = L.halls[h];

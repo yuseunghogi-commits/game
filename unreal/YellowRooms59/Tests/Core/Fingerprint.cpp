@@ -12,6 +12,7 @@
 #include "Core/YRDrift.h"
 #include "Core/YRSea.h"
 #include "Core/YRMetro.h"
+#include "Core/YRPort.h"
 #include "Core/YRStairs.h"
 #include "Core/YRSuburb.h"
 
@@ -97,6 +98,21 @@ int main() {
       for (const auto& g : l.signs) s.Add(g.at.x, g.at.z, g.turn, g.storey, g.tone);
       s.Add(l.last.x, l.airport.z, l.walk, l.cases, yr::metro::PrintOf(l));
       Say("level10", seed, ok, s);
+    }
+    {
+      yr::port::Level l;
+      const bool ok = yr::port::Build(l, seed, [](int n, const std::function<void(int)>& job) { for (int k = 0; k < n; ++k) job(k); });
+      Sum s;
+      for (const auto& o : l.storeys) Map(s, o.map);
+      for (const auto& p : l.stairs) s.Add(p.foot.x, p.foot.z, p.turn, p.wide, p.still);
+      for (const auto& g : l.gates) s.Add(g.at.x, g.at.z, g.turn, g.pier, g.to, g.along, g.first);
+      for (const auto& c : l.cases) s.Add(c.at.x, c.at.z, c.turn, c.storey, static_cast<int>(c.look), c.tag);
+      for (const auto& c : l.shutters) s.Add(c.at.x, c.at.z, c.turn, c.storey, c.wide, c.way);
+      for (const auto& c : l.desks) s.Add(c.at.x, c.at.z, c.island);
+      for (const auto& c : l.walks) s.Add(c.a.x, c.a.z, c.b.x, c.b.z);
+      for (const auto& g : l.signs) s.Add(g.at.x, g.at.z, g.turn, g.storey, g.tone);
+      s.Add(l.walk, yr::port::PrintOf(l));
+      Say("level11", seed, ok, s);
     }
     {
       yr::court::Level l;

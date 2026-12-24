@@ -13,6 +13,7 @@ namespace metro {
 
 using kit::kPi;
 using kit::Lot;
+using kit::Mouth;
 using plan::Poly;
 
 int Drive::Step(double dt) {
@@ -79,9 +80,6 @@ double HighOf(int kind) {
 
 /** Laid by hand: no doorway is cut into it, and it stays where nothing else leads to it. */
 bool ByHand(int k) { return k == Hall || k == Track || k == Tunnel || k == Tube || k == Last || k == Airport; }
-
-/** Where a way comes out of something that was laid by hand. */
-struct Mouth { P2 at, out; double wide = 2.4; bool tube = false; double off = 2.2; }; // off: how far one goes straight on before the way turns
 
 struct Builder {
   Level& L;
@@ -175,31 +173,7 @@ struct Builder {
     const double wide = storey ? r.Range(2.9, 3.4) : r.Range(2.5, 3.0), step = r.Range(8.2, 9.8);
     S.turn = r.Range(-.42, .42);
     kit::Net net(r, kWide, kLong, S.turn, step, wide, 6, held);
-    std::vector<int> nodes;
-    for (Mouth& m : mouths) {
-      int n = -1;
-      for (double off : {2.2, 3.6, 5.0, 6.4}) {
-        if (n >= 0 || (off > 2.3 && !net.Through(m.at + m.out * 2.0, m.at + m.out * off, .1))) continue;
-        n = net.Mouth(m.at + m.out * off, m.out, 20);
-        m.off = off;
-      }
-      if (n < 0) { if (m.tube) return false; nodes.push_back(-1); continue; } // an opening more or less does not matter; stairs do
-      nodes.push_back(n);
-    }
-    std::vector<int> some;
-    for (int n : nodes) if (n >= 0) some.push_back(n);
-    if (!net.JoinAll(some)) return false;
-    net.Rings(some, 170);
-    net.Loops(storey ? 24 : 18, 13);
-    for (const kit::Net::Run& w : net.Runs()) { K.AddWay(w.a, w.b, wide, Passage, 0, HighOf(Passage)); S.ways.push_back({w.a, w.b, wide}); }
-    for (size_t k = 0; k < mouths.size(); ++k) {
-      if (nodes[k] < 0) continue;
-      const Mouth& m = mouths[k];
-      const P2 from = m.at + m.out * m.off, to = net.NodeOf(nodes[k]);
-      K.Lay(plan::Strip(m.at - m.out * (m.tube ? .02 : .34), from + m.out * (wide / 2), m.wide), Passage, 0, HighOf(Passage));
-      if (plan::Length(to - from) > .4) { K.AddWay(from, to, wide, Passage, 0, HighOf(Passage)); S.ways.push_back({from, to, wide}); }
-      K.kept.push_back(plan::Strip(m.at, from, m.wide + .8));
-    }
+    if (!kit::Connect(K, net, mouths, storey ? 24 : 18, wide, Passage, HighOf(Passage), [&](P2 a, P2 b, double w) { S.ways.push_back({a, b, w}); })) return false;
     net.Rooms(.24, {{3, 2}, {2, 3}, {2, 2}, {2, 1}, {1, 2}, {1, 1}}, [&](const Lot& l) {
       const double size = l.W() * l.D();
       const int kind = size > 130 ? (r.Chance(.4) ? Waiting : r.Chance(.5) ? Store : Shop) : size > 60 ? (r.Chance(.35) ? Waiting : r.Chance(.5) ? Store : Shop) : r.Chance(.3) ? Shop : r.Chance(.35) ? Staff : r.Chance(.35) ? Wash : Store;
@@ -218,19 +192,19 @@ struct Builder {
     can = K.Passable();
     const std::vector<float> walk = K.Walk(Front(0), can, 3000);
     for (size_t k = 0; k < mouths.size(); ++k) {
-      if (nodes[k] < 0) continue;
+      if (mouths[k].node < 0) continue;
       const int c = K.NearCell(Front(k), can);
       if (c < 0 || walk[static_cast<size_t>(c)] > 2900) return false;
     }
     Furnish();
     std::vector<P2> need;
-    for (size_t k = 0; k < mouths.size(); ++k) if (nodes[k] >= 0) need.push_back(Front(k));
+    for (size_t k = 0; k < mouths.size(); ++k) if (mouths[k].node >= 0) need.push_back(Front(k));
     if (!F.ClearWays(need, need.size(), Rope)) return false;
     can = K.Passable();
     Lamps();
     return true;
   }
-  P2 Front(size_t k) const { return mouths[k].at + mouths[k].out * 1.2; }
+  P2 Front(size_t k) const { return mouths[k].Front(); }
 
   // ---- what stands about
   void Furnish() {

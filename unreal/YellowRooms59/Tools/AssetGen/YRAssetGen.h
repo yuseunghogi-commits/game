@@ -249,6 +249,22 @@ Sound BrakeHandle();  // one-shot: the emergency brake, pulled
 Sound LightsOut();    // one-shot: the lamps' current fails
 Sound TileStep();     // one-shot: a step on a hard floor
 
+// Level 11: an airport (YRAssetGenPort.cpp)
+constexpr double kSlabRepeat = 2.4;
+Image Slab();         // 1024 px per kSlabRepeat: pale polished stone in slabs of 60 cm; takes the colour it is given
+Sound AirportLoop();  // 14 s seamless loop: a very large hall without anybody
+Sound BeltLoop();     // 6 s seamless loop: a belt for baggage, running
+Sound WalkLoop();     // 6 s seamless loop: a floor that carries people
+Sound BeltStart();    // one-shot: all the belts begin to run
+Sound ShutterUp();    // one-shot: a shutter goes up
+Sound ReaderGood();   // one-shots: a tag was found, or none
+Sound ReaderBad();
+Sound CaseUp();       // one-shots: a case is taken, and set down
+Sound CaseDown();
+Sound FlapBrush();    // one-shot: rubber strips over something that comes through them
+Sound TagTear();      // one-shot: a paper tag torn off
+Sound CarpetStep();   // one-shot: a step on carpet
+
 // For all the later levels (original too)
 Image Papers();          // 2048 x 1024 px, with a fourth channel (cover): 8 x 4 things of paper and gaps in walls (yr::mesh::kSheetNotice and the others)
 

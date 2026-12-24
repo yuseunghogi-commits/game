@@ -113,6 +113,8 @@ enum class Surface : uint8_t {
   // Level 9: both mirror the sky, the more the lower one looks across them (M_YROwnWet)
   Mud,            // the ribbed bed of a sea; vertex colour alpha = how much water stands on it
   Sea,            // open water that moves
+  // Level 11
+  Slab,           // polished stone in slabs of 60 cm, tinted
   Count
 };
 constexpr int kSurfaces = static_cast<int>(Surface::Count);

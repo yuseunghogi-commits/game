@@ -1,0 +1,25 @@
+// What stands in stations, and their stairs: made for the interchange station (YRStationMesh.cpp), used by later levels too.
+// Private to the meshing module.
+#pragma once
+
+#include "Core/YRGlow.h"
+#include "Core/YRMetro.h"
+#include "YRPlanMeshParts.h"
+
+namespace yr {
+namespace mesh {
+namespace parts {
+
+/** One of metro::Thing, with its collision. `line`: the colour of what is painted; `shell`: of its seats, if not their own. */
+void StationThing(ChunkBuild& out, const plan::Prop& o, Tint line, const Tint* shell = nullptr);
+/** A tube in a case under a ceiling at `top`; or a wide one. */
+void TubeFitting(Piece& p, const plan::Lamp& l, double top, bool wide);
+/** One flight of stairs, from the lower storey's floor. */
+struct StairsLook { Surface wall = Surface::Tile; Tint glaze{.76f, .76f, .69f}, band{.13f, .34f, .33f}, lid{.68f, .67f, .60f}, step{.54f, .53f, .48f}; };
+Piece StairsPiece(const metro::Stairs& s, const StairsLook& look, uint32_t salt);
+/** Its walls, its ceiling and its lamps. */
+void StairsLight(const metro::Stairs& s, glow::Field& out, double candela, glow::V3 white);
+
+} // namespace parts
+} // namespace mesh
+} // namespace yr

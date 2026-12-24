@@ -86,6 +86,7 @@ enum class Layout : uint8_t {
   Stairs,     // Level 8: a staircase without an end (YRStairs); this and what follows brings its own light (mesh::OwnLight)
   Sea,        // Level 9: a sea without its water (YRSea)
   Metro,      // Level 10: a train that does not stop, and a station (YRMetro)
+  Port,       // Level 11: an airport (YRPort)
 };
 
 /**
