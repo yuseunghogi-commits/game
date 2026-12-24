@@ -1,11 +1,16 @@
 #include "YRPlanLevel.h"
 
+#include <mutex>
+
+#include "Async/Async.h"
+#include "Async/ParallelFor.h"
 #include "Components/AudioComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
+#include "HAL/PlatformMisc.h"
 #include "HAL/PlatformTime.h"
 #include "Kismet/GameplayStatics.h"
 #include "ProceduralMeshComponent.h"
@@ -48,6 +53,32 @@ namespace
 	}
 }
 
+/** A chunk built and turned into the engine's arrays: all of it that any thread may do. */
+struct FYRChunkReady
+{
+	yr::mesh::ChunkBuild Built; // of its surfaces only the lamps' glass is kept
+	YRUpload::FSection Sections[yr::mesh::kSurfaces];
+
+	FYRChunkReady(yr::mesh::ChunkBuild In, bool bFlip) : Built(MoveTemp(In))
+	{
+		for (int32 S = 0; S < yr::mesh::kSurfaces; ++S)
+		{
+			yr::mesh::Buffer& B = Built.main.surf[static_cast<size_t>(S)];
+			if (B.Empty()) continue;
+			YRUpload::ToSection(B, Sections[S], false, bFlip);
+			if (S != static_cast<int32>(Built.lens[0]) && S != static_cast<int32>(Built.lens[1])) B = yr::mesh::Buffer();
+		}
+	}
+};
+using FYRChunkReadyPtr = std::shared_ptr<const FYRChunkReady>;
+
+struct FYRChunkWork
+{
+	std::mutex Lock;
+	std::map<int32, std::pair<int32, FYRChunkReadyPtr>> Done; // by chunk: as the level was in which edition, and what was made
+	int32 Running = 0;
+};
+
 const TArray<FYRPlanKind>& YRPlanKinds()
 {
 	static const TArray<FYRPlanKind> Kinds = {
@@ -88,10 +119,18 @@ int32 AYRPlanChunk::NumOwnedComponents() const
 	return Comps.Num();
 }
 
-void AYRPlanChunk::Show(const yr::mesh::ChunkBuild& Built, const UYRMaterialLibrary* Library)
+void AYRPlanChunk::Show(yr::mesh::ChunkBuild Built, const UYRMaterialLibrary* Library) { Show(FYRChunkReady(MoveTemp(Built), UYRSettings::Get().bFlipWinding), Library); }
+
+void AYRPlanChunk::Show(const FYRChunkReady& Made, const UYRMaterialLibrary* Library)
 {
+	const yr::mesh::ChunkBuild& Built = Made.Built;
 	Chunk = Built.chunk;
-	YRUpload::ShowPiece(Surfaces, Built.main, Library);
+	for (int32 S = 0; S < yr::mesh::kSurfaces; ++S)
+	{
+		UMaterialInterface* Material = Library ? Library->Get(static_cast<yr::mesh::Surface>(S)) : nullptr;
+		if (Made.Sections[S].I.Num() == 0 || !YRUpload::CanShow(S, Material)) Surfaces->ClearMeshSection(S);
+		else YRUpload::ShowSection(Surfaces, S, Made.Sections[S], Material);
+	}
 	Collision->SetTurnedBoxes(Built.solid);
 	for (int32 K = 0; K < 2; ++K)
 	{
@@ -100,10 +139,9 @@ void AYRPlanChunk::Show(const yr::mesh::ChunkBuild& Built, const UYRMaterialLibr
 		T.Mesh = Built.main.surf[static_cast<size_t>(Built.lens[K])];
 		T.Lamps = K == 0 ? Built.cold : Built.warm;
 		T.Shown.assign(T.Lamps.size(), -1.f);
-		YRUpload::FSection Sec;
-		YRUpload::ToSection(T.Mesh, Sec);
-		T.V = MoveTemp(Sec.V); T.N = MoveTemp(Sec.N);
-		T.UV0 = MoveTemp(Sec.UV0); T.UV1 = MoveTemp(Sec.UV1);
+		const YRUpload::FSection& Sec = Made.Sections[T.Section];
+		T.V = Sec.V; T.N = Sec.N;
+		T.UV0 = Sec.UV0; T.UV1 = Sec.UV1;
 	}
 	SetActorHiddenInGame(false);
 	SetActorEnableCollision(true);
@@ -194,6 +232,7 @@ void UYRPlanLevel::Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAudi
 	Range = InRange;
 	Field = yr::plan::LampField((Rig ? Rig->ReachCm(Style.RadiusCm) : Style.RadiusCm) / YRConv::M);
 	Burning.assign(Map->lamps.size(), 0.f);
+	Work = std::make_shared<FYRChunkWork>();
 	PowerChanged();
 
 	// one floor for the whole map: it never has to be streamed
@@ -226,6 +265,10 @@ void UYRPlanLevel::Close()
 	for (AYRPlanChunk* C : Pool) if (C) C->Destroy();
 	Chunks.Reset();
 	Pool.Reset();
+	Work.reset();
+	Ready.clear();
+	Asked.Reset();
+	Renewing.Reset();
 	if (Ground) Ground->Destroy();
 	Ground = nullptr;
 	if (Mist) Mist->Destroy();
@@ -239,7 +282,71 @@ void UYRPlanLevel::PowerChanged()
 	LookAgain();
 }
 
-void UYRPlanLevel::Rebuild(int32 Chunk)
+int32 UYRPlanLevel::ShowsNow(float DeltaSeconds) const { return UYRSettings::Get().BuildsPerFrame; }
+
+void UYRPlanLevel::StateChanged()
+{
+	++Edition;
+	Ready.clear();
+}
+
+void UYRPlanLevel::Renew(int32 Chunk)
+{
+	if (!Chunks.Contains(Chunk)) return;
+	if (!Wanted.Contains(Chunk)) { Drop(Chunk); return; } // out of reach and out of sight: it comes back as it is then
+	Renewing.Add(Chunk);
+	Ask(Chunk);
+}
+
+void UYRPlanLevel::Ask(int32 Chunk)
+{
+	const int32* Since = Asked.Find(Chunk);
+	if (!Work || Ready.count(Chunk) || (Since && *Since == Edition)) return;
+	const int32 Most = FMath::Clamp(FPlatformMisc::NumberOfCores() - 2, 1, 6);
+	{
+		const std::lock_guard<std::mutex> Guard(Work->Lock);
+		if (Work->Running >= Most) return;
+		++Work->Running;
+	}
+	Asked.Add(Chunk, Edition);
+	Async(EAsyncExecution::ThreadPool, [Job = ChunkWork(Chunk), To = Work, Chunk, Now = Edition, bFlip = UYRSettings::Get().bFlipWinding]()
+	{
+		const FYRChunkReadyPtr Made = std::make_shared<const FYRChunkReady>(Job(), bFlip);
+		const std::lock_guard<std::mutex> Guard(To->Lock);
+		std::pair<int32, FYRChunkReadyPtr>& Slot = To->Done[Chunk];
+		if (!Slot.second || Slot.first < Now) Slot = std::make_pair(Now, Made); // one asked for earlier may be done later
+		--To->Running;
+	});
+}
+
+void UYRPlanLevel::Collect()
+{
+	if (!Work) return;
+	std::map<int32, std::pair<int32, FYRChunkReadyPtr>> Done;
+	{
+		const std::lock_guard<std::mutex> Guard(Work->Lock);
+		Done.swap(Work->Done);
+	}
+	for (auto& KV : Done)
+	{
+		const int32* Since = Asked.Find(KV.first);
+		if (!Since || *Since != KV.second.first) continue; // it was asked for again since
+		Asked.Remove(KV.first);
+		if (KV.second.first == Edition) Ready[KV.first] = KV.second.second;
+	}
+}
+
+void UYRPlanLevel::Drop(int32 Chunk)
+{
+	TObjectPtr<AYRPlanChunk> A;
+	LastWanted.Remove(Chunk);
+	Renewing.Remove(Chunk);
+	if (!Chunks.RemoveAndCopyValue(Chunk, A) || !A) return;
+	A->Park();
+	Pool.Add(A);
+}
+
+void UYRPlanLevel::Put(int32 Chunk, const FYRChunkReady& Made)
 {
 	const double T0 = FPlatformTime::Seconds();
 	const TObjectPtr<AYRPlanChunk>* Found = Chunks.Find(Chunk);
@@ -259,10 +366,11 @@ void UYRPlanLevel::Rebuild(int32 Chunk)
 #if WITH_EDITOR
 	A->SetActorLabel(FString::Printf(TEXT("Chunk_%03d"), Chunk));
 #endif
-	A->Show(BuildChunk(Chunk), Library);
+	A->Show(Made, Library);
 	for (int K : Map->chunks[static_cast<size_t>(Chunk)].lamps)
 		Burning[static_cast<size_t>(K)] = Power[static_cast<size_t>(K)] * LampNow(K);
 	A->ShowLamps(Burning);
+	Renewing.Remove(Chunk);
 	++Builds;
 	LastBuildMs = static_cast<float>(Ms(T0));
 }
@@ -272,58 +380,77 @@ void UYRPlanLevel::Prepare(const FVector& Where, double WithinM)
 	double X, Z;
 	YRConv::FromUE(Where, X, Z);
 	bAsked = false;
+	Want(X, Z);
+	Collect();
+	// all of it at once, on every core
+	TArray<int32> Now;
+	for (int32 C : Wanted)
+		if (!Chunks.Contains(C) && !Ready.count(C) && GapTo(Map->chunks[static_cast<size_t>(C)], yr::plan::P2{X, Z}) <= WithinM) Now.Add(C);
+	std::vector<FYRChunkJob> Jobs;
+	for (int32 C : Now) Jobs.push_back(ChunkWork(C));
+	std::vector<FYRChunkReadyPtr> Made(Jobs.size());
+	const bool bFlip = UYRSettings::Get().bFlipWinding;
+	ParallelFor(Now.Num(), [&](int32 K) { Made[static_cast<size_t>(K)] = std::make_shared<const FYRChunkReady>(Jobs[static_cast<size_t>(K)](), bFlip); });
+	for (int32 K = 0; K < Now.Num(); ++K) Ready[Now[K]] = Made[static_cast<size_t>(K)];
 	Stream(X, Z, 0, WithinM);
 	LookAgain();
 }
 
-void UYRPlanLevel::Stream(double X, double Z, int32 Budget, double MustM)
+void UYRPlanLevel::Want(double X, double Z)
 {
 	const yr::plan::P2 Q{X, Z};
-	if (!bAsked || yr::plan::Length(Q - AskedAt) > 1.0)
+	if (bAsked && yr::plan::Length(Q - AskedAt) <= 1.0) return;
+	bAsked = true;
+	AskedAt = Q;
+	Wanted.Reset();
+	TSet<int32> In;
+	const auto Round = [&](yr::plan::P2 From, double Near)
 	{
-		bAsked = true;
-		AskedAt = Q;
-		Wanted.Reset();
-		TSet<int32> In;
-		const auto Ask = [&](yr::plan::P2 From, double Near)
+		TArray<TPair<double, int32>> Some;
+		for (int C : Map->Around(From, Near, Style.SightM))
+			if (!In.Contains(C)) { In.Add(C); Some.Add(TPair<double, int32>(GapTo(Map->chunks[static_cast<size_t>(C)], From), C)); }
+		Some.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
+		for (const TPair<double, int32>& C : Some) Wanted.Add(C.Value);
+	};
+	Round(Q, Style.bOpenAir ? Style.SightM : kNearM);
+	// close to a folded passage, the surroundings of the one it comes out of are made ready too
+	for (const yr::plan::Fold& F : Map->folds)
+		if (F.to >= 0 && yr::plan::Length(yr::plan::P2{F.x, F.z} - Q) < kNearM)
 		{
-			TArray<TPair<double, int32>> Some;
-			for (int C : Map->Around(From, Near, Style.SightM))
-				if (!In.Contains(C)) { In.Add(C); Some.Add(TPair<double, int32>(GapTo(Map->chunks[static_cast<size_t>(C)], From), C)); }
-			Some.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key < B.Key; });
-			for (const TPair<double, int32>& C : Some) Wanted.Add(C.Value);
-		};
-		Ask(Q, Style.bOpenAir ? Style.SightM : kNearM);
-		// close to a folded passage, the surroundings of the one it comes out of are made ready too
-		for (const yr::plan::Fold& F : Map->folds)
-			if (F.to >= 0 && yr::plan::Length(yr::plan::P2{F.x, F.z} - Q) < kNearM)
-			{
-				const yr::plan::Fold& Other = Map->folds[static_cast<size_t>(F.to)];
-				Ask(yr::plan::P2{Other.x, Other.z}, 8.0);
-			}
-	}
-	int32 Built = 0;
+			const yr::plan::Fold& Other = Map->folds[static_cast<size_t>(F.to)];
+			Round(yr::plan::P2{Other.x, Other.z}, 8.0);
+		}
+}
+
+void UYRPlanLevel::Stream(double X, double Z, int32 Budget, double MustM)
+{
+	Want(X, Z);
+	Collect();
+	const yr::plan::P2 Q{X, Z};
+	int32 Shown = 0;
 	for (int32 C : Wanted)
 	{
 		LastWanted.Add(C, Time);
-		if (Chunks.Contains(C) || (Built >= Budget && GapTo(Map->chunks[static_cast<size_t>(C)], Q) > MustM)) continue;
-		Rebuild(C);
-		++Built;
+		const bool bUp = Chunks.Contains(C);
+		if (bUp && !Renewing.Contains(C)) continue;
+		const bool bMust = !bUp && GapTo(Map->chunks[static_cast<size_t>(C)], Q) <= MustM;
+		const auto Found = Ready.find(C);
+		if (Found == Ready.end() && !bMust) { Ask(C); continue; }
+		if (Shown >= Budget && !bMust) continue; // the workers go on meanwhile
+		// one that is needed at once may be nearly done by a worker; making it here again costs no more than waiting would
+		const FYRChunkReadyPtr Made = Found != Ready.end() ? Found->second : std::make_shared<const FYRChunkReady>(BuildChunk(C), UYRSettings::Get().bFlipWinding);
+		if (Found != Ready.end()) Ready.erase(Found);
+		Put(C, *Made);
+		++Shown;
 	}
+	for (auto It = Ready.begin(); It != Ready.end();) { if (Wanted.Contains(It->first)) ++It; else It = Ready.erase(It); }
 	TArray<int32> Old;
 	for (auto& KV : Chunks)
 	{
 		const double* Last = LastWanted.Find(KV.Key);
 		if (!Last || Time - *Last > kKeepSeconds) Old.Add(KV.Key);
 	}
-	for (int32 C : Old)
-	{
-		TObjectPtr<AYRPlanChunk> A;
-		LastWanted.Remove(C);
-		if (!Chunks.RemoveAndCopyValue(C, A) || !A) continue;
-		A->Park();
-		Pool.Add(A);
-	}
+	for (int32 C : Old) Drop(C);
 }
 
 void UYRPlanLevel::Tick(APawn* Pawn, const yr::Camera2D& Cam, float DeltaSeconds)
@@ -332,7 +459,7 @@ void UYRPlanLevel::Tick(APawn* Pawn, const yr::Camera2D& Cam, float DeltaSeconds
 	const double T0 = FPlatformTime::Seconds();
 	double X, Z;
 	YRConv::FromUE(Pawn->GetActorLocation(), X, Z);
-	Stream(X, Z, UYRSettings::Get().BuildsPerFrame, 4.0);
+	Stream(X, Z, ShowsNow(DeltaSeconds), 4.0);
 	LastStreamingMs = static_cast<float>(Ms(T0));
 
 	const double T1 = FPlatformTime::Seconds();

@@ -49,6 +49,8 @@ inline std::string Wrong(const Piece& p, yr::Layout layout, size_t* tris = nullp
     if (b.sun.size() != n * 4) return name + ": without light";
     for (const std::vector<float>* f : {&b.pos, &b.nrm, &b.uv0, &b.uv1, &b.col, &b.sun}) for (float v : *f) if (!std::isfinite(v)) return name + ": a number that is none";
     for (float v : b.sun) if (v < 0 || v > 60000) return name + ": light of " + std::to_string(v);
+    for (float v : b.col) if (v < 0 || v > 1) return name + ": a colour of " + std::to_string(v); // it travels as 8 bits
+    for (size_t k = 3; k < b.sun.size(); k += 4) if (b.sun[k] > 1.0001f) return name + ": " + std::to_string(b.sun[k]) + " of its light comes straight from lamps";
     // lamps and what is seen through a window glow by themselves; mud and water find their own slopes
     const bool alone = yr::mesh::IsLens(static_cast<Surface>(s)) || s == static_cast<int>(Surface::WindowGlass) || s == static_cast<int>(Surface::Mud) || s == static_cast<int>(Surface::Sea);
     if (!b.way.empty() || !alone) {

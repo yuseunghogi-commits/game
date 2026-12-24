@@ -3,6 +3,7 @@
 #include "Mesh/YRPortMesh.h"
 
 #include "Mesh/YRMetroMesh.h"
+#include "YRCloth.h"
 #include "YRDressing.h"
 
 #include <algorithm>
@@ -278,7 +279,7 @@ Piece BuildWalk(const Level& L, int which) {
     const double z0 = e < 0 ? -kMovingHalf - .15 : kMovingHalf, z1 = z0 + .15, c = (z0 + z1) / 2;
     for (int q = 0; q < cuts; ++q) Bar(s, b, q ? l * q / cuts : -.35, 0, z0, q < cuts - 1 ? l * (q + 1) / cuts : l + .35, .16, z1, false, 4);
     for (int q = 0; q < n; ++q) { const double x0 = -.35 + q * (l + .7) / n, x1 = x0 + (l + .7) / n; Bar(g, b, x0 + .006, .16, c - .012, x1 - .006, .86, c + .012, false, 4 | 8); }
-    for (int q = 0; q < cuts; ++q) Soft(k, b, q ? l * q / cuts - .03 : -.35, .86, c - .045, q < cuts - 1 ? l * (q + 1) / cuts + .03 : l + .35, .93, c + .045, .025); // (one's round end lies in the next)
+    for (int q = 0; q < cuts; ++q) Soft(k, b, q ? l * q / cuts - .025 : -.35, .86, c - .045, q < cuts - 1 ? l * (q + 1) / cuts + .025 : l + .35, .93, c + .045, .025); // (one's round end lies in the next, and no more of it)
     for (double x : {-.35, l + .35}) { // where the band goes round
       const double w = x < 0 ? -1 : 1;
       V3 was = b.At(x, .895, c);
@@ -406,6 +407,19 @@ constexpr Make kMakes[kBagLooks] = {
   {.23, .62, .130, {.10f, .30f, .28f}, 0}, {.22, .48, .110, {.33f, .20f, .11f}, 1}, {.31, .30, .160, {.20f, .24f, .16f}, 2}, {.27, .26, .150, {.38f, .28f, .14f}, 2},
   {.24, .32, .200, {.52f, .40f, .25f}, 3}, {.20, .44, .130, {.34f, .30f, .36f}, 1}, {.46, .24, .150, {.11f, .11f, .11f}, 4}, {.25, .68, .140, {.50f, .50f, .47f}, 0}};
 }
+namespace {
+/** Over the round of an edge, a little off it: how high, how far out. */
+void Falls(std::vector<P2>& to, double top, double thick, double r) { for (int k = 0; k <= 4; ++k) { const double a = kPi / 8 * k; to.push_back({top - r + (r + .0035) * std::cos(a), thick - r + (r + .0035) * std::sin(a)}); } }
+/** A band sewn round a case, up its front, over its top and down its back. */
+void Band(Writer& w, const Base& b, double x, double half, double foot, double top, double thick, double r) {
+  std::vector<P2> up;
+  Falls(up, top, thick, r);
+  std::vector<V3> path{{x, foot, thick + .0035}}, out{{0, 0, 1}};
+  for (size_t k = up.size(); k-- > 0;) { path.push_back({x, up[k].x, up[k].z}); const double a = kPi / 8 * static_cast<double>(k); out.push_back({0, std::cos(a), std::sin(a)}); }
+  for (size_t n = path.size(); n-- > 0;) { path.push_back({x, path[n].y, -path[n].z}); out.push_back({0, out[n].y, -out[n].z}); }
+  Strip(w, b, path, out, half, .003);
+}
+} // namespace
 double BagLies(int look) { const Make& m = kMakes[look]; return m.kind < 2 ? m.thick : 0; }
 Piece BuildBag(int look, bool tag) {
   Piece p;
@@ -414,12 +428,14 @@ Piece BuildBag(int look, bool tag) {
   q.x = {0, 0, 1}; q.z = {1, 0, 0};
   const Tint t = m.t;
   Writer c = Of(p, m.kind == 0 ? Surface::Gloss : m.kind == 3 ? Surface::Timber : Surface::Cloth, t), d = Of(p, Surface::Cloth, t, .55), s = Of(p, Surface::Metal, kSteel), k = Of(p, Surface::CarTrim, kInk);
-  V3 hold{0, m.high, 0}; // where a tag goes round
+  V3 hold{0, m.high, 0}; // where a tag goes round, how thick that is, and where it falls from there: how high, how far out
+  double grip = .013;
+  std::vector<P2> falls;
   if (m.kind < 2) {
     const Base b = q.On(0, .045, 0);
     Soft(c, b, -m.half, 0, -m.thick, m.half, m.high, m.thick, m.kind ? .035 : .06);
     if (m.kind == 0) for (int e = 0; e < 5; ++e) { const double x = -m.half + .07 + e * (2 * m.half - .14) / 4; for (double z : {-1.0, 1.0}) Bar(c, b, x - .012, .07, z < 0 ? -m.thick - .007 : m.thick - .001, x + .012, m.high - .07, z < 0 ? -m.thick + .001 : m.thick + .007, true, 0); }
-    else { for (double x : {-m.half * .6, m.half * .6}) Bar(d, b, x - .016, .01, -m.thick - .004, x + .016, m.high + .004, m.thick + .004, true, 0); Soft(d, b, -m.half * .75, m.high * .12, m.thick - .01, m.half * .75, m.high * .5, m.thick + .03, .02); }
+    else { for (double x : {-m.half * .6, m.half * .6}) Band(d, b, x, .016, .01, m.high, m.thick, .035); Soft(d, b, -m.half * .75, m.high * .12, m.thick - .01, m.half * .75, m.high * .5, m.thick + .03, .02); }
     Bar(k, b, -m.half - .003, .03, -.006, m.half + .003, m.high + .003, .006, true, 0);
     for (double x : {-m.half + .05, m.half - .05}) for (double z : {-m.thick + .04, m.thick - .04}) Ball(k, q.At(x, .028, z), .028, 8, 5);
     for (double x : {-.075, .075}) Tube(s, b.At(x, m.high - .02, -m.thick + .03), b.At(x, m.high + .06, -m.thick + .03), .007, .007, 6);
@@ -427,41 +443,42 @@ Piece BuildBag(int look, bool tag) {
     for (double x : {-.085, .085}) Ball(k, b.At(x, m.high + .06, -m.thick + .03), .0135, 8, 5);
     for (double x : {-.09, .09}) Tube(d, b.At(x, m.high - .004, .03), b.At(x * .8, m.high + .03, .03), .009, .009, 6);
     Tube(d, b.At(-.072, m.high + .03, .03), b.At(.072, m.high + .03, .03), .012, .012, 7);
-    hold = b.At(.02, m.high + .03, .03);
+    for (double x : {-.072, .072}) Ball(d, b.At(x, m.high + .03, .03), .0125, 8, 5);
+    const double top = m.high + .045, front = m.thick + (m.kind ? .003 : .010), r = m.kind ? .035 : .06;
+    hold = {.02, top + .03, .03};
+    Falls(falls, top, m.thick, r);
+    falls.push_back({top - r - .008, front});
+    falls.push_back({top - r - .085, front});
   } else if (m.kind == 2) {
-    const Base b = q.On(0, m.high / 2, 0);
-    const int n = 14;
-    const auto R = [&](double x) { const double e = std::fabs(x) / m.half; return std::pow(std::max(0.0, 1 - std::pow(e, 6)), .5); };
-    for (int j = 0; j < 8; ++j) for (int i = 0; i < n; ++i) {
-      const double x0 = -m.half + 2 * m.half * j / 8, x1 = -m.half + 2 * m.half * (j + 1) / 8, a = 2 * kPi * i / n, e = 2 * kPi * (i + 1) / n;
-      const auto at = [&](double x, double w) { return b.At(x, std::max(-m.high / 2, std::sin(w) * m.high / 2 * R(x)), std::cos(w) * m.thick * R(x)); };
-      const V3 u = b.Dir((j - 3.5) * .06, std::sin((a + e) / 2), std::cos((a + e) / 2));
-      if (j < 4) { const V3 v[4] = {at(x0, a), at(x1, a), at(x1, e), at(x0, e)}; Face(c, v, u, {x0, a * .15, x1, a * .15, x1, e * .15, x0, e * .15}, {1, 1, 1, 1}); }
-      else { const V3 v[4] = {at(x0, e), at(x0, a), at(x1, a), at(x1, e)}; Face(c, v, u, {x0, e * .15, x0, a * .15, x1, a * .15, x1, e * .15}, {1, 1, 1, 1}); } // the ends run into points: no face may begin with one
-    }
-    for (double x : {-m.half * .4, m.half * .4}) for (double z : {-1.0, 1.0}) { Tube(d, b.At(x, -.02, z * (m.thick + .004)), b.At(x, m.high * .36, z * m.thick * .72), .011, .011, 6); Tube(d, b.At(x, m.high * .36, z * m.thick * .72), b.At(x * .4, m.high / 2 + .10, 0), .010, .010, 6); }
-    Tube(d, b.At(-m.half * .17, m.high / 2 + .10, 0), b.At(m.half * .17, m.high / 2 + .10, 0), .014, .014, 7);
-    hold = b.At(.01, m.high / 2 + .10, 0);
+    Holdall{m.half, m.high, m.thick, look * 1.7}.Put(p, q, t, {t.r * .5f, t.g * .5f, t.b * .5f}, tag);
+    return p;
   } else if (m.kind == 3) {
     Bar(c, q, -m.half, 0, -m.thick, m.half, m.high, m.thick, false, 0);
     Writer e = Of(p, Surface::Cloth, {.62f, .56f, .42f});
     for (double x : {-.09, .09}) Bar(e, q, x - .008, -.001, -m.thick - .003, x + .008, m.high + .003, m.thick + .003, true, 0);
     Bar(e, q, -m.half - .003, -.001, -.008, m.half + .003, m.high + .003, .008, true, 0);
-    hold = q.At(0, m.high + .004, 0);
+    hold = {.03, m.high + .004, 0};
+    grip = .004;
+    falls = {{m.high + .006, .04}, {m.high + .005, m.thick - .02}, {m.high + .002, m.thick + .002}, {m.high - .02, m.thick + .006}, {m.high - .12, m.thick + .005}};
   } else {
     Soft(c, q, -m.half, 0, -m.thick, m.half, m.high, m.thick, .05);
-    for (double x : {-.28, .28}) Bar(d, q, x - .02, -.001, -m.thick - .004, x + .02, m.high + .004, m.thick + .004, true, 0);
+    for (double x : {-.28, .28}) Band(d, q, x, .02, .002, m.high, m.thick, .05);
     Tube(d, q.At(-.09, m.high + .035, 0), q.At(.09, m.high + .035, 0), .013, .013, 7);
+    for (double x : {-.09, .09}) Ball(d, q.At(x, m.high + .035, 0), .0135, 8, 5);
     for (double x : {-.10, .10}) Tube(d, q.At(x, m.high - .004, 0), q.At(x * .9, m.high + .035, 0), .009, .009, 6);
-    hold = q.At(0, m.high + .035, 0);
+    hold = {0, m.high + .035, 0};
+    falls.push_back({m.high + .006, .045});
+    Falls(falls, m.high, m.thick, .05);
+    falls.push_back({m.high - .12, m.thick + .003});
   }
-  if (tag) { // a strip of white, stuck to itself, and nothing on it
+  if (tag) { // a strip of white looped round it and stuck to itself, and nothing on it
+    std::vector<V3> path, out;
+    for (int j = 0; j <= 6; ++j) { const double a = -2.5 + 4.1 * j / 6; path.push_back(Add(hold, V3{0, std::cos(a), std::sin(a)}, grip + .003)); out.push_back({0, std::cos(a), std::sin(a)}); }
+    const size_t round = path.size();
+    for (const P2& f : falls) path.push_back({hold.x, f.x, f.z});
+    for (size_t j = round; j < path.size(); ++j) { const V3 on = Sub(path[std::min(j + 1, path.size() - 1)], path[j - 1]); out.push_back(Norm(V3{0, on.z, -on.y})); }
     Writer w = Of(p, Surface::Gloss, {1.f, 1.f, .98f});
-    Base b = q;
-    b.o = hold;
-    for (double e : {-1.0, 1.0}) { const V3 v[4] = {b.At(-.026, .016, e * .006), b.At(.026, .016, e * .006), b.At(.034, -.19, e * .03 + .055), b.At(-.018, -.19, e * .03 + .055)}; Sheet(w, v); }
-    const V3 v[4] = {b.At(-.026, .016, -.016), b.At(.026, .016, -.016), b.At(.026, .016, .016), b.At(-.026, .016, .016)};
-    Sheet(w, v);
+    Strip(w, q, path, out, .026, .0008);
   }
   return p;
 }

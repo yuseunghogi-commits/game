@@ -41,8 +41,8 @@ struct FYRPlanLighting
 {
 	GENERATED_BODY()
 	FYRPlanLighting() = default;
-	FYRPlanLighting(float InLumens, float InAmbient, float InBounce, float InRadius = 900.f, float InMin = 200.f, float InRealGain = 1.f, float InRealFill = 0.35f)
-		: Lumens(InLumens), AmbientLux(InAmbient), BounceFraction(InBounce), RadiusCm(InRadius), MinUnshadowedRadiusCm(InMin), RealGain(InRealGain), RealFill(InRealFill) {}
+	FYRPlanLighting(float InLumens, float InAmbient, float InBounce, float InRadius = 900.f, float InMin = 200.f, float InRealGain = 1.f, float InRealFill = 0.35f, float InRealStops = 0.f)
+		: Lumens(InLumens), AmbientLux(InAmbient), BounceFraction(InBounce), RadiusCm(InRadius), MinUnshadowedRadiusCm(InMin), RealGain(InRealGain), RealFill(InRealFill), RealStops(InRealStops) {}
 
 	/** Luminous flux of a full-brightness lamp (lm). */
 	UPROPERTY(EditAnywhere, Category = "Lighting") float Lumens = 3200.f;
@@ -57,6 +57,8 @@ struct FYRPlanLighting
 	/** With real light: a lamp's flux against Lumens, and the even light against AmbientLux. */
 	UPROPERTY(EditAnywhere, Category = "Lighting") float RealGain = 1.f;
 	UPROPERTY(EditAnywhere, Category = "Lighting") float RealFill = 0.35f;
+	/** With real light: the camera takes this much less in (stops), where daylight reaches farther than its stand-ins do. */
+	UPROPERTY(EditAnywhere, Category = "Lighting", meta = (ClampMin = "-3", ClampMax = "3")) float RealStops = 0.f;
 };
 
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Yellow Rooms"))
@@ -90,7 +92,7 @@ public:
 	/** Lamps that give light at once when light is real; all of them cast shadows (instead of LightBudget and ShadowedLights). */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "8", ClampMax = "256")) int32 RealLightBudget = 96;
 	/** With real light: a troffer's flux against TrofferLumens, and the even light against AmbientLux. Set in the offline preview. */
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting") float TrofferRealGain = 0.43f;
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting") float TrofferRealGain = 0.54f;
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting") float RealFill = 0.35f;
 	/** Attenuation radius of a pool light (cm), at most 700. Shorter is cheaper: every pixel within it is shaded. */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "300", ClampMax = "700")) float LightRadiusCm = 600.f;
@@ -136,8 +138,8 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)", meta = (ClampMin = "0", ClampMax = "400")) float TubeAmbientLux = 32.f;
 
 	/** With real light: a tube's flux against TubeLumens, and the even light against TubeAmbientLux. */
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)") float TubeRealGain = 1.65f;
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)") float TubeRealFill = 0.4f;
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)") float TubeRealGain = 1.19f;
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)") float TubeRealFill = 0.55f;
 
 	// Level 2: short tubes under low ceilings in tunnels that turn every which way (set in the offline preview too).
 	/** Luminous flux of a full-brightness tube (lm). */
@@ -150,17 +152,20 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 2)", meta = (ClampMin = "0", ClampMax = "400")) float PipeAmbientLux = 45.f;
 	/** An unshadowed light cut shorter than this is not used (cm): the tunnels are narrower than Level 0's rooms. */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 2)") float PipeMinUnshadowedRadiusCm = 200.f;
+	/** With real light: a tube's flux against PipeLumens, and the even light against PipeAmbientLux. */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 2)") float PipeRealGain = 0.9f;
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 2)") float PipeRealFill = 0.6f;
 
 	/** Level 3: small warm lamps on the walls and clusters of them in the halls (set in the offline preview). */
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 3)") FYRPlanLighting InnLight = FYRPlanLighting(4000.f, 80.f, 0.4f, 900.f, 200.f, 0.9f);
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 3)") FYRPlanLighting InnLight = FYRPlanLighting(4000.f, 80.f, 0.4f, 900.f, 200.f, 0.57f, 0.5f);
 	/** Level 4: globes in the corridors, and every window a lamp of its own: the sun and the sky come in by it (set in the offline preview). */
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 4)") FYRPlanLighting SchoolLight = FYRPlanLighting(4000.f, 80.f, 0.4f);
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 4)") FYRPlanLighting SchoolLight = FYRPlanLighting(4000.f, 80.f, 0.4f, 900.f, 200.f, 0.75f, 0.65f, 0.5f);
 	/** Level 5: panels in the ceiling, and in its last age the sky through the torn roof (set in the offline preview). */
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 5)") FYRPlanLighting MallLight = FYRPlanLighting(6500.f, 80.f, 0.4f, 800.f);
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 5)") FYRPlanLighting MallLight = FYRPlanLighting(6500.f, 80.f, 0.4f, 800.f, 200.f, 0.68f, 0.62f);
 	/** Level 6: a night out of doors; street lamps and what comes out of the houses. The even light is the sky's (set in the offline preview). */
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 6)") FYRPlanLighting EstateLight = FYRPlanLighting(14000.f, 48.f, 0.25f, 1400.f);
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 6)") FYRPlanLighting EstateLight = FYRPlanLighting(14000.f, 48.f, 0.25f, 1400.f, 200.f, 0.68f, 0.65f);
 	/** Level 7: windows on one side, a few round lamps, and halls with neither (set in the offline preview). */
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 7)") FYRPlanLighting PoolLight = FYRPlanLighting(6500.f, 56.f, 0.4f, 1200.f);
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 7)") FYRPlanLighting PoolLight = FYRPlanLighting(6500.f, 56.f, 0.4f, 1200.f, 200.f, 0.7f, 0.55f, 0.65f);
 	/** Level 13: a dim, even light in the yards, bulbs in the rooms, and what comes out of the windows (set in the offline preview). */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 13)") FYRPlanLighting CourtLight = FYRPlanLighting(3000.f, 125.f, 0.3f, 1100.f, 200.f, 1.1f, 0.6f);
 

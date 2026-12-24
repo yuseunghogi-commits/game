@@ -117,9 +117,9 @@ void Around(Piece& p, const Base& b, double w, double h, Tint t, double deep, do
   Writer c = W(p, Surface::Wood);
   Paint(c, t);
   const double in = w / 2 - .010;
-  Bar(c, b, -in - wide, 0, -.004, -in, h + wide, deep, true, 4 | 16);
-  Bar(c, b, in, 0, -.004, in + wide, h + wide, deep, true, 4 | 16);
-  Bar(c, b, -in, h - .010, -.004, in, h + wide, deep, false, 1 | 2 | 16);
+  Bar(c, b, -in - wide, 0, -.004, -in, h + wide, deep, true, 4); // its back shows a little from the other side
+  Bar(c, b, in, 0, -.004, in + wide, h + wide, deep, true, 4);
+  Bar(c, b, -in, h - .010, -.004, in, h + wide, deep, false, 1 | 2);
 }
 /** A front door from its hinge side at x0 to x1, its middle plane at z = 0; the street is towards +z. */
 void DoorBody(Piece& p, const Base& b, double x0, double x1, double high, Tint t, bool both) {
@@ -232,14 +232,14 @@ void Roof(Piece& p, const House& h, const Dress& d) {
     Paint(w, d.trim, .8);
     Face(w, {b.At(a, y - thick, z), b.At(c, y - thick, z), b.At(r1, ridge - thick, 0), b.At(r0, ridge - thick, 0)}, Norm(b.Dir(0, -1, -e * t)), {a, l, c, l, r1, 0, r0, 0}, kOne);
     Paint(w, d.trim);
-    if (o > 0) Bar(w, b, a, y - thick - .04, std::min(z, z + e * .02), c, y + .012, std::max(z, z + e * .02), false, e < 0 ? 32 : 16);
+    if (o > 0) Bar(w, b, a, y - thick - .04, std::min(z, z + e * .02), c, y + .012, std::max(z, z + e * .02), false, 0);
   }
   if (d.hip) for (double e : {-1.0, 1.0}) {
     const double x = e * (hx + over), y = E - over * t;
     const double l = (hz + over) * len, q = hz + over;
     Tri(s, b.At(x, y, -q), b.At(x, y, q), b.At(e * (hx - in), ridge, 0), Norm(b.Dir(e * t, 1, 0)), {-q, l, q, l, 0, 0});
     Tri(w, b.At(x, y - thick, -q), b.At(x, y - thick, q), b.At(e * (hx - in), ridge - thick, 0), Norm(b.Dir(-e * t, -1, 0)), {-q, l, q, l, 0, 0});
-    Bar(w, b, std::min(x, x + e * .02), y - thick - .04, -q, std::max(x, x + e * .02), y + .012, q, false, e < 0 ? 2 : 1);
+    Bar(w, b, std::min(x, x + e * .02), y - thick - .04, -q, std::max(x, x + e * .02), y + .012, q, false, 0);
   }
   for (double e : {-1.0, 1.0}) { // gables, and the boards along their edge
     const bool joined = h.joined[e < 0 ? suburb::West : suburb::East];
@@ -251,6 +251,8 @@ void Roof(Piece& p, const House& h, const Dress& d) {
       const double o = h.joined[q < 0 ? suburb::Front : suburb::Back] ? 0 : over, z = q * (hz + o), y = E - o * t, l = (hz + o) * len;
       Face(w, {b.At(x, y - .17, z), b.At(x, ridge - .17, 0), b.At(x, ridge + .02, 0), b.At(x, y + .02, z)}, b.Dir(e, 0, 0), {0, .19, l, .19, l, 0, 0, 0}, kOne);
       Face(w, {b.At(x - e * .03, y + .02, z), b.At(x, y + .02, z), b.At(x, ridge + .02, 0), b.At(x - e * .03, ridge + .02, 0)}, Norm(b.Dir(0, 1, q * t)), {0, 0, 0, .03, l, .03, l, 0}, kOne);
+      Face(w, {b.At(x - e * .03, y - .17, z), b.At(x, y - .17, z), b.At(x, ridge - .17, 0), b.At(x - e * .03, ridge - .17, 0)}, Norm(b.Dir(0, -1, -q * t)), {0, .19, 0, .22, l, .22, l, .19}, kOne);
+      Face(w, {b.At(x - e * .03, y - .17, z), b.At(x - e * .03, ridge - .17, 0), b.At(x - e * .03, ridge, 0), b.At(x - e * .03, y, z)}, b.Dir(-e, 0, 0), {0, .19, l, .19, l, .02, 0, .02}, kOne);
     }
     if (ridge - E > 1.5) { // a small window under the roof
       const Base v = Hanging(suburb::At(h, e * (hx + .03), 0), E + .62, suburb::Normal(h, e < 0 ? suburb::West : suburb::East));
@@ -273,6 +275,7 @@ void Roof(Piece& p, const House& h, const Dress& d) {
       for (double e : {-1.0, 1.0}) {
         Tri(s, b.At(c + e * q, y + .015, z0 - .02), b.At(c, up + .015, z0 - .02), b.At(c, up + .015, -hz + half), Norm(b.Dir(e * t, 1, 0)), {z0, l, z0, 0, -hz + half, 0});
         Face(w, {b.At(c + e * q, y - .15, z0 - .021), b.At(c, up - .15, z0 - .021), b.At(c, up + .03, z0 - .021), b.At(c + e * q, y + .03, z0 - .021)}, b.Dir(0, 0, -1), {0, .18, l, .18, l, 0, 0, 0}, kOne);
+        Face(w, {b.At(c + e * q, y - .15, z0 - .021), b.At(c, up - .15, z0 - .021), b.At(c, up - .10, z0 - .021), b.At(c + e * q, y - .10, z0 - .021)}, b.Dir(0, 0, 1), {0, .18, l, .18, l, .13, 0, .13}, kOne);
         Tri(w, b.At(c + e * q, y - .10, z0 - .02), b.At(c, up - .10, z0 - .02), b.At(c, up - .10, -hz + half), Norm(b.Dir(-e * t, -1, 0)), {0, 0, l, 0, l, 2});
       }
       Tri(g, b.At(c - half, E - .02, -hz - .03), b.At(c + half, E - .02, -hz - .03), b.At(c, up - .01, -hz - .03), b.Dir(0, 0, -1), {-half, -E, half, -E, 0, -up});
@@ -300,6 +303,7 @@ void Roof(Piece& p, const House& h, const Dress& d) {
     for (double e : {-1.0, 1.0}) {
       const double x = u + e * half;
       Face(w, {b.At(x, y1 - .06, z - out_), b.At(x, y0 - .06, z), b.At(x, y0 + .07, z), b.At(x, y1 + .07, z - out_)}, b.Dir(e, 0, 0), {0, .13, l, .13, l, 0, 0, 0}, kOne);
+      Face(w, {b.At(x, y1 - .06, z - out_), b.At(x, y0 - .06, z), b.At(x, y0, z), b.At(x, y1, z - out_)}, b.Dir(-e, 0, 0), {0, .13, l, .13, l, .07, 0, .07}, kOne); // what hangs under the ceiling, from inside
     }
     if (posts) Bar(w, b, u - 1.42, 2.36, z - 1.51, u + 1.42, y1 - .005, z - 1.39, false, 0);
   }
@@ -425,7 +429,16 @@ void WindowPiece(Piece& p, const Level& L, const suburb::Window& o) {
   if (d.shutters && o.w < 1.2) {
     Writer s = W(p, Surface::Siding);
     Paint(s, Near(d.door, .8));
-    for (double e : {-1.0, 1.0}) Bar(s, b, e < 0 ? -u - .46 : u + .11, -v + .01, .03, e < 0 ? -u - .11 : u + .46, v - .01, .058, false, 16);
+    const bool front = std::abs(plan::Dot(o.n, P2{std::cos(h.turn), std::sin(h.turn)})) < .5;
+    const P2 wall = front ? P2{std::cos(h.turn), std::sin(h.turn)} : P2{-std::sin(h.turn), std::cos(h.turn)};
+    for (double e : {-1.0, 1.0}) {
+      if (std::abs(plan::Dot(o.at - h.at, wall) + e * (u + .46) * (b.x.x * wall.x + b.x.z * wall.z)) > (front ? h.w : h.d) / 2) continue; // the wall ends here
+      bool way = false; // or somebody goes in and out there
+      for (double x : {u + .13, u + .285, u + .44}) { const V3 in = b.At(e * x, 0, -.08); way = way || L.map.FloorAt({in.x, in.z}) >= 0; }
+      if (front && o.y < 2.5) { const bool back = plan::Dot(o.n, P2{-std::sin(h.turn), std::cos(h.turn)}) > 0; way = way || std::abs(plan::Dot(o.at - h.at, wall) + e * (u + .285) * (b.x.x * wall.x + b.x.z * wall.z) - (back ? h.backU : h.doorU)) < .80; }
+      if (way) continue;
+      Bar(s, b, e < 0 ? -u - .46 : u + .11, -v + .01, .03, e < 0 ? -u - .11 : u + .46, v - .01, .058, false, 16);
+    }
   }
   // and from inside, where there is a room
   if (o.y > 2.5 || !h.open) return;
@@ -733,7 +746,7 @@ void FencePiece(Piece& p, const suburb::Fence& f, int index) {
       for (int k = 0; k < n; ++k) {
         const double x = l * (k + .5) / n, shade = r.Range(.82, 1.12), high = f.high + (low ? 0 : r.Range(-.035, .01)), lean = r.Chance(.04) ? r.Range(-.035, .035) : 0;
         Paint(w, t, shade);
-        Bar(w, b.On(x, 0, 0).Roll(lean), -wide / 2, low ? .06 : .03, low ? -.006 : -.012, wide / 2, high, low ? .014 : .012, true, low ? 4 : 1 | 2 | 4);
+        Bar(w, b.On(x, 0, 0).Roll(lean), -wide / 2, low ? .06 : .03, low ? -.006 : -.012, wide / 2, high, low ? .014 : .012, true, 4);
       }
       break;
     }
@@ -1051,7 +1064,7 @@ struct Maker : Household {
       for (double z : {-.09, .09}) Lathe(c, q.On(0, .83, z), {{.02, 0}, {.034, .05}, {.020, .07}, {.032, .11}, {.012, .16}, {0, .17}}, 7);
     }
     Paint(m, {.62f, .60f, .54f});
-    Bar(m, b, -.055, 1.70, -.140, .055, 1.84, -.124, true, 16); // its number, long worn off
+    Bar(m, b, -.055, 1.70, -.140, .055, 1.84, -.124, true, 0); // its number, long worn off
     for (int i = 0; i < 7; ++i) Tube(m, b.At(0, 2.6 + .34 * i, i & 1 ? .11 : -.11), b.At(0, 2.6 + .34 * i, i & 1 ? .24 : -.24), .009, .009, 5);
   }
   void CarLeft() {
@@ -1216,13 +1229,8 @@ struct Maker : Household {
     for (int k = 0; k < n; ++k) {
       const double y = .082 + (o.h - .085) * k / n, x0 = -u + .03, wide = 2 * u - .06, part = r.Range(.45, 1.0);
       if (r.Chance(.2)) continue;
-      Writer c = Of(Surface::Books, {.86f, .80f, .70f}, .9);
-      const Base f = Fore(0, y, -v + .05);
-      const double from = r.Range(0, 1.2), high = std::min(.27, (o.h - .085) / n - .05);
-      Face(c, {f.At(-x0 - wide * part, 0, 0), f.At(-x0, 0, 0), f.At(-x0, high, 0), f.At(-x0 - wide * part, high, 0)}, f.z, {from, .3, from + wide * part, .3, from + wide * part, 0, from, 0}, kOne);
-      Writer t = Of(Surface::Plaster, {.70f, .65f, .54f});
-      const Base q = b.On(0, y, 0);
-      Bar(t, q, x0, 0, -v + .051, x0 + wide * part, high - .012, v - .02, false, 4 | 16);
+      const double high = (o.h - .085) / n - .022;
+      BookRow(p, Fore(0, y, -v + .03), -x0 - wide * part, -x0, high, 2 * v - .05, .92, r, {.94f, .90f, .84f});
     }
   }
   void CookerPiece() {
@@ -1394,6 +1402,7 @@ void OnTheWall(Piece& p, const Level& L, int side, const std::vector<int>& props
   switch (o.kind) { case suburb::Hall: case suburb::Living: case suburb::Kitchen: case suburb::Bedroom: case suburb::Bath: case suburb::Store: case suburb::Passage: break; default: return; }
   WallSpace w(L.map, side);
   if (w.l < .6) return;
+  w.Rails(FinishOf(L, s.shape).wall);
   const P2 mid = (s.a + s.b) * .5;
   const int col = std::min(L.map.cols - 1, static_cast<int>(mid.x / plan::kChunk)), row = std::min(L.map.rows - 1, static_cast<int>(mid.z / plan::kChunk));
   for (int j = std::max(0, row - 2); j <= std::min(L.map.rows - 1, row + 2); ++j) for (int i = std::max(0, col - 2); i <= std::min(L.map.cols - 1, col + 2); ++i)
@@ -1423,30 +1432,30 @@ void OnTheWall(Piece& p, const Level& L, int side, const std::vector<int>& props
     const int view = r.Int(7);
     if (skip < .24) continue;
     if (out) { // these were outside once
-      if (x < .3) { const double vw = .24 + .2 * a; if (w.Find(r, vw + .06, .4, .8, &t)) Vent(p, w.At(t, .6), vw, .18, {.62f, .60f, .54f}); }
+      if (x < .3) { const double vw = .24 + .2 * a; if (w.Find(r, vw + .06, .4, .8, &t)) Vent(p, w.Hang(t, .6), vw, .18, {.62f, .60f, .54f}); }
       else if (x < .55) { if (w.Find(r, .16, 0, w.high - .02, &t)) Riser(p, w.Foot(t, 0), w.high, .034, {.66f, .64f, .58f}); }
-      else if (x < .8) { if (w.Find(r, .5, 1.2, 1.9, &t)) FramedSheet(p, w.At(t, 1.56).Roll(roll), kViews[view], .32, .40, c.wood); }
-      else if (w.Find(r, .7, .72, 1.76, &t)) Hooks(p, w.At(t, 1.68), .6, c.wood, .6, r);
+      else if (x < .8) { if (w.Find(r, .5, 1.2, 1.9, &t)) FramedSheet(p, w.Hang(t, 1.56).Roll(roll), kViews[view], .32, .40, c.wood); }
+      else if (w.Find(r, .7, .72, 1.76, &t)) Hooks(p, w.Hang(t, 1.68), .6, c.wood, .6, r);
       continue;
     }
     if (o.kind == suburb::Kitchen) {
-      if (x < .36) { const double bw = .6 + .6 * a; if (w.Find(r, bw + .1, 1.42, 1.98, &t)) WallShelf(p, w.At(t, 1.58), bw, .22, c.wood, .9, r); }
-      else if (x < .5) { if (w.Find(r, .42, 1.86, 2.3, &t)) WallClock(p, w.At(t, 2.08), .16, c.wood, r); }
-      else if (x < .64) { if (w.Find(r, .7, .72, 1.76, &t)) Hooks(p, w.At(t, 1.66), .6, c.wood, .8, r); }
+      if (x < .36) { const double bw = .6 + .6 * a; if (w.Find(r, bw + .1, 1.42, 1.98, &t)) WallShelf(p, w.Hang(t, 1.58), bw, .22, c.wood, .9, r); }
+      else if (x < .5) { if (w.Find(r, .42, 1.86, 2.3, &t)) WallClock(p, w.Hang(t, 2.08), .16, c.wood, r); }
+      else if (x < .64) { if (w.Find(r, .7, .72, 1.76, &t)) Hooks(p, w.Hang(t, 1.66), .6, c.wood, .8, r); }
       else if (x < .76) { if (w.Find(r, .40, 1.36, 1.92, &t)) Leaflet(p, w.At(t, 1.62, .004).Roll(roll), a < .5 ? kSheetCalendar : kSheetMenu, 0, {.86f, .83f, .74f}); }
-      else if (x < .88) { if (w.Find(r, .12, 1.26, 1.42, &t, .08)) Switch(p, w.At(t, 1.33), {.80f, .77f, .68f}); }
+      else if (x < .88) { if (w.Find(r, .12, 1.26, 1.42, &t, .08)) Switch(p, w.Hang(t, 1.33), {.80f, .77f, .68f}); }
       else if (w.Find(r, .30, 0, 1.5, &t)) Broom(p, w.Foot(t, 0), {.52f, .42f, .28f});
       continue;
     }
     if (wet) {
-      if (x < .4) { if (w.Find(r, .56, 1.12, 1.9, &t)) BlindMirror(p, w.At(t, 1.52), .42, .56, {.62f, .60f, .52f}); }
-      else if (x < .65) { if (w.Find(r, .6, .75, 1.72, &t)) Hooks(p, w.At(t, 1.64), .5, {.60f, .58f, .50f}, .6, r); }
-      else if (x < .85) { if (w.Find(r, .5, 1.3, 1.86, &t)) WallShelf(p, w.At(t, 1.45), .42, .14, {.62f, .60f, .52f}, .8, r); }
+      if (x < .4) { if (w.Find(r, .56, 1.12, 1.9, &t)) BlindMirror(p, w.Hang(t, 1.52), .42, .56, {.62f, .60f, .52f}); }
+      else if (x < .65) { if (w.Find(r, .6, .75, 1.72, &t)) Hooks(p, w.Hang(t, 1.64), .5, {.60f, .58f, .50f}, .6, r); }
+      else if (x < .85) { if (w.Find(r, .5, 1.3, 1.86, &t)) WallShelf(p, w.Hang(t, 1.45), .42, .14, {.62f, .60f, .52f}, .8, r); }
       else if (w.Find(r, .12, 0, w.high - .02, &t)) Riser(p, w.Foot(t, 0), w.high, .022, {.66f, .60f, .46f});
       continue;
     }
     if (o.kind == suburb::Store) {
-      if (x < .4) { const double bw = .7 + .5 * a; if (w.Find(r, bw + .1, 1.40, 1.98, &t)) WallShelf(p, w.At(t, 1.58), bw, .24, {.44f, .37f, .28f}, .85, r); }
+      if (x < .4) { const double bw = .7 + .5 * a; if (w.Find(r, bw + .1, 1.40, 1.98, &t)) WallShelf(p, w.Hang(t, 1.58), bw, .24, {.44f, .37f, .28f}, .85, r); }
       else if (x < .6) { if (w.Find(r, .5, 0, .8, &t)) LeaningFrames(p, w.Foot(t, .02), c.wood, r); }
       else if (x < .8) { if (w.Find(r, .30, 0, 1.5, &t)) Broom(p, w.Foot(t, 0), {.52f, .42f, .28f}); }
       else if (w.Find(r, .5, 0, .4, &t)) PaperPile(p, w.Foot(t, .03), .10 + .25 * a, r);
@@ -1455,12 +1464,12 @@ void OnTheWall(Piece& p, const Level& L, int side, const std::vector<int>& props
     if (x < .52) { // pictures of people nobody knows
       const bool wide = view == 0 || view == 2 || view == 4;
       const double fw = wide ? .52 : .34, fh = wide ? .38 : .44, y = o.kind == suburb::Hall ? 1.72 : 1.62;
-      if (w.Find(r, fw + .16, y - fh / 2 - .08, y + fh / 2 + .08, &t)) FramedSheet(p, w.At(t, y).Roll(roll), kViews[view], fw, fh, c.wood);
+      if (w.Find(r, fw + .16, y - fh / 2 - .08, y + fh / 2 + .08, &t)) FramedSheet(p, w.Hang(t, y).Roll(roll), kViews[view], fw, fh, c.wood);
     }
-    else if (x < .62) { if (w.Find(r, .12, 1.16, 1.32, &t, .08)) Switch(p, w.At(t, 1.24), {.80f, .77f, .68f}); }
+    else if (x < .62) { if (w.Find(r, .12, 1.16, 1.32, &t, .08)) Switch(p, w.Hang(t, 1.24), {.80f, .77f, .68f}); }
     else if (x < .70) { if (w.Find(r, .12, .24, .38, &t)) Outlet(p, w.At(t, .31, o.kind == suburb::Hall ? .02 : 0), {.80f, .77f, .68f}); }
-    else if (x < .80) { const double gw = .4 + .3 * a, gh = .55 + .3 * a; if (w.Find(r, gw + .1, 1.62 - gh / 2 - .05, 1.62 + gh / 2 + .05, &t)) BlindMirror(p, w.At(t, 1.62), gw, gh, c.wood); }
-    else if (x < .90) { if (w.Find(r, .8, .72, 1.78, &t)) Hooks(p, w.At(t, 1.68), .7, c.wood, o.kind == suburb::Hall ? .8 : .4, r); }
+    else if (x < .80) { const double gw = .4 + .3 * a, gh = .55 + .3 * a; if (w.Find(r, gw + .1, 1.62 - gh / 2 - .05, 1.62 + gh / 2 + .05, &t)) BlindMirror(p, w.Hang(t, 1.62), gw, gh, c.wood); }
+    else if (x < .90) { if (w.Find(r, .8, .72, 1.78, &t)) Hooks(p, w.Hang(t, 1.68), .7, c.wood, o.kind == suburb::Hall ? .8 : .4, r); }
     else if (x < .95) { if (w.Find(r, .3, 0, .4, &t)) Boots(p, w.Foot(t, .02), {.16f, .10f, .07f}); }
     else if (w.Find(r, .5, 0, .62, &t)) Umbrellas(p, w.Foot(t, .02), r);
   }

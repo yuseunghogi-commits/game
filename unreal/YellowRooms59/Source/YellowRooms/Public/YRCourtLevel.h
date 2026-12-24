@@ -31,7 +31,7 @@ public:
 	virtual bool IsPastWayOut(const FVector& Where) const override { return bOut; }
 	virtual void Save(UYRSaveGame& Into) const override;
 	virtual FString DebugText() const override;
-	virtual yr::mesh::ChunkBuild BuildChunk(int32 Chunk) const override;
+	virtual FYRChunkJob ChunkWork(int32 Chunk) const override;
 
 	/** What a save keeps of the windows, and back again; false when it does not fit this map. */
 	static TArray<int32> Pack(const yr::court::State& Now);

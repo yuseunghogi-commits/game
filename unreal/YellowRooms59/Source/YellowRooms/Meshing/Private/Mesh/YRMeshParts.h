@@ -19,6 +19,15 @@ inline V3 Cross(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b
 inline double Dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 inline V3 Norm(V3 a) { const double l = std::sqrt(Dot(a, a)); return l > 0 ? V3{a.x / l, a.y / l, a.z / l} : a; }
 
+/** How many sides something round needs, `r` thick, so that its outline is nowhere more than .8 mm off: at least the `sides` asked for.
+    Fewer than five of them mean something that is not round. */
+inline int RoundEnough(double r, int sides) {
+  constexpr double kOff = .0008, kHalfTurn = 3.14159265358979323846;
+  constexpr int kMost = 72;
+  if (sides < 5 || r <= kOff) return sides;
+  return std::max(sides, std::min(kMost, static_cast<int>(std::ceil(kHalfTurn / std::acos(1 - kOff / r)))));
+}
+
 /** Small deterministic hash -> [0, 1). */
 inline double Hash01(double a, double b, uint32_t salt) {
   uint32_t h = salt * 0x9E3779B9u;
@@ -75,9 +84,36 @@ struct Writer {
   /** Two triangles over the last four vertices, front face where (B-A)x(C-A) points along n. */
   void Close(V3 p0, V3 p1, V3 p2, V3 n) {
     const uint32_t base = static_cast<uint32_t>(b.Verts()) - 4;
-    const bool flip = Dot(Cross(Sub(p1, p0), Sub(p2, p0)), n) < 0;
+    V3 way = Cross(Sub(p1, p0), Sub(p2, p0));
+    if (Dot(way, way) < 1e-14) { // two of its corners are one: the other half tells
+      const float* last = &b.pos[(base + 3) * 3];
+      way = Cross(Sub(p2, p0), Sub(V3{last[0], last[1], last[2]}, p0));
+    }
+    const bool flip = Dot(way, n) < 0;
     if (!flip) b.idx.insert(b.idx.end(), {base, base + 1, base + 2, base, base + 2, base + 3});
     else b.idx.insert(b.idx.end(), {base, base + 2, base + 1, base, base + 3, base + 2});
+  }
+  /** Two triangles for every mesh of a net: the last `rows` x `across` vertices, pushed row by row. They face where their
+      normals do: each of them by itself, or with `whole` all of them the way most of the net does (a surface that is steep in
+      places, whose normals say little about a single triangle). */
+  void Net(size_t across, size_t rows, bool whole = false) {
+    const auto first = static_cast<uint32_t>(b.Verts() - across * rows), wide = static_cast<uint32_t>(across);
+    const auto At = [&](const std::vector<float>& of, uint32_t k) { return V3{of[k * 3], of[k * 3 + 1], of[k * 3 + 2]}; };
+    const size_t from = b.idx.size();
+    double most = 0;
+    for (uint32_t j = 0; j + 1 < rows; ++j) for (uint32_t i = 0; i + 1 < across; ++i) {
+      const uint32_t k[4] = {first + j * wide + i, first + j * wide + i + 1, first + (j + 1) * wide + i + 1, first + (j + 1) * wide + i};
+      for (int half = 0; half < 2; ++half) {
+        const uint32_t p = k[0], q = k[half + 1], s = k[half + 2];
+        const V3 o = At(b.pos, p), way = Cross(Sub(At(b.pos, q), o), Sub(At(b.pos, s), o)), n0 = At(b.nrm, p), n1 = At(b.nrm, q), n2 = At(b.nrm, s);
+        if (Dot(way, way) < 1e-18) continue; // where the net runs into one point
+        const double out = Dot(way, V3{n0.x + n1.x + n2.x, n0.y + n1.y + n2.y, n0.z + n1.z + n2.z});
+        most += out;
+        if (whole || out >= 0) b.idx.insert(b.idx.end(), {p, q, s});
+        else b.idx.insert(b.idx.end(), {p, s, q});
+      }
+    }
+    if (whole && most < 0) for (size_t k = from; k < b.idx.size(); k += 3) std::swap(b.idx[k + 1], b.idx[k + 2]);
   }
   /** Quad p0..p3 (either winding) facing n. */
   void Quad(V3 p0, V3 p1, V3 p2, V3 p3, V3 n) {
@@ -127,6 +163,22 @@ inline std::vector<Rect> FloorPieces(const Rect& r, const std::vector<Rect>& hol
   }
   return out;
 }
+
+// ------------------------------------------------------------------ Level 0's smaller things (YRRoomFittings.cpp)
+/** Something the ceiling carries besides its lamps, in the middle of a panel or in place of one. */
+struct CeilingThing {
+  enum Kind : uint8_t { Outlet, Intake, Sprinkler, Detector } kind;
+  Rect at; // its panel
+  double luck;
+  bool InPlace() const { return kind == Outlet || kind == Intake; } // of the panel
+};
+std::vector<CeilingThing> CeilingThings(const Rect& rect, const std::vector<Rect>& lamps, const RegionContent& c);
+/** `y`: how high the panel lies there. */
+void CeilingThingPiece(Piece& p, const CeilingThing& t, double y);
+/** Sockets low on some of the walls. `own`: how much fuller they stand. */
+void Sockets(Piece& p, const Rect& rect, const RegionContent& c, int moving, double own);
+/** What one sees at the edge of a hole, and down in it. */
+void HoleSection(Piece& p, const Rect& h);
 
 } // namespace parts
 

@@ -62,6 +62,8 @@ void UYRPipeLevel::Take(const FYRMapPtr& InMap)
 	Style.BounceFraction = Cfg.PipeBounceFraction;
 	Style.MinUnshadowedCm = Cfg.PipeMinUnshadowedRadiusCm;
 	Style.AmbientLux = Cfg.PipeAmbientLux;
+	Style.RealGain = Cfg.PipeRealGain;
+	Style.RealFill = Cfg.PipeRealFill;
 	Style.SightM = 40.0;
 	Style.HumVolume = 0.16f;
 	Style.Cold = FLinearColor(0.90f, 1.f, 0.93f);
@@ -129,7 +131,7 @@ void UYRPipeLevel::Tick(APawn* Pawn, const yr::Camera2D& Cam, float DeltaSeconds
 FVector UYRPipeLevel::StartLocation() const { return YRConv::ToUE(Pipes->start.x, Pipes->start.z, 0.0) + FVector(0, 0, 100); }
 FRotator UYRPipeLevel::StartRotation() const { return FRotator(0.f, static_cast<float>(YRConv::YawToUE(Pipes->start.yaw)), 0.f); }
 
-yr::mesh::ChunkBuild UYRPipeLevel::BuildChunk(int32 Chunk) const { return yr::mesh::BuildPipeChunk(*Pipes, Chunk, Fuses); }
+FYRChunkJob UYRPipeLevel::ChunkWork(int32 Chunk) const { return [Made = Held, Chunk, Out = Fuses]() { return yr::mesh::BuildPipeChunk(In(Made), Chunk, Out); }; }
 
 float UYRPipeLevel::LampPower(int32 Lamp) const
 {
@@ -153,7 +155,8 @@ void UYRPipeLevel::Use(const FVector& Eye, const FVector& Look)
 	Fuses.Turn(Lamp);
 	PowerChanged();
 	const yr::plan::Lamp& L = Map->lamps[static_cast<size_t>(Lamp)];
-	Rebuild(Map->ChunkOf(L.shape)); // the tube is gone from its holder, or back in it
+	StateChanged();
+	Renew(Map->ChunkOf(L.shape)); // the tube is gone from its holder, or back in it
 	if (Library->TubeTurn()) UGameplayStatics::PlaySoundAtLocation(this, Library->TubeTurn(), YRConv::ToUE(L.x, L.z, L.y), 0.7f, 1.f, 0.f, Range);
 	const bool bFree = yr::pipes::DoorFree(*Pipes, Fuses);
 	if (bFree == bWasFree || !Door) return;

@@ -63,37 +63,37 @@ See `Docs/test-results.log`.
 | Suite | Tests | Checks | Failures |
 |---|---|---|---|
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
-| `yr_mesh_tests` (Level 0) | 15 | 29,097 | 0 |
+| `yr_mesh_tests` (Level 0) | 20 | 29,500 | 0 |
 | `yr_level_tests` (Level 0) | 8 | 455 | 0 |
-| `yr_level05_tests` (Level 0.5 and the corridor to it) | 19 | 6,335,443 | 0 |
-| `yr_level05_mesh_tests` (Level 0.5) | 9 | 28,059 | 0 |
+| `yr_level05_tests` (Level 0.5 and the corridor to it) | 19 | 6,335,460 | 0 |
+| `yr_level05_mesh_tests` (Level 0.5) | 9 | 28,077 | 0 |
 | `yr_level1_tests` (Level 1) | 12 | 80,549 | 0 |
-| `yr_level1_mesh_tests` (Level 1) | 20 | 152,579 | 0 |
+| `yr_level1_mesh_tests` (Level 1) | 21 | 159,787 | 0 |
 | `yr_level2_tests` (Level 2) | 13 | 126,750 | 0 |
-| `yr_level2_mesh_tests` (Level 2) | 9 | 121,450 | 0 |
+| `yr_level2_mesh_tests` (Level 2) | 10 | 122,821 | 0 |
 | `yr_level3_tests` (Level 3) | 17 | 175,257 | 0 |
-| `yr_level3_mesh_tests` (Level 3) | 13 | 12,865 | 0 |
+| `yr_level3_mesh_tests` (Level 3) | 14 | 17,174 | 0 |
 | `yr_level4_tests` (Level 4) | 19 | 486,572 | 0 |
-| `yr_level4_mesh_tests` (Level 4) | 15 | 4,261 | 0 |
+| `yr_level4_mesh_tests` (Level 4) | 16 | 4,254 | 0 |
 | `yr_level5_tests` (Level 5) | 21 | 187,488 | 0 |
-| `yr_level5_mesh_tests` (Level 5) | 13 | 4,872,802 | 0 |
+| `yr_level5_mesh_tests` (Level 5) | 13 | 4,866,519 | 0 |
 | `yr_level6_tests` (Level 6) | 21 | 933,172 | 0 |
-| `yr_level6_mesh_tests` (Level 6) | 17 | 952,395 | 0 |
+| `yr_level6_mesh_tests` (Level 6) | 18 | 945,788 | 0 |
 | `yr_level7_tests` (Level 7) | 19 | 534 | 0 |
-| `yr_level7_mesh_tests` (Level 7) | 15 | 2,337 | 0 |
+| `yr_level7_mesh_tests` (Level 7) | 16 | 2,324 | 0 |
 | `yr_level8_tests` (Level 8: everything) | 10 | 1,041 | 0 |
 | `yr_level9_tests` (Level 9: everything) | 9 | 1,609 | 0 |
 | `yr_level10_tests` (Level 10: everything) | 10 | 17,363 | 0 |
 | `yr_level11_tests` (Level 11: everything) | 14 | 21,919 | 0 |
 | `yr_level12_tests` (Level 12: everything) | 13 | 8,206 | 0 |
 | `yr_level13_tests` (Level 13) | 20 | 44,604 | 0 |
-| `yr_level13_mesh_tests` (Level 13) | 16 | 16,889 | 0 |
-| `yr_asset_tests` | 19 | 3,048 | 0 |
+| `yr_level13_mesh_tests` (Level 13) | 18 | 17,064 | 0 |
+| `yr_shape_tests` (shapes the levels share) | 7 | 116,562 | 0 |
+| `yr_relief_tests` (relief, roughness and shade of the surfaces) | 6 | 658 | 0 |
+| `yr_asset_tests` (pictures and sounds) | 20 | 3,208 | 0 |
 
-- The full run is 410 tests with 14,620,636 checks. Two that measure time (a chunk of Levels 3 and 4) failed in it, at 15.6 and 22.2 ms instead of at most 15,
-  while pictures were being drawn on the same machine; repeated by themselves they take 5.6 and 6.7 ms and pass. The table has the repeated ones.
-- One check of Level 13 measures time. It counted the time gone by and failed twice (4.04 ms instead of at most 3) while pictures were being drawn on the
-  same machine; it now counts the time the program itself worked (0.02 ms).
+- The full run is 437 tests with 14,738,607 checks; none failed.
+- What measures how long something takes counts the time the program itself works, or leaves room: other programs run beside it.
 - All suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
 - The mesher is also clean under `-Wconversion -Wfloat-conversion`; the generator has a few warnings there (sizes turned into fractions, bytes cut from larger numbers), all meant.
 - The mesher, asset and level suites of Levels 0 and 1 pass under AddressSanitizer + UndefinedBehaviorSanitizer (g++).
@@ -109,8 +109,8 @@ See `Docs/test-results.log`.
   - grid lines at region seams are neither doubled nor missing;
   - meshes stay valid through 3 minutes of simulated reconstruction.
 - **Size and cost:**
-  - starting world: 136,788 triangles, worst region 3,346;
-  - building all 64 regions takes 6.8 ms on this container's CPU (≈0.11 ms per region).
+  - starting world: 427,119 triangles, worst region 8,570;
+  - building all 64 regions takes 136 ms on this container's CPU (2.1 ms per region, other tests ran beside it).
   This is CPU mesh construction only. No GPU measurements were made.
 - **Browser preview** (`Docs/preview/*.jpg`, three.js + SwiftShader). It shows the mesher's output
   with the generated textures and simple stand-in lights. It is not an Unreal render and says
@@ -352,8 +352,7 @@ Plan at the start and after 20 minutes: `Docs/preview/level1-plan.png`.
 
 ### Shapes, collision, textures: tested here
 
-- About 283,000-406,000 triangles in the whole level, 57-70 % of them cars, at most 18,300 in a region; 0.5 ms per region
-  on this CPU, 2.3 ms at most. Not measured on a GPU.
+- About 394,000-604,000 triangles in the whole level, at most 30,700 in a region; a car has up to 5,840. Not measured on a GPU.
 - Checked on four worlds, one of them after 220 rebuilds: collision stands exactly where the core says something
   is solid, crates included; floor and slab are closed; every opening has a closed head; nothing drawn in the way
   can be walked through; the neighbours' stand-ins equal the owner's walls; both ends of every passage look alike.
@@ -473,8 +472,8 @@ Three seeds are looked at closely, more of them briefly.
 
 ### Shapes and collision: tested here
 
-- 10.6 million triangles over the whole map, but at most 36,328 in one chunk and at most ten chunks at once.
-- A chunk takes 4.1 ms to build at the median and 9.4 ms at most (this container's CPU, while other tests ran).
+- 42 million triangles over the whole map, but at most 151,017 in one chunk and at most ten chunks at once.
+- A chunk takes 17 ms to build at the median and 47 ms at most, on a worker thread (this container's CPU).
 - Checked: triangles face along their normals, nothing is covered twice, every wall has collision where it is drawn
   and none where one can walk, both ends of a folded passage are alike, taking a lamp out changes that lamp only.
 
@@ -525,8 +524,8 @@ Two seeds are looked at closely, six more briefly.
 
 ### Shapes and collision: tested here
 
-- 16.5 million triangles over the whole map, at most 88,020 in one chunk (about 35,000 as a rule), at most ten chunks at once.
-- A chunk takes 3.7 ms to build at the median and 15 ms at most (this container's CPU, while other tests ran).
+- 37.5 million triangles over the whole map, at most 168,000 in one chunk (about 82,000 as a rule), at most ten chunks at once.
+- A chunk takes 18 ms to build at the median and 62 ms at most, on a worker thread (this container's CPU).
 - Checked: every wall, floor and ceiling is covered exactly once, collision stands where walls are drawn and none where one
   can walk, no furniture can be walked through, door numbers read right, both ends of a folded passage are alike.
 
@@ -562,8 +561,8 @@ A school is a common kind of place in the genre; this one's name, plan, look, tu
 
 ### Shapes and collision: tested here
 
-- 12.8 million triangles over the whole map, at most 102,956 in one chunk, at most 386 collision boxes in one.
-- A chunk takes 4.4 ms to build at the median and 15.9 ms at most (this container's CPU).
+- 33 million triangles over the whole map, at most 436,000 in one chunk (the library with its books), at most 377 collision boxes in one.
+- A chunk takes 20 ms to build at the median and 289 ms at most, on a worker thread (this container's CPU).
 
 ### The sun
 
@@ -605,8 +604,8 @@ out were made for this game.
 
 ### Shapes and collision: tested here, for each age
 
-- 7.6 to 9.3 million triangles over the whole map, at most 68,028 in one chunk, at most 458 collision boxes in one.
-- A chunk takes 2.5 to 5 ms to build at the median and 19 ms at most (this container's CPU). When the age changes, one chunk is
+- 19 to 72 million triangles over the whole map, at most 1.02 million in one chunk (a full supermarket), at most 447 collision boxes in one.
+- A chunk takes 9 to 28 ms to build at the median and 272 ms at most, on a worker thread (this container's CPU). When the age changes, one chunk is
   built again per frame while the light is low.
 
 ### The game layer: not compiled
@@ -646,11 +645,11 @@ plan, houses, street names, signs, tune and way out were made for this game.
 
 ### Shapes and collision: tested here
 
-- 13.6 million triangles over the whole map, at most 45,292 in one chunk, at most 391 collision boxes in one.
-- A chunk takes 1.6 ms to build at the median and 12 ms at most (this container's CPU).
-- What stops the player outdoors can be seen there: of 4,000 looks at a fence, hedge or house wall 47 found nothing drawn at that
+- 32 million triangles over the whole map, at most 136,900 in one chunk, at most 392 collision boxes in one.
+- A chunk takes 5 ms to build at the median and 44 ms at most, on a worker thread (this container's CPU).
+- What stops the player outdoors can be seen there: of 4,000 looks at a fence, hedge or house wall 32 found nothing drawn at that
   very spot (between two boards, past the rounded corner of a hedge). Rooms are closed all round.
-- The two halves of the one house have the same shapes and colours to the last corner (1,076 corners compared); false pairs
+- The two halves of the one house have the same shapes and colours to the last corner (1,964 corners compared); false pairs
   differ.
 
 ### The game layer: not compiled
@@ -689,10 +688,10 @@ the genre; this one's name, plan, tiles, water, sounds and way out were made for
 
 ### Shapes and collision: tested here
 
-- 8.9 million triangles over the whole map, at most 35,480 in one chunk, at most 1,390 collision boxes in one.
-- A chunk takes 5 ms to build at the median and 46 ms at most (this container's CPU). The slowest ones may be felt as a hitch.
+- 19.5 million triangles over the whole map, at most 84,900 in one chunk, at most 1,390 collision boxes in one.
+- A chunk takes 11 ms to build at the median and 65 ms at most, on a worker thread (this container's CPU).
 - Of 74,764 places one could stand on, all lie at the height the map says; 2 of them are within a hand of an edge.
-- The water is drawn exactly where the floor is low, 140,846 m2 of it, and its corners carry the ripples the map says (a few
+- The water is drawn exactly where the floor is low, 140,813 m2 of it, and its corners carry the ripples the map says (a few
   dozen places right at a turn of their way do not).
 
 ### The game layer: not compiled
@@ -736,7 +735,7 @@ the walls throw back are worked out once and come with the meshes, so lamps cost
 
 ### Shapes, light, sounds: tested here
 
-- 16 million triangles over the whole ring; a part has at most 72,084. At the start 51 parts are up (0.8 million triangles), 40 of
+- A part has at most 244,000 triangles. At the start 50 parts are up, 39 of
   them different. Working one out takes 0.5 s on one core of this container, its light included; the first forty are ready before one arrives.
 - No surface without light, no face turned away, no number that is none, in 48 parts at random and in all that is round the door.
 - Eleven sounds of its own: the well, a step with its echo, the can in the hand, on a rail, on a landing, caught, the break, wind behind the door.
@@ -776,7 +775,7 @@ ships on land are a common sight in the genre; this one's plan, look, sounds and
 
 ### Shapes, light, sounds: tested here
 
-- The ground is drawn in three finenesses; at the start 278 parts are up, 0.7 million triangles.
+- The ground is drawn in three finenesses; at the start 282 parts are up, 187 of them different.
 - The sky's light and the shade of ships and banks come with the meshes. The haze, the wet mud's shine and the waves are worked out in the materials.
 - Nine sounds of its own: wind over the mud, water, the horn, hulls that creak, steps on mud, planks and iron, a splash, the hall below.
 
@@ -814,7 +813,7 @@ this train, its tunnel, the station's plan, look, sounds and way out were made f
 
 ### Shapes, light, sounds: tested here
 
-- 674 parts, at most 61 of them up at once while walking, the largest with 90,000 triangles.
+- 674 parts, at most 60 of them up at once while walking, the largest with 190,500 triangles.
 - Straps swing with the train's speed and lean when it brakes; door leaves, handles and their lamps move.
 - Nine sounds of its own: the car under way, the brakes, the station, joints of the rails, doors, a chime of three notes, the handle, the failing of the
   lamps, steps on tiles.
@@ -856,7 +855,7 @@ the genre; this airport's plan, look, sounds and way out were made for this game
 
 ### Shapes, light, sounds: tested here
 
-- 1,677 parts, at most 60 of them up at once while walking, the largest with 68,000 triangles; bags, belts, shutters, flaps and the arm move.
+- 1,677 parts, at most 53 of them up at once while walking, the largest with 222,000 triangles; bags, belts, shutters, flaps and the arm move.
 - A floor of its own (large pale slabs) and twelve sounds: the airport's air, belts, moving walks, belts starting, shutters, the reader's two answers, a case taken
   and set down, rubber flaps, a tag torn off, steps on carpet.
 
@@ -893,9 +892,9 @@ It runs as a stage, like Levels 8 to 11.
 
 ### Shapes, light, sounds: tested here
 
-- 324 parts of the building (the largest 85,670 triangles, 5.8 million in all) and one for each hook; at most 42 up at once on the whole way.
+- 324 parts of the building (the largest 137,000 corners, 14.7 million triangles in all) and one for each hook; at most 42 up at once on the whole way.
 - **The pictures are painted from the map**, not from photographs: rays from the picture's place into the plan, its furniture and lamps, in the colours and light the room has. Near by a picture has up to
-  19,500 triangles, from afar 7,300. A fine one takes some 0.14 s on a worker.
+  22,100 triangles, from afar 10,000. A fine one takes some 0.14 s on a worker.
 - Two textures (a damask wall covering and oil paint) and seven sounds: the museum's air, a picture taken down and hung, walking through paint, the canvas painting itself, something shifting far away, a creaking board.
 - The whole way takes some three minutes for somebody who knows it.
 
@@ -959,11 +958,11 @@ windows that all look alike are a common sight in the genre; this one's name, pl
 
 ### Shapes and collision: tested here
 
-- 9.0 million triangles over the whole map, at most 53,584 in one chunk, at most 530 collision boxes in one.
-- A chunk takes 6.6 ms to build at the median, 14 ms at most; the windows of a yard 6.4 ms at most (this container's CPU).
+- 22.6 million triangles over the whole map, at most 153,100 in one chunk, at most 530 collision boxes in one.
+- A chunk takes 20 ms to build at the median, 132 ms at most, on a worker thread; the windows of a yard 21 ms at most (this container's CPU).
 - What a window shows is a room built at its true size, 4.4 to 6.5 m deep (the sea much more), and then pressed into 2.4 m so that from 2 m before the
   window it looks as deep as it is. From the side it looks a little shallower. It has no gaps from any side one can look in from.
-- Thirteen scenes of 540 to 4,940 triangles. Each of the three things changes at least 0.12 % of what is seen through the window from 2 m straight
+- Thirteen scenes of 560 to 12,950 triangles. Each of the three things changes at least 0.12 % of what is seen through the window from 2 m straight
   before it (some 28 by 28 points on a screen of 1920 x 1080, for the smallest) and at least 0.20 % of the window from 5 m. From one side some of
   them are hidden.
 - The ways in which Levels 8 to 12 can have been left differ in at least 0.34 % of what is seen from 2 m, except the pairs that never hang side by side.
@@ -1007,16 +1006,46 @@ The user asked for it as realistic as possible, and not to hold back for the lap
 
 What was done (how it works: `ARCHITECTURE.md`, from "Surfaces" on):
 
-- **Surfaces**: 46 of them redrawn at 2K to 4K with relief, roughness and shade in their hollows, on the PC, by `yr_setup.run()`.
+- **Surfaces**: 46 of them at 2K to 4K with relief, roughness and shade in their hollows, drawn on the PC by `yr_setup.run()`. Thirty-four were drawn anew to be
+  looked at from close by: carpets are single loops and tufts of twisted yarn, wood has rings, knots and pores, asphalt and bare ground are stones and crumbs with a few
+  old leaves, concrete keeps the marks of its boards and its trowel, old paint cracks into plates that fall one by one, bricks have folds and burnt pores,
+  boards lose their paint along the grain. Their mean colour was held to what it was (within 4 %, rust 8 %), so no level gets brighter or darker by it.
+- **Shapes**: round things are round (nowhere more than .8 mm off, unless they would need more than 72 sides), edges are taken off, and nothing has a missing side: frames,
+  casings, drawers, hems and undersides were gone over level by level. What is soft has truly round edges. Books and goods are things with a depth instead of one painted strip a shelf; coats, shirts
+  and dresses hang in folds; shoes stand in pairs; towels, bedding and curtains are folded cloth; sacks are tied, bags have straps, the museum's figures
+  stand under a veil in folds, the wreckage on the sea bed lies between real stones.
+- **Level 0**: a metal angle where ceiling meets wall, a baseboard with its edge taken off, ceiling panels that hang a little uneven, sprinklers,
+  smoke detectors, louvred intakes and sockets here and there, holes that show the layers of the floor they are broken through, round arches.
+- **Level 13**: the moss swells over the ground and stops at the paths; closed windows have panes.
+- **Level 10**: a row of gates stands open in the last hall, before its wall of glass, and the hall is no longer glaring.
+- **Level 12**: the pattern of the cloth on the walls was cut off along every length; its stems and leaves now reach over into the next one.
+- **What hangs on walls** goes before the rails, which stop on both sides of it.
 - **Light**: with a card that traces rays, Lumen, shadows from up to 96 lamps, reflections. Levels 0.5 and 8 to 12 bring finer light of their own:
   soft edges of shadows, corners that darken, relief and sheen by where the light comes from, glass, walls that hold light in their corners.
 - **Dark rooms**: a room of Levels 10 to 12 whose lamps are all dead or too weak now always has one that burns.
 - **Flicker**: faces that lay in one place were set apart, within a piece and between neighbours. In the suburb that was 3,026 m2, in the airport 1,067, in the
   car park 57, in Level 0 23; what is left is 0 to 4 m2 a level, in strips of a few square centimetres that do not show.
+- **Building the map while walking** (Levels 2 to 7 and 13) happens on worker threads now, as it already did in Levels 8 to 12. Round, full shapes cost triangles, two to four
+  times as many as before the pass, and in the shopping centre while its shops are still full six to seven times (millions a level; the piece with the most):
+
+  | Level | Before | Now |
+  |---|---|---|
+  | 2 | 11.0 (38,848) | 42.0 (151,017) |
+  | 3 | 16.7 (87,804) | 37.6 (167,901) |
+  | 4 | 13.0 (104,122) | 33.2 (430,607: the library) |
+  | 5, first age | 9.6 (84,534) | 71.9 (1,015,073: a supermarket) |
+  | 5, second | 9.3 (77,656) | 60.4 (827,859) |
+  | 5, third | 8.1 (67,695) | 28.9 (300,988) |
+  | 5, last | 7.7 (62,589) | 18.6 (148,234) |
+  | 6 | 13.4 (43,158) | 32.0 (125,650) |
+  | 7 | 8.9 (35,480) | 19.5 (84,943) |
+  | 13 | 9.0 (53,584) | 22.3 (152,091) |
 - **Camera**: a little glow round lamps (0.3), slightly darker corners (0.18), faint grain (0.12). No fringes, blur or fog.
 
-**Tested here:** the maps' relief points the way it should and matches its colour picture (`yr_relief_tests`); every corner knows where its light comes from and
-that direction lies in its surface; no picture is pulled; no two faces share a place; every mesh is the same each time. The shaders are checked by running their
+**Tested here:** the maps' relief points the way it should and matches its colour picture (`yr_relief_tests`); no picture has a seam: the step over its edge is held against every
+other step in it (`yr_asset_tests`; this found the cloth above and a joint in Level 13's limewashed walls); every corner knows where its light comes from and
+that direction lies in its surface; no picture is pulled; no two faces share a place; every mesh is the same each time; what is rounded, moulded, sewn or bent is
+closed and seen from its right side, each shape by itself in many sizes (`yr_shape_tests`). The shaders are checked by running their
 code on the CPU, the material script and the game code against stand-ins for the engine.
 
 **Not tried in Unreal at all.** The names of the settings and nodes were taken from memory and from what search engines quote of Epic's documentation, which cannot be opened from here. What to
@@ -1029,7 +1058,7 @@ look at first:
 4. With such a card: whether procedural meshes really show up in traced light (`r.RayTracing.Geometry.ProceduralMeshes`). If rooms are pitch black
    apart from their lamps, set *Real Light* to *Never* and say so.
 5. Brightness with real light. The gains (`...RealGain`, `...RealFill`) come from a path tracer that is not Unreal.
-6. `stat unit` in Levels 9 to 12 while walking: their pieces have up to 190,000 triangles, and two are handed over per frame.
+6. `stat unit` in Levels 9 to 12 while walking: their pieces have up to 222,000 triangles, and two are handed over per frame.
 
 ## GPU cost (integrated GPU laptop)
 
@@ -1142,6 +1171,5 @@ the look.
 - Levels 0 and 1 at the size of the later ones (500 x 500 m).
 - Menus.
 - Packaging.
-- Hardware ray tracing settings.
 - Final material tuning.
 - Sound beyond the hum and flicker.

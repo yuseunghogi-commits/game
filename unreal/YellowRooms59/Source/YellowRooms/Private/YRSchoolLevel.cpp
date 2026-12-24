@@ -37,6 +37,7 @@ void UYRSchoolLevel::Take(const FYRMapPtr& InMap)
 	Style.AmbientLux = L.AmbientLux;
 	Style.RealGain = L.RealGain;
 	Style.RealFill = L.RealFill;
+	Style.RealStops = L.RealStops;
 	Style.SightM = 40.0;
 	Style.HumVolume = 0.f;
 	Style.RoomVolume = 0.6f;
@@ -116,7 +117,6 @@ void UYRSchoolLevel::Tick(APawn* Pawn, const yr::Camera2D& Cam, float DeltaSecon
 	Super::Tick(Pawn, Cam, DeltaSeconds);
 	TickClock(DeltaSeconds, Cam);
 	Listen(Cam, DeltaSeconds);
-	if (Stale.Num()) RebuildIfUp(Stale.Pop());
 }
 
 void UYRSchoolLevel::TickClock(float DeltaSeconds, const yr::Camera2D& Cam)
@@ -133,18 +133,15 @@ void UYRSchoolLevel::TickClock(float DeltaSeconds, const yr::Camera2D& Cam)
 	}
 	if (bRested)
 	{
-		// every clock in the building follows, those close by first
-		Stale.Reset();
-		TArray<TPair<double, int32>> With;
-		for (size_t C = 0; C < School->dressing.size(); ++C)
-			for (int H : School->dressing[C].hung)
-				if (School->hung[static_cast<size_t>(H)].kind == yr::school::Hung::Dial)
-				{
-					With.Add(TPair<double, int32>(yr::plan::Length(School->hung[static_cast<size_t>(H)].at - yr::plan::P2{Cam.x, Cam.z}), static_cast<int32>(C)));
-					break;
-				}
-		With.Sort([](const TPair<double, int32>& A, const TPair<double, int32>& B) { return A.Key > B.Key; });
-		for (const TPair<double, int32>& C : With) Stale.Add(C.Value);
+		// every clock in the building follows, and the dial over the way out
+		StateChanged();
+		const int32 Porch = Map->FloorAt(yr::plan::P2{School->door.x - 0.7 * FMath::Cos(School->door.turn), School->door.z - 0.7 * FMath::Sin(School->door.turn)});
+		for (const int32 C : ChunksUp())
+		{
+			bool bDial = Porch >= 0 && Map->ChunkOf(Porch) == C;
+			for (int H : School->dressing[static_cast<size_t>(C)].hung) bDial |= School->hung[static_cast<size_t>(H)].kind == yr::school::Hung::Dial;
+			if (bDial) Renew(C);
+		}
 		if (Works.open)
 		{
 			if (USoundBase* Bell = Library->Find(TEXT("S_YRSchoolBell"))) UGameplayStatics::PlaySound2D(this, Bell, 0.45f); // it rings in every corridor
@@ -183,7 +180,7 @@ void UYRSchoolLevel::Listen(const yr::Camera2D& Cam, float DeltaSeconds)
 FVector UYRSchoolLevel::StartLocation() const { return YRConv::ToUE(School->start.x, School->start.z, 0.0) + FVector(0, 0, 100); }
 FRotator UYRSchoolLevel::StartRotation() const { return FRotator(0.f, static_cast<float>(YRConv::YawToUE(School->start.yaw)), 0.f); }
 
-yr::mesh::ChunkBuild UYRSchoolLevel::BuildChunk(int32 Chunk) const { return yr::mesh::BuildSchoolChunk(*School, Chunk, Works.minutes); }
+FYRChunkJob UYRSchoolLevel::ChunkWork(int32 Chunk) const { return [Made = Held, Chunk, Minutes = Works.minutes]() { return yr::mesh::BuildSchoolChunk(In(Made), Chunk, Minutes); }; }
 
 float UYRSchoolLevel::LampPower(int32 Lamp) const
 {

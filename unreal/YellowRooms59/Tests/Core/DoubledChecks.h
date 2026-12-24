@@ -23,6 +23,7 @@ struct Place { double area = 0, x = 0, y = 0, z = 0; }; // m2 in all, and where 
 /** A triangle, in its plane. */
 struct Face {
   double q[3][2], lo[2], hi[2], d, at[3];
+  double up[3]; // how far each corner is along the direction the plane's faces look
   int s;      // its surface
   size_t tri; // its first place in that one's idx
 };
@@ -69,6 +70,7 @@ template <class Fn> void Each(const yr::mesh::Piece& p, double apart, Fn fn) {
       for (int j = 0; j < 3; ++j) {
         o.q[j][0] = a[j][0] * u[0] + a[j][1] * u[1] + a[j][2] * u[2];
         o.q[j][1] = a[j][0] * v[0] + a[j][1] * v[1] + a[j][2] * v[2];
+        o.up[j] = (a[j][0] * m[0] + a[j][1] * m[1] + a[j][2] * m[2]) / k;
         for (int c = 0; c < 2; ++c) { o.lo[c] = std::min(o.lo[c], o.q[j][c]); o.hi[c] = std::max(o.hi[c], o.q[j][c]); }
       }
       for (size_t c = 0; c < 3; ++c) o.at[c] = mid[c] + (a[0][c] + a[1][c] + a[2][c]) / 3;
@@ -101,6 +103,12 @@ template <class Fn> void Each(const yr::mesh::Piece& p, double apart, Fn fn) {
     for (int j = 0; j < n; ++j) for (int c = 0; c < 2; ++c) { from[c] = std::min(from[c], w[j][c]); to[c] = std::max(to[c], w[j][c]); }
     return n < 3 || area < .0002 * std::hypot(to[0] - from[0], to[1] - from[1]) ? 0 : area; // thinner than that is an edge where two meet at a slant
   };
+  // Two that lean a little differently may be level where they are measured from, and well apart where they lie over one another.
+  const auto height = [](const Face& f, const double* at) {
+    const double ax = f.q[1][0] - f.q[0][0], ay = f.q[1][1] - f.q[0][1], bx = f.q[2][0] - f.q[0][0], by = f.q[2][1] - f.q[0][1], px = at[0] - f.q[0][0], py = at[1] - f.q[0][1], t = ax * by - ay * bx;
+    const double u = (px * by - py * bx) / t, v = (ax * py - ay * px) / t;
+    return f.up[0] * (1 - u - v) + f.up[1] * u + f.up[2] * v;
+  };
   constexpr double kCell = .35;
   std::unordered_map<uint64_t, std::vector<size_t>> cells;
   for (const auto& plane : planes) {
@@ -114,11 +122,11 @@ template <class Fn> void Each(const yr::mesh::Piece& p, double apart, Fn fn) {
         for (const size_t o : here) {
           const Face& b = in[o];
           const double x = std::max(a.lo[0], b.lo[0]), y = std::max(a.lo[1], b.lo[1]);
-          if (std::fabs(a.d - b.d) > apart || x >= std::min(a.hi[0], b.hi[0]) || y >= std::min(a.hi[1], b.hi[1])) continue;
+          if (std::fabs(a.d - b.d) > .02 || x >= std::min(a.hi[0], b.hi[0]) || y >= std::min(a.hi[1], b.hi[1])) continue;
           if (static_cast<long>(std::floor(x / kCell)) != i || static_cast<long>(std::floor(y / kCell)) != j) continue; // counted in one cell only
           double shared[2];
           const double much = overlap(a, b, shared);
-          if (much < 5e-6) continue;
+          if (much < 5e-6 || std::fabs(height(a, shared) - height(b, shared)) > apart) continue;
           fn(a, b, much, shared);
         }
         here.push_back(k);

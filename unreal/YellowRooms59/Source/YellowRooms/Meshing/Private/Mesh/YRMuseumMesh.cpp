@@ -3,6 +3,7 @@
 
 #include "Core/YRMetro.h"
 #include "Mesh/YRMetroMesh.h"
+#include "YRCloth.h"
 #include "YRDressing.h"
 #include "YRStationThing.h"
 
@@ -109,6 +110,9 @@ struct Maker {
   /** Rings of an own width each way, one over the other: whatever a hand has shaped. */
   struct Slice { double y, rx, rz, x = 0, z = 0, wave = 0; };
   static void Shaped(Writer& w, const Base& q, const std::vector<Slice>& all, int sides, int folds = 0) {
+    double most = 0;
+    for (const Slice& s : all) most = std::max(most, std::max(s.rx, s.rz));
+    sides = std::max(sides, std::min(RoundEnough(most, sides), 40));
     const auto at = [&](size_t j, int k) {
       const Slice& s = all[j];
       const double t = 2 * kPi * k / sides, wave = 1 + s.wave * std::cos(folds * t + s.y * 1.7);
@@ -132,31 +136,6 @@ struct Maker {
       along += l;
     }
   }
-  /** Shoulders, neck and a head without a face, their foot at `y`; `s`: how large. */
-  void Head_(Writer& w, const Base& q, double y, double s, double bow) {
-    Shaped(w, q, {{y, .10 * s, .07 * s}, {y + .05 * s, .17 * s, .095 * s}, {y + .16 * s, .215 * s, .115 * s}, {y + .27 * s, .20 * s, .11 * s, 0, 0}, {y + .325 * s, .12 * s, .085 * s, 0, 0}, {y + .36 * s, .062 * s, .064 * s, 0, -.005 * s}, {y + .43 * s, .056 * s, .060 * s, 0, -.012 * s},
-                  {y + .455 * s, .060 * s, .078 * s, 0, -(.022 + bow) * s}, {y + .51 * s, .073 * s, .098 * s, 0, -(.026 + bow) * s}, {y + .58 * s, .080 * s, .104 * s, 0, -(.018 + bow) * s}, {y + .65 * s, .078 * s, .100 * s, 0, -(.010 + bow) * s}, {y + .70 * s, .058 * s, .076 * s, 0, -(.006 + bow) * s}, {y + .725 * s, 0, 0, 0, -(.006 + bow) * s}}, 20);
-  }
-  /** Somebody in a long cloth, from the ground to the shoulders and on. */
-  void Robed(Writer& w, const Base& q, double s) {
-    const double lean = r.Range(-.05, .05), bow = r.Range(0, .035);
-    const int folds = 7 + r.Int(4);
-    Shaped(w, q, {{0, .27 * s, .24 * s, 0, 0, .10}, {.06 * s, .255 * s, .225 * s, 0, 0, .10}, {.45 * s, .205 * s, .185 * s, lean * .3 * s, 0, .09}, {.85 * s, .185 * s, .155 * s, lean * .8 * s, 0, .07}, {1.02 * s, .165 * s, .13 * s, lean * s, 0, .05},
-                  {1.20 * s, .195 * s, .135 * s, lean * .8 * s, 0, .035}, {1.34 * s, .215 * s, .13 * s, lean * .5 * s, 0, .02}, {1.42 * s, .20 * s, .115 * s, lean * .4 * s, 0, .01}, {1.47 * s, .11 * s, .085 * s, lean * .4 * s, 0, 0}, {1.50 * s, .062 * s, .064 * s, lean * .4 * s, 0, 0}}, 30, folds);
-    Head_(w, q.On(lean * .4 * s, 0, 0), 1.10 * s, s * .98, bow);
-    // the arms under it
-    const int pose = r.Int(4);
-    for (double e : {-1.0, 1.0}) {
-      const V3 a = q.At((lean * .5 + e * .20) * s, 1.36 * s, 0);
-      const bool up = pose == 1 && e > 0, over = pose == 2;
-      const V3 c = up ? q.At((e * .30) * s, 1.16 * s, -.12 * s) : q.At(e * .26 * s, 1.08 * s, -.02 * s);
-      const V3 d = up ? q.At(e * .20 * s, 1.46 * s, -.28 * s) : over ? q.At(-e * .06 * s, 1.04 * s, -.19 * s) : pose == 3 ? q.At(e * .10 * s, .98 * s, -.22 * s) : q.At(e * .25 * s, .82 * s, -.06 * s);
-      Tube(w, a, c, .062 * s, .050 * s, 10);
-      Ball(w, c, .050 * s, 10, 6);
-      Tube(w, c, d, .048 * s, .028 * s, 10);
-      Ball(w, d, .034 * s, 8, 6);
-    }
-  }
   void Vase(Writer& w, const Base& q, double y, double h, double belly) {
     Lathe(w, q, {{0, y}, {.34 * belly, y}, {.36 * belly, y + .04 * h}, {.20 * belly, y + .09 * h}, {.72 * belly, y + .30 * h}, {belly, y + .52 * h}, {.92 * belly, y + .68 * h}, {.48 * belly, y + .82 * h}, {.36 * belly, y + .90 * h}, {.50 * belly, y + h}, {.42 * belly, y + .985 * h}, {.30 * belly, y + .89 * h}}, 26);
   }
@@ -171,8 +150,8 @@ struct Maker {
     const bool dark = r.Chance(.3);
     Writer w = Of(dark ? Surface::Gloss : Surface::Plaster, dark ? kBronze : kChalkWhite);
     switch (r.Int(8)) {
-    case 0: case 1: case 2: Lathe(w, q, {{.10, 0}, {.10, .02}, {.07, .05}, {.055, .09}, {.075, .12}}, 18); Head_(w, q, .10, .86, r.Range(0, .03)); break;
-    case 3: Robed(w, q, .42); break;
+    case 0: case 1: case 2: Lathe(w, q, {{.10, 0}, {.10, .02}, {.07, .05}, {.055, .09}, {.075, .12}}, 18); Veiled(w, q.On(0, .115 - 1.11 * .86, 0), .86, 1.16, r); break;
+    case 3: Veiled(w, q, .42, 0, r); break;
     case 4: { Writer c = Of(Surface::Gloss, r.Chance(.5) ? Tint{.17f, .28f, .34f} : Tint{.40f, .16f, .10f}); Vase(c, q, 0, r.Range(.42, .6), .16); break; }
     case 5: Shaped(w, q, {{0, .13, .11}, {.05, .15, .12}, {.22, .11, .10, .02, 0}, {.36, .145, .085, .05, 0}, {.5, .10, .07, .02, 0}, {.58, .05, .04, -.02, 0}, {.6, 0, 0, -.02, 0}}, 22); break; // nobody knows what it was
     case 6: { // a cover of glass over nothing
@@ -199,7 +178,7 @@ struct Maker {
     Writer w = Of(dark ? Surface::Gloss : Surface::Plaster, dark ? kBronze : kChalkWhite);
     const Base q = b.On(0, foot, 0);
     Shaped(w, q, {{0, .34, .32}, {.05, .35, .33}, {.09, .30, .28}, {.10, 0, 0}}, 20);
-    Robed(w, q.On(0, .08, 0).Turned(r.Range(-.6, .6)), (o.h - foot - .1) / 1.83);
+    Veiled(w, q.On(0, .095, 0).Turned(r.Range(-.6, .6)), (o.h - foot - .1) / 1.84, 0, r);
   }
   void Settee_() {
     static const Tint hide[] = {{.27f, .07f, .06f}, {.12f, .20f, .15f}, {.22f, .14f, .08f}};
@@ -498,6 +477,7 @@ void OnTheWall(Piece& p, const Level& L, int side, const plan::Chunk& c) {
     Face(l, e, n, {0, 0, .6, 0, .6, .04, 0, .04}, {1, 1, 1, 1});
   }
   w.TakeThings(c.props);
+  w.Rails(FinishOf(L, s.shape).wall);
   Wear age;
   const bool back = kind == Store || kind == Staff || kind == Start;
   age.damp = back ? .3 : .05; age.cracks = back ? .3 : .08; age.scuffs = back ? .35 : .06; age.strong = back ? .5 : .26;
@@ -507,26 +487,26 @@ void OnTheWall(Piece& p, const Level& L, int side, const plan::Chunk& c) {
   for (int k = std::max(1, static_cast<int>(w.l / (back ? 2.2 : 3.4))); k > 0; --k) {
     if (r.Chance(.3)) continue;
     const int what = r.Int(10);
-    if (what == 0 && !bottle) { if (w.Find(r, .32, .85, 1.55, &t)) { bottle = true; Extinguisher(p, w.At(t, 1.15)); } }
-    else if (what == 1) { const double vw = r.Range(.4, .8), y = w.high - .75; if (w.Find(r, vw + .06, y - .17, y + .17, &t)) Vent(p, w.At(t, y), vw, .28, back ? Tint{.44f, .45f, .42f} : kBrass); }
+    if (what == 0 && !bottle) { if (w.Find(r, .32, .85, 1.55, &t)) { bottle = true; Extinguisher(p, w.Hang(t, 1.15)); } }
+    else if (what == 1) { const double vw = r.Range(.4, .8), y = w.high - .75; if (w.Find(r, vw + .06, y - .17, y + .17, &t)) Vent(p, w.Hang(t, y), vw, .28, back ? Tint{.44f, .45f, .42f} : kBrass); }
     else if (what == 2 && back) { if (w.Find(r, .36, 1.25, 1.75, &t)) { const double a = r.Range(-.05, .05); Leaflet(p, w.At(t, 1.5, .004).Roll(a), r.Chance(.5) ? kSheetPlan : kSheetNote, 0, {.82f, .78f, .66f}); } }
     else if (what == 3) { if (w.Find(r, .16, 1.3, 1.7, &t, .3)) { // it keeps watch over how damp it is
-      const Base b = w.At(t, 1.5);
+      const Base b = w.Hang(t, 1.5);
       Writer g = Of(p, Surface::Gloss, kBrass), f = Of(p, Surface::Plaster, {.80f, .78f, .68f}), i = Of(p, Surface::Gloss, {.05f, .05f, .05f});
       Lathe(g, [&] { Base q = b; q.y = b.z; q.z = Cross(q.x, q.y); return q; }(), {{.075, 0}, {.075, .03}, {.062, .034}, {.062, .024}}, 22);
       Disc(f, b.At(0, 0, .024), b.z, .063, 22);
       Bar(i, b.On(0, 0, .025).Roll(r.Range(-1, 1)), -.002, -.01, 0, .002, .052, .003, true, 16);
     } }
-    else if (what == 4 && back) { if (w.Find(r, .5, 1.8, 2.3, &t, .3)) WallClock(p, w.At(t, 2.05), .17, {.20f, .15f, .10f}, r); }
+    else if (what == 4 && back) { if (w.Find(r, .5, 1.8, 2.3, &t, .3)) WallClock(p, w.Hang(t, 2.05), .17, {.20f, .15f, .10f}, r); }
     else if (what == 5 && !back && kind != museum::Passage && w.l > 4) { const double cw = r.Range(1.3, 2.2), ch = std::min(3.0, w.high - .7); if (w.Find(r, cw, .1, ch, &t, .5)) Curtains(p, w.Foot(t, .02), cw, ch, {.30f, .07f, .07f}, kBrass, 0); }
     else if (what == 6 && kind == museum::Passage) { if (w.Find(r, .5, 1.75, 2.45, &t, .4)) { // an arm with two candles that were never lit
-      const Base b = w.At(t, 1.98);
+      const Base b = w.Hang(t, 1.98);
       Writer g = Of(p, Surface::Gloss, kBrass), wax = Of(p, Surface::Plaster, {.84f, .80f, .68f});
       Bar(g, b, -.04, -.14, 0, .04, .12, .014, true, 16);
       for (double e : {-1.0, 1.0}) { Tube(g, b.At(0, -.04, .01), b.At(e * .09, -.07, .08), .008, .007, 6); Tube(g, b.At(e * .09, -.07, .08), b.At(e * .13, .0, .10), .007, .007, 6); Lathe(g, b.On(e * .13, 0, .10), {{.0, 0}, {.032, .006}, {.034, .014}, {.014, .016}}, 12); Tube(wax, b.At(e * .13, .014, .10), b.At(e * .13, .15, .10), .011, .010, 8); Disc(wax, b.At(e * .13, .15, .10), {0, 1, 0}, .010, 8); }
     } }
-    else if (what == 7 && !back && kind != museum::Passage) { if (w.Find(r, .5, .1, .9, &t, .2)) { const double vw = .44; Vent(p, w.At(t, .17), vw, .16, {.30f, .20f, .11f}); } }
-    else if (what == 8 && back) { if (w.Find(r, .9, 1.1, 1.9, &t)) NoticeBoard(p, w.At(t, 1.5), .8, .6, {.42f, .30f, .18f}, {.46f, .33f, .19f}, r, {kSheetNotice, kSheetNote, kSheetPlan, kSheetHours}); }
+    else if (what == 7 && !back && kind != museum::Passage) { if (w.Find(r, .5, .1, .9, &t, .2)) { const double vw = .44; Vent(p, w.Hang(t, .17), vw, .16, {.30f, .20f, .11f}); } }
+    else if (what == 8 && back) { if (w.Find(r, .9, 1.1, 1.9, &t)) NoticeBoard(p, w.Hang(t, 1.5), .8, .6, {.42f, .30f, .18f}, {.46f, .33f, .19f}, r, {kSheetNotice, kSheetNote, kSheetPlan, kSheetHours}); }
   }
 }
 

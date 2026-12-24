@@ -57,9 +57,9 @@ YellowRooms59/
   Source/
     YellowRooms/                  the one game module
       Spatial/                    spatial core, C++17, no Unreal types (copy of the 5.4 project's YRSpatial; what differs on purpose is listed in Tools/check_core_sync.sh)
-      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh and YRCarMesh (Level 1), YRPipeMesh (Level 2), YRHotelMesh (Level 3), YRSchoolMesh (Level 4), YRMallMesh (Level 5), YRSuburbMesh (Level 6), YRPoolsMesh (Level 7), YRStairsMesh (Level 8), YRSeaMesh (Level 9), YRMetroMesh and YRStationMesh (Level 10), YRPortMesh and YRPortBelts (Level 11), YRMuseumMesh and YRMuseumPaint (Level 12), YRCourtMesh (Level 13), YRDriftMesh (Level 0.5); YRPlanMeshParts, YRFurniture and YRDressing (wear, papers, what hangs on walls) are shared by the later ones
+      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh and YRCarMesh (Level 1), YRPipeMesh (Level 2), YRHotelMesh (Level 3), YRSchoolMesh (Level 4), YRMallMesh (Level 5), YRSuburbMesh (Level 6), YRPoolsMesh (Level 7), YRStairsMesh (Level 8), YRSeaMesh (Level 9), YRMetroMesh and YRStationMesh (Level 10), YRPortMesh and YRPortBelts (Level 11), YRMuseumMesh and YRMuseumPaint (Level 12), YRCourtMesh (Level 13), YRDriftMesh (Level 0.5); YRPlanMeshParts, YRFurniture, YRDressing (wear, papers, what hangs on walls), YRShelved (books, goods) and YRCloth (clothes, bags, shoes) are shared by the later ones; YRRoomFittings has what is fixed to the walls and ceiling of Level 0
       Public/, Private/           the Unreal game layer (new, UE 5.9)
-  Tests/Core/                     standalone CMake build: core tests (24, unchanged), mesher and level tests of every level, asset tests
+  Tests/Core/                     standalone CMake build: core tests (24, unchanged), mesher and level tests of every level, tests of the shared shapes, of the pictures and sounds and of the surfaces
   Source/YellowRooms/Art/         generator of the textures (PNG) and sounds (WAV), C++17; Tools/AssetGen is it as a program
   Tools/check_compilers.sh        checks that g++ and clang lay out the same maps from the same seeds
   Tools/check_core_sync.sh        checks the rest of Spatial/ is still identical to the 5.4 baseline

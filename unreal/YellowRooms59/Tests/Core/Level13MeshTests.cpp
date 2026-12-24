@@ -36,7 +36,7 @@ static double Glass(int side) { // m2 of windows in a wall
 }
 
 TEST(buffers_and_surfaces) {
-  BuffersAndSurfaces(The().built, yr::Layout::Court, {Surface::LimeWall, Surface::MossBed, Surface::Drape, Surface::Moss, Surface::Paving, Surface::Wood, Surface::Plaster, Surface::BellPaper, Surface::Tile, Surface::PeelPaint, Surface::Panelling, Surface::Parquet, Surface::WovenCarpet, Surface::FloorTile, Surface::ConcreteFloor, Surface::ShadeGlass, Surface::Cloth, Surface::Gloss}, 90000, 700);
+  BuffersAndSurfaces(The().built, yr::Layout::Court, {Surface::LimeWall, Surface::MossBed, Surface::Drape, Surface::Moss, Surface::Paving, Surface::Wood, Surface::Plaster, Surface::BellPaper, Surface::Tile, Surface::PeelPaint, Surface::Panelling, Surface::Parquet, Surface::WovenCarpet, Surface::FloorTile, Surface::ConcreteFloor, Surface::ShadeGlass, Surface::Cloth, Surface::Gloss}, 162000, 700);
 }
 TEST(nothing_lies_twice) { NothingLiesTwice(The().built); }
 TEST(floors_ceilings_and_walls_closed) { Closed(The().built, Glass, 0, [](int s) { return The().level.map.shapes[static_cast<size_t>(s)].kind == court::Niche ? Walled::Bare : Walled::Room; }, Foot); }
@@ -50,7 +50,7 @@ TEST(nothing_in_the_way_is_a_ghost) {
 TEST(lamps_and_lenses) { LampsAndLenses(The().built, .01, .08, [](const plan::Lamp& l) { return l.side || l.zone == 3; }); }
 TEST(folded_passages_alike_inside) { FoldsAlikeInside(The().built, 60); }
 TEST(light_pool_covers_the_view) { LightPoolCoversTheView(The().level.map, 9, 40, 4); }
-TEST(a_chunk_is_quick) { AChunkIsQuick(The().built, Make); }
+TEST(a_chunk_is_quick) { AChunkIsQuick(The().built, Make, 45, 300); } // the swell of the moss is felt out point by point
 
 /** Boxes in every window of the ground floor, and none in a gate. */
 TEST(nobody_gets_through_a_window) {
@@ -70,6 +70,7 @@ struct Seen { double far = 1e9; int surface = -1; bool front = true, side = fals
 static Seen Look(const Piece& p, const double (&eye)[3], const double (&d)[3]) {
   Seen best;
   for (int s = 0; s < kSurfaces; ++s) {
+    if (static_cast<Surface>(s) == Surface::Glass) continue; // one sees through it
     const Buffer& b = p.surf[s];
     for (size_t t = 0; t < b.Tris(); ++t) {
       const Tri q = TriAt(b, t);
@@ -238,6 +239,50 @@ TEST(in_which_way_can_be_seen) {
     }
     std::printf("    %-7s %d ways, %d pairs too much alike; the others differ in %.2f %% of the view at least\n", names[scene], ways, alike, least);
   }
+}
+
+/** A window that is shut has its pane: one, all across it, its front to the yard. One that shows a place, or can be climbed through, has none. */
+TEST(shut_windows_have_a_pane) {
+  const Sample& s = The();
+  const auto Near = [](const Buffer& g, P2 at, P2 n) { // corners of panes in the lowest window there
+    int c = 0;
+    for (size_t v = 0; v < g.Verts(); ++v) { const P2 q = P2{g.pos[v * 3], g.pos[v * 3 + 2]} - at; c += g.pos[v * 3 + 1] < court::kHead && std::abs(plan::Dot(q, n)) < .25 && std::abs(plan::Cross(q, n)) < court::kPaneW / 2; }
+    return c;
+  };
+  int none = 0, wrong = 0, looks = 0, panes = 0, through = 0;
+  for (int stage = 0; stage < 26; ++stage) {
+    const Piece p = BuildCourtScene(s.level, stage, court::Show{});
+    const Buffer& g = Surf(p, Surface::Glass);
+    const Place w = At(stage);
+    panes += Near(Surf(BuildCourtScene(s.level, stage, {stage % court::kScenes, stage < 13 ? 0 : court::kAll, 0}), Surface::Glass), w.at, w.n);
+    for (double x = -.68; x < .7; x += .08) for (double y = court::kSillHigh + .07; y < court::kHead - .06; y += .11) {
+      const P2 q = w.at + P2{w.n.z, -w.n.x} * x;
+      int over = 0;
+      ++looks;
+      for (size_t t = 0; t < g.Tris(); ++t) {
+        const Tri a = TriAt(g, t);
+        bool in = true, turned = false;
+        for (int k = 0; k < 3; ++k) {
+          const double* u = a.p[k], *v = a.p[(k + 1) % 3];
+          const double ux = plan::Dot(P2{u[0], u[2]} - q, P2{w.n.z, -w.n.x}), vx = plan::Dot(P2{v[0], v[2]} - q, P2{w.n.z, -w.n.x}), side = ux * (v[1] - y) - vx * (u[1] - y);
+          if (k == 0) turned = side < 0;
+          in = in && (side < 0) == turned;
+        }
+        if (!in) continue;
+        ++over;
+        const std::array<double, 3> n = Facing3(a);
+        wrong += plan::Dot(P2{n[0], n[2]}, w.n) < .99 * std::hypot(n[0], n[1], n[2]);
+      }
+      none += over != 1;
+    }
+  }
+  std::printf("    %d looks at the panes of 26 windows\n", looks);
+  CHECK(none == 0 && wrong == 0 && looks > 5000, "%d places without a pane or with two, %d panes turned away", none, wrong);
+  for (const court::Bay& b : s.level.bays) if (b.what == court::Pane::Through) {
+    ++through;
+    for (const ChunkBuild& c : s.built.chunks) panes += Near(Surf(c.main, Surface::Glass), b.at, b.n);
+  }
+  CHECK(panes == 0 && through > 10, "%d corners of panes in open windows, of which one can climb through %d", panes, through);
 }
 
 /** With its curtains drawn a window shows nothing but them, and the next time they hang another way. */

@@ -37,6 +37,7 @@ void UYRPoolsLevel::Take(const FYRMapPtr& InMap)
 	Style.AmbientLux = L.AmbientLux;
 	Style.RealGain = L.RealGain;
 	Style.RealFill = L.RealFill;
+	Style.RealStops = L.RealStops;
 	Style.SightM = 40.0;
 	Style.HumVolume = 0.f;
 	Style.RoomVolume = 0.7f;
@@ -129,7 +130,7 @@ void UYRPoolsLevel::Noises(const yr::Camera2D& Cam)
 FVector UYRPoolsLevel::StartLocation() const { return YRConv::ToUE(Baths->start.x, Baths->start.z, Baths->FloorHeight({Baths->start.x, Baths->start.z})) + FVector(0, 0, 100); }
 FRotator UYRPoolsLevel::StartRotation() const { return FRotator(0.f, static_cast<float>(YRConv::YawToUE(Baths->start.yaw)), 0.f); }
 
-yr::mesh::ChunkBuild UYRPoolsLevel::BuildChunk(int32 Chunk) const { return yr::mesh::BuildPoolsChunk(*Baths, Chunk); }
+FYRChunkJob UYRPoolsLevel::ChunkWork(int32 Chunk) const { return [Made = Held, Chunk]() { return yr::mesh::BuildPoolsChunk(In(Made), Chunk); }; }
 std::vector<yr::mesh::TurnedBox> UYRPoolsLevel::GroundBoxes() const { return yr::mesh::PoolsGround(*Baths); }
 
 float UYRPoolsLevel::LampPower(int32 Lamp) const { return static_cast<float>(Map->lamps[static_cast<size_t>(Lamp)].power); }

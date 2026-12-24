@@ -63,6 +63,7 @@ void UYRCourtLevel::Take(const FYRMapPtr& InMap)
 	Style.AmbientLux = L.AmbientLux;
 	Style.RealGain = L.RealGain;
 	Style.RealFill = L.RealFill;
+	Style.RealStops = L.RealStops;
 	Style.SightM = 75.0; // across the largest yard
 	Style.HumVolume = 0.f;
 	Style.RoomVolume = 0.6f;
@@ -266,7 +267,7 @@ void UYRCourtLevel::Noises(const yr::Camera2D& Cam)
 FVector UYRCourtLevel::StartLocation() const { return YRConv::ToUE(Court->start.x, Court->start.z, 0.0) + FVector(0, 0, 100); }
 FRotator UYRCourtLevel::StartRotation() const { return FRotator(0.f, static_cast<float>(YRConv::YawToUE(Court->start.yaw)), 0.f); }
 
-yr::mesh::ChunkBuild UYRCourtLevel::BuildChunk(int32 Chunk) const { return yr::mesh::BuildCourtChunk(*Court, Chunk); }
+FYRChunkJob UYRCourtLevel::ChunkWork(int32 Chunk) const { return [Made = Held, Chunk]() { return yr::mesh::BuildCourtChunk(In(Made), Chunk); }; }
 
 float UYRCourtLevel::LampPower(int32 Lamp) const
 {

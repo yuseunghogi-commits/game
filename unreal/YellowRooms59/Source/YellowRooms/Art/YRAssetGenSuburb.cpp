@@ -27,7 +27,8 @@ Image Siding() {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S, row = v * 8;
     const int j = static_cast<int>(row);
     const double f = row - j;                                             // 0 under the upper board, 1 at its own lower edge
-    double k = .86 + .07 * (Streak(u, v, 7, 260, 811 + static_cast<uint32_t>(j)) - .5) + .05 * (Fbm(u, v, 6, 5, 812) - .5) + .04 * Grain(u, v, S, 813);
+    const Sawn w = SawnFace(u, (f - .5) * 150, 1000 * kSidingRepeat, 700, 830 + 13 * static_cast<uint32_t>(j), 1); // the wood shows through the paint
+    double k = .872 - .040 * w.ring + .10 * w.fibre - .03 * w.knot + .05 * (Fbm(u, v, 6, 5, 812) - .5) + .03 * Grain(u, v, S, 813);
     k *= .97 + .05 * Hash2(j, 0, 814);
     k *= 1 - .50 * (1 - Smooth(0, .11, f)) - .06 * (1 - f);               // the shade of the board above it
     k *= 1 + .10 * Smooth(.93, .97, f) - .42 * Smooth(.975, .995, f);     // its own edge
@@ -38,10 +39,14 @@ Image Siding() {
     // green and grey where the rain stays
     const double stay = Smooth(.52, .78, Fbm(u, v, 5, 5, 816)) * Smooth(.55, 1, f);
     Rgb c = Mix({250, 247, 240}, {198, 200, 176}, .5 * stay);
-    const double bare = Smooth(.765, .800, Fbm(u, v, 34, 4, 817) + .06 * f); // paint that has come off
-    c = Mix(c, {168, 158, 142}, .6 * bare);
+    // paint that has come off, along the grain and from the cracks in it
+    const double loose = .66 * Fbm(u + .004 * (Fbm(u, v, 90, 2, 818) - .5), v, 19, 6, 817) + .22 * Fbm(u * 1, v, 110, 4, 819) + .12 * (.5 + 3 * w.fibre) + .05 * f, bare = Smooth(.704, .711, loose), lifts = Smooth(.680, .704, loose) * (1 - bare);
+    c = Mix(c, {172, 160, 142}, .72 * bare);
+    k = k * (1 - bare) + bare * (.70 - .22 * w.ring + .40 * w.fibre) * (1 - .50 * (1 - Smooth(0, .11, f))) + .05 * lifts;
+    const double check = Scratched(u, v, 13, .40, .95, .0007, 827, 0, .05);
+    k *= 1 - .40 * check * (.35 + .65 * bare);
     r = c.r * k; g = c.g * k; b = c.b * k;
-    Lay(9 * f * (1 - Smooth(.985, 1, f)) + .35 * (Streak(u, v, 7, 260, 811 + static_cast<uint32_t>(j)) - .5) + .10 * Grain(u, v, S, 813) - 1.2 * (1 - Smooth(.4, 1.6, d)) * (f < .97) - .25 * bare, .62 + .25 * bare);
+    Lay(9 * f * (1 - Smooth(.985, 1, f)) + .10 * w.ring + .5 * w.fibre + .06 * Grain(u, v, S, 813) - 1.2 * (1 - Smooth(.4, 1.6, d)) * (f < .97) - .25 * bare + .45 * lifts - .8 * check, .62 + .25 * bare);
   });
 }
 
@@ -55,30 +60,52 @@ Image Shingle() {
     const int i = (static_cast<int>(std::floor(x)) % 4 + 4) % 4;
     const double q = x - std::floor(x), slot = std::min(q, 1 - q) * 300;   // mm
     const double tone = Hash2(i, j, 822), part = Hash2(static_cast<int>(q * 3), i + j * 4, 823);
-    double k = .74 + .20 * (tone - .5) + .12 * (part - .5) + .55 * Grain(u, v, S, 824) + .14 * (Fbm(u, v, 5, 4, 825) - .5);
+    // crushed slate pressed into tar: grain by grain, and in places washed off
+    const Plate grit = Packed(u, v, 560, 828, .95);
+    const Bit gone = Pores(u, v, 40, .40, .30, 829);
+    const double bead = Smooth(0, .0006, grit.edge), own = Hash2(grit.a, grit.b, 827) - .5, bare = gone.in * Smooth(.42, .56, Fbm(u, v, 200, 2, 830) + .25 * gone.dome);
+    double k = (.782 + .20 * (tone - .5) + .12 * (part - .5) + .14 * (Fbm(u, v, 5, 4, 825) - .5)) * (.80 + .27 * bead + (std::abs(own) > .45 ? .95 : .50) * own) * (1 - .34 * bare);
     k *= 1 - .55 * (1 - Smooth(0, .10, f));
     k *= 1 - .62 * (1 - Smooth(1.2, 3.4, slot)) * Smooth(.06, .16, f);
     k *= 1 - .35 * Smooth(.965, .995, f);
     const Rgb c = Mix({236, 226, 216}, {202, 210, 184}, .7 * Smooth(.55, .8, Fbm(u, v, 7, 5, 826)) * Smooth(.4, 1, f)); // moss at the edges
     r = c.r * k; g = c.g * k; b = c.b * k;
-    Lay(4.5 * f * (1 - Smooth(.985, 1, f)) + 1.0 * (part - .5) + 1.1 * Grain(u, v, S, 824) - 3 * (1 - Smooth(1.0, 3.0, slot)) * Smooth(.06, .16, f), .96);
+    Lay(4.5 * f * (1 - Smooth(.985, 1, f)) + 1.0 * (part - .5) + (.8 * bead + .7 * own) * (1 - .8 * bare) - 3 * (1 - Smooth(1.0, 3.0, slot)) * Smooth(.06, .16, f), .96);
   });
 }
 
 Image Asphalt() {
+  // broken stone in tar, rolled: where wheels went the stones are bare and polished, beside it the tar still covers them
   const int S = Px(1024);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
-    double k = .40 + .10 * (Fbm(u, v, 5, 6, 831) - .5) + .30 * Grain(u, v, S, 832);
-    k += .26 * Specks(u, v, 210, .30, .42, 833) * (.5 + Hash2(static_cast<int>(u * 210), static_cast<int>(v * 210), 834)) - .16 * Specks(u, v, 150, .35, .40, 835);
+    const double worn = Smooth(.34, .66, Fbm(u, v, 4, 5, 831)), grain = Grain(u, v, S, 832), fine = Fbm(u, v, 400, 2, 841) - .5;
+    double k = .355 + .07 * (Fbm(u, v, 6, 5, 842) - .5) + .24 * grain + .12 * fine, high = 0;
+    Rgb c{246, 245, 242};
+    static const Rgb stone[] = {{250, 248, 242}, {238, 242, 248}, {250, 240, 224}, {248, 236, 228}};
+    const auto Lies = [&](double t, double kind, double in, double dome, double mm) { // one stone, more or less covered
+      if (in <= 0) return;
+      const double bare = in * (.30 + .70 * worn) * (.55 + .45 * Smooth(.0, .35, dome));
+      const double tone = (t < .10 ? .80 : t < .45 ? .58 : t < .80 ? .47 : .37) * (.92 + .16 * kind);
+      k += (tone * (1 + .40 * grain + .12 * fine) - k) * bare;
+      c = Mix(c, stone[static_cast<int>(kind * 4) % 4], bare);
+      high = std::max(high, in * std::sqrt(std::min(1.0, dome)) * mm);
+    };
+    const Bit little = Stones(u, v, 520, .70, .52, 833);
+    Lies(little.tone, little.kind, little.in, little.dome, .7);
+    const Plate p = Packed(u, v, 270, 834, .92); // 9 mm from one to the next
+    if (Hash2(p.a, p.b, 835) < .70) {
+      const double in = p.edge - (.00012 + .00060 * Hash2(p.a, p.b, 836)); // the tar between them
+      Lies(Hash2(p.a, p.b, 837), Hash2(p.a, p.b, 838), std::min(1.0, std::max(0.0, .5 + in / Texel())), in * 900, 1.7 * (.6 + .4 * Hash2(p.a, p.b, 843)));
+    }
     // cracks where two fields meet, some of them sealed
-    const double f = Fbm(u, v, 3, 5, 836), h = Fbm(u, v, 4, 5, 837), open = 1 - Smooth(.0018, .0052, std::abs(f - .52)), seal = 1 - Smooth(.004, .009, std::abs(h - .47));
-    k *= 1 - .62 * open * Smooth(.45, .55, Fbm(u, v, 4, 3, 838));
-    k *= 1 - .22 * seal * Smooth(.50, .56, Fbm(u, v, 3, 3, 839));
-    const Rgb c{248, 246, 240};
-    r = c.r * k; g = c.g * k; b = c.b * k;
+    const double f = Fbm(u, v, 3, 7, 836), h = Fbm(u, v, 4, 6, 837), open = 1 - Smooth(.0010, .0036, std::abs(f - .52)), seal = 1 - Smooth(.0045, .0070, std::abs(h - .47));
     const double split = open * Smooth(.45, .55, Fbm(u, v, 4, 3, 838)), tar = seal * Smooth(.50, .56, Fbm(u, v, 3, 3, 839));
-    Lay(5 * (Fbm(u, v, 4, 3, 840) - .5) + (1 - tar) * (1.4 * Specks(u, v, 210, .30, .42, 833) - 1.4 * Specks(u, v, 150, .35, .40, 835) + 1.0 * Grain(u, v, S, 832)) + 1.0 * tar - 5 * split, .93 - .40 * tar);
+    k += (.21 + .05 * fine - k) * .85 * tar;
+    k *= 1 - .72 * split;
+    k *= 1 - .12 * Smooth(.58, .74, Fbm(u, v, 7, 5, 844)); // drips of oil
+    r = c.r * k; g = c.g * k; b = c.b * k;
+    Lay(5 * (Fbm(u, v, 4, 3, 840) - .5) + (1 - tar) * (high + .35 * grain) + 1.5 * tar - 5 * split, .93 - .10 * worn * std::min(1.0, high) - .40 * tar);
   });
 }
 
@@ -88,19 +115,33 @@ Image Paving() {
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
     const int i = static_cast<int>(u * 2), j = static_cast<int>(v * 2);
-    const double x = u * 2 - i, y = v * 2 - j, wob = 7 * (Fbm(u, v, 9, 4, 841) - .5), edge = std::min({x, 1 - x, y, 1 - y}) * 600 + wob; // mm
-    double k = .78 + .10 * (Hash2(i, j, 842) - .5) + .14 * (Fbm(u, v, 6, 6, 843) - .5) + .22 * Grain(u, v, S, 844) - .10 * Specks(u, v, 80, .25, .35, 845);
+    const Bit nick = Stones(u, v, 22, .42, .34, 854);
+    const double x = u * 2 - i, y = v * 2 - j, wob = 6 * (Fbm(u, v, 11, 5, 841) - .5), raw = std::min({x, 1 - x, y, 1 - y}) * 600;
+    const double edge = raw + wob - 13 * nick.dome * (1 - Smooth(8, 26, raw)); // mm
+    const double grain = Grain(u, v, S, 844), fine = Fbm(u, v, 240, 2, 855) - .5, washed = Smooth(.38, .66, Fbm(u, v, 5, 5, 856)); // where rain has laid the stones in it bare
+    double k = .775 + .10 * (Hash2(i, j, 842) - .5) + .14 * (Fbm(u, v, 6, 6, 843) - .5) + .12 * grain + .10 * fine;
+    const Bit sand = Stones(u, v, 200, .62, .46, 857), pore = Pores(u, v, 90, .34, .28, 845);
+    k *= 1 + sand.in * (.12 + .88 * washed) * .40 * (sand.tone - .46);
+    k *= 1 - .34 * pore.in * (.5 + .5 * pore.dome);
     // one of them is broken across
-    if (i == 1 && j == 0) k *= 1 - .55 * (1 - Smooth(.002, .006, std::abs((x - .5) * .8 + (y - .5) * .5 + .12 * (Fbm(u, v, 6, 5, 846) - .5))));
-    k *= 1 - .22 * (1 - Smooth(3, 26, edge));
+    const double across = std::abs((x - .5) * .8 + (y - .5) * .5 + .12 * (Fbm(u, v, 6, 7, 846) - .5));
+    if (i == 1 && j == 0) k *= 1 - .55 * (1 - Smooth(.0010, .0042, across));
+    k *= 1 - .20 * (1 - Smooth(3, 26, edge));
     Rgb c = Mix({240, 234, 222}, {214, 214, 196}, Smooth(.5, .75, Fbm(u, v, 5, 4, 847)));
-    const double joint = 1 - Smooth(4, 7.5, edge);
-    const Rgb grows = Mix({120, 104, 78}, {112, 132, 66}, Smooth(.42, .58, Fbm(u, v, 14, 4, 848)));
-    c = Mix(c, grows, joint);
-    k = k * (1 - joint) + joint * (.50 + .9 * Grain(u, v, S, 849) + .35 * (Fbm(u, v, 70, 2, 850) - .5));
+    if (sand.in > 0) c = Mix(c, sand.kind < .5 ? Rgb{236, 222, 200} : Rgb{222, 226, 228}, .5 * sand.in * washed);
+    // lichen: pale crusts, older and greyer in the middle
+    const Bit crust = Pores(u + .010 * (Fbm(u, v, 40, 4, 858) - .5), v + .010 * (Fbm(u, v, 40, 4, 859) - .5), 11, .60, .34, 860);
+    const double grows = crust.in * Smooth(.50, .56, Fbm(u, v, 150, 3, 861) + .30 * std::min(crust.dome, .5) - .06 + .10 * (.5 - crust.dome));
+    c = Mix(c, crust.kind < .8 ? Rgb{226, 228, 208} : Rgb{224, 210, 164}, .60 * grows);
+    k += (.90 - .14 * crust.dome - k) * .50 * grows;
+    const double joint = 1 - Smooth(4, 6.5, edge);
+    const Shoot moss = Shoots(u, v, 150, .84, 862);
+    const double green = Smooth(.42, .58, Fbm(u, v, 14, 4, 848));
+    c = Mix(c, Mix({120, 104, 78}, {112, 132, 66}, green), joint);
+    k = k * (1 - joint) + joint * (.34 + .30 * (1 - green) + green * .62 * moss.high + .40 * Grain(u, v, S, 849) + .30 * (Fbm(u, v, 70, 2, 850) - .5));
     r = c.r * k; g = c.g * k; b = c.b * k;
-    const double broken = i == 1 && j == 0 ? 1 - Smooth(.001, .005, std::abs((x - .5) * .8 + (y - .5) * .5 + .12 * (Fbm(u, v, 6, 5, 846) - .5))) : 0;
-    Lay((1 - joint) * (7 + 2.4 * ((Hash2(i, j, 851) - .5) * (x - .5) + (Hash2(i, j, 852) - .5) * (y - .5)) + 1.4 * (Fbm(u, v, 12, 5, 853) - .5) + .30 * Grain(u, v, S, 844) - 1.2 * Specks(u, v, 80, .25, .35, 845)) - 3 * broken + joint * 3.5 * Fbm(u, v, 70, 2, 850), .90);
+    const double broken = i == 1 && j == 0 ? 1 - Smooth(.0008, .0036, across) : 0;
+    Lay((1 - joint) * (7 + 2.4 * ((Hash2(i, j, 851) - .5) * (x - .5) + (Hash2(i, j, 852) - .5) * (y - .5)) + 1.4 * (Fbm(u, v, 12, 5, 853) - .5) + .20 * grain + .9 * sand.dome * washed * sand.tone - 1.8 * std::sqrt(pore.dome) * std::min(1.0, pore.size * 400) + .35 * grows) - 3 * broken + joint * (1.4 + 3.0 * green * moss.high + 1.2 * Fbm(u, v, 70, 2, 850)), .90);
   });
 }
 

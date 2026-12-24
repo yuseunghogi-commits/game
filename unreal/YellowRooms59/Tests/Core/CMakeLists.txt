@@ -26,6 +26,7 @@
 #   ./build/core/yr_level12_tests # Level 12: the museum, its pictures that are doors, and the canvas
 #   ./build/core/yr_level13_tests # Level 13: the courts' layout, their windows and the way out
 #   ./build/core/yr_level13_mesh_tests # Level 13: meshes and collision
+#   ./build/core/yr_shape_tests # the shapes the levels share, and the walls over openings
 #   ./build/core/yr_asset_tests # the pictures and sounds
 #   ./build/core/yr_relief_tests # the surfaces in full: relief and shine, and what the meshes bring for them
 cmake_minimum_required(VERSION 3.16)
@@ -50,6 +51,8 @@ add_executable(yr_core_tests ${CMAKE_CURRENT_SOURCE_DIR}/CoreTests.cpp)
 target_link_libraries(yr_core_tests PRIVATE yr_core)
 add_executable(yr_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/MeshTests.cpp)
 target_link_libraries(yr_mesh_tests PRIVATE yr_mesh)
+add_executable(yr_shape_tests ${CMAKE_CURRENT_SOURCE_DIR}/ShapeTests.cpp)
+target_link_libraries(yr_shape_tests PRIVATE yr_mesh)
 add_executable(yr_level_tests ${CMAKE_CURRENT_SOURCE_DIR}/LevelTests.cpp)
 target_link_libraries(yr_level_tests PRIVATE yr_mesh)
 add_executable(yr_level05_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level05Tests.cpp)
@@ -94,7 +97,7 @@ foreach(n 8 9 10 11 12)
   target_link_libraries(yr_level${n}_tests PRIVATE yr_mesh)
 endforeach()
 
-foreach(t yr_core yr_mesh yr_core_tests yr_mesh_tests yr_level_tests yr_level05_tests yr_level05_mesh_tests yr_level1_tests yr_level1_mesh_tests yr_level2_tests yr_level2_mesh_tests
+foreach(t yr_core yr_mesh yr_core_tests yr_mesh_tests yr_shape_tests yr_level_tests yr_level05_tests yr_level05_mesh_tests yr_level1_tests yr_level1_mesh_tests yr_level2_tests yr_level2_mesh_tests
         yr_level3_tests yr_level3_mesh_tests yr_level4_tests yr_level4_mesh_tests
         yr_level5_tests yr_level5_mesh_tests yr_level6_tests yr_level6_mesh_tests
         yr_level7_tests yr_level7_mesh_tests yr_level8_tests yr_level9_tests yr_level10_tests yr_level11_tests yr_level12_tests yr_level13_tests yr_level13_mesh_tests)

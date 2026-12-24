@@ -15,12 +15,34 @@ static mall::Level& Map() {
   CHECK(ok, "the game's own level");
   return l;
 }
+/** What is kept of an age: its collision, the pictures in its floor, how many m2 there are of everything and how many of them glow. */
+struct Kept { Built few; std::array<double, kSurfaces> area{}, lit{}; };
+static Kept& Keep(int age) { static Kept all[mall::kAges]; return all[age]; }
+/** The mall in one age, all of it. Only the one asked for last is held: the first alone fills six gigabytes. */
 static const Built& In(int age) {
-  static Built all[mall::kAges];
-  Built& b = all[age];
-  if (!b.map) b.Make(Map().map, [&](int k) { return BuildMallChunk(Map(), k, age); });
-  return b;
+  static Built one;
+  static int is = -1;
+  if (is == age) return one;
+  one = Built{};
+  one.Make(Map().map, [&](int k) { return BuildMallChunk(Map(), k, age); });
+  is = age;
+  Kept& kept = Keep(age);
+  if (kept.few.map) return one;
+  kept.few.map = one.map;
+  for (const ChunkBuild& c : one.chunks) {
+    for (size_t s = 0; s < kSurfaces; ++s) {
+      const Buffer& b = c.main.surf[s];
+      for (size_t t = 0; t < b.Tris(); ++t) { const std::array<double, 3> n = Facing3(TriAt(b, t)); const double a = std::hypot(n[0], n[1], n[2]) / 2; kept.area[s] += a; kept.lit[s] += a * b.col[b.idx[t * 3] * 4 + 3]; }
+    }
+    ChunkBuild few;
+    few.chunk = c.chunk;
+    few.solid = c.solid;
+    few.main.surf[static_cast<size_t>(Surface::Inlay)] = Surf(c.main, Surface::Inlay);
+    kept.few.chunks.push_back(std::move(few));
+  }
+  return one;
 }
+static const Kept& Of(int age) { if (!Keep(age).few.map) In(age); return Keep(age); }
 static double Overhead(int age) { // m2 of ceiling that are open to the sky
   double sum = 0;
   for (const mall::Sky& s : Map().skies) if (!s.hole) sum += s.l * s.w;
@@ -41,14 +63,15 @@ template <int Age> static void Age_() {
   if (Age > 1) needed.push_back(Surface::Moss);
   if (Age > 0) needed.push_back(Surface::Timber);
   if (Age == 2) needed.erase(std::find(needed.begin(), needed.end(), Surface::Water)); // the fountains are dry
-  BuffersAndSurfaces(all, yr::Layout::Mall, needed, 90000, 500);
+  constexpr size_t kMost[] = {1160000, 950000, 345000, 170000}; // the shelves empty as it grows older
+  BuffersAndSurfaces(all, yr::Layout::Mall, needed, kMost[Age], 500);
   NothingLiesTwice(all);
   Closed(all, nullptr, Overhead(Age));
   CollisionWhereTheWallsAre(all, [](P2 q) { return Map().map.shapes[static_cast<size_t>(Map().map.FloorAt(q))].kind == mall::WayOut; }); // the escalator
   NothingInTheWayIsAGhost(all, [](P2, Surface s) { return s == Surface::Foliage; });
   LampsAndLenses(all, .02, .06, [](const plan::Lamp& l) { return Map().skyOf[static_cast<size_t>(&l - Map().map.lamps.data())] >= 0; });
   FoldsAlikeInside(all, 60);
-  AChunkIsQuick(all, [&](int k) { return BuildMallChunk(Map(), k, Age); });
+  AChunkIsQuick(all, [&](int k) { return BuildMallChunk(Map(), k, Age); }, Age < 2 ? 80 : 45, Age < 2 ? 500 : 170);
 }
 TEST(new_) { Age_<0>(); }
 TEST(worn) { Age_<1>(); }
@@ -70,7 +93,7 @@ TEST(light_pool_covers_the_view) { // the lamps of the first ages, and those of 
 TEST(collision_does_not_age) {
   int differ = 0;
   for (size_t k = 0; k < Map().map.chunks.size(); ++k) for (int age = 1; age < mall::kAges; ++age) {
-    const std::vector<TurnedBox>& a = In(0).chunks[k].solid, &b = In(age).chunks[k].solid;
+    const std::vector<TurnedBox>& a = Of(0).few.chunks[k].solid, &b = Of(age).few.chunks[k].solid;
     bool same = a.size() == b.size();
     for (size_t i = 0; same && i < a.size(); ++i) same = a[i].x == b[i].x && a[i].z == b[i].z && a[i].turn == b[i].turn && a[i].hx == b[i].hx && a[i].hz == b[i].hz && a[i].y0 == b[i].y0 && a[i].y1 == b[i].y1;
     differ += !same;
@@ -78,25 +101,15 @@ TEST(collision_does_not_age) {
   CHECK(differ == 0, "%d chunks collide differently in another age", differ);
 }
 TEST(furniture_keeps_to_its_place) {
-  int out = 0, far = 0;
-  for (int age = 0; age < mall::kAges; ++age) for (const ChunkBuild& c : In(age).chunks) {
-    // what stands is within half a metre of its foot, whatever has grown out of it
-    if (age) continue;
+  int out = 0;
+  for (const ChunkBuild& c : Of(0).few.chunks) {
     for (const TurnedBox& b : c.solid) for (int k : Map().map.chunks[static_cast<size_t>(c.chunk)].props) { const plan::Prop& p = Map().map.props[static_cast<size_t>(k)]; if (std::hypot(b.x - p.x, b.z - p.z) < 1e-6) out += b.hx > std::max(p.w, p.d) / 2 + .001 || b.hz > std::max(p.w, p.d) / 2 + .001; }
   }
-  CHECK(out == 0 && far == 0, "%d boxes are larger than what they stand for", out);
+  CHECK(out == 0, "%d boxes are larger than what they stand for", out);
 }
 
-static double AreaOf(int age, Surface s) {
-  double sum = 0;
-  for (const ChunkBuild& c : In(age).chunks) { const Buffer& b = Surf(c.main, s); for (size_t t = 0; t < b.Tris(); ++t) { const std::array<double, 3> n = Facing3(TriAt(b, t)); sum += std::hypot(n[0], n[1], n[2]) / 2; } }
-  return sum;
-}
-static double Lit(int age, Surface s) { // m2 that glow
-  double sum = 0;
-  for (const ChunkBuild& c : In(age).chunks) { const Buffer& b = Surf(c.main, s); for (size_t t = 0; t < b.Tris(); ++t) { const std::array<double, 3> n = Facing3(TriAt(b, t)); sum += std::hypot(n[0], n[1], n[2]) / 2 * b.col[b.idx[t * 3] * 4 + 3]; } }
-  return sum;
-}
+static double AreaOf(int age, Surface s) { return Of(age).area[static_cast<size_t>(s)]; }
+static double Lit(int age, Surface s) { return Of(age).lit[static_cast<size_t>(s)]; } // m2 that glow
 TEST(what_each_age_brings) {
   double goods[4], moss[4], signs[4], shown[4], leaves[4], dark[4];
   for (int a = 0; a < 4; ++a) {
@@ -120,7 +133,7 @@ TEST(the_pictures_in_the_floor) { // acorn, sapling, tree, stump, one in each si
   const mall::Level& L = Map();
   for (int age : {0, 3}) {
     int seen[8] = {}, wrong = 0;
-    for (const ChunkBuild& c : In(age).chunks) {
+    for (const ChunkBuild& c : Of(age).few.chunks) {
       const Buffer& b = Surf(c.main, Surface::Inlay);
       for (size_t v = 0; v + 4 <= b.Verts(); v += 4) {
         double u = 0, w = 0, x = 0, z = 0;
@@ -143,7 +156,7 @@ TEST(the_pictures_in_the_floor) { // acorn, sapling, tree, stump, one in each si
 
 TEST(what_bars_the_way) {
   const mall::Level& L = Map();
-  const Solids solid(In(0));
+  const Solids solid(Of(0).few);
   for (mall::Bar what : {mall::Bar::Grille, mall::Bar::Roller, mall::Bar::Boards}) {
     const BarBuild b = BuildMallBar(L, what);
     PieceIsSound(b.piece, "bar");
@@ -160,7 +173,7 @@ TEST(what_bars_the_way) {
 TEST(the_gate) {
   const mall::Level& L = Map();
   const mall::DoorOut& d = L.door;
-  const Solids solid(In(3));
+  const Solids solid(Of(3).few);
   const P2 sill{d.x, d.z}, in{std::cos(d.turn), std::sin(d.turn)}, across = plan::Left(in);
   const DoorLeaf leaf[2] = {BuildMallGate(L, 0), BuildMallGate(L, 1)};
   int open = 0;

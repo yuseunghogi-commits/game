@@ -243,9 +243,9 @@ std::vector<Wall> Openings(const World& w, int region, int side) {
 }
 double HeadOf(const Wall& gap) { return gap.Length() < 2 ? kDoorHead : kGateHead; }
 
-/** A round pipe along x or z, centred at (off, y): eight sides, smooth. */
+/** A round pipe along x or z, centred at (off, y), smooth. */
 void Pipe(Writer& w, bool alongX, double off, double y, double radius, double a, double b) {
-  constexpr int n = 8;
+  const int n = RoundEnough(radius, 8);
   auto at = [&](double s, double t) {
     const double o = std::sin(t), u = std::cos(t);
     return std::pair<V3, V3>(alongX ? V3{s, y + radius * u, off + radius * o} : V3{off + radius * o, y + radius * u, s}, alongX ? V3{0, u, o} : V3{o, u, 0});
@@ -488,7 +488,7 @@ void ColumnFittings(Piece& p, const World& w, const RegionState& reg, const Rect
   } else if (what < 22) { // a fire extinguisher on its bracket
     Writer m = W(p, Surface::CarPaint);
     const double x = r.Cx() + (h & 2 ? 0.14 : -0.14), zc = z + face * 0.085, radius = 0.072;
-    constexpr int sides = 10;
+    const int sides = RoundEnough(radius, 10);
     const double up[4][2] = {{radius, 0.52}, {radius, 0.94}, {0.03, 1.0}, {0.022, 1.045}};
     for (int q = 0; q + 1 < 4; ++q)
       for (int i = 0; i < sides; ++i) {

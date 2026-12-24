@@ -78,7 +78,13 @@ inline void Lay(double mm, double rough) { Here() = {mm, std::min(1.0, std::max(
 
 /** Side of a tile in texels: `usual`, or what DrawSurface asked for (0: the usual). */
 inline int& Side() { static thread_local int side = 0; return side; }
-inline int Px(int usual) { return Side() > 0 ? Side() : usual; }
+/** What a texel of the picture in hand measures, the tile being 1. */
+inline double& Texel() { static thread_local double texel = 1 / 1024.0; return texel; }
+inline int Px(int usual) { const int side = Side() > 0 ? Side() : usual; Texel() = 1.0 / side; return side; }
+/** How much of a texel an edge covers that is `d` away (the tile being 1; below 0 one is inside): sharp at any size, never jagged. */
+inline double Cover(double d) { return std::min(1.0, std::max(0.0, .5 - d / Texel())); }
+/** The same for a line `wide` across whose middle is `d` away: one thinner than a texel fades instead of breaking up. */
+inline double Hair(double d, double wide) { return std::min(1.0, std::max(0.0, .5 + (wide / 2 - d) / Texel())) * std::min(1.0, .15 + .85 * wide / Texel()); }
 
 inline Image Make(int w, int h, bool linear, const std::function<void(int, int, double&, double&, double&)>& fn) {
   Image img;
@@ -126,6 +132,148 @@ inline double Specks(double u, double v, int n, double share, double size, uint3
   if (Hash2(i, j, seed) > share) return 0;
   const double cx = 0.3 + 0.4 * Hash2(i, j, seed + 1), cy = 0.3 + 0.4 * Hash2(i, j, seed + 2), r = size * (0.5 + 0.5 * Hash2(i, j, seed + 3));
   return 1 - Smooth(r * 0.6, r, std::hypot(u * n - i - cx, v * n - j - cy));
+}
+
+/** One of many small things strewn over a tile: a pore, a stone, a grain. */
+struct Bit {
+  double in = 0;             // how much of the texel it covers
+  double dome = 0;           // 0 along its edge, 1 in its middle
+  double tone = 0, kind = 0; // two numbers of its own
+  double size = 0;           // its radius, the tile being 1
+};
+/**
+ * What of them lies at a point. At most one to a cell of an n x n grid, anywhere in it; `share` of the cells have one, and the
+ * largest is `size` cells in radius (below .6), most far smaller. None is round: `Pores` are drawn out and dented, `Stones` have
+ * corners. Tiles.
+ */
+inline Bit Strewn(double u, double v, int n, double share, double size, uint32_t seed, bool corners, double dents = 1) {
+  Bit best;
+  const double x = u * n, y = v * n, texel = Texel() * n;
+  const int ci = static_cast<int>(std::floor(x)), cj = static_cast<int>(std::floor(y));
+  for (int j = cj - 1; j <= cj + 1; ++j) for (int i = ci - 1; i <= ci + 1; ++i) {
+    const int a = (i % n + n) % n, b = (j % n + n) % n;
+    if (Hash2(a, b, seed) > share) continue;
+    const double luck = Hash2(a, b, seed + 1), r = size * (.20 + .80 * luck * luck * luck);
+    const double dx = x - i - Hash2(a, b, seed + 2), dy = y - j - Hash2(a, b, seed + 3), reach = 1.5 * r + texel;
+    if (dx * dx + dy * dy > reach * reach) continue;
+    const double turn = 2 * kPi * Hash2(a, b, seed + 4), c = std::cos(turn), s = std::sin(turn), thin = .72 + .28 * Hash2(a, b, seed + 5);
+    const double p = (dx * c + dy * s) / r * thin, q = (dy * c - dx * s) / r / thin;
+    double t; // how far inside, its radius being 1
+    if (corners) {
+      t = 9;
+      for (int k = 0; k < 6; ++k) { // as many faces as a stone broken small has, no two as far out
+        const double way = kPi / 3 * (k + .8 * (Hash2(a * 7 + k, b, seed + 6) - .5)), out = .70 + .34 * Hash2(a * 7 + k, b, seed + 7);
+        t = std::min(t, out - p * std::cos(way) - q * std::sin(way));
+      }
+    } else {
+      const double way = std::atan2(q, p);
+      t = 1 + dents * (.15 * std::sin(2 * way + 6.28 * Hash2(a, b, seed + 6)) + .12 * std::sin(3 * way + 6.28 * Hash2(a, b, seed + 7)) + .07 * std::sin(5 * way + 6.28 * Hash2(a, b, seed + 8))) - std::sqrt(p * p + q * q);
+    }
+    const double in = std::min(1.0, std::max(0.0, .5 + t * r / texel));
+    if (in > best.in) { best.in = in; best.dome = std::min(1.0, std::max(0.0, t)); best.tone = Hash2(a, b, seed + 9); best.kind = Hash2(a, b, seed + 10); best.size = r / n; }
+  }
+  return best;
+}
+inline Bit Pores(double u, double v, int n, double share, double size, uint32_t seed) { return Strewn(u, v, n, share, size, seed, false); }
+inline Bit Stones(double u, double v, int n, double share, double size, uint32_t seed) { return Strewn(u, v, n, share, size, seed, true); }
+inline Bit Drops(double u, double v, int n, double share, double size, uint32_t seed) { return Strewn(u, v, n, share, size, seed, false, .28); } // what fell there wet
+
+/** The plate of a cracked skin, or the stone among packed ones, that a point lies in; n x n of them to a tile. */
+struct Plate {
+  double edge = 0;  // how far its nearest edge is, the tile being 1
+  double x = 0, y = 0; // from its middle
+  double nx = 0, ny = 0; // from the middle of the one beyond that edge
+  int a = 0, b = 0;    // which one
+};
+inline Plate Packed(double u, double v, int n, uint32_t seed, double stray = .8) {
+  const double x = u * n, y = v * n;
+  const int ci = static_cast<int>(std::floor(x)), cj = static_cast<int>(std::floor(y));
+  double px[25], py[25], best = 99;
+  int at = 0, k = 0, bi = 0, bj = 0;
+  for (int j = cj - 2; j <= cj + 2; ++j) for (int i = ci - 2; i <= ci + 2; ++i, ++k) {
+    const int a = (i % n + n) % n, b = (j % n + n) % n;
+    px[k] = i + .5 + stray * (Hash2(a, b, seed) - .5) - x; py[k] = j + .5 + stray * (Hash2(a, b, seed + 1) - .5) - y;
+    const double d = px[k] * px[k] + py[k] * py[k];
+    if (d < best) { best = d; at = k; bi = a; bj = b; }
+  }
+  double edge = 99, reach = 1e9;
+  const double own = std::sqrt(best);
+  int next = at;
+  for (k = 0; k < 25; ++k) {
+    if (k == at || px[k] * px[k] + py[k] * py[k] > reach) continue; // too far off to come nearer than what there is
+    const double dx = px[k] - px[at], dy = py[k] - py[at], l = std::sqrt(dx * dx + dy * dy);
+    const double d = l > 1e-9 ? ((px[k] + px[at]) * dx + (py[k] + py[at]) * dy) / (2 * l) : 99;
+    if (d < edge) { edge = d; next = k; reach = (own + 2 * edge) * (own + 2 * edge); }
+  }
+  Plate p;
+  p.edge = edge / n; p.x = -px[at] / n; p.y = -py[at] / n; p.nx = -px[next] / n; p.ny = -py[next] / n; p.a = bi; p.b = bj;
+  return p;
+}
+
+/** The face of a sawn board: rings cut at a slant, so that they close to arches here and run straight there, bent round its knots. */
+struct Sawn {
+  double ring = 0;  // 0 pale early wood … 1 dark late wood
+  double knot = 0;  // 1 in a knot
+  double fibre = 0; // about 0: the finest threads
+};
+/** `u` along the board (it closes at 1), `b` across it in mm from its middle, `length` of the tile in mm; `knots` it may have at the most. */
+inline Sawn SawnFace(double u, double b, double length, int threads, uint32_t seed, int knots = 2) {
+  Sawn s;
+  const auto Wave = [&](int n, uint32_t salt) { return TileNoise(u * n, .37 * n, n, seed + salt) - .5; };
+  const double heart = 110 * (Hash2(1, 1, seed) - .5) + 26 * Wave(3, 1) + 7 * Wave(9, 2);
+  double deep = 16 + 34 * (Wave(3, 3) + .5) + 9 * Wave(8, 4), shift = 0;
+  for (int k = 0; k < knots; ++k) {
+    if (Hash2(k, 2, seed) > .55) continue;
+    double du = u - Hash2(k, 3, seed);
+    du -= std::floor(du + .5);
+    const double r = 5 + 9 * Hash2(k, 4, seed), x = du * length, y = b - 90 * (Hash2(k, 5, seed) - .5), d = std::sqrt(x * x * .55 + y * y) + 1.6 * (TileNoise(x * .22 + 50, y * .22 + 50, 4096, seed + 9) - .5);
+    shift += 2.6 * r * std::exp(-(x * x / (20 * r * r) + y * y / (4.5 * r * r)));
+    if (d < r) { s.knot = std::max(s.knot, Smooth(r, r - 1.6, d)); s.ring = std::max(s.ring, .5 + .5 * std::sin(d * 2.4)); }
+  }
+  const double t = (std::sqrt((b - heart) * (b - heart) + deep * deep) + shift) / 4.6 + .9 * (TileNoise(u * 14, b * .06 + 30, 14, seed + 5) - .5), saw = t - std::floor(t);
+  if (s.knot <= 0) s.ring = saw * saw * saw * Smooth(1, .90, saw) * 1.25;
+  s.fibre = .6 * (Streak(u, (b + 600) / 1200, 22, threads, seed + 6) - .5) + .4 * (Streak(u, (b + 600) / 1200, 60, threads * 2, seed + 7) - .5);
+  return s;
+}
+
+/** The topmost shoot of a bed of moss at a point, each a little star of pointed leaves seen from above. */
+struct Shoot {
+  double high = 0, along = 1; // how high it stands there (0 to 1), and how far out along a leaf that is
+  double luck = 0;            // a number of its own
+};
+inline Shoot Shoots(double u, double v, int n, double wide, uint32_t seed) {
+  Shoot best;
+  const int i = static_cast<int>(std::floor(u * n)), j = static_cast<int>(std::floor(v * n));
+  for (int b = j - 1; b <= j + 1; ++b) for (int a = i - 1; a <= i + 1; ++a) {
+    const int ta = (a % n + n) % n, tb = (b % n + n) % n;
+    const double dx = u * n - a - .15 - .7 * Hash2(ta, tb, seed), dy = v * n - b - .15 - .7 * Hash2(ta, tb, seed + 1), r = wide * (.7 + .6 * Hash2(ta, tb, seed + 2));
+    const double d = std::sqrt(dx * dx + dy * dy) / r;
+    if (d >= 1) continue;
+    const int leaves = 6 + static_cast<int>(3 * Hash2(ta, tb, seed + 3));
+    const double turn = std::atan2(dy, dx) / (2 * kPi) * leaves + Hash2(ta, tb, seed + 4), off = std::abs(turn - std::floor(turn) - .5) * 2; // 0 on a leaf's rib, 1 between two
+    const double leaf = std::min(1.0, d / .28) * off; // they grow from one heart, and end in points
+    if (leaf > 1.08 * (1 - d) + .10) continue;
+    const double high = (.45 + .55 * Hash2(ta, tb, seed + 5)) * (1 - .55 * d) * (1 - .30 * leaf);
+    if (high > best.high) best = {high, d, Hash2(ta, tb, seed + 6)};
+  }
+  return best;
+}
+
+/** Scratches, one to a cell at most: how much of one crosses the texel. `size` is the longest, in cells (below 1); `wide` is of the tile. */
+inline double Scratched(double u, double v, int n, double share, double size, double wide, uint32_t seed, double way = 0, double spread = kPi) {
+  const double x = u * n, y = v * n;
+  const int ci = static_cast<int>(std::floor(x)), cj = static_cast<int>(std::floor(y));
+  double best = 0;
+  for (int j = cj - 1; j <= cj + 1; ++j) for (int i = ci - 1; i <= ci + 1; ++i) {
+    const int a = (i % n + n) % n, b = (j % n + n) % n;
+    if (Hash2(a, b, seed) > share) continue;
+    const double turn = way + spread * (Hash2(a, b, seed + 1) - .5), l = size * (.2 + .8 * Hash2(a, b, seed + 2)) / 2;
+    const double dx = x - i - Hash2(a, b, seed + 3), dy = y - j - Hash2(a, b, seed + 4), along = dx * std::cos(turn) + dy * std::sin(turn);
+    if (std::abs(along) > l) continue;
+    const double off = std::abs(dy * std::cos(turn) - dx * std::sin(turn) + .06 * l * (along * along / (l * l) - .5) * (Hash2(a, b, seed + 5) - .5) * 4) / n; // hardly ever quite straight
+    best = std::max(best, Hair(off, wide) * (.35 + .65 * Hash2(a, b, seed + 6)) * std::min(1.0, 4 * (1 - std::abs(along) / l)));
+  }
+  return best;
 }
 
 using Line = std::vector<std::pair<double, double>>;

@@ -62,6 +62,8 @@ inline void Block(Writer& w, const Frame& f, double u0, double y0, double v0, do
 void Across(V3 d, V3& a, V3& b, double spin = 0);
 /** Round (or, with few sides, square) stock from a to b, `r0` thick there and `r1` here. */
 void Tube(Writer& w, V3 a, V3 b, double r0, double r1, int sides, double along = 0, double spin = 0);
+/** Round stock along a bent way in one skin, `r` thick at each of its points; where that is nothing it is closed. */
+void Winding(Writer& w, const std::vector<V3>& way, const std::vector<double>& r, int sides);
 /** A flat round end. */
 void Disc(Writer& w, V3 m, V3 n, double r, int sides, double spin = 0);
 /** A round lump where two lengths of pipe meet. */
@@ -95,6 +97,9 @@ void Soft(Writer& w, const Base& b, double x0, double y0, double z0, double x1, 
 /** Something turned: its outline from below, round the outside, to the top (and on down the inside); `wave` makes every other corner stand out. */
 struct Ring { double r, y, wave = 0; };
 void Lathe(Writer& w, const Base& b, const std::vector<Ring>& outline, int sides);
+/** A sheet `thick` strong pressed into shape: `at` are points of its front in the frame, `across` to a row, that side in front from where
+    across x along the rows points. Its back and its worn round rim go with it. */
+void Moulded(Writer& w, const Base& b, const std::vector<V3>& at, int across, double thick);
 /** A thin sheet with two sides. */
 void Sheet(Writer& w, const V3 (&p)[4]);
 /** One cell of a sheet of pictures, `u` and `v` from its middle to its right edge and its foot; the share `cu`, `cv` of the cell round its middle. */

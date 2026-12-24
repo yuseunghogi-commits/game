@@ -38,6 +38,7 @@ void UYRHotelLevel::Take(const FYRMapPtr& InMap)
 	Style.AmbientLux = L.AmbientLux;
 	Style.RealGain = L.RealGain;
 	Style.RealFill = L.RealFill;
+	Style.RealStops = L.RealStops;
 	Style.RiseM = 0.16; // above the brass that holds the glass
 	Style.SightM = 40.0;
 	Style.HumVolume = 0.f; // bulbs do not hum
@@ -108,6 +109,7 @@ void UYRHotelLevel::Changed(int32 Thing)
 {
 	const FVector At = ToUE(yr::hotel::PlaceOf(*Inn, Thing));
 	const TCHAR* Heard = TEXT("S_YRInnTidy");
+	StateChanged();
 	if (Thing == yr::hotel::kLever)
 	{
 		Heard = TEXT("S_YRInnLever");
@@ -119,7 +121,7 @@ void UYRHotelLevel::Changed(int32 Thing)
 		Heard = TEXT("S_YRInnSwitch");
 		PowerChanged();
 	}
-	else if (const int32 Picture = yr::hotel::PictureOf(Thing); Picture >= 0) RebuildIfUp(Map->ChunkOf(Inn->pictures[static_cast<size_t>(Picture)].shape));
+	else if (const int32 Picture = yr::hotel::PictureOf(Thing); Picture >= 0) Renew(Map->ChunkOf(Inn->pictures[static_cast<size_t>(Picture)].shape));
 	if (USoundBase* Sound = Library->Find(Heard)) UGameplayStatics::PlaySoundAtLocation(this, Sound, At, 0.6f, FMath::FRandRange(0.94f, 1.06f), 0.f, Range);
 }
 
@@ -163,7 +165,7 @@ void UYRHotelLevel::PoseDoor(float DeltaSeconds, const yr::Camera2D& Cam)
 FVector UYRHotelLevel::StartLocation() const { return YRConv::ToUE(Inn->start.x, Inn->start.z, 0.0) + FVector(0, 0, 100); }
 FRotator UYRHotelLevel::StartRotation() const { return FRotator(0.f, static_cast<float>(YRConv::YawToUE(Inn->start.yaw)), 0.f); }
 
-yr::mesh::ChunkBuild UYRHotelLevel::BuildChunk(int32 Chunk) const { return yr::mesh::BuildHotelChunk(*Inn, Chunk, Keeper); }
+FYRChunkJob UYRHotelLevel::ChunkWork(int32 Chunk) const { return [Made = Held, Chunk, Now = Keeper]() { return yr::mesh::BuildHotelChunk(In(Made), Chunk, Now); }; }
 
 float UYRHotelLevel::LampPower(int32 Lamp) const
 {

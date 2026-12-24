@@ -316,7 +316,7 @@ TEST(the_ring_is_broken) {
     CHECK(p.st->Doing().find("of") != std::string::npos, "%s", p.st->Doing().c_str());
     p.StandAt(r, -.4, -vl, feet, {1, 0}, 0);
     const P2 out = r.At(kHalfU + 7, -vl);
-    Meshes(*p.st, Layout::Stairs, 0, 1, 230000);
+    Meshes(*p.st, Layout::Stairs, 0, 1, 260000);
     p.g.Go(out.x, out.z, .2, 14);
     CHECK(p.st->PastWayOut(), "seed %u: and out at the door (%s)", seed, p.st->Doing().c_str());
     LeftAs(*p.st, yr::court::Scene::Stairs, static_cast<int>(p.l.cans[1].look % mesh::kCanLooks));
@@ -340,7 +340,7 @@ TEST(what_is_put_down_stays) {
 TEST(shapes_with_their_light) {
   const std::unique_ptr<Stage> st = Laid(20190512);
   Wants(*st, "at the start", 90);
-  Meshes(*st, Layout::Stairs, 40, 5, 230000);
+  Meshes(*st, Layout::Stairs, 40, 5, 260000);
   const mesh::Piece a = st->Part(3, 0), b = st->Part(3, 0);
   bool same = true;
   for (size_t s = 0; s < a.surf.size(); ++s) same = same && a.surf[s].pos == b.surf[s].pos && a.surf[s].sun == b.surf[s].sun && a.surf[s].idx == b.surf[s].idx;

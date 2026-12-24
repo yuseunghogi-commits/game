@@ -126,13 +126,19 @@ Image Moss() {
         if (d < 1) dome = std::max(dome, std::sqrt(1 - d * d) * (l ? .72 : 1));
       }
     }
-    const double tuft = Fbm(u, v, 90, 3, 734), grain = Grain(u, v, S, 735), field = Fbm(u, v, 5, 5, 736);
-    const double k = .54 + .26 * dome + .62 * (tuft - .5) + .7 * grain;
-    const Rgb c = Mix({140, 146, 98}, {186, 176, 122}, Smooth(.35, .7, Fbm(u, v, 7, 4, 737)));
+    // shoot by shoot, the near ones over those farther down
+    const Shoot big = Shoots(u, v, 104, .80, 738), small = Shoots(u, v, 168, .82, 758);
+    const bool top = big.high > small.high * .74;
+    const Shoot& t = top ? big : small;
+    const double lift = top ? big.high : small.high * .74, young = 1 - Smooth(0, .45, t.along), tip = Smooth(.55, 1, t.along);
+    const double tuft = .5 * Fbm(u, v, 90, 3, 734) + .5 * lift, grain = Grain(u, v, S, 735), field = Fbm(u, v, 5, 5, 736);
+    const double k = (.36 + .66 * std::pow(lift, .72) + .20 * dome + .24 * grain) * .875;
+    Rgb c = Mix({140, 146, 98}, {186, 176, 122}, std::min(1.0, .55 * Smooth(.35, .7, Fbm(u, v, 7, 4, 737)) + .40 * young + .25 * tip * lift));
+    if (t.luck > .95) c = Mix(c, {176, 142, 92}, .55); // here and there one has dried up
     float* p = &s.px[(static_cast<size_t>(py) * S + px) * 4];
     p[0] = static_cast<float>(c.r * k * 1.25); p[1] = static_cast<float>(c.g * k * 1.25); p[2] = static_cast<float>(c.b * k * 1.2);
     p[3] = static_cast<float>(std::min(1.0, std::max(0.0, .16 + .42 * dome + 1.1 * (field - .5) + .5 * (tuft - .5) + .22)));
-    mm[static_cast<size_t>(py) * S + px] = static_cast<float>(9 * dome + 5 * (tuft - .5) + 4 * grain);
+    mm[static_cast<size_t>(py) * S + px] = static_cast<float>(9 * dome + 4.2 * lift + 1.0 * grain);
   }
   Image i = s.Done(4);
   if (Side() > 0) { i.rough.assign(mm.size(), .97f); i.mm.swap(mm); }
@@ -167,7 +173,7 @@ Image Terrazzo() {
     const double feet = Smooth(.50, .72, Fbm(u, v, 3, 5, 747));
     k *= 1 - .10 * feet;
     r = c.r * k; g = c.g * k; b = c.b * k;
-    Lay(.30 * (Fbm(u, v, 4, 3, 748) - .5) + .02 * Grain(u, v, S, 742) + .06 * strip - .35 * Specks(u, v, 120, .03, .3, 749), .16 + .20 * feet + .10 * strip + .06 * Grain(u, v, S, 750));
+    Lay(.30 * (Fbm(u, v, 4, 3, 748) - .5) + .02 * Grain(u, v, S, 742) + .06 * strip - .35 * Pores(u, v, 120, .05, .3, 749).dome, .16 + .20 * feet + .10 * strip + .06 * Grain(u, v, S, 750));
   });
 }
 
@@ -180,14 +186,16 @@ Image Panels() {
     const double x = std::min(u * 2 - i, 1 - u * 2 + i) * .6, y = std::min(v * 2 - j, 1 - v * 2 + j) * .6, d = std::min(x, y); // m from the middle of a rail
     double k = .93 * (.97 + .06 * Hash2(i, j, 751));
     k *= 1 + .06 * (Fbm(u, v, 6, 5, 752) - .5) + .10 * Grain(u, v, S, 753);
-    // pin holes and short fissures
-    k *= 1 - .50 * Specks(u, v, 128, .42, .30, 754);
-    k *= 1 - .42 * Smooth(.735, .80, Fbm(u + .013 * Fbm(u, v, 40, 2, 755), v, 44, 3, 756));
+    // pin holes, and fissures like the tracks of worms
+    const Bit pin = Pores(u, v, 150, .62, .24, 754);
+    const double bu = u + .010 * (Fbm(u, v, 70, 2, 755) - .5), bv = v + .010 * (Fbm(u, v, 70, 2, 758) - .5);
+    const double worm = std::max(Scratched(bu, bv, 44, .50, .95, .0013, 756), Scratched(bu, bv, 75, .45, .95, .0009, 768)) * (.7 + .6 * Fbm(u, v, 260, 2, 780));
+    k *= 1 - .52 * pin.in - .46 * std::min(1.0, worm);
     k *= 1 - .22 * (1 - Smooth(.012, .022, d)); // the shade beside the rail
     if (d < .012) k = .95 - .22 * Smooth(.0095, .012, d);
     r = 236 * k; g = 233 * k; b = 224 * k;
     const double rail = 1 - Smooth(.0110, .0128, d);
-    Lay(rail * 5 + (1 - rail) * (.35 * (Fbm(u, v, 60, 3, 757) - .5) + .12 * Grain(u, v, S, 753) - 1.1 * Specks(u, v, 128, .42, .30, 754) - 1.1 * Smooth(.735, .80, Fbm(u + .013 * Fbm(u, v, 40, 2, 755), v, 44, 3, 756))), .92 - .47 * rail);
+    Lay(rail * 5 + (1 - rail) * (.35 * (Fbm(u, v, 60, 3, 757) - .5) + .12 * Grain(u, v, S, 753) - 1.0 * pin.in - 1.1 * std::min(1.0, worm)), .92 - .47 * rail);
   });
 }
 

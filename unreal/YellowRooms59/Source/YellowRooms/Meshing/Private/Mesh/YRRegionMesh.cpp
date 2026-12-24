@@ -4,7 +4,7 @@
 #include "Core/YRBays.h"
 #include "Core/YRPassage.h"
 #include "Core/YRSeam.h"
-#include "YRMeshParts.h"
+#include "YRPlanMeshParts.h"
 
 #include <algorithm>
 #include <cmath>
@@ -19,58 +19,111 @@ namespace {
 
 constexpr double kBaseH = 0.10;     // baseboard height
 constexpr double kBaseT = 0.012;    // baseboard projection from the wall face
+constexpr double kBaseC = 0.004;    // taken off its upper edge
 constexpr double kTeeW = 0.024;     // exposed grid tee width
 constexpr double kTeeD = 0.008;     // tee drop below the tile face
+constexpr double kTeeUp = 0.009;    // how far its sides go up past the tile face: some panels lie a little higher
+constexpr double kAngleW = 0.022;   // the angle along the walls that carries the edge of the ceiling
+constexpr double kAngleT = 0.0012;  // the tees lie on it
 constexpr double kFrameW = 0.03;    // troffer frame width
 constexpr double kFrameD = 0.016;   // frame drop below the tile face (covers the tees under it)
 constexpr double kLensUp = 0.010;   // lens recess: kCeil - kLensUp is below the tile, above the frame
-constexpr int kArchSeg = 16;        // soffit segments per arch
+constexpr int kArchSeg = 36;        // segments of an arch's curve
 constexpr int kArchBoxes = 8;       // stepped collision boxes per arch spandrel
 
 /** A wallpaper tint per wall: +-3 % value, a little warmer or cooler. Restrained imperfection. */
-void Tint(Writer& w, const Rect& r) {
+void PaperTint(Writer& w, const Rect& r) {
   const double h = Hash01(r.x0 + r.x1, r.z0 + r.z1, 7u);
   const float v = static_cast<float>(0.97 + 0.06 * h);
   const float warm = static_cast<float>(0.01 * (Hash01(r.z0, r.x0, 11u) - 0.5));
   w.r = v + warm; w.g = v; w.bl = v - warm;
 }
 
-/** A straight solid (wall or pier) full height, its baseboard, and its collision box; `out`: how much fuller it stands. */
-void SolidBlock(Piece& p, const Rect& of, bool tinted = true, double out = 0) {
+/** The painted angle the ceiling's edge lies on, all round something that reaches it: seen from below, a thin line along the top of every wall.
+    `ends`: 0 only along x, 1 only along z, 2 on all four sides. */
+void Angle(Piece& p, const Rect& r, double own, int ends = 2) {
+  Writer m = W(p, Surface::CeilingGrid);
+  const double y = kCeil - kTeeD - kAngleT - own * .3, top = kCeil + kTeeUp; // two regions never have theirs in one plane
+  const Rect o = Grow(r, kAngleW);
+  const double x0 = ends == 0 ? r.x0 : o.x0, x1 = ends == 0 ? r.x1 : o.x1;
+  if (ends != 1) for (double e : {-1.0, 1.0}) {
+    const double in = e < 0 ? r.z0 : r.z1, out = e < 0 ? o.z0 : o.z1;
+    m.Down(x0, std::min(in, out), x1, std::max(in, out), y);
+    m.Quad({x0, y, out}, {x1, y, out}, {x1, top, out}, {x0, top, out}, {0, 0, e});
+  }
+  if (ends != 0) for (double e : {-1.0, 1.0}) {
+    const double in = e < 0 ? r.x0 : r.x1, out = e < 0 ? o.x0 : o.x1;
+    m.Down(std::min(in, out), r.z0, std::max(in, out), r.z1, y);
+    const double a = ends == 1 ? r.z0 : o.z0, b = ends == 1 ? r.z1 : o.z1;
+    m.Quad({out, y, a}, {out, y, b}, {out, top, b}, {out, top, a}, {e, 0, 0});
+  }
+}
+
+/** A straight solid (wall or pier) full height, its baseboard, and its collision box; `paper`: the wall whose shade of paper it has; `out`: how much fuller it stands. */
+void SolidBlock(Piece& p, const Rect& of, const Rect* paper, double out = 0) {
   const Rect r{of.x0 - out, of.z0 - out, of.x1 + out, of.z1 + out};
   Writer wall = W(p, Surface::Wallpaper);
-  if (tinted) Tint(wall, of);
+  if (paper) PaperTint(wall, *paper);
   wall.BoxFaces(r.x0, 0, r.z0, r.x1, kCeil, r.z1, false, false);
   Writer base = W(p, Surface::Baseboard);
-  base.BoxFaces(r.x0 - kBaseT, 0, r.z0 - kBaseT, r.x1 + kBaseT, kBaseH, r.z1 + kBaseT, true, false);
+  const Rect a = Grow(r, kBaseT), b = Grow(r, kBaseT - kBaseC);
+  const double low = kBaseH - kBaseC, up = std::sqrt(.5);
+  base.BoxFaces(a.x0, 0, a.z0, a.x1, low, a.z1, false, false);
+  base.Quad({a.x0, low, a.z0}, {a.x1, low, a.z0}, {b.x1, kBaseH, b.z0}, {b.x0, kBaseH, b.z0}, {0, up, -up});
+  base.Quad({a.x0, low, a.z1}, {a.x1, low, a.z1}, {b.x1, kBaseH, b.z1}, {b.x0, kBaseH, b.z1}, {0, up, up});
+  base.Quad({a.x0, low, a.z0}, {a.x0, low, a.z1}, {b.x0, kBaseH, b.z1}, {b.x0, kBaseH, b.z0}, {-up, up, 0});
+  base.Quad({a.x1, low, a.z0}, {a.x1, low, a.z1}, {b.x1, kBaseH, b.z1}, {b.x1, kBaseH, b.z0}, {up, up, 0});
+  base.Up(b.x0, b.z0, b.x1, b.z1, kBaseH);
+  Angle(p, r, out);
   Collide(p, of, 0, kCeil);
 }
 
-void WallPiece(Piece& p, const Wall& w, double out) { SolidBlock(p, RectOf(WallSolid(w, -1)), true, out); }
+void WallPiece(Piece& p, const Wall& w, double out) {
+  const Rect r = RectOf(WallSolid(w, -1));
+  SolidBlock(p, r, &r, out);
+}
 
 /** An arch wall: piers as blocks; above each opening two spandrel faces and a curved soffit. */
 void ArchPiece(Piece& p, const ArchWall& a, double out) {
   std::vector<Rect> piers;
   BlockRects(ArchSolid(a, -1), piers);
+  Rect whole = piers.empty() ? Rect{} : piers.front();
+  for (const Rect& r : piers) whole = {std::min(whole.x0, r.x0), std::min(whole.z0, r.z0), std::max(whole.x1, r.x1), std::max(whole.z1, r.z1)};
   for (const Rect& r : piers)
-    if (r.W() > 1e-3 && r.D() > 1e-3) SolidBlock(p, r, true, out);
+    if (r.W() > 1e-3 && r.D() > 1e-3) SolidBlock(p, r, &whole, out);
   const double h = a.t / 2 + out;
   auto At = [&](double s, double off, double y) { return a.alongX ? V3{s, y, a.at + off} : V3{a.at + off, y, s}; };
   const V3 nPlus = a.alongX ? V3{0, 0, 1} : V3{1, 0, 0};
   Writer wall = W(p, Surface::Wallpaper);
+  PaperTint(wall, whole);
   for (const Arch& ar : a.arches) {
     const double R = ar.w / 2;
     auto Hgt = [&](double u) { const double d = u - ar.c; return std::min(kCeil, ar.spring + std::sqrt(std::max(0.0, R * R - d * d))); };
+    // round the curve by equal turns; its paper goes on from the jambs, and the two strips meet at the crown
+    struct Turn { double u, y, run; V3 n; };
+    const auto Round = [&](int k) {
+      const double t = kPi * k / kArchSeg, c = std::cos(t), s = std::sin(t), in = R - out; // it springs from the jambs, which stand that much fuller
+      return Turn{ar.c - in * c, std::min(kCeil, ar.spring + in * s), ar.spring + in * std::min(t, kPi - t), a.alongX ? V3{c, -s, 0} : V3{0, -s, c}};
+    };
     for (int k = 0; k < kArchSeg; ++k) {
-      const double u0 = ar.c - R + ar.w * k / kArchSeg, u1 = ar.c - R + ar.w * (k + 1) / kArchSeg;
-      const double h0 = Hgt(u0), h1 = Hgt(u1);
+      const Turn t0 = Round(k), t1 = Round(k + 1);
+      if (kCeil - std::min(t0.y, t1.y) <= 1e-4) continue;
       for (double side : {-h, h}) {
         const V3 n = side > 0 ? nPlus : V3{-nPlus.x, -nPlus.y, -nPlus.z};
-        if (kCeil - std::min(h0, h1) > 1e-4) wall.Quad(At(u0, side, h0), At(u1, side, h1), At(u1, side, kCeil), At(u0, side, kCeil), n);
+        wall.Quad(At(t0.u, side, t0.y), At(t1.u, side, t1.y), At(t1.u, side, kCeil), At(t0.u, side, kCeil), n);
       }
-      const double dx = ((u0 + u1) / 2 - ar.c) / R;
-      const V3 n = Norm(a.alongX ? V3{-dx, -std::sqrt(std::max(0.0, 1 - dx * dx)), 0} : V3{0, -std::sqrt(std::max(0.0, 1 - dx * dx)), -dx});
-      if (kCeil - std::max(h0, h1) > 1e-4 || kCeil - std::min(h0, h1) > 1e-4) wall.Quad(At(u0, -h, h0), At(u1, -h, h1), At(u1, h, h1), At(u0, h, h0), n);
+      wall.Push(At(t0.u, -h, t0.y), t0.n, a.at - h, -t0.run);
+      wall.Push(At(t1.u, -h, t1.y), t1.n, a.at - h, -t1.run);
+      wall.Push(At(t1.u, h, t1.y), t1.n, a.at + h, -t1.run);
+      wall.Push(At(t0.u, h, t0.y), t0.n, a.at + h, -t0.run);
+      wall.Close(At(t0.u, -h, t0.y), At(t1.u, -h, t1.y), At(t1.u, h, t1.y), t0.n);
+    }
+    // the ceiling's angle runs on over the opening, where there is wall left to carry it
+    constexpr int kRuns = 16;
+    for (int k = 0; k < kRuns; ++k) {
+      const double u0 = ar.c - R + ar.w * k / kRuns, u1 = ar.c - R + ar.w * (k + 1) / kRuns;
+      if (kCeil - std::max(Hgt(u0), Hgt(u1)) < .03) continue;
+      Angle(p, a.alongX ? Rect{u0, a.at - h, u1, a.at + h} : Rect{a.at - h, u0, a.at + h, u1}, out, a.alongX ? 0 : 1);
     }
     // collision: stepped boxes under the curve, each at the lowest soffit height over its span
     for (int k = 0; k < kArchBoxes; ++k) {
@@ -83,7 +136,7 @@ void ArchPiece(Piece& p, const ArchWall& a, double out) {
   }
 }
 
-void PillarPiece(Piece& p, const Pillar& pl) { SolidBlock(p, RectOf(PillarSolid(pl, -1)), false); }
+void PillarPiece(Piece& p, const Pillar& pl) { SolidBlock(p, RectOf(PillarSolid(pl, -1)), nullptr); }
 
 /** The footprint of a troffer on the ceiling grid. */
 Rect FixtureRect(const Fixture& f) {
@@ -100,8 +153,15 @@ bool InsideAny(const std::vector<Rect>& rs, double x, double z) {
  * Ceiling: one quad per 0.6 m tile (world grid, clipped to the region), tiles under a troffer left
  * out; the exposed tees on every grid line, interrupted where they would cross a troffer.
  */
-void CeilingPiece(Piece& p, const Rect& rect, const std::vector<Rect>& troffers) {
+void CeilingPiece(Piece& p, const Rect& rect, const std::vector<Rect>& troffers, const std::vector<CeilingThing>& things = {}) {
   Writer tile = W(p, Surface::CeilingTile);
+  std::vector<Rect> gone = troffers;
+  for (const CeilingThing& t : things) if (t.InPlace()) gone.push_back(t.at);
+  // round an outlet the panels are grey with what the air left on them
+  const auto Clean = [&](double x, double z) {
+    for (const CeilingThing& t : things) if (t.kind == CeilingThing::Outlet && PointGap(t.at, x, z) < .02) return .80f + .08f * static_cast<float>(t.luck);
+    return 1.f;
+  };
   const int i0 = static_cast<int>(std::floor(rect.x0 / kTile)), i1 = static_cast<int>(std::ceil(rect.x1 / kTile));
   const int k0 = static_cast<int>(std::floor(rect.z0 / kTile)), k1 = static_cast<int>(std::ceil(rect.z1 / kTile));
   for (int k = k0; k < k1; ++k)
@@ -114,21 +174,31 @@ void CeilingPiece(Piece& p, const Rect& rect, const std::vector<Rect>& troffers)
       const double stain = h > 0.965 ? 0.10 + 0.08 * Hash01(k * kTile, i * kTile, 5u) : 0.0;
       const float v = static_cast<float>(0.95 + 0.05 * Hash01(i * kTile, k * kTile, 4u) - stain * 0.5);
       tile.r = v; tile.g = static_cast<float>(v - stain * 0.35); tile.bl = static_cast<float>(v - stain);
+      // and few lie quite level: one side of them rests higher, now and then by several millimetres
+      const double luck = Hash01(i * kTile, k * kTile, 21u), way = 6.283185307 * Hash01(k * kTile, i * kTile, 22u);
+      const double most = luck > .95 ? .0075 : luck > .75 ? .0035 : .0012, gx = most * std::cos(way) / (kTile * 1.4143), gz = most * std::sin(way) / (kTile * 1.4143);
+      const double cx = (i + .5) * kTile, cz = (k + .5) * kTile, mid = (std::abs(gx) + std::abs(gz)) * kTile / 2;
+      const V3 down = Norm({gx, -1, gz});
+      const auto At = [&](double x, double z) { return V3{x, kCeil + mid + gx * (x - cx) + gz * (z - cz), z}; };
       // passage troffers sit on their own grid: cut every troffer footprint out of the tile
-      for (const Rect& q : FloorPieces({x0, z0, x1, z1}, troffers)) tile.Down(q.x0, q.z0, q.x1, q.z1, kCeil);
+      for (const Rect& q : FloorPieces({x0, z0, x1, z1}, gone)) {
+        const V3 at[4] = {At(q.x0, q.z0), At(q.x1, q.z0), At(q.x1, q.z1), At(q.x0, q.z1)};
+        tile.Shaded(at, down, Clean(q.x0, q.z0), Clean(q.x1, q.z0), Clean(q.x1, q.z1), Clean(q.x0, q.z1));
+      }
+      for (const CeilingThing& t : things) if (std::abs(t.at.Cx() - cx) < .1 && std::abs(t.at.Cz() - cz) < .1) CeilingThingPiece(p, t, At(cx, cz).y);
     }
   Writer tee = W(p, Surface::CeilingGrid);
-  const double hw = kTeeW / 2, y = kCeil - kTeeD;
+  const double hw = kTeeW / 2, y = kCeil - kTeeD, top = kCeil + kTeeUp;
   auto Strip = [&](bool alongX, double line, double a, double b) {
     if (b - a < 1e-4) return;
     if (alongX) {
       tee.Down(a, line - hw, b, line + hw, y);
-      tee.Quad({a, y, line - hw}, {b, y, line - hw}, {b, kCeil, line - hw}, {a, kCeil, line - hw}, {0, 0, -1});
-      tee.Quad({a, y, line + hw}, {b, y, line + hw}, {b, kCeil, line + hw}, {a, kCeil, line + hw}, {0, 0, 1});
+      tee.Quad({a, y, line - hw}, {b, y, line - hw}, {b, top, line - hw}, {a, top, line - hw}, {0, 0, -1});
+      tee.Quad({a, y, line + hw}, {b, y, line + hw}, {b, top, line + hw}, {a, top, line + hw}, {0, 0, 1});
     } else {
       tee.Down(line - hw, a, line + hw, b, y);
-      tee.Quad({line - hw, y, a}, {line - hw, y, b}, {line - hw, kCeil, b}, {line - hw, kCeil, a}, {-1, 0, 0});
-      tee.Quad({line + hw, y, a}, {line + hw, y, b}, {line + hw, kCeil, b}, {line + hw, kCeil, a}, {1, 0, 0});
+      tee.Quad({line - hw, y, a}, {line - hw, y, b}, {line - hw, top, b}, {line - hw, top, a}, {-1, 0, 0});
+      tee.Quad({line + hw, y, a}, {line + hw, y, b}, {line + hw, top, b}, {line + hw, top, a}, {1, 0, 0});
     }
   };
   // a run of tee, minus the stretches that would cross a troffer (one whose footprint straddles
@@ -186,7 +256,7 @@ void TrofferPiece(Piece& p, const Fixture& f, int index, std::vector<LensRef>& l
   const double fw = kFrameW;
   // frame: four flat bands with inner and outer lips
   auto Band = [&](double x0, double z0, double x1, double z1) {
-    frame.BoxFaces(x0, y, z0, x1, kCeil, z1, false, true);
+    frame.BoxFaces(x0, y, z0, x1, kCeil + kTeeUp, z1, false, true);
   };
   Band(r.x0, r.z0, r.x1, r.z0 + fw);
   Band(r.x0, r.z1 - fw, r.x1, r.z1);
@@ -228,13 +298,7 @@ void TrofferPiece(Piece& p, const Fixture& f, int index, std::vector<LensRef>& l
 }
 
 void HolePiece(Piece& p, const Rect& h) {
-  Writer dark = W(p, Surface::HoleDark);
-  const double d = -kHoleDepth;
-  dark.Up(h.x0, h.z0, h.x1, h.z1, d);
-  dark.Quad({h.x0, d, h.z0}, {h.x1, d, h.z0}, {h.x1, 0, h.z0}, {h.x0, 0, h.z0}, {0, 0, 1});
-  dark.Quad({h.x0, d, h.z1}, {h.x1, d, h.z1}, {h.x1, 0, h.z1}, {h.x0, 0, h.z1}, {0, 0, -1});
-  dark.Quad({h.x0, d, h.z0}, {h.x0, d, h.z1}, {h.x0, 0, h.z1}, {h.x0, 0, h.z0}, {1, 0, 0});
-  dark.Quad({h.x1, d, h.z0}, {h.x1, d, h.z1}, {h.x1, 0, h.z1}, {h.x1, 0, h.z0}, {-1, 0, 0});
+  HoleSection(p, h);
   // an invisible lid below the rim: the player steps down into the hole, not through the world
   Collide(p, h, kLidBottom, kLidTop);
 }
@@ -401,7 +465,7 @@ double SheetMetres(int cell) {
 }
 
 bool Used(Surface s, Layout layout) {
-  if (s == Surface::Glass) return layout == Layout::Metro || layout == Layout::Port || layout == Layout::Museum;
+  if (s == Surface::Glass) return layout == Layout::Metro || layout == Layout::Port || layout == Layout::Museum || layout == Layout::Mall || layout == Layout::Court;
   if (layout == Layout::Drift)
     switch (s) {
       case Surface::Wallpaper: case Surface::Carpet: case Surface::CeilingTile: case Surface::TrofferLens: case Surface::ConcreteWall:
@@ -451,9 +515,9 @@ bool Used(Surface s, Layout layout) {
   if (s == Surface::HoleDark) return true;
   if (s == Surface::Paper) return layout != Layout::Partitions && layout != Layout::Bays;
   switch (layout) {
-    case Layout::Partitions: return s < Surface::ConcreteFloor;
+    case Layout::Partitions: return s < Surface::ConcreteFloor || s == Surface::ConcreteWall; // the slab, where the floor has a hole
     case Layout::Bays: return s >= Surface::ConcreteFloor && s < Surface::PeelPaint;
-    case Layout::Inn: return (s >= Surface::BellPaper && s <= Surface::Plate) || s == Surface::Metal || s == Surface::Timber || s == Surface::KeyGlow || s == Surface::TubeLens || s == Surface::Stain;
+    case Layout::Inn: return (s >= Surface::BellPaper && s <= Surface::Plate) || s == Surface::Books || s == Surface::Metal || s == Surface::Timber || s == Surface::KeyGlow || s == Surface::TubeLens || s == Surface::Stain;
     case Layout::School:
       switch (s) {
         case Surface::Timber: case Surface::TubeLens: case Surface::Stain: case Surface::Panelling: case Surface::Parquet: case Surface::Wood: case Surface::Plaster:
@@ -486,7 +550,7 @@ bool Used(Surface s, Layout layout) {
         case Surface::ConcreteFloor: case Surface::ConcreteWall: case Surface::ConcreteCeiling: case Surface::Metal: case Surface::Timber: case Surface::TubeLens: case Surface::Stain: case Surface::KeyGlow:
         case Surface::PeelPaint: case Surface::PipeWrap: case Surface::RustMetal: case Surface::WarmTube: case Surface::BellPaper: case Surface::WovenCarpet: case Surface::Panelling: case Surface::Parquet:
         case Surface::Picture: case Surface::Wood: case Surface::Plaster: case Surface::Tile: case Surface::Cloth: case Surface::Gloss: case Surface::ShadeGlass: case Surface::FloorTile:
-        case Surface::Louvre: case Surface::WindowGlass: case Surface::Terrazzo: case Surface::Panels: case Surface::Moss: case Surface::SignBox: case Surface::Siding: case Surface::Shingle:
+        case Surface::Louvre: case Surface::Books: case Surface::WindowGlass: case Surface::Terrazzo: case Surface::Panels: case Surface::Moss: case Surface::SignBox: case Surface::Siding: case Surface::Shingle:
         case Surface::Paving: case Surface::Lawn: case Surface::Hedge: case Surface::Panes:
         // and what is only behind its windows
         case Surface::HoleDark: case Surface::Wallpaper: case Surface::Baseboard: case Surface::Carpet: case Surface::CeilingTile: case Surface::CeilingGrid: case Surface::TrofferLens:
@@ -538,7 +602,8 @@ RegionBuild BuildRegion(const World& w, int region) {
   const std::vector<Fixture> all = AllFixtures(c);
   std::vector<Rect> troffers;
   for (const Fixture& f : all) troffers.push_back(FixtureRect(f));
-  CeilingPiece(out.main, reg.rect, troffers);
+  CeilingPiece(out.main, reg.rect, troffers, CeilingThings(reg.rect, troffers, c));
+  Sockets(out.main, reg.rect, c, out.movingWall, own);
   Collide(out.main, reg.rect, kCeil, kCeil + kCeilSlab);
   for (int k = 0; k < static_cast<int>(all.size()); ++k) TrofferPiece(out.main, all[static_cast<size_t>(k)], k, out.lenses);
 
@@ -563,7 +628,7 @@ Piece BuildShell(const World& w) {
   if (LevelOf(w).layout == Layout::Bays) return BuildBayShell(w);
   Piece p;
   if (!HasSeam(w)) {
-    for (const Solid& s : w.ShellSolids()) SolidBlock(p, RectOf(s), false);
+    for (const Solid& s : w.ShellSolids()) SolidBlock(p, RectOf(s), nullptr);
     return p;
   }
   const SeamLine line = SeamOf(w);
@@ -574,9 +639,9 @@ Piece BuildShell(const World& w) {
       Rect q = r;
       if (line.dx != 0) { r.z1 = line.z - seam::kHalf; q.z0 = line.z + seam::kHalf; }
       else { r.x1 = line.x - seam::kHalf; q.x0 = line.x + seam::kHalf; }
-      SolidBlock(p, q, false);
+      SolidBlock(p, q, nullptr);
     }
-    SolidBlock(p, r, false);
+    SolidBlock(p, r, nullptr);
   }
   Settle(p);
   return p;
@@ -596,8 +661,8 @@ SeamBuild BuildSeam(const World& w) {
   Piece& m = out.main;
   // the walls start inside the outer wall and end one after the other
   constexpr double t = kWallT;
-  SolidBlock(m, R(t / 2, -half - t, last + 0.9, -half), false);
-  SolidBlock(m, R(t / 2, half, last, half + t), false);
+  SolidBlock(m, R(t / 2, -half - t, last + 0.9, -half), nullptr);
+  SolidBlock(m, R(t / 2, half, last, half + t), nullptr);
   // lamps a little farther apart than anywhere else, and the last of them dead
   for (double in : {2.4, 6.6, 11.4}) {
     const V3 c = P(in, 0, 0);
@@ -714,6 +779,8 @@ std::vector<float> Tangents(const Buffer& b) {
       l = square();
     }
     if (l <= 0) l = 1;
+    for (double& c : t) c /= l;
+    l = square(); // once more: little may have been left of it, and the normal is only as exact as a float
     for (size_t c = 0; c < 3; ++c) out[k * 4 + c] = static_cast<float>(t[c] / l);
     const double* w = &v[k * 3];
     const double side = (m[1] * t[2] - m[2] * t[1]) * w[0] + (m[2] * t[0] - m[0] * t[2]) * w[1] + (m[0] * t[1] - m[1] * t[0]) * w[2];

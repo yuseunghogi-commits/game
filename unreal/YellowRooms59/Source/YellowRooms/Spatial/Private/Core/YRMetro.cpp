@@ -182,6 +182,7 @@ struct Builder {
     // what was laid by hand lies over the ways that touch it
     for (const Poly& p : held) K.kept.push_back(p);
     K.stays = ByHand;
+    K.Abut();
     K.Join(Doorway, 2.1, [](const kit::Space& a, const kit::Space& b, const kit::Kit&) {
       if (ByHand(a.kind) || ByHand(b.kind)) return kit::Rule{-1, 0, 1, 1};
       const auto big = [](int k) { return k == Waiting || k == Concourse; };

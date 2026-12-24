@@ -353,6 +353,7 @@ struct Builder {
     });
     Islands();
     K.stays = ByHand;
+    K.Abut();
     K.Join(Doorway, 2.5, [](const kit::Space& a, const kit::Space& b, const kit::Kit&) {
       if (ByHand(a.kind) || ByHand(b.kind)) return kit::Rule{-1, 0, 1, 1};
       const bool ways = a.kind == Passage || b.kind == Passage;

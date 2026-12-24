@@ -85,6 +85,20 @@ WallLook LookOf(const Finish& f, double height, double foot) {
 
 // ---------------------------------------------------------------------------------------------------- things
 
+/** A seat pressed out of one sheet, on what holds it `.40` above the floor: it dips where one sits and bends up into its back; seen from its front. */
+void SeatShell(Writer& w, const Base& b, double half) {
+  static const double run[][3] = { // out in front, up, how wide
+      {.262, .386, .80}, {.254, .407, .93}, {.226, .421, .985}, {.170, .421, 1}, {.090, .413, 1}, {.005, .409, 1}, {-.080, .415, 1}, {-.140, .436, .99},
+      {-.176, .474, .97}, {-.197, .530, .955}, {-.215, .600, .96}, {-.234, .680, .97}, {-.254, .755, .95}, {-.270, .803, .88}, {-.286, .826, .74}};
+  static const double over[] = {-1, -.86, -.55, 0, .55, .86, 1};
+  std::vector<V3> at;
+  for (const auto& q : run)
+    for (double t : over) {
+      const double edge = std::pow(std::fabs(t), 5), back = std::max(0.0, std::min(1.0, (q[1] - .43) / .12));
+      at.push_back({t * half * q[2], q[1] + .012 * edge * (1 - back), q[0] + .020 * edge * back}); // its sides turn up, and in at the back
+    }
+  Moulded(w, b, at, 7, .009);
+}
 struct Maker {
   const Tint line;
   const Tint* shell;
@@ -116,11 +130,9 @@ struct Maker {
     const int n = 4, gone = r.Chance(.14) ? r.Int(n) : -1;
     for (int k = 0; k < n; ++k) {
       if (k == gone) continue;
-      const double x = -u + (k + .5) * o.w / n, h = .25;
-      Soft(w, f, x - h, .40, -.18, x + h, .425, .24, .012);
-      const Base q = f.On(x, .42, -.19).Tip(-.16);
-      Soft(w, q, -h, 0, -.012, h, .40, .012, .010);
-      Bar(i, f, x - .04, .34, -.12, x + .04, .40, .12, false, 0);
+      const double x = -u + (k + .5) * o.w / n;
+      SeatShell(w, f.On(x, 0, 0), .245);
+      Bar(i, f, x - .04, .34, -.12, x + .04, .404, .12, false, 0);
     }
   }
   void Bin_() {
@@ -433,6 +445,40 @@ void LastWay(Piece& p, const Level& L) {
   }
 }
 
+/** The gates that stand open in a row in the last hall: how far from its middle, how far apart. */
+constexpr double kOpenGate = 5, kOpenGateStep = 1.7;
+
+/** One of them: its wings are drawn in, its light says go. One comes from its -x. */
+void OpenGate(Piece& p, const Base& b) {
+  constexpr double kLong = .8, kThick = .13, kHigh = 1.0;
+  Writer w = Of(p, Surface::Gloss, {.76f, .77f, .76f}), m = Of(p, Surface::Metal, {.58f, .59f, .59f}), d = Of(p, Surface::Gloss, {.055f, .06f, .065f}), go = Of(p, Surface::WindowGlass, {.20f, 1.f, .42f}), g = Of(p, Surface::Glass, {.80f, .88f, .87f});
+  Bar(m, b, -kLong + .02, 0, -kThick + .012, kLong - .02, .07, kThick - .012, false, 8);
+  Soft(w, b, -kLong, .07, -kThick, kLong, kHigh, kThick, .035);
+  Bar(w, b, -kLong + .04, .068, -kThick + .035, kLong - .04, .074, kThick - .035, false, 8); // seen from below nothing is open
+  // a dark band round its shoulders with the light in it, and what covers its works
+  for (double e : {-1.0, 1.0}) {
+    const double z = e * kThick, to = z + e * .0015, up = z + e * .0028;
+    Bar(d, b, -kLong + .06, .80, std::min(z, to), kLong - .06, .90, std::max(z, to), false, 0);
+    Bar(go, b, -kLong + .10, .846, std::min(to, up), -.12, .856, std::max(to, up), false, 0);
+    for (double x : {-.34, .34}) Bar(d, b, x - .0015, .12, std::min(z, z + e * .0006), x + .0015, .77, std::max(z, z + e * .0006), false, 0);
+    // the slit its wing has gone into, and the edge of the wing
+    Bar(d, b, -.014, .20, std::min(z, z + e * .0008), .014, .78, std::max(z, z + e * .0008), false, 0);
+    Bar(g, b, -.005, .22, std::min(z, z + e * .034), .005, .76, std::max(z, z + e * .034), false, 0);
+  }
+  // the reader, tipped towards whoever comes, and the sign at its end
+  const Base q = b.On(-.50, kHigh, 0);
+  Bar(m, q, -.10, -.002, -.085, .10, .012, .085, false, 4);
+  Bar(d, q, -.088, .012, -.074, .088, .015, .074, false, 4);
+  for (double e : {-.022, .022}) Bar(go, q, e - .004, .015, -.03, e + .004, .0165, .03, false, 4);
+  Bar(d, b, -kLong - .0015, .62, -.075, -kLong, .77, .075, false, 0);
+  { // go: an arrow
+    const double x = -kLong - .0022, y = .695;
+    const V3 head[4] = {b.At(x, y + .045, -.002), b.At(x, y + .045, .002), b.At(x, y, .045), b.At(x, y, -.045)};
+    parts::Face(go, head, b.Dir(-1, 0, 0), {0, 0, 1, 0, 1, 1, 0, 1}, {1, 1, 1, 1});
+    Bar(go, b, x, y - .045, -.016, x + .0004, y, .016, false, 2);
+  }
+}
+
 /** Where the last passage ends: light, and a wall of glass with nothing behind it. */
 void AirportEnd(Piece& p, const Level& L) {
   const P2 u{std::cos(L.lastTurn), std::sin(L.lastTurn)}, v = plan::Left(u);
@@ -442,8 +488,7 @@ void AirportEnd(Piece& p, const Level& L) {
   Bar(g, b, -8.8, .35, .02, 8.8, 5.0, .04, false, 16);
   for (int k = 0; k <= 8; ++k) Bar(m, b, -8.8 + k * 2.2 - .05, .3, .02, -8.8 + k * 2.2 + .05, 5.05, .16, true, 16);
   for (double y : {.3, 2.6, 5.0}) Bar(m, b, -8.85, y - .05, .02, 8.85, y + .05, .14, false, 16);
-  // gates that stand open, in a row
-  for (int k = -4; k <= 4; ++k) { const P2 q = L.airport - u * 5 + v * (k * 1.7); const Base e = Standing(q.x, q.z, L.lastTurn); Writer w = Of(p, Surface::Gloss, {.80f, .81f, .80f}), gl = Of(p, Surface::WindowGlass, {.35f, 1.f, .50f}); Soft(w, e, -.8, 0, -.14, .8, 1.0, .14, .05); Bar(gl, e, -.3, 1.0, -.05, .3, 1.004, .05, false, 0); }
+  for (int k = -4; k <= 4; ++k) { const P2 q = L.airport - u * kOpenGate + v * (k * kOpenGateStep); OpenGate(p, Standing(q.x, q.z, L.lastTurn)); }
 }
 
 } // namespace
@@ -670,7 +715,7 @@ void MetroLight(const Level& L, glow::Field& out) {
       glow::Source q;
       q.at = {l.x, up + l.y - .05, l.z};
       q.along = {std::cos(l.turn) * .58, 0, std::sin(l.turn) * .58};
-      q.power = (kind == Last || kind == Airport ? cold : white) * (kCandela * l.power * (kind == Last ? .42 : kind == Airport ? .30 : 1));
+      q.power = (kind == Last || kind == Airport ? cold : white) * (kCandela * l.power * (kind == Last ? .42 : kind == Airport ? .21 : 1));
       q.round = .4;
       q.reach = 10 + 3 * std::max(0.0, l.power - 1);
       out.lamps.push_back(q);
@@ -688,7 +733,8 @@ void MetroLight(const Level& L, glow::Field& out) {
   }
   { // day, or something like it
     const P2 u{std::cos(L.lastTurn), std::sin(L.lastTurn)}, v = plan::Left(u);
-    for (double x : {-6.6, -2.2, 2.2, 6.6}) for (double y : {1.4, 3.8}) { const P2 q = L.airport + u * 15.7 + v * x; glow::Source s; s.at = {q.x, kUp + y, q.z}; s.power = cold * 420.0; s.wide = .9; s.face = {-u.x, 0, -u.z}; s.round = .15; s.reach = 26; out.lamps.push_back(s); }
+    for (int k = -4; k <= 4; ++k) { const P2 q = L.airport - u * kOpenGate + v * (k * kOpenGateStep); out.Add({q.x, q.z, L.lastTurn, .77, .115, kUp, kUp + .97}, {.42, .43, .42}, true); }
+    for (double x : {-6.6, -2.2, 2.2, 6.6}) for (double y : {1.4, 3.8}) { const P2 q = L.airport + u * 15.7 + v * x; glow::Source s; s.at = {q.x, kUp + y, q.z}; s.power = cold * 300.0; s.wide = .9; s.face = {-u.x, 0, -u.z}; s.round = .15; s.reach = 26; out.lamps.push_back(s); }
   }
   out.Finish();
 }

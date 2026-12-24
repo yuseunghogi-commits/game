@@ -2,11 +2,14 @@
 // restrained colour (no saturated yellow), determinism.
 #include "YRAssetGen.h"
 #include "Mesh/YRRegionMesh.h"
+#include "../../Source/YellowRooms/Meshing/Private/Mesh/YRShelved.h"
 
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <algorithm>
 #include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -44,32 +47,24 @@ static const std::vector<Named>& All() {
   return v;
 }
 
-/** Mean absolute difference across the wrap seam vs. between neighbouring interior columns: the middle two, or, for what is
- *  calm here and rough there and has no pattern to follow, the mean of 64 pairs of them. */
-static double SeamRatio(const Image& im, bool horizontal, bool uneven = false) {
-  double seam = 0, inner = 0;
-  if (uneven) {
-    const int n = horizontal ? im.h : im.w, m = horizontal ? im.w : im.h;
+/** The step from the last column (row) of a picture to its first; the mean step from one to the next inside, and the largest
+ *  ones there are (the mean of the three largest). */
+struct Steps { double seam, mean, most; };
+static Steps StepsOf(const Image& im, bool across) {
+  const int n = across ? im.h : im.w, m = across ? im.w : im.h;
+  std::vector<double> step(static_cast<size_t>(m), 0.0);
+  for (int q = 0; q < m; ++q) {
+    double d = 0;
     for (int k = 0; k < n; ++k)
-      for (int c = 0; c < im.channels; ++c) {
-        const auto at = [&](int q) { return static_cast<double>(horizontal ? im.At(q, k, c) : im.At(k, q, c)); };
-        seam += std::abs(at(m - 1) - at(0));
-        for (int q = 0; q < 64; ++q) { const int o = (2 * q + 1) * m / 128; inner += std::abs(at(o) - at(o - 1)) / 64; }
-      }
-    return (seam + 1) / (inner + 1);
+      for (int c = 0; c < im.channels; ++c) d += std::abs(static_cast<double>(across ? im.At(q, k, c) : im.At(k, q, c)) - static_cast<double>(across ? im.At((q + 1) % m, k, c) : im.At(k, (q + 1) % m, c)));
+    step[static_cast<size_t>(q)] = d / (static_cast<double>(n) * im.channels);
   }
-  const int n = horizontal ? im.h : im.w;
-  for (int k = 0; k < n; ++k)
-    for (int c = 0; c < im.channels; ++c) {
-      if (horizontal) {
-        seam += std::abs(im.At(im.w - 1, k, c) - im.At(0, k, c));
-        inner += std::abs(im.At(im.w / 2, k, c) - im.At(im.w / 2 - 1, k, c));
-      } else {
-        seam += std::abs(im.At(k, im.h - 1, c) - im.At(k, 0, c));
-        inner += std::abs(im.At(k, im.h / 2, c) - im.At(k, im.h / 2 - 1, c));
-      }
-    }
-  return (seam + 1) / (inner + 1);
+  Steps s{step.back(), 0, 0};
+  step.pop_back();
+  for (double d : step) s.mean += d / static_cast<double>(step.size());
+  std::sort(step.begin(), step.end());
+  for (size_t k = 0; k < 3; ++k) s.most += step[step.size() - 1 - k] / 3;
+  return s;
 }
 
 TEST(png_round_trip) {
@@ -89,16 +84,18 @@ TEST(png_round_trip) {
 }
 
 TEST(textures_tile_seamlessly) {
+  // these have a joint, an edge or a thread of their own on the edge of the picture: there it is as large as elsewhere in it
+  const std::set<std::string> jointed = {"wallpaper", "concrete", "woven", "panels", "parquet", "tile", "louvre", "books", "siding", "pooltile", "slabs", "drape"};
   for (const Named& n : All()) {
     if (!n.tiles) continue;
-    const bool uneven = std::string(n.name) == "mud's slopes";
-    const double h = SeamRatio(n.img, true, uneven), v = SeamRatio(n.img, false, uneven);
-    std::printf("    %-9s seam/inner  horizontal %.2f  vertical %.2f\n", n.name, h, v);
-    // the ceiling tile is deliberately darker at its bevelled edge; it still has to match across
-    // panelling stands on the floor, once from its foot to its top; the herringbone's joints lie on the seam
     const std::string name = n.name;
-    const double most = name == "panels" || name == "parquet" ? 2.0 : 1.6;
-    CHECK(h < most && (v < most || name == "panels"), "%s wraps without a visible seam (%.2f, %.2f)", n.name, h, v);
+    for (const bool across : {true, false}) {
+      if (name == "panels" && !across) continue; // panelling stands on the floor: once from its foot to its top
+      const Steps s = StepsOf(n.img, across);
+      std::printf("    %-12s %s %.2f, inside %.2f, at the most %.2f\n", n.name, across ? "across" : "down  ", s.seam, s.mean, s.most);
+      CHECK(s.seam < 1.15 * s.most + .1, "%s: no larger a step at its edge than in it (%.2f, %.2f)", n.name, s.seam, s.most);
+      CHECK(jointed.count(name) || s.seam < 1.6 * s.mean + .1, "%s: no seam in it (%.2f, %.2f)", n.name, s.seam, s.mean);
+    }
   }
 }
 
@@ -561,6 +558,75 @@ TEST(repeats_match_mesher) {
   CHECK(yr::mesh::kMacroRepeat == kMacroRepeat, "macro repeat");
   // texel density: 0.5 to 1.5 mm per texel on the big surfaces
   CHECK(kWallpaperRepeat / 1024 < 0.0015 && kCarpetRepeat / 1024 < 0.0015, "texel density");
+}
+
+/** What stands on shelves has a body of its own and takes its front from the pictures of books and of goods. The mesher works out
+    where everything is in them with the painter's dice: here every outline is held against the picture. */
+TEST(shelved_things_are_where_they_are_painted) {
+  using namespace yr::mesh::parts;
+  const Image books = Books(), goods = Goods();
+  // books: nothing but one dark colour over them and between them
+  const auto Bare = [&](int row, double x, double y) {
+    const int px = static_cast<int>(x / 1.2 * books.w), py = static_cast<int>((row + 1 - y / .3) / kBookRows * books.h);
+    return px < 0 || px >= books.w || (books.At(px, py, 0) == 26 && books.At(px, py, 1) == 22 && books.At(px, py, 2) == 18);
+  };
+  int spines = 0, off = 0;
+  double end = 0;
+  for (int j = 0; j < kBookRows; ++j) {
+    end = 0;
+    for (const BookSpine& b : SpinesOf(j)) {
+      const double m = (b.x0 + b.x1) / 2, px = 1.2 / books.w;
+      ++spines;
+      off += std::abs(b.x0 - end) > 1e-9; // they stand side by side
+      end = b.x1;
+      off += Bare(j, m, b.high - .0024) || Bare(j, m, .0024) || !Bare(j, m, b.high + .0024);
+      for (double x = b.x0 + .0024; x < b.x1 - .0024; x += px) off += Bare(j, x, .06);
+      bool gap = false;
+      for (double x : {b.x0 - px, b.x0, b.x0 + px}) gap = gap || Bare(j, x, .06);
+      off += !gap;
+    }
+    CHECK(std::abs(end - 1.2) < 1e-6, "row %d of the books ends at %.4f m", j, end);
+  }
+  CHECK(spines == kBookRows * kBooksInARow && off == 0, "%d spines, %d of them not where they are painted", spines, off);
+  // goods: the dark of the shelf round them, a little lighter or darker from place to place
+  int things = 0, looks = 0, missed = 0;
+  for (int j = 0; j < 4; ++j) {
+    const std::vector<Good>& row = GoodsOf(j);
+    const auto Wide = [](const Good& g, double y) { // half its width at a height over the board
+      if (y < g.y0 || y > g.y1) return -1.0;
+      if (g.kind == Good::Ball) { const double r = g.half, h = y - (g.y0 + g.y1) / 2; return std::sqrt(std::max(0.0, r * r - h * h)); }
+      if (g.kind != Good::Turned) return g.half;
+      for (size_t k = 0; k + 1 < g.line.size(); ++k) if (y >= g.line[k].z && y <= g.line[k + 1].z) { const double d = g.line[k + 1].z - g.line[k].z; return d > 1e-9 ? g.line[k].x + (g.line[k + 1].x - g.line[k].x) * (y - g.line[k].z) / d : std::max(g.line[k].x, g.line[k + 1].x); }
+      return -1.0;
+    };
+    const auto Any = [&](double x, double y, double near) { // something is there, or nearly
+      for (const Good& g : row) for (double dy : {-near, 0.0, near}) if (std::abs(x - g.x) < Wide(g, y + dy) + near) return true;
+      return x < near || x > 1.2 - near;
+    };
+    const auto Bare2 = [&](double x, double y) {
+      const int px = static_cast<int>(x / 1.2 * goods.w), py = static_cast<int>((j + (.2495 - y / 1.2) / .25) / 4 * goods.h);
+      const double r = goods.At(px, py, 0), g = goods.At(px, py, 1), b = goods.At(px, py, 2);
+      return r < 25 && std::abs(g - r * 19 / 22) < 2.5 && std::abs(b - r * 17 / 22) < 2.5;
+    };
+    for (const Good& g : row) {
+      ++things;
+      const double high = g.y1 - g.y0;
+      if (g.kind == Good::House) { // walls and a roof over them
+        for (double y : {.1, .3, .45}) for (double e : {-1.0, 1.0}) { looks += 2; missed += Bare2(g.x + e * (g.half * .8 - .003), y * high) + !Bare2(g.x + e * (g.half * .8 + .003), y * high); }
+        ++looks;
+        missed += Bare2(g.x, g.y1 - .008);
+        continue;
+      }
+      for (double y = g.y0 + .004; y < g.y1 - .003; y += .004) for (double e : {-1.0, 1.0}) {
+        const double w = Wide(g, y), least = std::min({w, Wide(g, y - .0025), Wide(g, y + .0025)}), most = std::max({w, Wide(g, y - .0025), Wide(g, y + .0025)});
+        if (least > .006) { ++looks; missed += Bare2(g.x + e * (least - .003), y); }
+        if (!Any(g.x + e * (most + .003), y, .0025)) { ++looks; missed += !Bare2(g.x + e * (most + .003), y); }
+      }
+      if (!Any(g.x, g.y1 + .003, .001)) { ++looks; missed += !Bare2(g.x, g.y1 + .003); }
+    }
+  }
+  std::printf("    %d spines; %d things on shelves, %d looks at their outlines, %d of them wrong\n", spines, things, looks, missed);
+  CHECK(things > 60 && looks > 3000 && missed == 0, "%d of %d looks do not find what is painted there", missed, looks);
 }
 
 int main(int argc, char** argv) {

@@ -37,6 +37,7 @@ void UYRSuburbLevel::Take(const FYRMapPtr& InMap)
 	Style.AmbientLux = L.AmbientLux;
 	Style.RealGain = L.RealGain;
 	Style.RealFill = L.RealFill;
+	Style.RealStops = L.RealStops;
 	Style.SightM = 56.0;
 	Style.bOpenAir = true;
 	Style.MistPerM = 0.034f;
@@ -194,7 +195,7 @@ void UYRSuburbLevel::Noises(const yr::Camera2D& Cam)
 FVector UYRSuburbLevel::StartLocation() const { return YRConv::ToUE(Estate->start.x, Estate->start.z, 0.0) + FVector(0, 0, 100); }
 FRotator UYRSuburbLevel::StartRotation() const { return FRotator(0.f, static_cast<float>(YRConv::YawToUE(Estate->start.yaw)), 0.f); }
 
-yr::mesh::ChunkBuild UYRSuburbLevel::BuildChunk(int32 Chunk) const { return yr::mesh::BuildSuburbChunk(*Estate, Chunk); }
+FYRChunkJob UYRSuburbLevel::ChunkWork(int32 Chunk) const { return [Made = Held, Chunk]() { return yr::mesh::BuildSuburbChunk(In(Made), Chunk); }; }
 
 float UYRSuburbLevel::LampPower(int32 Lamp) const { return static_cast<float>(Map->lamps[static_cast<size_t>(Lamp)].power); }
 

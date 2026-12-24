@@ -166,9 +166,9 @@ void Casing(Piece& p, const Level& L, const hotel::Opening& o) {
     Paint(w, staff ? Tint{.24f, .26f, .22f} : DecorOf(L, s.zone).wood, 1.08);
     const Base b = Hanging(at, 0, n, Hash01(at.x, at.z, 7) * 3);
     const double in = o.w / 2 - .012, wide = o.w > 1.5 ? .12 : .085, d = .030;
-    Bar(w, b, -in - wide, 0, -.004, -in, o.h + wide, d, true, 4 | 16);
-    Bar(w, b, in, 0, -.004, in + wide, o.h + wide, d, true, 4 | 16);
-    Bar(w, b, -in, o.h - .012, -.004, in, o.h + wide, d, false, 1 | 2 | 16);
+    Bar(w, b, -in - wide, 0, -.004, -in, o.h + wide, d, true, 4); // its back shows a little from the other side
+    Bar(w, b, in, 0, -.004, in + wide, o.h + wide, d, true, 4);
+    Bar(w, b, -in, o.h - .012, -.004, in, o.h + wide, d, false, 1 | 2);
     Bar(w, b, -in - wide - .014, o.h + wide, -.004, in + wide + .014, o.h + wide + .026, d + .016, false, 16);
   }
 }
@@ -269,7 +269,7 @@ void LampPiece(ChunkBuild& out, const Level& L, int index) {
   }
   ref.count = static_cast<uint32_t>(g.b.Verts()) - ref.first;
   out.warm.push_back(ref);
-  Lathe(m, b, {{.050, top - .022}, {.058, top - .010}, {.058, top}}, 10);
+  Lathe(m, b, {{.005, top - .022}, {.050, top - .022}, {.058, top - .010}, {.058, top}}, 10);
 }
 
 // ------------------------------------------------------------------ furniture: +z is towards the wall behind it
@@ -496,6 +496,8 @@ void OnTheWall(Piece& p, const Level& L, int side, const hotel::Dressing& d, con
   Rng r(Hash(L.seed, static_cast<uint32_t>(side), 331));
   const Finish f = FinishOf(L, o.zone, o.kind);
   const Decor& c = DecorOf(L, o.zone);
+  if (f.dado) w.Rail(f.band - .012, f.band + .036, .022);
+  if (f.rail < w.high) w.Rail(f.rail - .03, f.rail + .02, .022);
   for (int k : d.pictures) { const hotel::Picture& i = L.pictures[static_cast<size_t>(k)]; w.Take(i.at, i.w / 2 + .14, i.y - i.h / 2 - .12, i.y + i.h / 2 + .12, .1); }
   for (int k : d.shuts) w.Take(L.shuts[static_cast<size_t>(k)].at, .60, 0, 2.2, .1);
   w.Take({L.lever.x, L.lever.z}, 1.1, 0, 2.7, .4);
@@ -517,42 +519,42 @@ void OnTheWall(Piece& p, const Level& L, int side, const hotel::Dressing& d, con
   // what a room is given first, then what turns up along any wall
   if (room && w.l > 2.2) {
     if (r.Chance(.24)) { const double cw = r.Range(1.2, 1.7), h = f.dado ? 1.2 : 1.55, y = 2.36 - h; if (w.Find(r, cw + .4, y - .02, 2.46, &t, .3)) { static const Tint cloths[] = {{.40f, .11f, .12f}, {.17f, .27f, .19f}, {.52f, .38f, .18f}, {.22f, .26f, .36f}}; const double open = r.Chance(.7) ? 0 : r.Range(.08, .3); Curtains(p, w.At(t, y), cw, h, r.Chance(.5) ? c.cloth : cloths[r.Int(4)], kBrass, open); } }
-    if (r.Chance(o.kind == hotel::Lounge ? .4 : .10)) { const double fw = r.Range(1.3, 1.6); if (w.Find(r, fw + .3, 0, 1.75, &t, .3)) { Fireplace(p, w.Foot(t, 0), fw, 1.12, {.62f, .58f, .50f}, c.wood, r); if (r.Chance(.6)) BlindMirror(p, w.At(t, 1.52 + .2), .8, .56, c.wood); } }
+    if (r.Chance(o.kind == hotel::Lounge ? .4 : .10)) { const double fw = r.Range(1.3, 1.6); if (w.Find(r, fw + .3, 0, 1.75, &t, .3)) { Fireplace(p, w.Foot(t, 0), fw, 1.12, {.62f, .58f, .50f}, c.wood, r); if (r.Chance(.6)) BlindMirror(p, w.Hang(t, 1.52 + .2), .8, .56, c.wood); } }
   }
   Gaps(p, w, r, age);
   for (int k = std::max(1, static_cast<int>(w.l / (staff || room ? 1.7 : 2.6))); k > 0; --k) {
     if (r.Chance(.30)) continue;
     const double x = r();
     if (staff) {
-      if (x < .16) { const double bw = r.Range(.7, 1.3); if (w.Find(r, bw + .1, .72, 1.76, &t)) Hooks(p, w.At(t, 1.68), bw, {.40f, .34f, .26f}, o.kind == hotel::Staff ? .7 : .3, r); }
-      else if (x < .30) { const double bw = r.Range(.7, 1.3); if (w.Find(r, bw + .1, 1.40, 1.98, &t)) WallShelf(p, w.At(t, 1.58), bw, .24, {.44f, .37f, .28f}, .85, r); }
-      else if (x < .42) { if (w.Find(r, .90, 1.10, 1.86, &t)) NoticeBoard(p, w.At(t, 1.48), .80, .60, {.40f, .34f, .26f}, {.46f, .33f, .19f}, r, {kSheetNotice, kSheetNote, kSheetHours, kSheetCalendar, kSheetRules, kSheetPostcard, kSheetMenu, kSheetCard}); }
+      if (x < .16) { const double bw = r.Range(.7, 1.3); if (w.Find(r, bw + .1, .72, 1.76, &t)) Hooks(p, w.Hang(t, 1.68), bw, {.40f, .34f, .26f}, o.kind == hotel::Staff ? .7 : .3, r); }
+      else if (x < .30) { const double bw = r.Range(.7, 1.3); if (w.Find(r, bw + .1, 1.40, 1.98, &t)) WallShelf(p, w.Hang(t, 1.58), bw, .24, {.44f, .37f, .28f}, .85, r); }
+      else if (x < .42) { if (w.Find(r, .90, 1.10, 1.86, &t)) NoticeBoard(p, w.Hang(t, 1.48), .80, .60, {.40f, .34f, .26f}, {.46f, .33f, .19f}, r, {kSheetNotice, kSheetNote, kSheetHours, kSheetCalendar, kSheetRules, kSheetPostcard, kSheetMenu, kSheetCard}); }
       else if (x < .50) { if (w.Find(r, .36, 1.2, 1.76, &t)) { const double roll = r.Range(-.05, .05); Leaflet(p, w.At(t, 1.48, .004).Roll(roll), r.Chance(.5) ? kSheetCalendar : kSheetRules, 0, {.86f, .83f, .74f}); } }
-      else if (x < .57) { if (w.Find(r, .32, .85, 1.55, &t)) Extinguisher(p, w.At(t, 1.15)); }
+      else if (x < .57) { if (w.Find(r, .32, .85, 1.55, &t)) Extinguisher(p, w.Hang(t, 1.15)); }
       else if (x < .66) { if (w.Find(r, .30, 0, 1.5, &t)) Broom(p, w.Foot(t, 0), {.52f, .42f, .28f}); }
       else if (x < .75) { if (w.Find(r, .32, 0, .34, &t)) Bucket(p, w.Foot(t, .02), {.44f, .46f, .44f}); }
       else if (x < .84) { if (w.Find(r, .12, 0, w.high - .02, &t)) { const double rad = r.Range(.018, .034); Riser(p, w.Foot(t, 0), w.high, rad, {.66f, .62f, .52f}); } }
-      else if (x < .92) { const double vw = r.Range(.3, .5); if (w.Find(r, vw + .06, w.high - .55, w.high - .2, &t)) Vent(p, w.At(t, w.high - .38), vw, .22, {.60f, .57f, .48f}); }
-      else if (w.Find(r, .42, 1.9, 2.4, &t)) WallClock(p, w.At(t, 2.14), .17, {.30f, .20f, .13f}, r);
+      else if (x < .92) { const double vw = r.Range(.3, .5); if (w.Find(r, vw + .06, w.high - .55, w.high - .2, &t)) Vent(p, w.Hang(t, w.high - .38), vw, .22, {.60f, .57f, .48f}); }
+      else if (w.Find(r, .42, 1.9, 2.4, &t)) WallClock(p, w.Hang(t, 2.14), .17, {.30f, .20f, .13f}, r);
       continue;
     }
     if (o.kind == hotel::Bath) {
-      if (x < .3) { if (w.Find(r, .56, 1.12, 1.9, &t)) BlindMirror(p, w.At(t, 1.52), .42, .56, {.62f, .60f, .52f}); }
-      else if (x < .5) { if (w.Find(r, .7, .75, 1.7, &t)) Hooks(p, w.At(t, 1.62), .5, {.60f, .58f, .50f}, .6, r); }
+      if (x < .3) { if (w.Find(r, .56, 1.12, 1.9, &t)) BlindMirror(p, w.Hang(t, 1.52), .42, .56, {.62f, .60f, .52f}); }
+      else if (x < .5) { if (w.Find(r, .7, .75, 1.7, &t)) Hooks(p, w.Hang(t, 1.62), .5, {.60f, .58f, .50f}, .6, r); }
       else if (x < .7) { if (w.Find(r, .12, 0, w.high - .02, &t)) Riser(p, w.Foot(t, 0), w.high, .022, {.66f, .60f, .46f}); }
-      else if (x < .85) { if (w.Find(r, .34, w.high - .5, w.high - .2, &t)) Vent(p, w.At(t, w.high - .36), .28, .2, {.60f, .57f, .48f}); }
-      else if (w.Find(r, .5, 1.3, 1.8, &t)) WallShelf(p, w.At(t, 1.45), .42, .14, {.62f, .60f, .52f}, .8, r);
+      else if (x < .85) { if (w.Find(r, .34, w.high - .5, w.high - .2, &t)) Vent(p, w.Hang(t, w.high - .36), .28, .2, {.60f, .57f, .48f}); }
+      else if (w.Find(r, .5, 1.3, 1.8, &t)) WallShelf(p, w.Hang(t, 1.45), .42, .14, {.62f, .60f, .52f}, .8, r);
       continue;
     }
     if (x < .34) { const bool tall = r.Chance(.5); const double fw = r.Range(.32, .62), fh = tall ? r.Range(.44, .66) : r.Range(.30, .46), y = std::max(1.62, f.band + .12 + fh / 2); if (paper && y + fh / 2 < std::min(f.rail, w.high) - .15 && w.Find(r, fw, y - fh / 2, y + fh / 2, &t)) Faded(p, L, s, t, y, fw, fh); }
-    else if (x < .44) { if (w.Find(r, .10, 1.16, 1.30, &t, .08)) Switch(p, w.At(t, 1.23), {.80f, .72f, .52f}); }
+    else if (x < .44) { if (w.Find(r, .10, 1.16, 1.30, &t, .08)) Switch(p, w.Hang(t, 1.23), {.80f, .72f, .52f}); }
     else if (x < .52) { if (w.Find(r, .12, .24, .38, &t)) Outlet(p, w.At(t, .31, f.dado ? .004 : 0), {.80f, .72f, .52f}); }
-    else if (room && x < .62) { const double gw = r.Range(.5, .8), gh = r.Range(.6, .95); if (w.Find(r, gw + .1, 1.62 - gh / 2 - .05, 1.62 + gh / 2 + .05, &t)) BlindMirror(p, w.At(t, 1.62), gw, gh, c.wood); }
-    else if (room && x < .72) { const double bw = r.Range(.5, .9); if (w.Find(r, bw + .1, .72, 1.76, &t)) Hooks(p, w.At(t, 1.68), bw, c.wood, .55, r); }
+    else if (room && x < .62) { const double gw = r.Range(.5, .8), gh = r.Range(.6, .95); if (w.Find(r, gw + .1, 1.62 - gh / 2 - .05, 1.62 + gh / 2 + .05, &t)) BlindMirror(p, w.Hang(t, 1.62), gw, gh, c.wood); }
+    else if (room && x < .72) { const double bw = r.Range(.5, .9); if (w.Find(r, bw + .1, .72, 1.76, &t)) Hooks(p, w.Hang(t, 1.68), bw, c.wood, .55, r); }
     else if (room && x < .82) { if (w.Find(r, .72, 0, .55, &t)) Suitcase(p, w.Foot(t, .01), r.Chance(.5) ? Tint{.30f, .18f, .11f} : Tint{.22f, .26f, .22f}, r); }
-    else if (room && x < .88) { const double bw = r.Range(.6, 1.0); if (w.Find(r, bw + .1, 1.42, 1.96, &t)) WallShelf(p, w.At(t, 1.58), bw, .20, c.wood, .75, r); }
+    else if (room && x < .88) { const double bw = r.Range(.6, 1.0); if (w.Find(r, bw + .1, 1.42, 1.96, &t)) WallShelf(p, w.Hang(t, 1.58), bw, .20, c.wood, .75, r); }
     else if (room && x < .93) { if (w.Find(r, .3, 0, .4, &t)) Boots(p, w.Foot(t, .02), {.16f, .10f, .07f}); }
-    else if (x < .97) { const bool one = r.Chance(room ? .5 : .16); if (w.Find(r, one ? .44 : .7, one ? 1.95 : 0, one ? 2.4 : .8, &t)) { if (one) WallClock(p, w.At(t, 2.16), .18, c.wood, r); else if (room) LeaningFrames(p, w.Foot(t, .01), c.wood, r); } }
+    else if (x < .97) { const bool one = r.Chance(room ? .5 : .16); if (w.Find(r, one ? .44 : .7, one ? 1.95 : 0, one ? 2.4 : .8, &t)) { if (one) WallClock(p, w.Hang(t, 2.16), .18, c.wood, r); else if (room) LeaningFrames(p, w.Foot(t, .01), c.wood, r); } }
     else if (room) { if (w.Find(r, .5, 0, .62, &t)) Umbrellas(p, w.Foot(t, .02), r); }
   }
 }

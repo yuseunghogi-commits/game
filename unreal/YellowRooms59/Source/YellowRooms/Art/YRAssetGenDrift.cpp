@@ -5,30 +5,33 @@ namespace yrart {
 using namespace parts;
 
 Image PileCarpet() {
-  // cut pile seen from above: tufts in rows, trodden this way and that. Pale and without a colour of its own
-  const int S = Px(1024);
+  // Cut pile seen from above, trodden this way and that: every tuft is a twisted end of yarn that lies the way its
+  // neighbours lie, more or less. Pale and without a colour of its own.
+  const int S = Px(1024), n = 196; // 4 mm from one to the next
+  constexpr double kPitch = 1000 * kPileRepeat / 196;
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
-    const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
-    const int n = 208; // tufts across: 3.8 mm each
-    const double wx = u + .0016 * (Fbm(u, v, 24, 3, 1101) - .5), wy = v + .0016 * (Fbm(u, v, 24, 3, 1102) - .5);
-    double best = 9, second = 9, tone = 0;
-    const int ci = static_cast<int>(std::floor(wx * n)), cj = static_cast<int>(std::floor(wy * n));
-    for (int j = cj - 1; j <= cj + 1; ++j)
-      for (int i = ci - 1; i <= ci + 1; ++i) {
-        const int ii = (i % n + n) % n, jj = (j % n + n) % n;
-        const double x = i + .5 + .5 * (j & 1) - .25 + .80 * (Hash2(ii, jj, 1103) - .5), y = j + .5 + .80 * (Hash2(ii, jj, 1104) - .5);
-        const double d = std::hypot(wx * n - x, wy * n - y);
-        if (d < best) { second = best; best = d; tone = Hash2(ii, jj, 1105); } else second = std::min(second, d);
-      }
-    const double edge = Smooth(.02, .36, second - best);           // dark between the tufts
-    const double trodden = Fbm(u, v, 4, 4, 1106), lie = Fbm(u, v, 9, 3, 1107); // pile that lies another way is another shade
-    // each tuft ends in a brush of cut threads
-    const double threads = std::sin(2 * kPi * (u * 330 + 3.1 * tone + 1.6 * Fbm(u, v, 48, 2, 1110))) * std::sin(2 * kPi * (v * 310 + 5.7 * tone + 1.6 * Fbm(u, v, 48, 2, 1111)));
-    double k = .66 * (.74 + .26 * edge) * (.84 + .32 * tone) * (1 + .13 * threads);
-    k *= 1 + .07 * (trodden - .5) + .035 * (Smooth(.36, .64, lie) - .5) + .62 * Grain(u, v, S, 1108);
-    if (Hash2(static_cast<int>(u * 512), static_cast<int>(v * 512), 1109) < .0016) k *= 1.22; // lint
+    const double u = (px + .5) / S, v = (py + .5) / S, x = u * n, y = v * n;
+    const int ci = static_cast<int>(std::floor(x)), cj = static_cast<int>(std::floor(y));
+    const double trodden = Fbm(u, v, 4, 4, 1106), sway = 2.6 * kPi * Fbm(u, v, 5, 3, 1101), cs = std::cos(sway), sn = std::sin(sway); // which way it lies
+    double high = 0, p = 0, q = 0, end = 0;
+    int ti = 0, tj = 0;
+    for (int j = cj - 2; j <= cj + 2; ++j) for (int i = ci - 2; i <= ci + 2; ++i) {
+      const int a = (i % n + n) % n, d = (j % n + n) % n;
+      const double dx = (x - i - Hash2(a, d, 1103)) * kPitch, dy = (y - j - Hash2(a, d, 1104)) * kPitch;
+      if (dx * dx + dy * dy > 36) continue;
+      const double turn = 2.2 * (Hash2(a, d, 1105) - .5), c = cs * std::cos(turn) - sn * std::sin(turn), s = sn * std::cos(turn) + cs * std::sin(turn);
+      const double along = dx * c + dy * s, off = dy * c - dx * s, half = 4.2 * (.75 + .5 * Hash2(a, d, 1112)), w = 2.05 * (.8 + .4 * Hash2(a, d, 1113)), e = along * along / (half * half) + off * off / (w * w);
+      if (e >= 1) continue;
+      const double up = .5 + .5 * along / half, h = (.55 + .45 * Hash2(a, d, 1114)) * (.45 + .55 * up) * std::sqrt(1 - e); // from its root to its tip
+      if (h > high) { high = h; p = along; q = off; end = up; ti = a; tj = d; }
+    }
+    const double lay = p / 2.3 + q / 2.9 + Hash2(ti, tj, 1115), ply = Smooth(0, .45, std::abs(std::sin(kPi * lay))), tone = Hash2(ti, tj, 1116);
+    const double fibre = TileNoise((p + q * .8) * 1.7 + 40, (q - p * .8) * 5 + 90, 4096, 3000u + static_cast<uint32_t>(ti * n + tj)) - .5, grain = Grain(u, v, S, 1108);
+    double k = .74 * (.50 + .60 * std::pow(high, .60)) * (.84 + .30 * tone) * (.86 + .14 * ply) * (1 + .26 * fibre + .34 * grain) * (1 + .06 * end);
+    k *= 1 + .07 * (trodden - .5) + .035 * std::sin(sway); // pile that lies another way is another shade
+    if (Hash2(static_cast<int>(u * 512), static_cast<int>(v * 512), 1109) < .0010) k *= 1.22; // lint
     r = 246 * k; g = 246 * k; b = 247 * k;
-    Lay(2.2 * edge + .7 * threads + .8 * (tone - .5) + 1.6 * (lie - .5), .96);
+    Lay(3.2 * high + .25 * ply * high + .25 * fibre + .20 * grain + 1.6 * (trodden - .5), .96);
   });
 }
 

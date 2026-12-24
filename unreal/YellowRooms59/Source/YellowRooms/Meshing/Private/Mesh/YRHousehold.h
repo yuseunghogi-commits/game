@@ -42,15 +42,23 @@ struct Household : Stock {
   /** Folded linen in a pile, seen from the front and the sides. */
   void Pile(Writer& c, double x0, double x1, double y0, double y1, double z0, double z1, int folds, Tint t) {
     const V3 fore = b.Dir(0, 0, -1), left = b.Dir(-1, 0, 0), right = b.Dir(1, 0, 0);
+    double under = -1; // how far back the one below it begins
     for (int j = 0; j < folds; ++j) {
       const double a = y0 + (y1 - y0) * j / folds, e = y0 + (y1 - y0) * (j + 1) / folds, in = r.Range(0, .012), at = r() * .4;
       Paint(c, t, .94 + .06 * r());
       const float k[4] = {.52f, .52f, 1, 1};
-      const double uv[8] = {x0 + at, a, x1 + at, a, x1 + at, e, x0 + at, e}, up[8] = {z0, a, z1, a, z1, e, z0, e};
-      Face(c, {b.At(x0, a, z0 + in), b.At(x1, a, z0 + in), b.At(x1, e, z0 + in + .006), b.At(x0, e, z0 + in + .006)}, fore, uv, k);
-      Face(c, {b.At(x0, a, z0 + in), b.At(x0, a, z1), b.At(x0, e, z1), b.At(x0, e, z0 + in + .006)}, left, up, k);
-      Face(c, {b.At(x1, a, z0 + in), b.At(x1, a, z1), b.At(x1, e, z1), b.At(x1, e, z0 + in + .006)}, right, up, k);
-      if (j == folds - 1) Face(c, {b.At(x0, e, z0 + in + .006), b.At(x1, e, z0 + in + .006), b.At(x1, e, z1), b.At(x0, e, z1)}, {0, 1, 0}, {x0, z0, x1, z0, x1, z1, x0, z1}, {1, 1, 1, 1});
+      const double h = e - a, bow = std::min(.014, h * .45), y[4] = {a, a + h * .22, a + h * .78, e}, z[4] = {bow, 0, 0, bow}, lean[4] = {-.75, -.18, .18, .75};
+      for (int q = 0; q < 3; ++q) { // round where it is folded
+        const double g0 = z0 + in + z[q], g1 = z0 + in + z[q + 1];
+        const float s0 = k[0] + (1 - k[0]) * static_cast<float>(q) / 3, s1 = k[0] + (1 - k[0]) * static_cast<float>(q + 1) / 3;
+        const V3 n0 = b.Dir(0, lean[q], -1), n1 = b.Dir(0, lean[q + 1], -1);
+        c.Push(b.At(x0, y[q], g0), n0, x0 + at, y[q], s0); c.Push(b.At(x1, y[q], g0), n0, x1 + at, y[q], s0); c.Push(b.At(x1, y[q + 1], g1), n1, x1 + at, y[q + 1], s1); c.Push(b.At(x0, y[q + 1], g1), n1, x0 + at, y[q + 1], s1);
+        c.Close(b.At(x0, y[q], g0), b.At(x1, y[q], g0), b.At(x1, y[q + 1], g1), fore);
+        for (int side = 0; side < 2; ++side) Face(c, {b.At(side ? x1 : x0, y[q], g0), b.At(side ? x1 : x0, y[q], z1), b.At(side ? x1 : x0, y[q + 1], z1), b.At(side ? x1 : x0, y[q + 1], g1)}, side ? right : left, {g0, y[q], z1, y[q], z1, y[q + 1], g1, y[q + 1]}, {s0, s0, s1, s1});
+      }
+      if (j && in + bow < under - 1e-4) Face(c, {b.At(x0, a, z0 + in + bow), b.At(x1, a, z0 + in + bow), b.At(x1, a, z0 + under), b.At(x0, a, z0 + under)}, {0, -1, 0}, {x0, z0, x1, z0, x1, z0 + .01, x0, z0 + .01}, {.4f, .4f, .4f, .4f});
+      under = in + bow;
+      Face(c, {b.At(x0, e, z0 + in + bow), b.At(x1, e, z0 + in + bow), b.At(x1, e, z1), b.At(x0, e, z1)}, {0, 1, 0}, {x0, z0, x1, z0, x1, z1, x0, z1}, {1, 1, 1, 1});
     }
   }
   void Nightstand() {

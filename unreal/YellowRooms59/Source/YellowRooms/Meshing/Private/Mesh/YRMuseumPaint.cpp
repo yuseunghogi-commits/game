@@ -184,11 +184,20 @@ Piece BuildFrame(int frame) {
     Bar(w, b, -u - out, y0 - in, z0, -u - in, y1 + in, z1, true, 4 | 8);
     Bar(w, b, u + in, y0 - in, z0, u + out, y1 + in, z1, true, 4 | 8);
   };
-  const auto Beads = [&](Writer& w, double at, double each, double r, double z) {
+  const auto Beads = [&](Writer& w, double at, double each, double r, double z) { // let into the rail up to their middle
+    constexpr int kRound = 9, kUp = 3;
+    const auto Bead = [&](double x, double y) {
+      for (int j = 0; j <= kUp; ++j) for (int i = 0; i <= kRound; ++i) {
+        const double t = 2 * kPi * i / kRound, e = kPi / 2 * j / kUp, c = j < kUp ? std::cos(e) : 0, s = std::sin(e);
+        const V3 n = b.Dir(c * std::cos(t), c * std::sin(t), s);
+        w.Push(Add(b.At(x, y, z), n, r), n, r * t, r * e);
+      }
+      w.Net(kRound + 1, kUp + 1);
+    };
     const double a = u + at, c0 = y0 - at, c1 = y1 + at;
     const int n = static_cast<int>(2 * a / each), m = static_cast<int>((c1 - c0) / each);
-    for (int k = 0; k < n; ++k) for (double y : {c0, c1}) Ball(w, b.At(-a + 2 * a * (k + .5) / n, y, z), r, 5, 3);
-    for (int k = 0; k < m; ++k) for (double x : {-a, a}) Ball(w, b.At(x, c0 + (c1 - c0) * (k + .5) / m, z), r, 5, 3);
+    for (int k = 0; k < n; ++k) for (double y : {c0, c1}) Bead(-a + 2 * a * (k + .5) / n, y);
+    for (int k = 0; k < m; ++k) for (double x : {-a, a}) Bead(x, c0 + (c1 - c0) * (k + .5) / m);
   };
   // behind: a wedge frame with raw canvas on it, and a wire
   Writer t = Of(Surface::Timber, {.70f, .57f, .38f}), c = Of(Surface::Cloth, {.62f, .55f, .42f}), wire = Of(Surface::Metal, {.5f, .5f, .5f});

@@ -11,8 +11,9 @@ double MudHigh(double u, double v) {
   const double ripple = .5 + .5 * std::sin(2 * kPi * (26 * wv + .55 * std::sin(2 * kPi * (2 * wu + .2)) + .8 * (Fbm(u, v, 4, 2, 9103) - .5)));
   const double strong = Smooth(.40, .62, Fbm(u, v, 4, 3, 9104)); // not everywhere
   double h = .42 + .20 * strong * (std::pow(ripple, 1.4) - .4) + .30 * (Fbm(u, v, 9, 5, 9105) - .5) + .10 * (Fbm(u, v, 64, 3, 9106) - .5);
-  h += .16 * Specks(u, v, 34, .20, .42, 9107) * (.6 + .8 * Fbm(u, v, 160, 2, 9108)); // casts
-  h -= .30 * Specks(u, v, 46, .16, .17, 9109);                                          // holes
+  const Bit cast = Pores(u, v, 34, .26, .42, 9107), hole = Pores(u, v, 46, .30, .16, 9109);
+  h += .17 * std::sqrt(cast.dome) * (.35 + 1.3 * Fbm(u, v, 170, 2, 9108)); // casts: a heap of threads of mud
+  h -= .30 * std::sqrt(hole.dome);                                                                                  // holes
   return h;
 }
 } // namespace
@@ -24,11 +25,13 @@ Image Mud() {
     double k = .66 + .34 * (h - .42) + .16 * (tone - .5) + .20 * (fine - .5) + .22 * grain;
     Rgb c = Mix({184, 176, 160}, {166, 160, 148}, tone);
     c = Mix(c, {150, 152, 132}, .35 * Smooth(.55, .75, Fbm(u, v, 12, 3, 9114)));
-    const double shell = Specks(u, v, 58, .035, .20, 9115);
-    c = Mix(c, {226, 222, 208}, .55 * shell);
-    k += .10 * shell - .22 * Specks(u, v, 46, .16, .15, 9109);
+    // broken shells, and the grit that came with them
+    const Bit shell = Strewn(u, v, 64, .060, .20, 9115, false, .7), grit = Stones(u, v, 300, .30, .42, 9116);
+    const double rib = .5 + .5 * std::sin(26 * shell.dome + 9 * shell.tone);
+    c = Mix(c, shell.kind < .6 ? Rgb{228, 224, 210} : Rgb{206, 186, 170}, .70 * shell.in);
+    k += shell.in * (.10 + .06 * rib) + grit.in * .30 * (grit.tone - .55) - .24 * Pores(u, v, 46, .30, .16, 9109).in;
     r = c.r * k * 1.28; g = c.g * k * 1.28; b = c.b * k * 1.28;
-    Lay(15 * h + .5 * grain + 1.5 * shell, .74 + .30 * (h - .42) - .25 * shell);
+    Lay(15 * h + .4 * grain + 1.5 * std::sqrt(shell.dome) + .15 * rib * shell.in + .6 * grit.dome, .74 + .30 * (h - .42) - .25 * shell.in);
   });
 }
 

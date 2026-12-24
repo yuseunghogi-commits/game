@@ -1,6 +1,7 @@
 #include "YRDressing.h"
 
 #include "YRHousehold.h"
+#include "YRCloth.h"
 
 namespace yr {
 namespace mesh {
@@ -42,6 +43,11 @@ void WallSpace::TakeThings(const std::vector<int>& props) {
     busy_.push_back({t0, t1, 0, o.h + .06});
   }
 }
+double WallSpace::Before(double y0, double y1) const {
+  double out = 0;
+  for (const Moulding& o : rails_) if (y0 < o.y1 && y1 > o.y0) out = std::max(out, o.deep + .002);
+  return out;
+}
 bool WallSpace::Find(Rng& r, double w, double y0, double y1, double* t, double end) {
   if (y1 > high - .02 || y1 > s.y1 || s.y0 > 0 || l < w + 2 * end) return false;
   for (int k = 0; k < 7; ++k) {
@@ -50,6 +56,7 @@ bool WallSpace::Find(Rng& r, double w, double y0, double y1, double* t, double e
     for (const Busy& b : busy_) free = free && (c + w / 2 + .06 < b.t0 || c - w / 2 - .06 > b.t1 || y1 + .04 < b.y0 || y0 - .04 > b.y1);
     if (!free) continue;
     busy_.push_back({c - w / 2, c + w / 2, y0, y1});
+    out_ = Before(y0, y1);
     *t = c;
     return true;
   }
@@ -88,6 +95,7 @@ void Gaps(Piece& p, WallSpace& w, Rng& r, const Wear& o) {
     const int cell = o.gap[r.Int(2)];
     const double size = SheetMetres(cell) * r.Range(.75, 1.2), y = r.Range(o.from, o.to), dim = r.Range(.8, 1);
     double t = 0;
+    if (w.Above(y - size * .5, y + size * .5) > y - size * .5) continue;
     if (w.Find(r, size * .8, y - size * .5, y + size * .5, &t, .2)) Leaflet(p, w.At(t, y, .003), cell, size, o.bare, dim);
   }
 }
@@ -196,24 +204,19 @@ void Hooks(Piece& p, const Base& b, double w, Tint wood, double worn, Rng& r) {
     Tube(g, b.At(x, .015, .022), b.At(x, .035, .085), .006, .006, 6);
     Tube(g, b.At(x, -.020, .022), b.At(x, -.030, .060), .006, .005, 6);
     Tube(g, b.At(x, -.030, .058), b.At(x, -.005, .075), .005, .007, 6);
+    Ball(g, b.At(x, .035, .085), .0085, 6, 4);
+    Ball(g, b.At(x, -.030, .059), .0056, 6, 4);
+    Ball(g, b.At(x, -.005, .075), .0085, 6, 4);
     const double luck = r();
     const Tint t = stuff[r.Int(5)];
     const double sway = r.Range(-.03, .03), long_ = r.Range(.75, 1.05);
     if (luck > worn) continue;
     Writer c = Of(p, Surface::Cloth, t);
-    if (luck < worn * .62) { // a coat, by its loop: narrow at the collar, and heavy
-      const Base q = b.On(x, -.02, .055).Roll(sway);
-      const double o[5][3] = {{.050, 0, .045}, {.155, -.10, .070}, {.165, -.45, .075}, {.175, -long_ * .8, .080}, {.185, -long_, .075}};
-      for (int j = 0; j < 4; ++j) for (int f_ = 0; f_ < 4; ++f_) { // front, left, right, and folds in the front
-        const double u0 = f_ == 0 ? -1 : f_ == 1 ? -.05 : f_ == 2 ? -1 : 1, u1 = f_ == 0 ? -.05 : f_ == 1 ? 1 : u0;
-        const auto At = [&](double u, int i, bool front) { return q.At(u * o[i][0], o[i][1], (front ? o[i][2] * (1 - .25 * u * u) : -.028)); };
-        const V3 c4[4] = {At(u0, j + 1, true), At(u1, j + 1, f_ < 2), At(u1, j, f_ < 2), At(u0, j, true)};
-        const V3 m = f_ == 2 ? q.Dir(-1, 0, 0) : f_ == 3 ? q.Dir(1, 0, 0) : Norm(q.Dir(f_ == 0 ? -.35 : .35, .05, 1));
-        const float k0 = f_ == 1 ? 1.f : .86f;
-        Face(c, c4, m, {u0 * .2, -o[j + 1][1], u1 * .2 + .1 * (f_ > 1), -o[j + 1][1], u1 * .2 + .1 * (f_ > 1), -o[j][1], u0 * .2, -o[j][1]}, {k0, k0, k0, k0});
-      }
-      for (double e_ : {-1.0, 1.0}) Tube(c, q.At(e_ * .150, -.13, .02), q.At(e_ * .190, -.13 - long_ * .55, .035), .050, .042, 7);
-      Bar(c, q, -.055, -.035, -.025, .055, .012, .040, false, 4);
+    if (luck < worn * .62) { // a coat, by its loop
+      Rng own(static_cast<uint32_t>(sway * 1e6 + long_ * 1e7));
+      const Worn what = own.Chance(.6) ? Worn::Coat : Worn::Jacket;
+      const double l = own.Chance(.6) ? long_ : .74, size = own.Range(.92, 1.04);
+      Hangs(p, b.On(x, -.03, .055).Roll(sway * .6), what, l, size, -.053, t, own);
     } else if (luck < worn * .8) { // a hat
       Lathe(c, b.On(x, .025, .095).Tip(1.15), {{.15, 0}, {.155, .008}, {.095, .012}, {.088, .085}, {.060, .105}, {0, .108}}, 12);
     } else { // a bag
@@ -328,15 +331,14 @@ void Curtains(Piece& p, const Base& b, double w, double h, Tint cloth, Tint rod,
     const double x0 = side ? w * open / 2 : -w / 2, x1 = side ? w / 2 : -w * open / 2;
     const int folds = std::max(2, static_cast<int>((x1 - x0) / .13)), n = folds * 4;
     const auto At = [&](int i) { const double t = static_cast<double>(i) / n; return P2{x0 + (x1 - x0) * t, .085 + .030 * std::sin(2 * kPi * folds * t + side) + .008 * std::sin(9 * t)}; };
-    for (int i = 0; i < n; ++i) {
-      const P2 u = At(i), v = At(i + 1);
-      const auto Out = [&](int k) { const P2 d = plan::Unit(At(std::min(n, k + 1)) - At(std::max(0, k - 1))); return b.Dir(-d.z, 0, d.x); };
-      const V3 n0 = Out(i), n1 = Out(i + 1), at[4] = {b.At(u.x, .015, u.z * 1.12), b.At(v.x, .015, v.z * 1.12), b.At(v.x, h, v.z), b.At(u.x, h, u.z)};
-      const float k0 = static_cast<float>(.62 + .38 * std::clamp((u.z - .055) / .06, 0.0, 1.0)), k1 = static_cast<float>(.62 + .38 * std::clamp((v.z - .055) / .06, 0.0, 1.0)), k[4] = {k0, k1, k1, k0};
-      const V3 ns[4] = {n0, n1, n1, n0};
-      const double uv[8] = {i * .045, 0, (i + 1) * .045, 0, (i + 1) * .045, -h, i * .045, -h};
-      for (int q = 0; q < 4; ++q) c.Push(at[q], ns[q], uv[q * 2], uv[q * 2 + 1], k[q]);
-      c.Close(at[0], at[1], at[2], Norm(Add(n0, n1)));
+    const auto Out = [&](int k) { const P2 d = plan::Unit(At(std::min(n, k + 1)) - At(std::max(0, k - 1))); return b.Dir(-d.z, 0, d.x); };
+    for (double face : {1.0, -1.0}) { // the other side shows from beside it, or through the window behind it
+      for (int row = 0; row < 2; ++row) for (int i = 0; i <= n; ++i) {
+        const P2 q = At(i);
+        const V3 o = Out(i);
+        c.Push(b.At(q.x, row ? h : .015, row ? q.z : q.z * 1.12), {o.x * face, o.y * face, o.z * face}, i * .045, row ? -h : 0, static_cast<float>((face > 0 ? .62 + .38 * std::clamp((q.z - .055) / .06, 0.0, 1.0) : .72 - .20 * std::clamp((q.z - .055) / .06, 0.0, 1.0))));
+      }
+      c.Net(static_cast<size_t>(n) + 1, 2);
     }
   }
 }
@@ -368,7 +370,7 @@ void Riser(Piece& p, const Base& b, double high, double radius, Tint t) {
   Writer g = Of(p, Surface::Gloss, t);
   Tube(g, b.At(0, 0, radius + .02), b.At(0, high, radius + .02), radius, radius, 9);
   for (double y : {.0, high - .012}) Lathe(g, b.On(0, y, radius + .02), {{radius * 1.9, 0}, {radius * 1.9, .006}, {radius * 1.05, .012}}, 12);
-  for (double y = .8; y < high - .3; y += 1.1) { Lathe(g, b.On(0, y, radius + .02), {{radius * 1.3, 0}, {radius * 1.3, .025}}, 10); Tube(g, b.At(0, y + .012, 0), b.At(0, y + .012, radius), .007, .007, 5); }
+  for (double y = .8; y < high - .3; y += 1.1) { Lathe(g, b.On(0, y, radius + .02), {{radius * .98, 0}, {radius * 1.3, 0}, {radius * 1.3, .025}, {radius * .98, .025}}, 10); Tube(g, b.At(0, y + .012, 0), b.At(0, y + .012, radius), .007, .007, 5); }
 }
 
 // ------------------------------------------------------------------ at the foot of a wall
@@ -383,6 +385,7 @@ void Suitcase(Piece& p, const Base& b, Tint hide, Rng& r) {
   for (double x : {-w * .28, w * .28}) Bar(e, q, x - .018, .004, -d / 2 - .004, x + .018, h + .004, d / 2 + .004, true, 4);
   for (double s : {-1.0, 1.0}) Tube(e, q.At(s * .07, h, 0), q.At(s * .055, h + .035, 0), .009, .009, 6);
   Tube(e, q.At(-.06, h + .035, 0), q.At(.06, h + .035, 0), .011, .011, 6);
+  for (double s : {-1.0, 1.0}) Ball(e, q.At(s * .06, h + .035, 0), .0115, 6, 4);
   for (double x : {-w * .16, w * .16}) Bar(g, q, x - .015, h * .82, d / 2, x + .015, h * .92, d / 2 + .008, true, 16);
   if (r.Chance(.6)) Leaflet(p, q.On(w * .06, h * .36, d / 2 + .0065).Roll(.2), kSheetPostcard, .13);
 }
@@ -475,6 +478,7 @@ void Umbrellas(Piece& p, const Base& b, Rng& r) {
     Writer c = Of(p, Surface::Cloth, t);
     const V3 lo = q.At(-.05 * std::cos(a), .06, -.05 * std::sin(a)), mid = q.At(lean * std::cos(a), .62, lean * std::sin(a)), hi = q.At(1.3 * lean * std::cos(a), .84, 1.3 * lean * std::sin(a));
     Tube(c, lo, mid, .010, .030, 7);
+    Disc(c, mid, Norm(Sub(mid, lo)), .030, 7);
     Tube(w, mid, hi, .009, .011, 6);
     Ball(w, hi, .020, 7, 4);
   }

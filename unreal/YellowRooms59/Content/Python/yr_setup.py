@@ -311,6 +311,14 @@ def build_lens_master(lens_tex):
     return mat
 
 
+def no_traced_shadow(mat):
+    """What is laid over a wall, or is clear, must not hold back the light of a traced lamp from what lies behind it."""
+    try:
+        mat.set_editor_property("cast_ray_traced_shadows", False)
+    except Exception as e:
+        log("%s may throw traced shadows (%s)" % (mat.get_name(), e))
+
+
 def see_through_for_shadows(mat, x, y):
     """The surface throws no shadow: neither in shadow maps nor where shadows are traced."""
     try:
@@ -757,6 +765,7 @@ def build_stain_master(stains):
         mat.set_editor_property("translucency_pass", unreal.MaterialTranslucencyPass.MTP_BEFORE_DOF)
     except Exception as e:  # only where it is drawn: no depth of field is used here
         log("stains keep the engine's default translucency pass (%s)" % e)
+    no_traced_shadow(mat)
     tex = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -700, -100, parameter_name="StainTex", texture=stains)
     vcol = expr(mat, unreal.MaterialExpressionVertexColor, -700, 200)
     out = expr(mat, unreal.MaterialExpressionLinearInterpolate, -300, 0, const_a=1.0)
@@ -1073,6 +1082,7 @@ def build_own_glass_master(macro):
             mat.set_editor_property(name, value())
         except Exception as e:
             log("glass keeps the engine's default for %s (%s)" % (name, e))
+    no_traced_shadow(mat)
     mac = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1000, 200, parameter_name="MacroTex", texture=macro, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
     link(macro_uv(mat, -1250, 200, 3.0), "", mac, "UVs")
     light = custom(mat, -1000, 0, "return float3(A.x, A.y, B.x) * Here * Every;", (

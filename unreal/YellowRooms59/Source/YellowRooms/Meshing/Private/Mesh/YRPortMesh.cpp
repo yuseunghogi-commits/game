@@ -4,6 +4,7 @@
 #include "Mesh/YRMetroMesh.h"
 #include "YRDressing.h"
 #include "YRPlantRoom.h"
+#include "YRShelved.h"
 #include "YRStationThing.h"
 
 #include <algorithm>
@@ -279,23 +280,12 @@ struct Maker {
       if (shop) {
         const double x0 = -u + .04, x1 = u - .04, high = (o.h - .3) / rows - .10;
         if (r.Chance(.16)) continue;
-        Writer g = Of(r.Chance(.35) ? Surface::Books : Surface::Goods, {.86f, .84f, .78f});
-        const bool book = g.repeat == RepeatMetres(Surface::Books);
-        for (double z : {-1.0, 1.0}) { // rows of whatever it is, from both sides
-          const Base q = z < 0 ? Fore(0, y, v - .06) : b.On(0, y, v - .06);
-          const double t = book ? r.Range(0, 3) : r.Int(kGoodsRows) * .3, h = std::min(high, .29), a = r.Range(0, 4);
-          const V3 c[4] = {q.At(x0, 0, 0), q.At(x1, 0, 0), q.At(x1, h, 0), q.At(x0, h, 0)};
-          const double foot = book ? .3 : t + .3;
-          const double e = book ? 0 : foot;
-          Face(g, c, q.z, {a, e + (book ? .3 : 0), a + x1 - x0, e + (book ? .3 : 0), a + x1 - x0, e + (book ? .3 : 0) - h, a, e + (book ? .3 : 0) - h}, {1, 1, 1, 1});
-        }
-        static const Tint sorts[] = {{.50f, .42f, .32f}, {.42f, .10f, .08f}, {.10f, .20f, .32f}, {.58f, .55f, .46f}, {.14f, .26f, .14f}, {.50f, .36f, .10f}, {.62f, .60f, .56f}};
-        for (double x = x0; x < x1 - .01;) { // what is behind the fronts: seen from above, and from the ends
-          double to = x + r.Range(.12, .34);
-          if (to > x1 - .08) to = x1;
-          Writer d = Of(Surface::Gloss, sorts[r.Int(7)]);
-          Bar(d, b, x, y, -v + .07, to, y + std::min(high, .28) * r.Range(.93, 1), v - .07, false, 4 | 16 | 32);
-          x = to;
+        const bool book = r.Chance(.35);
+        const int what = r.Int(kGoodsRows);
+        for (double z : {-1.0, 1.0}) { // from both sides
+          const Base q = z < 0 ? Fore(0, y, v - .02) : b.On(0, y, v - .02);
+          if (book) BookRow(p, q, x0, x1, high, v - .03, .85, r, {.94f, .92f, .88f});
+          else GoodsRow(p, q, x0, x1, high, v - .03, what, .9, r, {.94f, .92f, .88f});
         }
       } else for (double x = -u + .1; x < u - .4;) {
         if (r.Chance(.45)) { x += r.Range(.3, .7); continue; }

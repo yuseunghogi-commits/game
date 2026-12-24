@@ -28,8 +28,8 @@ namespace YRUpload
 		for (int32 K = 0; K < Out.Num(); ++K) Out[K] = FLinearColor(B.col[K * 4], B.col[K * 4 + 1], B.col[K * 4 + 2], B.col[K * 4 + 3]);
 	}
 
-	/** A core-frame buffer as Unreal section arrays (centimetres, Unreal axes, winding reversed). bOwnLight: its light comes with it (yr::mesh::OwnLight). */
-	inline void ToSection(const yr::mesh::Buffer& In, FSection& Out, bool bOwnLight = false)
+	/** A core-frame buffer as Unreal section arrays (centimetres, Unreal axes, winding reversed). bOwnLight: its light comes with it (yr::mesh::OwnLight). Touches nothing of the engine: may run on any thread. */
+	inline void ToSection(const yr::mesh::Buffer& In, FSection& Out, bool bOwnLight = false, bool bFlip = UYRSettings::Get().bFlipWinding)
 	{
 		yr::mesh::Buffer B = yr::mesh::EngineFrame(In);
 		yr::mesh::NearUv(B);
@@ -66,7 +66,7 @@ namespace YRUpload
 		Colours(B, Out.C);
 		Out.I.SetNumUninitialized(static_cast<int32>(B.idx.size()));
 		for (int32 K = 0; K < Out.I.Num(); ++K) Out.I[K] = static_cast<int32>(B.idx[static_cast<size_t>(K)]);
-		if (UYRSettings::Get().bFlipWinding)
+		if (bFlip)
 			for (int32 K = 0; K + 2 < Out.I.Num(); K += 3) Swap(Out.I[K + 1], Out.I[K + 2]);
 	}
 
@@ -76,14 +76,17 @@ namespace YRUpload
 		Mesh->SetMaterial(S, Material);
 	}
 
-	/** One section per surface; a stain without its material is left out (it has no opaque stand-in). */
+	/** A stain without its material is left out: it has no opaque stand-in. */
+	inline bool CanShow(int32 S, const UMaterialInterface* Material) { return Material || static_cast<yr::mesh::Surface>(S) != yr::mesh::Surface::Stain; }
+
+	/** One section per surface. */
 	inline void ShowPiece(UProceduralMeshComponent* Mesh, const yr::mesh::Piece& Piece, const UYRMaterialLibrary* Library)
 	{
 		for (int32 S = 0; S < yr::mesh::kSurfaces; ++S)
 		{
 			const yr::mesh::Buffer& B = Piece.surf[static_cast<size_t>(S)];
 			UMaterialInterface* Material = Library ? Library->Get(static_cast<yr::mesh::Surface>(S)) : nullptr;
-			if (B.Empty() || (!Material && static_cast<yr::mesh::Surface>(S) == yr::mesh::Surface::Stain)) { Mesh->ClearMeshSection(S); continue; }
+			if (B.Empty() || !CanShow(S, Material)) { Mesh->ClearMeshSection(S); continue; }
 			FSection Sec;
 			ToSection(B, Sec, Library && Library->IsOwnLight());
 			ShowSection(Mesh, S, Sec, Material);

@@ -157,8 +157,9 @@ void UYRWorldSubsystem::DressLevel()
 	if (PostProcess)
 	{
 		FPostProcessSettings& S = PostProcess->Settings;
-		S.WhiteTemp = Place ? Place->GetStyle().WhiteTemp : bHall ? 6500.f : 5400.f;
-		S.AutoExposureMinBrightness = S.AutoExposureMaxBrightness = Place && Place->GetStyle().ExposureEV100 > 0.f ? Place->GetStyle().ExposureEV100 : Cfg.ExposureEV100;
+		S.WhiteTemp = Place ? Place->GetStyle().WhiteTemp : bHall ? 6500.f : YRRealLight::Runs() ? 4900.f : 5400.f; // yellow walls throw back yellow light: a camera is set to its room
+		const float Stops = Place && YRRealLight::Runs() ? Place->GetStyle().RealStops : 0.f;
+		S.AutoExposureMinBrightness = S.AutoExposureMaxBrightness = (Place && Place->GetStyle().ExposureEV100 > 0.f ? Place->GetStyle().ExposureEV100 : Cfg.ExposureEV100) + Stops;
 	}
 
 	for (UAudioComponent* Old : {Hum.Get(), RoomTone.Get()}) if (Old) Old->Stop();

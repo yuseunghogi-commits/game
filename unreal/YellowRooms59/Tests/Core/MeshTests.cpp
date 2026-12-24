@@ -5,6 +5,7 @@
 #include "Core/YRDirector.h"
 #include "Core/YRGeom.h"
 #include "Mesh/YRRegionMesh.h"
+#include "../../Source/YellowRooms/Meshing/Private/Mesh/YRMeshParts.h"
 #include "DoubledChecks.h"
 #include "UvChecks.h"
 
@@ -386,6 +387,7 @@ TEST(ceiling_grid_continuous_across_seams) {
         for (size_t v = 0; v < t.Verts(); ++v) {
           const double x = t.pos[v * 3];
           if (std::abs(t.nrm[v * 3]) < 0.5) continue; // side faces of constant-x strips only
+          if (std::abs(t.pos[v * 3 + 1] - (kCeil - 0.008)) > 2e-4) continue; // at the tee's own height: the angle along the walls hangs lower
           if (x > lo && x < hi) {
             const double c = std::round(x / kTile) * kTile;
             bool seen = false;
@@ -410,6 +412,87 @@ TEST(ceiling_grid_continuous_across_seams) {
 }
 
 // ------------------------------------------------------------------ motion
+/** What the ceiling carries besides its lamps: every thing has a panel to itself, clear of lamps and walls, and stays where it is when the region is drawn again. */
+TEST(ceiling_things_have_room) {
+  using parts::CeilingThing;
+  const World& w = Base();
+  int n[4] = {0, 0, 0, 0}, off = 0, lamp = 0, wall = 0, twice = 0, other = 0;
+  for (int r = 0; r < kRN * kRN; ++r) {
+    const RegionState& reg = w.Region(r);
+    std::vector<Rect> lamps;
+    for (const Fixture& f : reg.content.fixtures) {
+      const double hx = f.alongX ? kTile : kTile / 2, hz = f.alongX ? kTile / 2 : kTile;
+      lamps.push_back({f.x - hx, f.z - hz, f.x + hx, f.z + hz});
+    }
+    std::vector<Solid> solids;
+    ContentSolids(reg.content, 0, solids);
+    const std::vector<CeilingThing> things = parts::CeilingThings(reg.rect, lamps, reg.content), again = parts::CeilingThings(reg.rect, lamps, reg.content);
+    other += things.size() != again.size();
+    for (size_t k = 0; k < things.size(); ++k) {
+      const CeilingThing& t = things[k];
+      ++n[t.kind];
+      if (k < again.size()) other += again[k].kind != t.kind || again[k].at.x0 != t.at.x0 || again[k].at.z0 != t.at.z0;
+      off += std::abs(t.at.x0 / kTile - std::round(t.at.x0 / kTile)) > 1e-6 || std::abs(t.at.z0 / kTile - std::round(t.at.z0 / kTile)) > 1e-6 || std::abs(t.at.W() - kTile) > 1e-6 || std::abs(t.at.D() - kTile) > 1e-6;
+      for (const Rect& l : lamps) lamp += Overlaps(Grow(t.at, -.02), l);
+      for (const Solid& s : solids) wall += Overlaps(t.at, RectOf(s));
+      for (size_t j = 0; j < k; ++j) twice += Overlaps(Grow(t.at, -.02), things[j].at);
+    }
+  }
+  std::printf("    %d outlets, %d intakes, %d sprinklers, %d detectors\n", n[0], n[1], n[2], n[3]);
+  CHECK(n[0] > 100 && n[1] > 40 && n[2] > 400 && n[3] > 40, "too few of them");
+  CHECK(off == 0 && lamp == 0 && wall == 0 && twice == 0 && other == 0, "%d off the grid, %d in a lamp, %d in a wall, %d in each other, %d not the same again", off, lamp, wall, twice, other);
+}
+
+/** Sockets sit on a wall, 30 cm up, with nothing standing before them. */
+TEST(sockets_on_bare_walls) {
+  const World& w = Base();
+  size_t faces = 0;
+  int high = 0, loose = 0, covered = 0;
+  for (int r = 0; r < kRN * kRN; ++r) {
+    const RegionState& reg = w.Region(r);
+    Piece p;
+    parts::Sockets(p, reg.rect, reg.content, -1, 0);
+    std::vector<Solid> solids;
+    ContentSolids(reg.content, 0, solids);
+    const auto Within = [&](double x, double z, double by) { for (const Solid& s : solids) { const Rect q = Grow(RectOf(s), -by); if (x > q.x0 && x < q.x1 && z > q.z0 && z < q.z1) return true; } return false; };
+    for (const Buffer& b : p.surf)
+      for (size_t t = 0; t + 2 < b.idx.size(); t += 3) {
+        const float *A = &b.pos[b.idx[t] * 3], *B = &b.pos[b.idx[t + 1] * 3], *C = &b.pos[b.idx[t + 2] * 3], *N = &b.nrm[b.idx[t] * 3];
+        const double x = (A[0] + B[0] + C[0]) / 3, y = (A[1] + B[1] + C[1]) / 3, z = (A[2] + B[2] + C[2]) / 3;
+        ++faces;
+        high += y < .23 || y > .37;
+        loose += Within(x, z, .004) || !Within(x, z, -.05); // sunk into a wall, or away from every one
+        if (std::max(std::abs(N[0]), std::abs(N[2])) > .999 && Within(x - N[0] * .02, z - N[2] * .02, 0)) covered += Within(x + N[0] * .05, z + N[2] * .05, 0); // the plate's front
+      }
+  }
+  std::printf("    %zu triangles of sockets\n", faces);
+  CHECK(faces > 5000, "too few sockets");
+  CHECK(high == 0 && loose == 0 && covered == 0, "%d not at their height, %d not on a wall, %d with something before them", high, loose, covered);
+}
+
+/** A hole's broken edge stays under the carpet and inside the hole, and closes: no gap shows between the carpet and the dark. */
+TEST(holes_are_cut_out_of_a_floor) {
+  const World& w = Base();
+  int holes = 0, above = 0, out = 0;
+  for (int r = 0; r < kRN * kRN; ++r)
+    for (const Hole& h : w.Region(r).content.holes) {
+      ++holes;
+      const Rect at = h.r;
+      Piece p;
+      parts::HoleSection(p, at);
+      const Rect wide = Grow(at, .81);
+      for (const Buffer& b : p.surf)
+        for (size_t k = 0; k < b.Verts(); ++k) {
+          const double x = b.pos[k * 3], y = b.pos[k * 3 + 1], z = b.pos[k * 3 + 2];
+          above += y > 1e-6;
+          out += x < wide.x0 || x > wide.x1 || z < wide.z0 || z > wide.z1 || (y > -.007 && (x < at.x0 - .002 || x > at.x1 + .002 || z < at.z0 - .002 || z > at.z1 + .002));
+        }
+      CHECK(!Surf(p, Surface::Carpet).Empty() && !Surf(p, Surface::ConcreteWall).Empty() && !Surf(p, Surface::HoleDark).Empty(), "the pile, the slab and the dark");
+    }
+  std::printf("    %d holes\n", holes);
+  CHECK(holes > 0 && above == 0 && out == 0, "%d above the floor, %d outside", above, out);
+}
+
 TEST(moving_wall_is_separate) {
   World w = Base();
   int region = -1;

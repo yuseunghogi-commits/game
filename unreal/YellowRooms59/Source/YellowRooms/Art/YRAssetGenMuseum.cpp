@@ -19,15 +19,10 @@ Image Damask() {
   // of a window. What shines and what does not is all there is of it, so that it takes the colour it is given
   const int S = Px(1024);
   constexpr double w = kDamaskRepeat / 2, h = kDamaskRepeat / 2;
-  return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
-    const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
-    // as a loom draws: in steps
-    const double st = 420, x0 = (std::floor(u * st) + .5) / st * kDamaskRepeat, y0 = (std::floor(v * st) + .5) / st * kDamaskRepeat;
-    const int col = static_cast<int>(x0 / w);
-    double x = x0 - col * w - w / 2, y = y0 + (col & 1 ? h / 2 : 0);
-    y -= std::floor(y / h) * h; // 0..h, x from -w/2 to w/2
+  // one figure, x from its middle, y 0..h: how much of it shines, or -1 where the ground is
+  const auto Woven = [](double x, double y) {
     const double m = std::abs(x);
-    double on = 0;
+    double on = -1;
     // the frame of stems: an ogive that closes above and below
     const double ogive = w / 2 * (.5 - .5 * std::cos(2 * kPi * y / h)), off = std::abs(m - ogive) / std::sqrt(1 + std::pow(w / 2 * kPi / h * std::sin(2 * kPi * y / h), 2));
     if (off < .011) on = off > .0045 && off < .0065 ? 0 : 1;
@@ -48,6 +43,16 @@ Image Damask() {
     // a bud where the ogives meet
     const double by = std::min(y, h - y), bud = std::hypot(x * 1.5, by);
     if (bud < .036) on = bud > .020 && bud < .026 ? 0 : 1;
+    return on;
+  };
+  return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
+    const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S, x0 = (px + .5) / S * kDamaskRepeat, y0 = (py + .5) / S * kDamaskRepeat;
+    // the figures stand in rows, every other one half a height lower; stems and leaves reach over into the next row
+    const int row = static_cast<int>(x0 / w);
+    const double x = x0 - row * w - w / 2;
+    const auto At = [&](int q) { const double y = y0 + (q & 1 ? h / 2 : 0); return Woven(x0 - q * w - w / 2, y - std::floor(y / h) * h); };
+    double on = At(row);
+    if (on < 0) on = std::max(0.0, At(x < 0 ? row - 1 : row + 1));
     // threads: the ground is ribbed across, the pattern along
     const double thread = .5 + .5 * std::sin(2 * kPi * (on > .5 ? u : v) * 210);
     double k = .745 + .165 * on + .050 * (thread - .5);

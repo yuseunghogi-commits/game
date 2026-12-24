@@ -26,9 +26,10 @@ struct Built {
   template <class Fn> void Make(const Plan& m, Fn build) {
     map = &m;
     for (size_t k = 0; k < m.chunks.size(); ++k) {
-      const auto t0 = std::chrono::steady_clock::now();
+      const std::clock_t t0 = std::clock(); // time worked, not time gone by: other programs must not count
       chunks.push_back(build(static_cast<int>(k)));
-      ms.push_back(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+      ms.push_back(1000.0 * static_cast<double>(std::clock() - t0) / CLOCKS_PER_SEC);
+      for (Buffer& b : chunks.back().main.surf) { b.pos.shrink_to_fit(); b.nrm.shrink_to_fit(); b.uv0.shrink_to_fit(); b.uv1.shrink_to_fit(); b.col.shrink_to_fit(); b.idx.shrink_to_fit(); } // a level fills gigabytes
     }
   }
 };
@@ -53,15 +54,15 @@ inline bool Consistent(const Buffer& b) {
   for (float f : b.col) if (!(f >= 0.f && f <= 1.f)) return false; // colours travel as 8 bits
   return true;
 }
-/** Triangles whose front does not face the way their normals say (slivers too small to see left out). */
-inline int Backwards(const Buffer& b) {
+/** Triangles whose front does not face the way their normals say (slivers too small to see left out: under .05 cm2, `unit` to the metre). */
+inline int Backwards(const Buffer& b, double unit = 1) {
   int bad = 0;
   for (size_t t = 0; t < b.Tris(); ++t) {
     const std::array<double, 3> n = Facing3(TriAt(b, t));
     double m[3] = {0, 0, 0};
     for (int c = 0; c < 3; ++c) for (int k = 0; k < 3; ++k) m[c] += b.nrm[b.idx[t * 3 + static_cast<size_t>(k)] * 3 + static_cast<size_t>(c)];
     const double area = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-    if (area < 1e-5) continue;
+    if (area < 1e-5 * unit * unit) continue;
     bad += (n[0] * m[0] + n[1] * m[1] + n[2] * m[2]) / area < .15;
   }
   return bad;
@@ -154,7 +155,7 @@ inline void BuffersAndSurfaces(const Built& all, yr::Layout layout, const std::v
       const int k = Backwards(b);
       if (k && bad < 5) std::printf("      chunk %d %s: %d backwards\n", c.chunk, name, k);
       bad += k;
-      if (c.chunk % 10 == 0) engine += Backwards(yr::mesh::EngineFrame(b));
+      if (c.chunk % 10 == 0) engine += Backwards(yr::mesh::EngineFrame(b), 100);
       if (c.chunk % 5 == 0) moved += uvchecks::UvMoved(b);
       n += b.Tris();
     }
@@ -413,12 +414,12 @@ inline void LightPoolCoversTheView(const Plan& m, double reach, double far, int 
   CHECK(short_ <= mayFallShort && cut <= 4 * mayFallShort && leaky == 0, "%d places short of lights, %d lights cut, %d leak", short_, cut, leaky);
 }
 
-template <class Fn> inline void AChunkIsQuick(const Built& all, Fn build) {
+template <class Fn> inline void AChunkIsQuick(const Built& all, Fn build, double typical = 45, double nearly = 170) {
   std::vector<double> ms = all.ms;
   std::sort(ms.begin(), ms.end());
   std::printf("    a chunk takes %.2f ms at the median, %.2f ms at most\n", ms[ms.size() / 2], ms.back());
-  // the limits leave room for three other tests running beside this one
-  CHECK(ms[ms.size() / 2] < 24 && ms[ms.size() * 99 / 100] < 60, "%.1f ms, %.1f ms", ms[ms.size() / 2], ms.back());
+  // the game builds them on worker threads, some way ahead of whoever walks; the limits leave room for another test beside this one
+  CHECK(ms[ms.size() / 2] < typical && ms[ms.size() * 99 / 100] < nearly, "%.1f ms, %.1f ms", ms[ms.size() / 2], ms[ms.size() * 99 / 100]);
   const size_t k = all.chunks.size() / 2;
   const ChunkBuild again = build(static_cast<int>(k));
   int differ = 0;

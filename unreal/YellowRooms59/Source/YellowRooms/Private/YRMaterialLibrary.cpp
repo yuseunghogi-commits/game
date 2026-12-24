@@ -138,6 +138,13 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 				M = D;
 			}
 		}
+		else if (S == yr::mesh::Surface::Glass && !bOwn) // among the engine's own lamps: it mirrors what the engine finds, and no light or mist comes with its mesh
+		{
+			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, this);
+			D->SetScalarParameterValue(TEXT("Mirror"), 0.f);
+			D->SetScalarParameterValue(TEXT("MistPerM"), 0.f);
+			M = D;
+		}
 		else if (bLit || bAdrift)
 		{
 			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, this);

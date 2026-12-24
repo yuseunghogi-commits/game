@@ -119,6 +119,8 @@ public:
 
   /** Kinds that stay as they are even where nobody can get to: ground under the open sky. */
   std::function<bool(int)> stays;
+  /** What was laid a little into a higher room, so as to be sure to meet it, ends at that room's wall from now on: then there is no step in the wall over it. */
+  void Abut();
   /** Cut doorways until everything that can be is one. What stays cut off is filled in. */
   void Join(int doorKind, double doorHigh, const std::function<Rule(const Space&, const Space&, const Kit&)>& rule);
   std::vector<int> spaceOf; // by cell; after Join there is one space that matters

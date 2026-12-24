@@ -30,17 +30,32 @@ public:
   void Take(plan::P2 at, double half, double y0, double y1, double before = .5);
   /** What stands before it, of these things. */
   void TakeThings(const std::vector<int>& props);
+  /** A rail runs along it at this height, so far out. */
+  void Rail(double y0, double y1, double deep) { rails_.push_back({y0, y1, deep}); }
+  void Rails(const WallLook& f) { if (f.rail > 0) Rail(f.band - .012, f.band - .012 + f.rail, .020); }
   /** A free place for something `w` wide between two heights, at least `end` from the corners; it is taken from then on. */
   bool Find(Rng& r, double w, double y0, double y1, double* t, double end = .15);
+  /** Where paper that would reach from y0 to y1 has to start instead, so that no rail runs behind it. */
+  double Above(double y0, double y1) const {
+    for (const Moulding& o : rails_) if (y0 < o.y1 && y1 > o.y0) { y1 += o.y1 + .02 - y0; y0 = o.y1 + .02; }
+    return y0;
+  }
   plan::P2 Spot(double t, double off = 0) const { return s.a + e * t + s.n * off; }
   /** Seen from the room: z out of the wall, x to the right. */
   Base At(double t, double y, double off = 0, double grain = 0) const;
+  /** For what Find has just found room for: on battens before the rail, if one runs behind it. */
+  Base Hang(double t, double y) const { return At(t, y, out_); }
   /** At its foot, z into the room and x to the right. */
   Base Foot(double t, double off) const;
 
 private:
   struct Busy { double t0, t1, y0, y1; };
+  struct Moulding { double y0, y1, deep; };
   std::vector<Busy> busy_;
+  std::vector<Moulding> rails_;
+  double out_ = 0;
+  /** How far out something between two heights has to hang for the rails. */
+  double Before(double y0, double y1) const;
 };
 
 // ------------------------------------------------------------------ age

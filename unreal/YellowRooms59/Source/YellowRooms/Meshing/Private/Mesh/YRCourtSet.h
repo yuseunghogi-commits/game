@@ -102,6 +102,7 @@ struct Set {
   }
   /** A ring that lies, `wide` from its inner edge to its outer one. */
   void Round(Writer w, double x, double d, double y, double r0, double r1, int sides, double long_ = 1) {
+    sides = RoundEnough(r1, sides);
     for (int k = 0; k < sides; ++k) {
       const double a = 2 * kPi * k / sides, e = 2 * kPi * (k + 1) / sides;
       const V3 q[4] = {b.At(x + r0 * std::cos(a), y, -d - r0 * long_ * std::sin(a)), b.At(x + r1 * std::cos(a), y, -d - r1 * long_ * std::sin(a)), b.At(x + r1 * std::cos(e), y, -d - r1 * long_ * std::sin(e)), b.At(x + r0 * std::cos(e), y, -d - r0 * long_ * std::sin(e))};

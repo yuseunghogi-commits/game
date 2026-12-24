@@ -4,7 +4,9 @@
 #pragma once
 
 #include "YRDressing.h"
+#include "YRCloth.h"
 #include "YRHousehold.h"
+#include "YRShelved.h"
 
 namespace yr {
 namespace mesh {

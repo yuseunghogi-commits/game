@@ -326,6 +326,7 @@ struct Builder {
     for (const Poly& p : W.held[storey]) if (p[0].z < 190) K.kept.push_back(p);
     for (const Gate& g : L.gates) if (storey) K.kept.push_back(Round(g, -3, -3, 1, 3));
     K.stays = ByHand;
+    K.Abut();
     K.Join(Doorway, 2.1, [](const kit::Space& a, const kit::Space& b, const kit::Kit&) {
       const bool hand = ByHand(a.kind) || ByHand(b.kind);
       if (hand) { // only the rooms down the middle of a pier open into it

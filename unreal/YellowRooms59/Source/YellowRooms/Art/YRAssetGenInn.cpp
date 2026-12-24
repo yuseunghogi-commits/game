@@ -75,11 +75,23 @@ Image BellPaper() {
 }
 
 Image WovenCarpet() {
-  const int S = Px(1024);
+  const int S = Px(1024), n = 240; // tufts, each of one colour: the drawing is only as sharp as they are
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
-    const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
-    // stitches: the drawing is only as sharp as they are
-    const double st = 240, x = (std::floor(u * st) + .5) / st * kWovenRepeat, y = (std::floor(v * st) + .5) / st * kWovenRepeat;
+    const double u = (px + .5) / S, v = (py + .5) / S;
+    // the tuft that stands highest here
+    const double tx = (u + .0016 * (Fbm(u, v, 20, 3, 414) - .5)) * n, ty = (v + .0016 * (Fbm(u, v, 20, 3, 415) - .5)) * n;
+    const int ci = static_cast<int>(std::floor(tx)), cj = static_cast<int>(std::floor(ty));
+    double high = 0, dx = 0, dy = 0;
+    int ti = ci, tj = cj;
+    for (int j = cj - 1; j <= cj + 1; ++j) for (int i = ci - 1; i <= ci + 1; ++i) {
+      const int a = (i % n + n) % n, d = (j % n + n) % n;
+      const double qx = tx - i - .5 - .36 * (Hash2(a, d, 416) - .5), qy = ty - j - .5 - .36 * (Hash2(a, d, 417) - .5), rx = .66 * (.85 + .3 * Hash2(a, d, 418)), ry = .66 * (.85 + .3 * Hash2(a, d, 419));
+      const double e = qx * qx / (rx * rx) + qy * qy / (ry * ry);
+      if (e >= 1) continue;
+      const double h = (.74 + .26 * Hash2(a, d, 420)) * std::sqrt(1 - e);
+      if (h > high) { high = h; dx = qx; dy = qy; ti = i; tj = j; }
+    }
+    const double x = (ti + .5) / n * kWovenRepeat, y = (tj + .5) / n * kWovenRepeat;
     constexpr double c = .25, h = 1.0 / 3;
     const double wave = c / 2 * std::sin(kPi * y / h), slope = c / 2 * kPi / h * std::cos(kPi * y / h), lean = 1 / std::sqrt(1 + slope * slope);
     const auto Off = [&](double q) { q -= std::floor(q / c + .5) * c; return std::abs(q) * lean; };
@@ -93,35 +105,39 @@ Image WovenCarpet() {
     else if (near < petal + .008) { k = .28; warm = 0; }
     else if (std::abs(net - .030) < .0032) { k = .56; warm = .6; }
     else if (std::abs(bx) < .010 - .16 * std::abs(std::abs(by) - .098)) { k = .72; warm = .8; } // a bud above and below
-    const double pile = .5 + .5 * std::sin(2 * kPi * u * st) * std::sin(2 * kPi * v * st);
-    k *= .82 + .26 * pile;
-    k *= 1 + .22 * Grain(u, v, S, 411) + .10 * (Fbm(u, v, 4, 5, 412) - .5) + .08 * (Streak(u, v, 120, 3, 413) - .5);
+    const int a = (ti % n + n) % n, d = (tj % n + n) % n;
+    // cut ends of wool: they spread from the middle of the tuft
+    const double fibre = TileNoise(std::atan2(dy, dx) * 5 + 40, std::hypot(dx, dy) * 3 + 9, 4096, 2000u + static_cast<uint32_t>(a * n + d)) - .5;
+    k *= (.90 + .22 * Hash2(a, d, 421)) * (.44 + .68 * std::pow(high, .75)) * (1 + .22 * fibre);
+    k *= 1 + .20 * Grain(u, v, S, 411) + .10 * (Fbm(u, v, 4, 5, 412) - .5) + .06 * (Streak(u, v, 120, 3, 413) - .5);
     r = 226 * k * (1 + .06 * warm); g = 222 * k * (1 - .02 * warm); b = 214 * k * (1 - .20 * warm);
-    Lay(1.3 * pile + .5 * warm + .5 * Grain(u, v, S, 411) + 1.5 * (Fbm(u, v, 4, 5, 412) - .5), .95);
+    Lay(2.2 * high + .3 * warm + .20 * fibre + .25 * Grain(u, v, S, 411) + 1.5 * (Fbm(u, v, 4, 5, 412) - .5), .95);
   });
 }
 
 namespace {
-/** Polished wood, its grain along `a`: about 1. */
-double Figure(double a, double b, int seed, double across) {
-  const uint32_t s = static_cast<uint32_t>(seed);
-  // year rings cut at a slant: close together here, far apart there, darker on one side
-  const double bend = b + .10 * (Fbm(a, b, 2, 3, s) - .5) + .012 * (Fbm(a, b, 7, 2, s + 1) - .5);
-  const double t = bend * across * .5 + 1.6 * Fbm(a, b, 3, 2, s + 5), saw = t - std::floor(t);
-  double k = 1 - .17 * saw * saw * Smooth(1, .93, saw) + .20 * (Streak(b, a, 260, 4, s + 2) - .5) + .13 * (Streak(b, a, 70, 3, s + 3) - .5);
-  k *= 1 - .22 * Smooth(.80, .95, Streak(b, a, 420, 26, s + 4)); // pores
-  return k;
+/** Polished wood, its grain along `a` (it closes at 1, which is `length` mm), `b` mm from the middle of the piece: about 1. */
+double Figure(double a, double b, double length, uint32_t seed, double* pore = nullptr) {
+  const Sawn w = SawnFace(a, b, length, 1300, seed, 0);
+  const double open = Scratched(a, .5 + b / length, static_cast<int>(length / 11), .85, .95, .22 / length, seed + 11, 0, .05); // the vessels it drank through, cut open
+  if (pore) *pore = open;
+  return 1 - .20 * w.ring + .20 * w.fibre - .24 * open;
 }
 } // namespace
 
 Image Wood() {
-  const int S = Px(1024);
+  // veneer, cut leaf after leaf from one log and laid open like a book, polished
+  const int S = Px(1024), leaves = 6;
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
-    const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
-    const double k = .80 * Figure(u, v, 421, 22) * (1 + .12 * (Fbm(u, v, 3, 3, 429) - .5)), red = Fbm(u, v, 5, 3, 428) - .5;
+    const double u = (px + .5) / S, v = (py + .5) / S, wide = 1000 * kWoodRepeat / leaves;
+    const int leaf = static_cast<int>(v * leaves);
+    const double e = v * leaves - leaf, off = (e - .5) * wide * (leaf & 1 ? -1 : 1), seam = std::min(e, 1 - e) * wide;
+    double pore = 0;
+    const double cloud = Fbm(u, v, 3, 4, 429) - .5, red = Fbm(u, v, 5, 3, 428) - .5;
+    const double k = .799 * Figure(u, off, 1000 * kWoodRepeat, 421 + 23 * static_cast<uint32_t>(leaf / 2), &pore) * (1 + .12 * cloud) * (1 - .10 * (1 - Smooth(.05, .35, seam)));
     r = 226 * k; g = (206 - 12 * red) * k; b = (184 - 16 * red) * k;
-    const double pore = Smooth(.80, .95, Streak(v, u, 420, 26, 425));
-    Lay(-.05 * pore + .05 * (Streak(v, u, 260, 4, 423) - .5) + .12 * (Fbm(u, v, 6, 3, 427) - .5), .30 + .16 * pore + .16 * (Fbm(u, v, 5, 4, 426) - .5));
+    const double worn = Smooth(.50, .72, Fbm(u, v, 5, 5, 426)), scrape = Scratched(u, v, 7, .8, .9, .00025, 430);
+    Lay(-.06 * pore + .12 * (Fbm(u, v, 6, 3, 427) - .5) - .02 * scrape, .27 + .16 * pore + .15 * worn + .14 * scrape);
   });
 }
 
@@ -129,13 +145,19 @@ Image Panelling() {
   // two raised panels between stiles and rails; its foot is on the floor
   const int S = Px(1024);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
-    const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S, w = kPanelRepeat / 2;
-    const double x = u * kPanelRepeat, y = v * kPanelRepeat, cx = x - std::floor(x / w) * w;
+    const double u = (px + .5) / S, v = (py + .5) / S, w = kPanelRepeat / 2, mm = 1000;
+    const int field = static_cast<int>(u * 2);
+    const double x = u * kPanelRepeat, y = v * kPanelRepeat, cx = x - field * w;
     const double x0 = .055, x1 = w - .055, y0 = .115, y1 = kPanelRepeat - .20; // the opening of one panel, y down
     const double dl = cx - x0, dr = x1 - cx, dt = y - y0, db = y1 - y, in = std::min(std::min(dl, dr), std::min(dt, db));
     const bool upright = in > 0 || (cx < x0 || cx > x1);
-    double k = .82 * (upright ? Figure(v, u, 431, 26) : Figure(u, v, 441, 30));
-    if (in <= 0 && !upright) { const double seam = std::min(std::abs(cx - x0), std::abs(cx - x1)); k *= 1 - .35 * (1 - Smooth(.0005, .0014, seam)); }
+    // every piece was cut from another board
+    const double side = cx < w / 2 ? cx : cx - w;
+    double pore = 0;
+    double k = .813 * (in > 0 ? Figure(v, (cx - w / 2) * mm, mm * kPanelRepeat, 431 + 9 * static_cast<uint32_t>(field), &pore)
+                       : upright ? Figure(v, side * mm + 20, mm * kPanelRepeat, 451 + 9 * static_cast<uint32_t>((field + (cx > w / 2)) % 2), &pore)
+                                 : Figure(u, (y < y0 ? y - y0 / 2 : y - (y1 + kPanelRepeat) / 2) * mm, mm * kPanelRepeat, y < y0 ? 471 : 481, &pore));
+    if (in <= 0 && !upright) { const double seam = std::min(std::abs(cx - x0), std::abs(cx - x1)); k *= 1 - .45 * (1 - Smooth(.0002, .0009, seam)); }
     if (in > 0) {
       // which edge is nearest says which way the slope faces: light comes from above
       const double face = in == dt ? -1 : in == db ? 1 : in == dl ? -.35 : .25;
@@ -144,13 +166,14 @@ Image Panelling() {
       k *= 1 + .20 * slope * face;
       k *= 1 - .30 * (1 - Smooth(.0003, .0014, std::abs(in - .0465)));
     }
-    k *= 1 + .10 * (Fbm(u, v, 4, 4, 451) - .5);
-    k *= 1 - .25 * Smooth(kPanelRepeat - .03, kPanelRepeat, y); // scuffed and mopped along the foot
+    k *= 1 + .10 * (Fbm(u, v, 4, 4, 455) - .5);
+    const double scrape = Scratched(u, v, 9, .45 + .5 * v, .7, .0004, 456, 0, 1.2) * Smooth(.45, 1, v);
+    k *= (1 - .25 * Smooth(kPanelRepeat - .03, kPanelRepeat, y)) * (1 + .12 * scrape); // scuffed and mopped along the foot
     r = 226 * k; g = 205 * k; b = 183 * k;
-    double mm = .06 * (Fbm(u, v, 9, 4, 452) - .5) + .03 * (upright ? Streak(u, v, 260, 4, 453) : Streak(v, u, 260, 4, 453));
-    if (in > 0) mm += -5.5 * Smooth(0, .003, in) + 6.5 * Smooth(.014, .046, in); // a groove, and the field that rises from it
-    else if (!upright) mm -= .35 * (1 - Smooth(.0002, .0012, std::min(std::abs(cx - x0), std::abs(cx - x1))));
-    Lay(mm, .34 + .14 * (Fbm(u, v, 5, 4, 454) - .5) + .18 * Smooth(kPanelRepeat - .10, kPanelRepeat, y));
+    double high = .06 * (Fbm(u, v, 9, 4, 452) - .5) - .05 * pore - .05 * scrape;
+    if (in > 0) high += -5.5 * Smooth(0, .003, in) + 6.5 * Smooth(.014, .046, in); // a groove, and the field that rises from it
+    else if (!upright) high -= .35 * (1 - Smooth(.0002, .0012, std::min(std::abs(cx - x0), std::abs(cx - x1))));
+    Lay(high, .32 + .14 * (Fbm(u, v, 5, 4, 454) - .5) + .18 * Smooth(kPanelRepeat - .10, kPanelRepeat, y) + .14 * pore + .15 * scrape);
   });
 }
 
@@ -158,21 +181,22 @@ Image Parquet() {
   // herringbone: blocks .0625 x .25 m
   const int S = Px(1024), n = 4, all = 16;
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
-    const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S, x = u * all, y = v * all;
+    const double u = (px + .5) / S, v = (py + .5) / S, x = u * all, y = v * all;
     const int i = static_cast<int>(x), j = static_cast<int>(y), m = (((i - j) % (2 * n)) + 2 * n) % (2 * n);
     const bool flat = m < n;
     const int bi = (flat ? i - m + all : i) % all, bj = (flat ? j : j + m - n) % all;
     const double fx = x - i, fy = y - j, lie = flat ? m + fx : (2 * n - 1 - m) + fy, off = flat ? fy : fx;
     const double edge = std::min(std::min(off, 1 - off), std::min(lie, n - lie)) * kParquetRepeat / all;
-    const double tone = Hash2(bi, bj, 461), sx = Hash2(bi, bj, 462), sy = Hash2(bi, bj, 463);
-    const double a = lie / n * .25 + sx, c = off * .06 + sy;
-    double k = (.64 + .24 * tone) * (1 + .20 * (Streak(c - std::floor(c), a - std::floor(a), 700, 6, 464) - .5) + .10 * std::sin(2 * kPi * (c * 26 + .4 * std::sin(a * 9))));
-    k *= 1 - .55 * (1 - Smooth(.0004, .0015, edge));
+    const double tone = Hash2(bi, bj, 461), a = lie / n * .25 + Hash2(bi, bj, 462);
+    double pore = 0;
+    double k = (.675 + .247 * tone) * Figure(a - std::floor(a), (off - .5) * 62.5 + 70 * (Hash2(bi, bj, 463) - .5), 1000, 4000u + static_cast<uint32_t>(bi * 31 + bj * 517), &pore);
+    k *= 1 - .60 * (1 - Smooth(.0003, .0011, edge));
     k *= 1 + .12 * (Fbm(u, v, 4, 4, 465) - .5);
+    const double worn = Smooth(.46, .72, Fbm(u, v, 3, 5, 469)), scrape = Scratched(u, v, 8, .9, .95, .0003, 470);
+    k *= 1 + .08 * scrape * worn;
     r = 228 * k; g = (182 + 8 * Hash2(bi, bj, 466)) * k; b = 136 * k;
     const double lean = (Hash2(bi, bj, 467) - .5) * (lie / n - .5) * .45 + (Hash2(bi, bj, 468) - .5) * (off - .5) * .30; // no two lie quite alike
-    const double worn = Smooth(.46, .72, Fbm(u, v, 3, 4, 469));
-    Lay(lean - .7 * (1 - Smooth(.0002, .0013, edge)) + .05 * (Streak(c - std::floor(c), a - std::floor(a), 700, 6, 464) - .5), .27 + .20 * worn + .06 * tone);
+    Lay(lean - .7 * (1 - Smooth(.0002, .0013, edge)) - .05 * pore - .03 * scrape * worn, .27 + .20 * worn + .06 * tone + .10 * pore + .12 * scrape * worn);
   });
 }
 
@@ -182,8 +206,12 @@ Image Plaster() {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
     double k = .90 * (1 + .07 * (Fbm(u, v, 4, 6, 471) - .5) + .05 * Grain(u, v, S, 472) + .04 * (Fbm(u, v, 40, 2, 473) - .5));
     k *= 1 - .05 * Smooth(.60, .80, Fbm(u, v, 3, 5, 474));
+    const Bit prick = Pores(u, v, 120, .10, .16, 477);
+    const Plate skin = Packed(u + .05 * (Fbm(u, v, 11, 5, 478) - .5), v + .05 * (Fbm(u, v, 11, 5, 479) - .5), 6, 480);
+    const double craze = Hair(skin.edge, .00016) * Smooth(.60, .70, Fbm(u, v, 5, 4, 496)), stipple = Fbm(u, v, 330, 2, 497) - .5;
+    k *= 1 - .13 * craze - .12 * prick.in + .04 * stipple;
     r = 240 * k; g = 238 * k; b = 232 * k;
-    Lay(1.1 * (Fbm(u, v, 4, 4, 471) - .5) + .28 * (Fbm(u, v, 70, 3, 475) - .5) + .07 * Grain(u, v, S, 472), .82 + .10 * (Fbm(u, v, 5, 4, 476) - .5));
+    Lay(1.1 * (Fbm(u, v, 4, 4, 471) - .5) + .28 * (Fbm(u, v, 70, 3, 475) - .5) + .16 * stipple + .05 * Grain(u, v, S, 472) - .3 * craze - .5 * prick.dome, .82 + .10 * (Fbm(u, v, 5, 4, 476) - .5));
   });
 }
 
@@ -197,7 +225,12 @@ Image Tile() {
     double k = .93 + .05 * Hash2(i, j, 481);
     k *= 1 + .05 * (Fbm(u, v, 12, 3, 482) - .5);
     k *= 1 + .06 * (1 - Smooth(.002, .0045, fy * m)) - .09 * (1 - Smooth(.002, .0045, (1 - fy) * m)); // rounded edges
-    if (Hash2(i, j, 483) < .10) k *= 1 - .35 * (1 - Smooth(.0003, .0009, std::abs((fx - .5) * .4 + (fy - .5) * (Hash2(i, j, 484) - .5) * 2 + .1 * (Fbm(u, v, 20, 3, 485) - .5)) * m)); // a crack in the glaze
+    if (Hash2(i, j, 483) < .16) { // a crack in the glaze, where dirt has settled
+      const double turn = kPi * Hash2(i, j, 484), crack = std::abs((fx - .5) * std::cos(turn) + (fy - .5) * std::sin(turn) + .22 * (Fbm(u, v, 14, 5, 485) - .5)) / n;
+      k *= 1 - .42 * Hair(crack, .00030) - .05 * (1 - Smooth(0, .0016, crack));
+    }
+    const Bit chip = Stones(u, v, 17, .16, .16, 498);
+    if (chip.in > 0 && edge < .010) k *= 1 - .22 * chip.in * (1 - Smooth(.005, .010, edge));
     const double q = .62 + .24 * (Fbm(u, v, 16, 4, 486) - .5) + .2 * Grain(u, v, S, 487);
     const double t = k * (1 - grout) + q * grout;
     r = 242 * t; g = 241 * t; b = (236 - 14 * grout) * t;

@@ -28,13 +28,14 @@ public:
 	virtual bool IsPastWayOut(const FVector& Where) const override;
 	virtual void Save(UYRSaveGame& Into) const override;
 	virtual FString DebugText() const override;
-	virtual yr::mesh::ChunkBuild BuildChunk(int32 Chunk) const override;
+	virtual FYRChunkJob ChunkWork(int32 Chunk) const override;
 
 protected:
 	virtual float LampPower(int32 Lamp) const override;
 	virtual float LampNow(int32 Lamp) const override;
 	virtual FVector2D LampSize(int32 Lamp) const override;
 	virtual FLinearColor LampColour(int32 Lamp) const override;
+	virtual int32 ShowsNow(float DeltaSeconds) const override;
 
 private:
 	/** A round is complete: every light goes out, and what is about grows older or younger. */
@@ -57,8 +58,6 @@ private:
 	UPROPERTY() TObjectPtr<AYRPlanDoor> Bars[3];
 	UPROPERTY() TArray<TObjectPtr<UAudioComponent>> Voices;
 	bool bUp[3] = {false, false, false};
-	/** Chunks that still show another age: one a frame is built again, the nearest last in here. */
-	TArray<int32> Stale;
 	double Dark = 0;       // s for which the lights still stay out, at least
 	bool bShallow = false; // there is no older or younger age: the light only sinks
 	float Dip = 1.f;       // what is left of all light

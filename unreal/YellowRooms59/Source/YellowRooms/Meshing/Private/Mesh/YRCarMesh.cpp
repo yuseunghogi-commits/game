@@ -228,9 +228,9 @@ struct Builder {
       Sheet(Surface::CarPaint, g, {0, 0.05, sign}, Body());
       // the arches, black inside
       for (double a : {b.front, b.rear})
-        Sheet(Surface::CarTrim, Grid(8, 1, [&](double u, double v) {
-          const double t = 3.14159265358979 * u, s = a + kArch * std::cos(t);
-          return V3{s, kTyre + kArch * std::sin(t), sign * (Half(s) - 0.035 - 0.32 * v)};
+        Sheet(Surface::CarTrim, Grid(10, 1, [&](double u, double v) { // and down to the sill at either end
+          const double t = 3.14159265358979 * std::min(1.0, std::max(0.0, (u * 10 - 1) / 8)), s = a + kArch * std::cos(t);
+          return V3{s, u < 0.05 || u > 0.95 ? kSill - 0.004 : kTyre + kArch * std::sin(t), sign * (Half(s) - 0.035 - 0.32 * v)};
         }), {0, -1, 0}, Plain(0.012, 0.012, 0.012));
     }
     // bonnet, scuttle and boot in one, from edge to edge
@@ -380,7 +380,7 @@ struct Builder {
   }
 
   void Wheels() {
-    constexpr int n = 16;
+    const int n = (RoundEnough(kTyre, 16) + 15) / 16 * 16;
     static const double tyre[7][2] = {{0.20, -0.09}, {kTyre - 0.02, -0.088}, {kTyre, -0.062}, {kTyre, 0.062}, {kTyre - 0.02, 0.086}, {0.225, 0.093}, {0.203, 0.082}};
     static const double rim[5][2] = {{0.203, 0.082}, {0.192, 0.056}, {0.100, 0.052}, {0.055, 0.064}, {0.0, 0.066}};
     const bool bare = Rand(3) < 0.25; // no covers: rusty steel
@@ -398,9 +398,9 @@ struct Builder {
             for (int i = 0; i < n; ++i) {
               const double t0 = 2 * 3.14159265358979 * i / n, t1 = 2 * 3.14159265358979 * (i + 1) / n;
               const V3 a = at(q[j][0], q[j][1], t0), c = at(q[j][0], q[j][1], t1), d = at(q[j + 1][0], q[j + 1][1], t1), e = at(q[j + 1][0], q[j + 1][1], t0);
-              const V3 hub = at(0, face ? -0.4 : 0, 0);
+              const V3 hub = at(0, face ? -0.4 : j == 5 ? -0.1 : 0, 0); // the last ring of the tyre turns in, to the rim
               if (face) {
-                const bool slot = j == 1 && i % 2 == 0;
+                const bool slot = j == 1 && i * 16 / n % 2 == 0;
                 const double k = slot ? 0.02 : bare ? 0.10 : 0.30 - 0.10 * dust;
                 w.r = static_cast<float>(k); w.g = static_cast<float>(k * (bare ? 0.62 : 0.98)); w.bl = static_cast<float>(k * (bare ? 0.42 : 0.94));
               } else w.r = w.g = w.bl = static_cast<float>(0.022 + 0.035 * dust);
@@ -413,7 +413,19 @@ struct Builder {
               if (Dot(f, Sub(mid, hub)) < 0) f = {-f.x, -f.y, -f.z};
               if (Dot(Cross(Sub(c, a), Sub(d, a)), Cross(Sub(c, a), Sub(d, a))) < 1e-16) { w.Quad(Place(a), Place(d), Place(e), Place(e), Turn(f)); w.b.idx.resize(w.b.idx.size() - 3); }
               else if (j + 2 == rows && face) { w.Quad(Place(a), Place(c), Place(d), Place(d), Turn(f)); w.b.idx.resize(w.b.idx.size() - 3); }
-              else w.Quad(Place(a), Place(c), Place(d), Place(e), Turn(f));
+              else {
+                const uint32_t first = static_cast<uint32_t>(w.b.Verts());
+                w.Quad(Place(a), Place(c), Place(d), Place(e), Turn(f));
+                // round the wheel its tread and its rim are smooth: each corner faces along its own spoke
+                const auto spoke = [&](double t) { return Norm(Sub(at(1, 0, t), at(0, 0, t))); };
+                const V3 m = spoke((t0 + t1) / 2);
+                const double k = Dot(f, m);
+                for (uint32_t v = 0; v < 4; ++v) {
+                  const V3 r = spoke(v == 1 || v == 2 ? t1 : t0), g = Turn(Norm({f.x + (r.x - m.x) * k, f.y + (r.y - m.y) * k, f.z + (r.z - m.z) * k}));
+                  float* to = &w.b.nrm[(first + v) * 3];
+                  to[0] = static_cast<float>(g.x); to[1] = static_cast<float>(g.y); to[2] = static_cast<float>(g.z);
+                }
+              }
             }
         };
         ring(Surface::CarTrim, tyre, 7, false);

@@ -9,8 +9,12 @@
 // UYRDriftLevel (Level 0.5) has neither a plan nor chunks and replaces all of it but the frame.
 #pragma once
 
+#include <map>
+#include <memory>
+
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Templates/Function.h"
 #include "Templates/SharedPointer.h"
 #include "UObject/Object.h"
 #include "Core/YRGenerate.h"
@@ -45,6 +49,11 @@ template <class TLevel> FYRMapPtr YRLayOut(uint32 Seed, bool (*Build)(TLevel&, u
 	return nullptr;
 }
 
+/** The work of building one chunk. It has its own copy of all that can change in the level, so any thread may do it. */
+using FYRChunkJob = TFunction<yr::mesh::ChunkBuild()>;
+struct FYRChunkReady; // a chunk built, as the engine's arrays
+struct FYRChunkWork;  // what a level's workers hand in
+
 /** One 20 m chunk of the map: its surfaces, its collision and its lamps' tubes. Fixed components, reused from a pool. */
 UCLASS(NotPlaceable)
 class YELLOWROOMS_API AYRPlanChunk : public AActor
@@ -52,7 +61,9 @@ class YELLOWROOMS_API AYRPlanChunk : public AActor
 	GENERATED_BODY()
 public:
 	AYRPlanChunk();
-	void Show(const yr::mesh::ChunkBuild& Built, const UYRMaterialLibrary* Library);
+	void Show(const FYRChunkReady& Made, const UYRMaterialLibrary* Library);
+	/** The same for one built just now. */
+	void Show(yr::mesh::ChunkBuild Built, const UYRMaterialLibrary* Library);
 	/** How bright each lamp of the map burns (0..1, by its number); only this chunk's are looked at. */
 	void ShowLamps(const std::vector<float>& Brightness);
 	/** Hide it and give back what it holds. */
@@ -85,6 +96,7 @@ struct FYRPlanLook
 {
 	float Lumens = 3000.f, RadiusCm = 900.f, BounceFraction = 0.3f, MinUnshadowedCm = 200.f, AmbientLux = 45.f;
 	float RealGain = 1.f, RealFill = 0.35f; // with real light (YRRealLight.h): on Lumens and on AmbientLux
+	float RealStops = 0.f;      // and so much less for the camera
 	double RiseM = 0.05;        // its lamps with a glass shade (HasGlass) light the ceiling from this far above their middle
 	float HumVolume = 0.12f, RoomVolume = 0.7f;
 	float WhiteTemp = 6500.f;   // the camera's
@@ -147,7 +159,7 @@ public:
 	virtual void Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAudioComponent* InHum, USoundAttenuation* InRange);
 	/** Remove everything that was put into the world. */
 	virtual void Close();
-	/** Build what lies within `WithinM` of a point now: walls exist, with collision, before the player does. The rest follows a chunk per frame. */
+	/** Build what lies within `WithinM` of a point now: walls exist, with collision, before the player does. The rest is built by other threads and put up a chunk per frame. */
 	virtual void Prepare(const FVector& Where, double WithinM);
 	/** Each frame, after any teleport: stream, follow the lamps, choose the lights, make the sounds. */
 	virtual void Tick(APawn* Pawn, const yr::Camera2D& Cam, float DeltaSeconds);
@@ -171,8 +183,9 @@ public:
 	virtual void Save(UYRSaveGame& Into) const {}
 	virtual FString DebugText() const;
 
-	/** A chunk of the map as it is at the moment. */
-	virtual yr::mesh::ChunkBuild BuildChunk(int32 Chunk) const { return yr::mesh::ChunkBuild(); }
+	/** How to build a chunk of the map as it is at the moment. */
+	virtual FYRChunkJob ChunkWork(int32 Chunk) const { return [] { return yr::mesh::ChunkBuild(); }; }
+	yr::mesh::ChunkBuild BuildChunk(int32 Chunk) const { return ChunkWork(Chunk)(); }
 	const yr::plan::Plan* GetMap() const { return Map; }
 	/** Choose the lights anew this frame (after a teleport). */
 	void LookAgain() { LightTimer = 1.0; }
@@ -202,9 +215,14 @@ protected:
 	void Somewhere(const yr::Camera2D& Cam, double From, double To, double Height, USoundBase* Sound, float Volume);
 	/** Current was cut or came back somewhere: ask for every lamp's power again. */
 	void PowerChanged();
-	void Rebuild(int32 Chunk);
-	/** The same, unless it is not up at the moment anyway. */
-	void RebuildIfUp(int32 Chunk) { if (Chunks.Contains(Chunk)) Rebuild(Chunk); }
+	/** Something chunks are built from is different from now on: what is being built, or waits to be put up, is out of date. */
+	void StateChanged();
+	/** Build a chunk anew, if it is up. The old one stays until the new one is ready, some frames later. */
+	void Renew(int32 Chunk);
+	/** How many of those are still to come. */
+	int32 NumRenewing() const { return Renewing.Num(); }
+	/** How many chunks may be put up in this frame. */
+	virtual int32 ShowsNow(float DeltaSeconds) const;
 	bool IsUp(int32 Chunk) const { return Chunks.Contains(Chunk); }
 	/** Every chunk that is up. */
 	TArray<int32> ChunksUp() const { TArray<int32> Up; Chunks.GetKeys(Up); return Up; }
@@ -220,7 +238,15 @@ protected:
 	UPROPERTY() TObjectPtr<USoundAttenuation> Range;
 
 private:
+	/** Which chunks to have from here, the most urgent first. */
+	void Want(double X, double Z);
 	void Stream(double X, double Z, int32 Budget, double MustM);
+	/** Take in what the workers have done. */
+	void Collect();
+	/** Have a worker build it, if one is free. */
+	void Ask(int32 Chunk);
+	void Put(int32 Chunk, const FYRChunkReady& Made);
+	void Drop(int32 Chunk);
 	void UpdateLamps(const yr::Camera2D& Cam);
 	void UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds);
 
@@ -231,6 +257,11 @@ private:
 	/** Chunks to have, the most urgent first; worked out again when the player has moved a metre. */
 	TArray<int32> Wanted;
 	TMap<int32, double> LastWanted;
+	std::shared_ptr<FYRChunkWork> Work; // the workers' too: what one hands in when the level is gone goes with it
+	std::map<int32, std::shared_ptr<const FYRChunkReady>> Ready; // built, not up yet
+	TMap<int32, int32> Asked; // being built, and as the level was in which edition
+	TSet<int32> Renewing;
+	int32 Edition = 0;
 	yr::plan::P2 AskedAt;
 	bool bAsked = false;
 

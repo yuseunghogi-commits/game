@@ -1,6 +1,7 @@
 #include "Mesh/YRPipeMesh.h"
 
 #include "Core/YRRng.h"
+#include "YRCloth.h"
 #include "YRPlantRoom.h"
 
 namespace yr {
@@ -96,6 +97,12 @@ Metals MetalOf(Look k) {
 }
 int SidesOf(double r) { return r < .03 ? 5 : r < .06 ? 6 : r < .12 ? 8 : 10; }
 
+/** A band round a pipe along d, `half` wide to either side of q, its edges turned in to the pipe. */
+void Band(Writer& w, V3 q, V3 d, double half, double in, double out, int sides, double spin) {
+  V3 a, c;
+  Across(d, a, c, spin);
+  Lathe(w, Base{q, a, d, c}, {{in, -half}, {out, -half + .002}, {out, half - .002}, {in, half}}, sides);
+}
 void PipePiece(Piece& p, const Level& L, const pipes::Pipe& i) {
   const Metals m = MetalOf(i.look);
   Writer w = W(p, m.s);
@@ -116,8 +123,10 @@ void PipePiece(Piece& p, const Level& L, const pipes::Pipe& i) {
   Paint(w, m.t, .86 + .28 * Hash01(o.x + o.y + 0.004, o.z + 0.004, 5u));
   const int sides = SidesOf(i.r);
   Tube(w, a, b, i.r, i.r, sides, along, spin);
-  if (i.r >= .03) { if (i.bendB) Ball(w, b, i.r * 1.03, sides, 4, spin); if (i.bendA) Ball(w, a, i.r * 1.03, sides, 4, spin); }
-  if (i.r >= .03) { if (!i.bendB) Disc(w, b, d, i.r, sides, spin); if (!i.bendA) Disc(w, a, {-d.x, -d.y, -d.z}, i.r, sides, spin); }
+  if (i.r >= .012) {
+    if (i.bendB) Ball(w, b, i.r * 1.06, sides, 4, spin); else Disc(w, b, d, i.r, sides, spin);
+    if (i.bendA) Ball(w, a, i.r * 1.06, sides, 4, spin); else Disc(w, a, {-d.x, -d.y, -d.z}, i.r, sides, spin);
+  }
   if (i.r < .035 || l < .9) return;
   // where two lengths are joined: a flange, or a band round the wrapping
   const bool wrap = i.look == Look::Lagging || i.look == Look::Foil;
@@ -126,7 +135,7 @@ void PipePiece(Piece& p, const Level& L, const pipes::Pipe& i) {
   for (double t = at0 + every * .5; t < l - .1234; t += every) { // no round numbers: every folded passage has to decide alike
     if (t < .1234) continue;
     const V3 q = Add(a, d, t);
-    if (wrap) { Tube(w, Add(q, d, -.012), Add(q, d, .012), i.r + .004, i.r + .004, sides, 0, spin); continue; }
+    if (wrap) { Band(w, q, d, .012, i.r - .003, i.r + .004, sides, spin); continue; }
     Tube(w, Add(q, d, -.016), Add(q, d, .016), i.r * 1.45, i.r * 1.45, sides, 0, spin);
     Disc(w, Add(q, d, -.016), {-d.x, -d.y, -d.z}, i.r * 1.45, sides, spin);
     Disc(w, Add(q, d, .016), d, i.r * 1.45, sides, spin);
@@ -139,7 +148,7 @@ void FittingPiece(Piece& p, const pipes::Fitting& f, double ceiling) {
   if (f.kind == pipes::Fitting::Hanger) { // a strap round the pipe on a rod from the slab; n runs along the pipe
     Writer w = W(p, Surface::Metal);
     Paint(w, {.24f, .24f, .23f});
-    Tube(w, Add(at, n, -.015), Add(at, n, .015), f.size + .006, f.size + .006, SidesOf(f.size));
+    Band(w, at, n, .015, f.size - .003, f.size + .006, SidesOf(f.size), 0);
     Tube(w, {at.x, at.y + f.size, at.z}, {at.x, ceiling, at.z}, .005, .005, 4, 0, spin);
     return;
   }
@@ -253,11 +262,13 @@ void BoilerPiece(Piece& p, const plan::Prop& o, Rng& r) {
   Tube(shell, f.At(-l + .22, y, 0), f.At(l - .1, y, 0), rad, rad, 20);
   Disc(shell, f.At(l - .1, y, 0), f.Dir(1, 0, 0), rad, 20);
   Paint(steel, {.17f, .17f, .165f});
-  for (double u = -l + .5; u < l - .2; u += .85) Tube(steel, f.At(u - .02, y, 0), f.At(u + .02, y, 0), rad + .012, rad + .012, 20);
+  const Base axis{f.At(0, y, 0), f.Dir(0, 0, 1), f.Dir(1, 0, 0), f.Dir(0, 1, 0)}; // y along it
+  for (double u = -l + .5; u < l - .2; u += .85) Lathe(steel, axis.On(0, u, 0), {{rad - .004, -.020}, {rad + .012, -.016}, {rad + .012, .016}, {rad - .004, .020}}, 20);
   for (double u : {-l * .55, l * .55}) Block(steel, f, u - .12, 0, -rad * .8, u + .12, y - rad * .55, rad * .8);
   // its front: a plate, two fire doors, gauges
   Tube(steel, f.At(-l + .1, y, 0), f.At(-l + .24, y, 0), rad + .05, rad + .05, 20);
   Disc(steel, f.At(-l + .1, y, 0), f.Dir(-1, 0, 0), rad + .05, 20);
+  Lathe(steel, axis.On(0, -l + .24, 0), {{rad + .05, 0}, {rad - .006, 0}}, 20);
   Paint(steel, {.25f, .24f, .22f});
   for (double v : {-rad * .42, rad * .42}) {
     Tube(steel, f.At(-l + .03, y - rad * .22, v), f.At(-l + .1, y - rad * .22, v), rad * .33, rad * .33, 14);
@@ -284,7 +295,8 @@ void TankPiece(Piece& p, const plan::Prop& o, Rng& r) {
   Disc(w, f.At(0, high, 0), {0, 1, 0}, rad * .2, n);
   Disc(w, f.At(0, foot, 0), {0, -1, 0}, rad, n);
   Paint(steel, {.15f, .15f, .145f});
-  for (double y = foot + .3; y < high - dome; y += .75) Tube(steel, f.At(0, y - .025, 0), f.At(0, y + .025, 0), rad + .012, rad + .012, n);
+  const Base axis{f.At(0, 0, 0), f.Dir(1, 0, 0), {0, 1, 0}, f.Dir(0, 0, 1)};
+  for (double y = foot + .3; y < high - dome; y += .75) Lathe(steel, axis.On(0, y, 0), {{rad - .004, -.025}, {rad + .012, -.021}, {rad + .012, .021}, {rad - .004, .025}}, n);
   for (int k = 0; k < 6; ++k) { const double t = kPi * k / 3; Block(steel, f, rad * .8 * std::cos(t) - .06, 0, rad * .8 * std::sin(t) - .06, rad * .8 * std::cos(t) + .06, foot + .02, rad * .8 * std::sin(t) + .06); }
   // a manhole and a level glass on the side one is likely to see
   const double t = r.Int(4) * kPi / 2;
@@ -366,7 +378,9 @@ void BarrelPiece(Piece& p, const plan::Prop& o, Rng& r) {
   const double rad = o.w / 2 - .015;
   Tube(w, f.At(0, 0, 0), f.At(0, o.h - .02, 0), rad, rad, 16);
   Disc(w, f.At(0, o.h - .035, 0), {0, 1, 0}, rad, 16);
-  for (double y : {.02, o.h * .34, o.h * .66, o.h - .02}) Tube(w, f.At(0, y - .014, 0), f.At(0, y + .014, 0), rad + .012, rad + .012, 16);
+  const Base axis{f.At(0, 0, 0), f.Dir(1, 0, 0), {0, 1, 0}, f.Dir(0, 0, 1)};
+  for (double y : {.02, o.h * .34, o.h * .66}) Lathe(w, axis.On(0, y, 0), {{rad - .003, -.016}, {rad + .010, -.006}, {rad + .010, .006}, {rad - .003, .016}}, 16);
+  Lathe(w, axis.On(0, o.h - .02, 0), {{rad - .003, -.016}, {rad + .010, -.008}, {rad + .012, .010}, {rad + .006, .016}, {rad - .004, .010}, {rad - .008, -.015}}, 16); // the rim, and down inside it to the lid
 }
 
 void CratePiece(Piece& p, const plan::Prop& o, Rng& r) {
@@ -399,7 +413,7 @@ void BenchPiece(Stock& k) {
   Tube(g, k.b.At(x - .09, h + .07, -v - .09), k.b.At(x + .09, h + .07, -v - .09), .006, .006, 6);
   Clutter(k.p, k.Fore(0, h, v - .14), -u + .42, u - .42, .22, .55, k.r);
   Clutter(k.p, k.Fore(0, .23, 0), -u + .16, u - .16, .30, .5, k.r);
-  if (k.r.Chance(.6)) { const double lie = k.r.Range(-.4, .4); Leaflet(k.p, k.b.On(lie, h + .003, -.08).Tip(kPi / 2), k.r.Chance(.5) ? kSheetPlan : kSheetNote, .34); }
+  if (k.r.Chance(.6)) { const double lie = k.r.Range(-.4, .4); Leaflet(k.p, k.b.On(lie, h + .003, -.08).Tip(-kPi / 2), k.r.Chance(.5) ? kSheetPlan : kSheetNote, .34); }
 }
 void LockerPiece(Stock& k) {
   static const Tint paints[] = {{.30f, .37f, .36f}, {.40f, .39f, .33f}, {.22f, .29f, .35f}};
@@ -482,7 +496,7 @@ void DeskPiece(Stock& k) {
   for (int i = 0; i < n; ++i) {
     static const int cells[] = {kSheetNote, kSheetReceipt, kSheetLetter, kSheetPlan, kSheetNews, kSheetCalendar};
     const double px = k.r.Range(-.30, .25), pz = k.r.Range(-v + .16, .05), a = k.r.Range(-.5, .5);
-    Leaflet(k.p, k.b.On(px, h + .003 + .002 * i, pz).Tip(kPi / 2).Roll(a), cells[k.r.Int(6)], .27);
+    Leaflet(k.p, k.b.On(px, h + .003 + .002 * i, pz).Tip(-kPi / 2).Roll(a), cells[k.r.Int(6)], .27);
   }
 }
 void SacksPiece(Stock& k) {
@@ -494,8 +508,9 @@ void SacksPiece(Stock& k) {
     const bool up = i >= 3;
     const double x = up ? -.22 + .42 * (i - 3) + k.r.Range(-.04, .04) : -k.u + .19 + i * .335, z = k.r.Range(-.03, .03), a = k.r.Range(-.12, .12), lean = up ? 0 : k.r.Range(-.06, .06), high = k.r.Range(.18, .23), y = up ? .215 : 0;
     const Base q = k.b.On(x, y, z).Turned(a).Roll(lean);
-    Soft(c, q, -.16, .0, -.25, .16, high, .25, .07);
-    Tube(c, q.At(0, high * .55, -.235), q.At(0, high * .55, -.275), .045, .075, 8);
+    Sack(c, q, high, k.r);
+    Paint(c, {.62f, .56f, .44f});
+    Band(c, q.At(0, std::max(high * .31, .078), -.263), q.Dir(0, 0, 1), .008, .029, .0355, 10, 0); // its string
   }
 }
 void CartPiece(Stock& k) {

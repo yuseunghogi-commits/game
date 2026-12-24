@@ -624,19 +624,38 @@ Piece BuildCan(uint32_t look) {
   b.o = {0, -.095, 0}; // about its middle
   Writer m = W(p, Surface::Metal), g = W(p, Surface::Gloss);
   Paint(m, {.50f, .51f, .49f});
-  Lathe(m, b, {{0, .002}, {.076, 0}, {.080, .004}, {.080, .014}, {.077, .018}}, 16);
+  Lathe(m, b, {{0, .002}, {.076, 0}, {.080, .004}, {.080, .014}, {.0755, .019}}, 24);
   Paint(m, t);
-  Lathe(m, b, {{.077, .018}, {.077, .158}}, 16);
+  Lathe(m, b, {{.077, .012}, {.077, .164}}, 24); // both its ends lie in a ring
   Paint(m, {.50f, .51f, .49f});
-  Lathe(m, b, {{.077, .158}, {.082, .162}, {.082, .178}, {.074, .180}, {.066, .172}}, 16);
-  Lathe(m, b, {{.066, .172}, {.064, .176}, {0, .177}}, 16);
-  // paint that has run over the edge
+  Lathe(m, b, {{.0755, .157}, {.082, .162}, {.082, .178}, {.074, .180}, {.066, .172}, {.064, .176}, {0, .177}}, 24); // the rim, and the lid pressed into it
+  // paint that has stood in the groove round the lid, and run over the edge
   Paint(g, {.78f, .76f, .68f});
-  for (int k = 0; k < 4; ++k) { const double a = look * .7 + k * .35, l = .02 + .022 * ((look >> k) & 3), h = .003 + .0016 * ((look >> (k + 3)) & 3); Bar(g, b.Turned(a), .076, .163 - l, -h, .0835, .1815, h, true, 0); }
+  {
+    std::vector<V3> at;
+    std::vector<double> thick;
+    for (int k = 0; k <= 15; ++k) { const double a = look * .7 - .30 + k * .11; at.push_back(b.At(.0702 * std::cos(a), .1752, .0702 * std::sin(a))); thick.push_back(.0052 * std::sqrt(std::max(0.0, std::sin(kPi * k / 15) * (.8 + .2 * std::sin(3.7 * k + look))))); }
+    thick.back() = 0;
+    Winding(g, at, thick, 8);
+  }
+  for (int k = 0; k < 4; ++k) {
+    const double a = look * .7 + k * .35, l = .02 + .022 * ((look >> k) & 3), h = .0026 + .0010 * ((look >> (k + 3)) & 3);
+    const Base q = b.Turned(a);
+    // over the rim and down its side, with a drop at its end
+    const double end = .163 - l, way[13][3] = {{.0685, .1783, 0}, {.0700, .1785, .8}, {.0730, .1786, 1}, {.0785, .1787, 1}, {.0815, .1768, 1}, {.0825, .1715, 1}, {.0822, .1650, 1}, {.0800, .1595, 1}, {.0778, .1550, 1},
+                                               {.0772, end + .004, 1}, {.0772, end, 1.3}, {.0772, end - 1.0 * h, 1.0}, {.0772, end - 1.45 * h, 0}};
+    std::vector<V3> at;
+    std::vector<double> thick;
+    for (const auto& o : way) { at.push_back(q.At(o[0], o[1], 0)); thick.push_back(o[2] * h); }
+    Winding(g, at, thick, 8);
+  }
   // its handle hangs down
   Paint(m, {.30f, .30f, .29f});
-  V3 last = b.At(-.082, .150, 0);
-  for (int k = 1; k <= 8; ++k) { const double a = kPi * k / 8; const V3 q = b.At(-.082 * std::cos(a) * 1.02, .150 - .070 * std::sin(a), .05 * std::sin(a) + .055); Tube(m, last, q, .0025, .0025, 4); last = q; }
+  std::vector<V3> wire{b.At(-.0785, .150, 0)};
+  for (int k = 0; k <= 16; ++k) { const double a = kPi * k / 16; wire.push_back(b.At(-.0835 * std::cos(a), .150 - .054 * std::sin(a), .0803 * std::sin(a))); } // and lies against its side
+  wire.push_back(b.At(.0785, .150, 0));
+  Winding(m, wire, std::vector<double>(wire.size(), .0021), 6);
+  for (double e : {-1.0, 1.0}) Ball(m, b.At(e * .0790, .150, 0), .0062, 8, 4); // on two ears
   return p;
 }
 

@@ -202,8 +202,11 @@ yr::stage::Stage a level that runs by itself: stairs (Level 8), the sea (Level 9
   exact ordering, so that floors are covered exactly once at any angle.
 - **Chunks** are 20 m squares; each shape belongs to the one its middle is in. `Plan::Around(q, near, far)` names the
   chunks within `near` or in sight within `far`: at most ten in Levels 2 to 4, twelve in Level 5. Out of doors
-  (`FYRPlanLook::bOpenAir`, Level 6) everything within sight is kept, some 40. The game builds one per frame, nearest
-  first, keeps those just left for six seconds, and returns their actors to a pool.
+  (`FYRPlanLook::bOpenAir`, Level 6) everything within sight is kept, some 40. Worker threads build them, nearest first and up to
+  six at once (`FYRChunkJob`: the shapes and the engine's own arrays, all but the upload); a level only says how
+  (`UYRPlanLevel::ChunkWork`, which hands over a copy of whatever may change meanwhile). What was built from an older state than the
+  level has by now is thrown away. Only a chunk that is missing within 4 m of the player is built at once, on the game thread. Those
+  just left are kept for six seconds, and their actors return to a pool.
 - **Folded passages** are Level 0's seams again: `Plan::CrossFold` moves the player from the middle of one passage to
   the middle of its partner, which looks the same from there. The partner's surroundings are built as one comes near.
 - **Lights**: the same `AssignLights` rule as elsewhere (an unshadowed light never reaches past a wall), with
@@ -215,7 +218,8 @@ yr::stage::Stage a level that runs by itself: stairs (Level 8), the sea (Level 9
   the pose. Lamps are saved by number, so `pipes::Print` is saved too: if a later version lays the map out
   differently, the save starts at the level's beginning instead of darkening the wrong lamps.
 - **What changes** in Level 3 is a queue of things out of order (`hotel::Keeper`): the lever, lamps, pictures. The keeper
-  takes the first while it is not in view. Only the chunk of a picture is built again; lamps just lose their current.
+  takes the first while it is not in view. Only the chunk of a picture is built again (`Renew`: the old one stays until the new
+  one is there); lamps just lose their current.
 - **What changes** in Level 4 is one number, the clock's time (`school::Clockwork`). The sun (`school::SunAt`), the power and
   colour of every window (`school::Daylight`), the wall clocks and the shutters follow from it.
 - **What changes** in Level 5 is its age and two bolts (`mall::State`). The map is the same in every age; `BuildMallChunk(level,
@@ -256,6 +260,8 @@ yr::stage::Stage a level that runs by itself: stairs (Level 8), the sea (Level 9
   against the plan, its things and lamps, then patches of like colour, finer where there is much to see. What a picture shows of other pictures is in its look, so it is only made anew when that changes.
 - **Pieces made ahead** (`Stage::Kept`, `Stage::Likely`, Level 12): a moving piece that is not made at load, such as the picture one is about to take down, is asked for early and made by a worker.
 - **Kept ready** (`Want::asleep`): a part that will soon be needed is made and hidden: the farther pieces of the tunnel, and the station behind the short platform as long as the train is not near it.
+- **Openings end at the wall** (`Kit::Abut`, Levels 10 to 12): a passage is laid a little into the hall it leads to, so as to be sure to meet it. Before the storey is
+  finished its end is moved back onto the hall's wall; otherwise the wall over the opening stands out by those centimetres and shows as a dark line.
 - **Ways along a lattice** (`kit::Net`, `YRNet.cpp`): lays a storey's passages along a turned lattice round what is there already, joins all openings, adds loops, and
   gives the ground beside them to rooms.
 - **Floors at different heights** (Level 7): `Plan` stays flat, `Level::FloorHeight` says how high each shape lies. Nothing is under the
@@ -264,9 +270,20 @@ yr::stage::Stage a level that runs by itself: stairs (Level 8), the sea (Level 9
   the tiles it would meet on the bed 0.34 m down (`BED_CODE` in `yr_setup.py`), greener the longer the way. No translucency, no
   second pass. Without real light it works out what it mirrors from the row of windows of its hall and from how light the hall is;
   with it the hall itself is mirrored (scalar `Mirror`, set by `UYRMaterialLibrary`). The corners' UV1 hold how the tiles are turned, how light the hall is and its colour.
-- **Wear and dressing** (`Meshing/Private/Mesh/YRDressing`, `YRFurniture`) are shared by Levels 2 to 8. `WallSpace` knows what already
-  hangs on or stands before a wall; every level says in its own `OnTheWall` what may go there. Stains are quads of the stain
+- **Wear and dressing** (`Meshing/Private/Mesh/YRDressing`, `YRFurniture`) are shared by Levels 2 to 7 and 13. `WallSpace` knows what already
+  hangs on or stands before a wall; every level says in its own `OnTheWall` what may go there. What hangs is placed first and the rails
+  of the wall then stop on both sides of it (`Rail`, `Gaps`), so nothing is cut by a dado rail. Stains are quads of the stain
   sheet, papers and gaps in walls quads of `T_YRPapers`. Folded passages never get any: both ends must stay alike.
+- **Things are solid.** Books and goods (`YRShelved`) are shapes of their own, each with its part of the painted sheet on it: the tables that say
+  where a spine or a tin is painted are worked out with the painter's own dice (`SpinesOf`, `GoodsOf`). Clothes (`YRCloth`) are bodies with
+  folds, sleeves, collars and a dark inside; shoes come in pairs; bags, sacks and the veiled figures of the museum (`Holdall`, `Sack`, `Veiled`) are cloth
+  laid over a body by rows of cuts. What can never be seen (backs against a wall, sides against the neighbour, tops above the eye) is left out.
+- **Edges.** `Soft` is a box with truly round edges, drawn in as few steps as keep it within 1.6 mm of round; `Moulded` is a sheet pressed into shape, with its
+  back and its rim (seats); `Strip` is webbing or paper along a path. `ShapeTests.cpp` makes each of them in hundreds of sizes and looks for gaps and turned faces.
+- **Round things** have as many sides as keep their outline within .8 mm of round (`RoundEnough`), and share their corners
+  (`Writer::Net`), which halves what they cost.
+- **Which side is out** is decided for every triangle from its corners' normals, and garments take their normals from their own meshes.
+  `PlanMeshChecks.h` fails a level with one triangle that faces away from its normals.
 - **Slits**: `kit::Slits` finds corners of walls that all but touch, and closes the crack one could see through.
 - **Street lamps** shine over fences: `UYRPlanLevel::GoesOver` makes them candidates wherever they are within sight, and only lights
   with shadows may show them.

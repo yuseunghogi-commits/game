@@ -130,18 +130,63 @@ void Skin(Writer& w, const std::vector<V3>& at, int nu, int nv, const std::funct
       put(a, d, c);
     }
 }
-/** A stone. */
+constexpr Tint kWeed{.13f, .15f, .09f}, kWet{.30f, .29f, .26f};
+V3 Times(V3 a, double k) { return {a.x * k, a.y * k, a.z * k}; }
+V3 Unit1(V3 a) { const double l = Length(a); return l > 1e-12 ? Times(a, 1 / l) : V3{0, 1, 0}; }
+/** Lumps in space, -1 to 1, about 1 across. */
+double Lumps(V3 p, uint32_t seed) {
+  const double f[3] = {std::floor(p.x), std::floor(p.y), std::floor(p.z)}, u = Ease(p.x - f[0]), v = Ease(p.y - f[1]), t = Ease(p.z - f[2]);
+  const auto at = [&](int i, int j, int k) {
+    const uint32_t h = Hash(static_cast<uint32_t>(static_cast<int>(f[0]) + i + 64) | static_cast<uint32_t>(static_cast<int>(f[1]) + j + 64) << 8 | static_cast<uint32_t>(static_cast<int>(f[2]) + k + 64) << 16, seed, 941);
+    return h / 2147483648.0 - 1;
+  };
+  const auto row = [&](int j, int k) { return at(0, j, k) + (at(1, j, k) - at(0, j, k)) * u; };
+  const auto sheet = [&](int k) { return row(0, k) + (row(1, k) - row(0, k)) * v; };
+  const double near = sheet(0), far = sheet(1);
+  return near + (far - near) * t;
+}
+/** A stone as the sea leaves it: flat where it broke, worn round where those sides meet, rough, with weed and wet low down on it. */
 void Stone(Writer& w, const Base& b, double rx, double ry, double rz, uint32_t seed, Tint t) {
-  constexpr int nu = 10, nv = 6;
-  std::vector<V3> p;
-  for (int j = 0; j < nv; ++j)
-    for (int i = 0; i < nu; ++i) {
-      const double a = -2 * kPi * (i % (nu - 1)) / (nu - 1), e = (j / (nv - 1.0) - .42) * kPi * .86;
-      const double k = .78 + .44 * (Hash(seed, static_cast<uint32_t>((i % (nu - 1)) * 16 + j), 931) / 4294967296.0);
-      p.push_back(b.At(std::cos(a) * std::cos(e) * rx * (j == nv - 1 ? 1 : k), std::sin(e) * ry * (j == nv - 1 ? 1 : k), std::sin(a) * std::cos(e) * rz * (j == nv - 1 ? 1 : k)));
-    }
-  Paint(w, t);
-  Skin(w, p, nu, nv, {}, true);
+  constexpr int kSides = 13;
+  Rng r(Hash(seed, 17, 931));
+  const double worn = r.Range(9, 26); // the higher, the sharper its edges
+  V3 side[kSides];
+  double off[kSides];
+  for (int k = 0; k < kSides; ++k) { // spread over a ball, each a little out of place
+    const double y = 1 - 2 * (k + .5) / kSides, a = 2.39996 * k, s = std::sqrt(1 - y * y), jx = r.Range(-.42, .42), jy = r.Range(-.42, .42), jz = r.Range(-.42, .42);
+    side[k] = Unit1(V3{s * std::cos(a) + jx, y + jy, s * std::sin(a) + jz});
+    off[k] = r.Range(.74, 1.0);
+  }
+  const auto at = [&](V3 d) { // from its middle to its skin along d
+    double sum = std::pow(.93, worn);
+    for (int k = 0; k < kSides; ++k) { const double c = Dot(d, side[k]) / off[k]; if (c > .3) sum += std::pow(c, worn); }
+    const double l = std::pow(sum, -1 / worn) * (1 + .050 * Lumps(Times(d, 2.6), seed) + .022 * Lumps(Times(d, 6.1), seed + 1));
+    return V3{d.x * l * rx, d.y * l * ry, d.z * l * rz};
+  };
+  const double big = std::max(rx, std::max(ry, rz)), px = r.Range(0, 4), pz = r.Range(0, 4);
+  const int n = big > .40 ? 7 : big > .24 ? 5 : big > .16 ? 4 : 3;
+  static const V3 out[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}, over[6] = {{0, 0, 1}, {0, 0, 1}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}}, up[6] = {{0, 1, 0}, {0, 1, 0}, {0, 0, 1}, {0, 0, 1}, {0, 1, 0}, {0, 1, 0}};
+  const float damp = w.a;
+  for (int f = 0; f < 6; ++f) { // a cube blown up to a ball: no point where everything meets
+    for (int j = 0; j <= n; ++j)
+      for (int i = 0; i <= n; ++i) {
+        const double u = std::tan((2.0 * i / n - 1) * kPi / 4), v = std::tan((2.0 * j / n - 1) * kPi / 4);
+        const V3 d = Unit1(Add(Add(out[f], over[f], u), up[f], v)), p = at(d);
+        V3 e = std::fabs(d.y) < .9 ? V3{0, 1, 0} : V3{1, 0, 0};
+        e = Unit1(Add(e, d, -Dot(e, d)));
+        const auto step = [&](V3 to) { return Sub(at(Unit1(Add(d, to, .05))), at(Unit1(Add(d, to, -.05)))); };
+        const V3 g = Cross(d, e), c = Unit1(Cross(step(e), step(g)));
+        const V3 m = Dot(c, d) < 0 ? Times(c, -1) : c;
+        const double low = 1 - Ease((d.y + .55) / 1.0), rough = .5 + .5 * Lumps(Times(d, 3.3), seed + 2);
+        const Tint here = Between(Between(t, kWeed, low * (.25 + .45 * rough)), {.98f, .95f, .88f}, .30 * Ease(d.y) * rough);
+        const float k = static_cast<float>(.86 + .14 * rough);
+        Paint(w, {here.r * k, here.g * k, here.b * k});
+        w.a = static_cast<float>(std::min(1.0, .05 + .75 * low));
+        w.Push(b.At(p.x, p.y, p.z), b.Dir(m.x, m.y, m.z), px + Dot(p, over[f]), pz - Dot(p, up[f]));
+      }
+    w.Net(static_cast<size_t>(n + 1), static_cast<size_t>(n + 1));
+  }
+  w.a = damp;
 }
 /** All of one piece, in a frame, into another. */
 void Into(Piece& to, const Piece& from, const Base& b) {
@@ -166,8 +211,6 @@ bool Mine(int chunk, P2 p) {
   const P2 q = In(p), o = ChunkAt(chunk);
   return q.x >= o.x && q.x < o.x + kSeaChunk && q.z >= o.z && q.z < o.z + kSeaChunk;
 }
-
-constexpr Tint kWeed{.13f, .15f, .09f}, kWet{.30f, .29f, .26f};
 
 // ---------------------------------------------------------------------------------------------------- ships
 
@@ -443,12 +486,12 @@ void Way_(Piece& p, const Level& l, const Crossing& c) {
     }
   } else {
     const P2 e = plan::Unit(To(c.a, c.b)), s = plan::Left(e);
-    Writer w = W(p, Surface::ConcreteWall);
+    Writer w = W(p, Surface::ConcreteFloor);
     for (int k = static_cast<int>(c.span * 9); k > 0; --k) {
       const double u = r.Range(-c.span / 2 - .4, c.span / 2 + .4), v = r.Range(-3.0, 3.0), big = std::fabs(v) < .8 ? r.Range(.12, .22) : r.Range(.25, .6);
       const P2 q = c.at + e * u + s * v;
       const double y = l.High(q.x, q.z);
-      Tint t = Between({.30f, .29f, .27f}, {.46f, .44f, .40f}, r());
+      Tint t = Between({.50f, .48f, .45f}, {.86f, .83f, .76f}, r());
       if (y < -.6) t = Between(t, kWeed, .6);
       const double lies = r.Range(-3, 3), tips = r.Range(-.3, .3), tall = big * r.Range(.5, .8), wide = big * r.Range(.7, 1);
       Stone(w, Standing(q.x, q.z, lies).On(0, y + (std::fabs(v) < .8 ? -.04 : big * .2), 0).Tip(tips), big, tall, wide, static_cast<uint32_t>(r.Int(1 << 20)), t);
@@ -489,13 +532,13 @@ void Wall_(Piece& p, const Level& l, double z0, double z1) {
       w.Close(q[0], q[1], q[2], m);
     }
     // stones at its foot
-    Writer s = W(p, Surface::ConcreteWall);
+    Writer s = W(p, Surface::ConcreteFloor);
     for (int k = 0; k < 4; ++k) {
       if (r.Chance(.3)) continue;
       const double z = r.Range(z0, z1), a = side * (h + r.Range(.15, .7)), big = r.Range(.14, .34);
       const P2 q = WallAt(z, a);
       const double lies = r.Range(-3, 3), bare = r();
-      Stone(s, Standing(q.x, q.z, lies).On(0, l.High(q.x, q.z) + big * .1, 0), big, big * .6, big * .8, static_cast<uint32_t>(r.Int(1 << 20)), Between(kWeed, {.40f, .39f, .35f}, bare));
+      Stone(s, Standing(q.x, q.z, lies).On(0, l.High(q.x, q.z) + big * .1, 0), big, big * .6, big * .8, static_cast<uint32_t>(r.Int(1 << 20)), Between(kWeed, {.72f, .70f, .63f}, bare));
     }
   }
 }
@@ -694,7 +737,7 @@ void Thing_(Piece& p, const Level& l, const Thing& t) {
         }
       Writer s = W(p, Surface::Cloth);
       Paint(s, {.10f, .10f, .08f});
-      for (int i = 0; i < 4; ++i) { const double x = r.Range(-3, 2) * k, z = (r.Int(3) - 1) * 1.8 * k; Soft(s, b.On(x, .06, z + .28), -.45, 0, -.16, .45, .14, .16, .06); }
+      for (int i = 0; i < 4; ++i) { const double x = r.Range(-3, 2) * k, z = (r.Int(3) - 1) * 1.8 * k; Soft(s, b.On(x, .06 + .009 * i, z + .28 + .021 * i), -.45, 0, -.16, .45, .14, .16, .06); } // (two may lie on one another)
       break;
     }
     case Buoy: {
@@ -767,9 +810,9 @@ void Thing_(Piece& p, const Level& l, const Thing& t) {
       break;
     }
     case Rock: {
-      Writer w = W(p, Surface::ConcreteWall);
-      Stone(w, b.On(0, .12 * k, 0), .62 * k, .46 * k, .5 * k, t.look, Between({.26f, .27f, .22f}, {.42f, .41f, .37f}, r()));
-      if (r.Chance(.5)) Stone(w, b.On(.7 * k, 0, .4 * k), .25 * k, .2 * k, .3 * k, t.look + 1, {.30f, .31f, .24f});
+      Writer w = W(p, Surface::ConcreteFloor);
+      Stone(w, b.On(0, .12 * k, 0), .62 * k, .46 * k, .5 * k, t.look, Between({.46f, .46f, .40f}, {.76f, .74f, .67f}, r()));
+      if (r.Chance(.5)) Stone(w, b.On(.7 * k, 0, .4 * k), .25 * k, .2 * k, .3 * k, t.look + 1, {.52f, .53f, .44f});
       break;
     }
     case Bench: {

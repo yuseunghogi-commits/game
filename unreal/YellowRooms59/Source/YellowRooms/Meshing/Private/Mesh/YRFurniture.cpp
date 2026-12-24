@@ -110,8 +110,7 @@ void Sideboard(Household& k) {
   }
 }
 void Bookcase(Household& k, double fill) {
-  static const Tint spine[] = {{.50f, .15f, .13f}, {.20f, .34f, .26f}, {.22f, .27f, .42f}, {.66f, .48f, .24f}, {.74f, .68f, .55f}, {.36f, .22f, .15f}};
-  Writer w = k.Of(Surface::Wood, k.wood), c = k.Of(Surface::Cloth, kLinen);
+  Writer w = k.Of(Surface::Wood, k.wood);
   const double u = k.u, v = k.v, h = k.o.h;
   for (double s : {-1.0, 1.0}) Bar(w, k.b, std::min(s * u, s * (u - .025)), 0, -v, std::max(s * u, s * (u - .025)), h - .03, v, true);
   Bar(w, k.b, -u + .025, .02, v - .012, u - .025, h - .03, v, true, 1 | 2 | 4 | 32);
@@ -121,18 +120,7 @@ void Bookcase(Household& k, double fill) {
     const double y = .07 + (h - .10) * i / n, room = (h - .10) / n - .03;
     Paint(w, k.wood, .95);
     Bar(w, k.b, -u + .025, y - .02, -v + .005, u - .025, y, v - .012, false, 1 | 2);
-    for (double x = -u + .035; x < u - .06;) {
-      if (!k.r.Chance(fill)) { x += k.r.Range(.06, .24); continue; }
-      const int m = 2 + k.r.Int(8);
-      for (int j = 0; j < m; ++j) {
-        const double t = k.r.Range(.018, .045), bh = room * k.r.Range(.62, .92), bd = k.r.Range(.14, .19), dim = k.r.Range(.7, 1.1);
-        if (x + t > u - .03) break;
-        Paint(c, spine[k.r.Int(6)], dim);
-        Bar(c, k.b, x, y, -v + .03, x + t - .001, y + bh, -v + .03 + bd, true, 4 | 16);
-        x += t;
-      }
-      x += k.r.Range(.0, .05);
-    }
+    BookRow(k.p, k.Fore(0, y, -v + .025), -u + .03, u - .03, room, 2 * v - .045, fill, k.r);
   }
 }
 void Basket(Household& k) {
@@ -144,9 +132,23 @@ void Basket(Household& k) {
 void Ironing(Household& k) {
   Writer c = k.Of(Surface::Cloth, {.62f, .60f, .52f}), m = k.Of(Surface::Gloss, {.40f, .40f, .37f}), g = k.Of(Surface::Gloss, {.14f, .14f, .14f});
   const double u = k.u, v = k.v, h = k.o.h;
-  Soft(c, k.b, -u, h - .045, -v, u * .55, h, v, .02);
-  Soft(c, k.b, u * .50, h - .045, -v * .72, u * .84, h, v * .72, .02);
-  Soft(c, k.b, u * .78, h - .045, -v * .40, u, h, v * .40, .02);
+  const auto Half = [&](double t) { // how wide the board is: it runs to a point
+    const double head = t < .06 ? std::sqrt(1 - std::pow((.06 - t) / .066, 2)) : 1, nose = t > .45 ? 1 - .60 * std::pow((t - .45) / .55, 1.7) : 1, tip = t > .92 ? std::sqrt(1 - std::pow((t - .92) / .088, 2)) : 1;
+    return v * head * nose * tip;
+  };
+  constexpr double kSteps[] = {0, .015, .04, .08, .25, .45, .58, .70, .80, .88, .93, .965, .988, 1};
+  constexpr int kLast = static_cast<int>(sizeof(kSteps) / sizeof(kSteps[0])) - 1;
+  for (int i = 0; i < kLast; ++i) {
+    const double x0 = -u + 2 * u * kSteps[i], x1 = -u + 2 * u * kSteps[i + 1], a = Half(kSteps[i]), e = Half(kSteps[i + 1]), l = std::hypot(x1 - x0, a - e);
+    const auto Row = [&](double in0, double y0, double in1, double y1, double up, float s0, float s1) { // along both edges
+      for (double s : {-1.0, 1.0}) Face(c, {k.b.At(x0, y0, s * (a - in0)), k.b.At(x1, y0, s * (e - in0)), k.b.At(x1, y1, s * (e - in1)), k.b.At(x0, y1, s * (a - in1))}, Norm(k.b.Dir((a - e) / l, up, s * (x1 - x0) / l)), {x0, y0 + a, x1, y0 + e, x1, y1 + a - .012, x0, y1 + e - .012}, {s0, s0, s1, s1});
+    };
+    Row(0, h - .036, 0, h - .010, 0, .7f, .9f);
+    Row(0, h - .010, .010, h, 1, .92f, 1);
+    c.Quad(k.b.At(x0, h, -a + .010), k.b.At(x0, h, a - .010), k.b.At(x1, h, e - .010), k.b.At(x1, h, -e + .010), k.b.y);
+    m.Quad(k.b.At(x0, h - .036, -a), k.b.At(x0, h - .036, a), k.b.At(x1, h - .036, e), k.b.At(x1, h - .036, -e), k.b.Dir(0, -1, 0));
+  }
+  for (int e = 0; e < 2; ++e) { const double x = e ? u : -u, q = Half(e); Face(c, {k.b.At(x, h - .036, -q), k.b.At(x, h - .036, q), k.b.At(x, h - .002, q - .008), k.b.At(x, h - .002, -q + .008)}, k.b.Dir(e ? 1 : -1, 0, 0), {-q, h - .036, q, h - .036, q, h, -q, h}, {.8f, .8f, .95f, .95f}); }
   for (double s : {-1.0, 1.0}) { Tube(m, k.b.At(s * u * .62, 0, -v * .8), k.b.At(-s * u * .45, h - .04, -v * .3), .011, .011, 6); Tube(m, k.b.At(s * u * .62, 0, v * .8), k.b.At(-s * u * .45, h - .04, v * .3), .011, .011, 6); Tube(m, k.b.At(s * u * .62, .012, -v * .8), k.b.At(s * u * .62, .012, v * .8), .011, .011, 6); }
   const Base i = k.b.On(-u * .55, h, 0);
   Soft(g, i, -.10, .0, -.055, .11, .05, .055, .018);

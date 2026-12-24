@@ -47,6 +47,7 @@ void UYRMallLevel::Take(const FYRMapPtr& InMap)
 	Style.AmbientLux = L.AmbientLux;
 	Style.RealGain = L.RealGain;
 	Style.RealFill = L.RealFill;
+	Style.RealStops = L.RealStops;
 	Style.SightM = 40.0;
 	Style.HumVolume = 0.05f;
 	Style.WhiteTemp = 5900.f;
@@ -160,22 +161,20 @@ void UYRMallLevel::Turn(int32 Way, const yr::Camera2D& Cam)
 	Dark = bShallow ? kShallowSeconds : kDarkSeconds;
 	if (USoundBase* Sound = Library->Find(TEXT("S_YRMallTurn"))) UGameplayStatics::PlaySound2D(this, Sound, bShallow ? 0.25f : 0.8f, Way > 0 ? 0.94f : 1.08f);
 	if (bShallow) return;
-	Stale.Reset();
-	for (const int32 Chunk : ChunksUp()) Stale.Add(Chunk);
-	const yr::plan::P2 Here{Cam.x, Cam.z};
-	const auto Off = [&](int32 Chunk) { const yr::plan::Chunk& C = Map->chunks[static_cast<size_t>(Chunk)]; return yr::plan::Length(yr::plan::P2{(C.x0 + C.x1) / 2, (C.z0 + C.z1) / 2} - Here); };
-	Stale.Sort([&](int32 A, int32 B) { return Off(A) > Off(B); });
+	StateChanged();
+	for (const int32 Chunk : ChunksUp()) Renew(Chunk);
 	PowerChanged();
 	for (int32 K = 0; K < 2; ++K) if (Leaves[K]) Leaves[K]->Fit(K == 0 ? 1 : 0, yr::mesh::BuildMallHandle(*Mall, K, Eased(Pull[K]), State.age));
-	UE_LOG(LogYRMall, Log, TEXT("Once round: age %d is now %d (%d chunks to build again)"), Was, State.age, Stale.Num());
+	UE_LOG(LogYRMall, Log, TEXT("Once round: age %d is now %d (%d chunks to build again)"), Was, State.age, NumRenewing());
 }
+
+// once round: several a frame when frames are long, for all of it is to be up before the light comes back
+int32 UYRMallLevel::ShowsNow(float DeltaSeconds) const { return NumRenewing() > 0 ? 1 + FMath::FloorToInt32(DeltaSeconds / 0.034f) : Super::ShowsNow(DeltaSeconds); }
 
 void UYRMallLevel::TickTurn(float DeltaSeconds)
 {
-	// one a frame, more when frames are long: all of it before the light comes back, or the light waits
-	for (int32 Now = 1 + FMath::FloorToInt32(DeltaSeconds / 0.034f); Now > 0 && Stale.Num() > 0; --Now) RebuildIfUp(Stale.Pop());
 	if (Dark > 0.0) Dark -= DeltaSeconds;
-	const float To = Dark > 0.0 || Stale.Num() > 0 ? (bShallow ? 0.45f : 0.f) : 1.f;
+	const float To = Dark > 0.0 || NumRenewing() > 0 ? (bShallow ? 0.45f : 0.f) : 1.f;
 	Dip = To < Dip ? FMath::Max(To, Dip - DeltaSeconds / 0.10f) : FMath::Min(To, Dip + DeltaSeconds / 0.55f);
 	const FAge& Is = kAges[State.age];
 	if (Rig) Rig->SetAmbient(Style.AmbientLux * Is.Even * FMath::Max(0.10f, Dip), Is.Colour);
@@ -244,13 +243,13 @@ void UYRMallLevel::Listen(const yr::Camera2D& Cam, float DeltaSeconds)
 		Voices[K]->SetVolumeMultiplier(FMath::Max(0.001f, Heard[K]));
 		if (K == 0 && Heard[0] < 0.02f && Voices[0]->PitchMultiplier != Is.Pitch) Voices[0]->SetPitchMultiplier(Is.Pitch); // while it cannot be heard
 	}
-	if (Voices.IsValidIndex(0) && Voices[0] && Dip >= 1.f && Stale.Num() == 0 && Voices[0]->PitchMultiplier != Is.Pitch) Voices[0]->SetPitchMultiplier(Is.Pitch);
+	if (Voices.IsValidIndex(0) && Voices[0] && Dip >= 1.f && NumRenewing() == 0 && Voices[0]->PitchMultiplier != Is.Pitch) Voices[0]->SetPitchMultiplier(Is.Pitch);
 }
 
 FVector UYRMallLevel::StartLocation() const { return YRConv::ToUE(Mall->start.x, Mall->start.z, 0.0) + FVector(0, 0, 100); }
 FRotator UYRMallLevel::StartRotation() const { return FRotator(0.f, static_cast<float>(YRConv::YawToUE(Mall->start.yaw)), 0.f); }
 
-yr::mesh::ChunkBuild UYRMallLevel::BuildChunk(int32 Chunk) const { return yr::mesh::BuildMallChunk(*Mall, Chunk, State.age); }
+FYRChunkJob UYRMallLevel::ChunkWork(int32 Chunk) const { return [Made = Held, Chunk, Age = State.age]() { return yr::mesh::BuildMallChunk(In(Made), Chunk, Age); }; }
 
 float UYRMallLevel::LampPower(int32 Lamp) const
 {

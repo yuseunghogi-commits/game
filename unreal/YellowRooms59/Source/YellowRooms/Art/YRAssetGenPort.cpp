@@ -13,10 +13,13 @@ Image Slab() {
     const double e = std::min(std::min(u * 4 - i, 1 - u * 4 + i), std::min(v * 4 - j, 1 - v * 4 + j)) * .6; // m from the nearest joint
     const double du = Hash2(i, j, 1101), dv = Hash2(i, j, 1102);
     double k = .955 + .035 * (Hash2(i, j, 1103) - .5);
-    k *= 1 + .055 * (Fbm(std::fmod(u + du, 1.0), std::fmod(v + dv, 1.0), 9, 5, 1104) - .5) + .012 * Grain(u, v, S, 1105);
-    const double vein = std::abs(Fbm(std::fmod(u + du, 1.0), std::fmod(v + dv, 1.0), 5, 5, 1106) - .5);
-    k *= 1 - .030 * (1 - Smooth(.0, .012, vein));
-    k *= 1 - .10 * Specks(u, v, 210, .10, .34, 1107);
+    const double cu = std::fmod(u + du, 1.0), cv = std::fmod(v + dv, 1.0);
+    k *= 1 + .055 * (Fbm(cu, cv, 9, 6, 1104) - .5) + .012 * Grain(u, v, S, 1105);
+    // veins as thin as a thread in a paler cloud; the crystals of the stone, and between them a few dark ones
+    const double vein = std::abs(Fbm(cu, cv, 5, 7, 1106) - .5), strong = Smooth(.40, .60, Fbm(cu, cv, 6, 3, 1112));
+    k *= 1 - (.050 * (1 - Smooth(.0, .0016, vein)) + .014 * (1 - Smooth(.0, .016, vein))) * strong;
+    const Bit crystal = Stones(cu, cv, 460, .75, .56, 1107), dark = Stones(cu, cv, 330, .13, .36, 1113);
+    k *= 1 + .060 * crystal.in * (crystal.tone - .5) - .13 * dark.in * (.4 + .6 * dark.tone);
     k *= 1 - .025 * Smooth(.52, .74, Fbm(u, v, 3, 4, 1108)); // where most have walked
     Rgb c{236, 235, 229};
     c = Mix(c, {150, 149, 143}, 1 - Smooth(.0012, .0026, e));

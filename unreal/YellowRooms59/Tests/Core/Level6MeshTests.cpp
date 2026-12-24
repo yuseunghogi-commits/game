@@ -28,7 +28,7 @@ static P2 In(const House& h, P2 q) { const P2 e{std::cos(h.turn), std::sin(h.tur
 TEST(buffers_and_surfaces) {
   BuffersAndSurfaces(All(), yr::Layout::Suburb, {Surface::Siding, Surface::Shingle, Surface::Asphalt, Surface::Paving, Surface::Lawn, Surface::Hedge, Surface::Crown, Surface::Panes, Surface::Waysign, Surface::BrickWall, Surface::Timber,
                                                  Surface::Foliage, Surface::Ground, Surface::CarPaint, Surface::BellPaper, Surface::WovenCarpet, Surface::Panelling, Surface::Parquet, Surface::FloorTile, Surface::Tile, Surface::Cloth, Surface::Books,
-                                                 Surface::Plate, Surface::KeyGlow, Surface::ShadeGlass, Surface::TubeLens}, 60000, 700);
+                                                 Surface::Plate, Surface::KeyGlow, Surface::ShadeGlass, Surface::TubeLens}, 150000, 700);
 }
 TEST(nothing_lies_twice) { NothingLiesTwice(All()); }
 TEST(rooms_are_closed_and_streets_are_laid) {

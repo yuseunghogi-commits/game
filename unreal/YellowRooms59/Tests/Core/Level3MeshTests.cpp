@@ -22,7 +22,7 @@ static Sample& The() {
 static ChunkBuild Make(int k) { static const hotel::Keeper none; return BuildHotelChunk(The().level, k, none); }
 
 TEST(buffers_and_surfaces) {
-  BuffersAndSurfaces(The().built, yr::Layout::Inn, {Surface::BellPaper, Surface::WovenCarpet, Surface::Panelling, Surface::Parquet, Surface::Picture, Surface::Wood, Surface::Plaster, Surface::Tile, Surface::Cloth, Surface::Gloss, Surface::ShadeGlass, Surface::Plate, Surface::KeyGlow, Surface::Timber, Surface::Paper, Surface::Stain}, 110000, 560);
+  BuffersAndSurfaces(The().built, yr::Layout::Inn, {Surface::BellPaper, Surface::WovenCarpet, Surface::Panelling, Surface::Parquet, Surface::Picture, Surface::Wood, Surface::Plaster, Surface::Tile, Surface::Cloth, Surface::Gloss, Surface::ShadeGlass, Surface::Plate, Surface::KeyGlow, Surface::Timber, Surface::Paper, Surface::Stain}, 175000, 560);
   CHECK(!Used(Surface::BellPaper, yr::Layout::Pipes) && !Used(Surface::BellPaper, yr::Layout::Bays) && !Used(Surface::BellPaper, yr::Layout::Partitions) && !Used(Surface::PeelPaint, yr::Layout::Inn) && !Used(Surface::Wallpaper, yr::Layout::Inn), "each level has its own");
 }
 TEST(nothing_lies_twice) { NothingLiesTwice(The().built); }

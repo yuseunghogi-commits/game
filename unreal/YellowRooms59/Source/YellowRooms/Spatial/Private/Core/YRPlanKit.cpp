@@ -310,6 +310,43 @@ void Kit::Mend() {
   for (Slit& c : Slits(M, stays)) Fill(std::move(c.piece), c.zone);
 }
 
+void Kit::Abut() {
+  constexpr double kMost = .2;
+  struct Bounds { double x0, z0, x1, z1; };
+  std::vector<Bounds> at;
+  for (const plan::Shape& s : M.shapes) {
+    Bounds b{1e9, 1e9, -1e9, -1e9};
+    for (P2 q : s.p) b = {std::min(b.x0, q.x), std::min(b.z0, q.z), std::max(b.x1, q.x), std::max(b.z1, q.z)};
+    at.push_back(b);
+  }
+  for (size_t s = 0; s < M.shapes.size(); ++s) {
+    plan::Shape& o = M.shapes[s];
+    if (o.solid || o.p.size() != 4) continue;
+    double deep[4] = {}, over[4] = {}; // of each of its sides: how far inside, along how much of it (a hall can be laid in pieces)
+    for (size_t j = 0; j < s; ++j) {
+      const plan::Shape& room = M.shapes[j];
+      if (room.solid || room.height < o.height + 1e-6 || at[j].x0 > at[s].x1 || at[j].x1 < at[s].x0 || at[j].z0 > at[s].z1 || at[j].z1 < at[s].z0) continue;
+      for (size_t k = 0; k < 4; ++k)
+        for (size_t i = 0; i < room.p.size(); ++i) {
+          const P2 a = o.p[k], b = o.p[(k + 1) % 4], c = room.p[i], wall = room.p[(i + 1) % room.p.size()] - c, u = plan::Unit(wall);
+          if (Dot(plan::Unit(b - a), u) > -.999999) continue;
+          const double in = Dot(a - c, plan::Left(u)), l = std::min(Dot(a - c, u), plan::Length(wall)) - std::max(Dot(b - c, u), 0.0);
+          if (in < 1e-6 || in > kMost || l < 1e-6 || (over[k] > 0 && std::fabs(in - deep[k]) > 1e-6)) continue;
+          deep[k] = in;
+          over[k] += l;
+        }
+    }
+    for (size_t k = 0; k < 4; ++k) {
+      P2 &a = o.p[k], &b = o.p[(k + 1) % 4];
+      const P2 back = plan::Left(plan::Unit(b - a)) * deep[k];
+      if (deep[k] <= 0 || over[k] < plan::Length(b - a) - .03) continue;
+      a = a + back;
+      b = b + back;
+    }
+  }
+  finished_ = 0;
+}
+
 void Kit::Join(int doorKind, double doorHigh, const std::function<Rule(const Space&, const Space&, const Kit&)>& rule) {
   Finish(); // the walls as they stand without a doorway
   Label(true);

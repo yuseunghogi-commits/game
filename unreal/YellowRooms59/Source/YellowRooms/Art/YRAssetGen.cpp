@@ -11,69 +11,87 @@ using namespace parts;
 
 // ------------------------------------------------------------------ textures
 Image Wallpaper() {
-  // the prototype's 0.5 m tile, twice in each direction per 1.0 m texture
+  // The prototype's 0.5 m tile, twice in each direction per 1.0 m texture: stripes, and on every other one a row of pointed
+  // ovals. Printed in one ink, a little darker than its ground, on paper with the grain of coarse linen pressed into it.
   const int S = Px(1024), bands = 12;
-  constexpr double kT = 1024; // the drawing is in 1024ths, whatever the size
-  const double bw = kT / bands;
+  constexpr double kBand = 1000 * kWallpaperRepeat / 12, kRow = 1000 * kWallpaperRepeat / 24; // mm
   const double base[3] = {200, 186, 136};
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
-    const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S, x = u * kT, y = v * kT;
-    const int band = static_cast<int>(x / bw);
-    double raised = 0;
-    const double bx = std::fmod(x, bw) / bw;
-    double k = band % 2 == 0 ? 1.0 : 0.975;
-    const double edge = std::min(bx, 1 - bx) * bw;
-    k *= 1 - 0.05 * (1 - Smooth(0.6, 2.2, edge));
+    const double u = (px + .5) / S, v = (py + .5) / S, texel = 1000.0 / S; // mm
+    // never printed quite true: the roller gave a little
+    const double x = u * 1000 + .5 * (Fbm(u, v, 30, 2, 16) - .5), y = v * 1000 + .5 * (Fbm(u, v, 30, 2, 17) - .5);
+    const int band = static_cast<int>(std::floor(x / kBand) + bands) % bands;
+    const double bx = x - std::floor(x / kBand) * kBand, edge = std::min(bx, kBand - bx);
+    const auto Ink = [&](double d, double wide) { return std::min(1.0, std::max(0.0, .5 + (wide / 2 - d) / std::max(texel, .35))); }; // a line `wide` across, d from its middle
+    double ink = 0, raised = 0, k = band % 2 == 0 ? 1.0 : .975;
+    ink += .050 * (1 - Smooth(.3, 1.5, edge));
     if (band % 2 == 0) {
-      const double rep = kT / 24; // ~4 cm per motif
-      const double cy = std::fmod(y + (band % 4 == 0 ? 0 : rep / 2), rep) / rep - 0.5;
-      const double cx = bx - 0.5;
-      const double halfH = 0.36, t = std::abs(cy) / halfH;
+      const double cy = (std::fmod(y + (band % 4 == 0 ? 0 : kRow / 2) + kRow, kRow) / kRow - .5) * kRow, m = std::abs(bx - kBand / 2), n = std::abs(cy), t = n / (.36 * kRow);
       if (t < 1) {
-        const double wv = 0.12 * std::sqrt(1 - t * t) * (1 - 0.35 * t);
-        const double dd = std::abs(cx) - wv;
-        const double outline = 1 - Smooth(0.0, 0.035, std::abs(dd));
-        k *= 1 - 0.045 * outline - 0.015 * (dd < 0 ? 1 : 0);
-        raised = 1 - Smooth(-0.03, 0.02, dd);
+        const double half = .12 * kBand * std::sqrt(1 - t * t) * (1 - .35 * t), in = half - m;
+        ink += .050 * Ink(std::abs(in), 1.5);                                          // its outline
+        if (in > 0) {
+          ink += .014 + .020 * Ink(std::abs(in - 2.3), .5);                            // a finer one inside
+          const double rib = (n + .8 * m) / 3.1, off = std::abs(rib - std::floor(rib + .5)) * 3.1 * .78;
+          ink += in > 2.6 ? .018 * Ink(m, .5) + .013 * Ink(off, .4) : 0;               // and the ribs of a leaf
+        }
+        raised = Smooth(-.8, .6, in);
       }
-      const double dy = std::abs(std::abs(cy) - 0.5) * rep, dx = std::abs(cx) * bw;
-      k *= 1 - 0.05 * (1 - Smooth(1.2, 2.6, std::hypot(dx, dy)));
+      // a bud between one and the next, on a thread that joins them
+      const double dy = std::abs(n - kRow / 2), far = std::hypot(m, dy), way = std::atan2(dy, m), petal = 2.5 * (.62 + .38 * std::abs(std::cos(2 * way)));
+      ink += .052 * Ink(far, 2 * petal) - .030 * Ink(far, 1.1);
+      if (t >= 1 && far > petal) ink += .016 * Ink(m, .5);
     } else {
-      const double s1 = 1 - Smooth(0.4, 1.4, std::abs(bx - 0.3) * bw);
-      const double s2 = 1 - Smooth(0.4, 1.4, std::abs(bx - 0.7) * bw);
-      k *= 1 - 0.035 * (s1 + s2);
+      for (double at : {.3, .7}) { const double d = std::abs(bx - at * kBand); ink += .038 * Ink(d, 1.3) + .012 * Ink(std::abs(d - 2.2), .5); }
     }
-    const double fib = Fbm(u, v, 128, 3, 11) - 0.5;
-    const double blot = Fbm(u, v, 8, 3, 12) - 0.5;
-    k *= 1 + 0.05 * fib + 0.05 * blot;
-    const double warm = 1 + 0.03 * blot;
+    // ink on paper: a little uneven in itself
+    k *= 1 - ink * (.86 + .28 * Fbm(u, v, 160, 2, 18));
+    const double linen = Streak(u, v, 430, 34, 19) + Streak(v, u, 430, 34, 20) - 1;
+    const double fib = Fbm(u, v, 128, 3, 11) - .5, blot = Fbm(u, v, 8, 4, 12) - .5, grain = Grain(u, v, S, 15);
+    k *= 1 + .045 * fib + .05 * blot + .030 * linen + .035 * grain;
+    const double warm = 1 + .03 * blot;
     r = base[0] * k * warm; g = base[1] * k; b = base[2] * k * (2 - warm);
     // paper on old plaster: its print stands a little proud, what lies under it shows, and each length meets the next in a seam
-    const double seam = std::min(u, 1 - u) * 1000; // mm
-    Lay(.07 * raised + .55 * (Fbm(u, v, 5, 3, 13) - .5) + .16 * (Fbm(u, v, 22, 3, 14) - .5) + .035 * fib + .03 * Grain(u, v, S, 15) - .22 * (1 - Smooth(.2, 1.1, seam)) + .12 * (1 - Smooth(1, 9, seam)),
+    const double seam = std::min(px, S - px) * texel; // mm; its bottom is the first column
+    Lay(.07 * raised + .55 * (Fbm(u, v, 5, 3, 13) - .5) + .16 * (Fbm(u, v, 22, 3, 14) - .5) + .035 * fib + .050 * linen + .02 * grain - .22 * (1 - Smooth(.2, 1.1, seam)) + .12 * (1 - Smooth(1, 9, seam)),
         .66 - .07 * raised + .14 * blot);
   });
 }
 
 Image Carpet() {
-  // the prototype's loop pile (64 x 80 loops per 0.4 m), at 0.8 m per texture
-  const int S = Px(1024), rows = 128, cols = 160;
-  return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
-    const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
-    const double ry = v * rows;
-    const int row = static_cast<int>(std::floor(ry));
-    const double rx = u * cols + (row % 2 == 0 ? 0 : 0.5);
-    const int col = static_cast<int>(std::floor(rx));
-    const double fx = rx - col - 0.5, fy = ry - row - 0.5;
-    const double loop = 1 - Smooth(0.25, 0.62, std::hypot(fx * 1.25, fy * 1.6));
-    const double h = Hash2(((col % cols) + cols) % cols, row % rows, 3);
-    const double fleck = h < 0.08 ? 0.78 : h > 0.93 ? 1.18 : 1.0;
-    const double fiber = Fbm(u, v, 256, 2, 21) - 0.5;
-    const double mottle = Fbm(u, v, 8, 3, 22) - 0.5;
-    const double k = (0.62 + 0.48 * loop) * fleck * (1 + 0.22 * fiber + 0.12 * mottle);
-    const double grey = h > 0.5 && h < 0.56 ? 1 : 0;
-    r = (138 - grey * 10) * k; g = (120 - grey * 4) * k; b = (88 + grey * 6) * k;
-    Lay(1.5 * loop + .5 * (h - .5) + .5 * fiber + 1.6 * mottle, .94 - .05 * loop);
+  // Loop pile, flecked: every loop is a bow of twisted yarn, 5 x 6 mm, that leans its own way and presses against the next.
+  // The lines they were stitched in can still be made out, but nothing in them is quite even.
+  const int S = Px(1024), lines = 160, stitches = 128;
+  constexpr double kAcross = 1000 * kCarpetRepeat / 160, kAlong = 1000 * kCarpetRepeat / 128; // mm
+  return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
+    const double u = (px + .5) / S, v = (py + .5) / S;
+    const double x = (u + .0042 * (Fbm(u, v, 7, 3, 21) - .5) + .0016 * (Fbm(u, v, 40, 2, 22) - .5)) * lines;
+    const double y = (v + .0042 * (Fbm(u, v, 7, 3, 23) - .5) + .0022 * (Fbm(u, v, 40, 2, 24) - .5)) * stitches;
+    const int ci = static_cast<int>(std::floor(x)), cj = static_cast<int>(std::floor(y));
+    double high = 0, p = 0, q = 0, wide = 1;
+    int li = 0, lj = 0;
+    for (int i = ci - 1; i <= ci + 1; ++i) for (int j = cj - 2; j <= cj + 2; ++j) {
+      const int a = (i % lines + lines) % lines, c = (j % stitches + stitches) % stitches;
+      const double dx = (x - i - .5 - .36 * (Hash2(a, c, 25) - .5)) * kAcross, dy = (y - j - .5 - .5 * (a & 1) - .50 * (Hash2(a, c, 26) - .5)) * kAlong;
+      const double lean = 1.1 * (Hash2(a, c, 27) - .5), along = dy * std::cos(lean) + dx * std::sin(lean), off = dx * std::cos(lean) - dy * std::sin(lean);
+      const double half = 4.6 * (.82 + .36 * Hash2(a, c, 28)), w = 3.0 * (.80 + .40 * Hash2(a, c, 29)), e = along * along / (half * half) + off * off / (w * w);
+      if (e >= 1) continue;
+      const double h = (.66 + .34 * Hash2(a, c, 30)) * std::sqrt(1 - e);
+      if (h > high) { high = h; p = along; q = off; wide = w; li = a; lj = c; }
+    }
+    // two plies laid round each other, and the fibres in them
+    const uint32_t own = 1000u + static_cast<uint32_t>(li * stitches + lj);
+    const double lay = p / 3.1 + q / 4.2 + Hash2(li, lj, 31), ply = std::abs(std::sin(kPi * lay));
+    const double fibre = TileNoise(p * 1.5 + q * 1.1 + 40, (q * 1.5 - p * 1.1) * 3.4 + 90, 4096, own) - .5, stray = Grain(u, v, S, 32);
+    const double groove = Smooth(.0, .42, ply), round = 1 - .30 * std::min(1.0, q * q / (wide * wide));
+    const double hue = Hash2(li, lj, 33), tone = Hash2(li, lj, 34);
+    // most of the yarn is one dull brown; some of it was spun darker, some paler, some of grey wool
+    double t = .90 + .22 * tone, grey = .25 * Hash2(li, lj, 35);
+    if (hue < .085) t *= .60; else if (hue < .20) t *= .80; else if (hue > .955) t *= 1.32; else if (hue > .87) t *= 1.17; else if (hue > .80) grey = 1;
+    const double mottle = Fbm(u, v, 6, 4, 36) - .5;
+    const double k = t * (.40 + .66 * std::pow(high, .62)) * (.80 + .20 * groove) * round * (1 + .24 * fibre + .34 * stray) * (1 + .16 * mottle);
+    r = (136 - 8 * grey) * k; g = (118 - 3 * grey) * k; b = (85 + 7 * grey) * k;
+    Lay(3.0 * high + .30 * groove * high + .22 * fibre + .20 * stray + 1.6 * mottle, .95 - .05 * high);
   });
 }
 
@@ -139,14 +157,24 @@ Image Macro() {
 // ------------------------------------------------------------------ textures, Level 1
 namespace {
 
-/** Trowelled concrete, worn matt: the tone of one point of the floor. */
+/** Trowelled concrete, walked and driven on for decades: the tone of one point of the floor. */
 double FloorTone(double u, double v, int size) {
-  const double soft = Fbm(u, v, 4, 6, 51) - 0.5, fine = Grain(u, v, size, 52), pit = Specks(u, v, 110, 0.10, 0.34, 53);
-  double k = 1 + 0.24 * soft + 0.26 * fine;
-  k *= 1 - 0.28 * pit;
-  k *= 1 + 0.16 * Specks(u, v, 150, 0.12, 0.40, 57);
-  const double shut = Smooth(.42, .66, Fbm(u, v, 5, 4, 54)); // where the trowel closed it, it still has a dull shine
-  Lay(1.6 * soft + .30 * (Fbm(u, v, 40, 3, 55) - .5) + (.16 - .10 * shut) * fine - 1.1 * pit, .84 - .22 * shut + .3 * soft);
+  const double soft = Fbm(u, v, 4, 6, 51) - .5, fine = Fbm(u, v, 260, 2, 56) - .5, grain = Grain(u, v, size, 52);
+  const double open = Smooth(.40, .64, Fbm(u, v, 5, 5, 54)); // 0 where the trowel closed it and it still has a dull shine, 1 where the sand shows
+  const Plate arm = Packed(u, v, 6, 58); // the trowel went over it in arcs, hardly to be seen any more
+  const double arc = TileNoise(400 + 460 * std::hypot(arm.x + .10 * (Hash2(arm.a, arm.b, 59) - .5), arm.y + .10 * (Hash2(arm.a, arm.b, 60) - .5)), 3.7 * arm.a + 11.3 * arm.b, 4096, 61) - .5;
+  const Bit sand = Stones(u, v, 340, .55, .44, 62), pit = Pores(u, v, 70, .17, .20, 53), small = Pores(u, v, 210, .20, .30, 63), drop = Drops(u, v, 13, .45, .30, 57);
+  // as thin as hairs, and only where it dried too fast
+  const Plate skin = Packed(u + .040 * (Fbm(u, v, 13, 5, 64) - .5), v + .040 * (Fbm(u, v, 13, 5, 65) - .5), 13, 66);
+  const double craze = Hair(skin.edge, .00022) * Smooth(.52, .66, Fbm(u, v, 4, 3, 67)), scrape = Scratched(u, v, 9, .75, .95, .00035, 68);
+  double k = 1 + .20 * soft + .11 * fine + .17 * grain + .05 * open;
+  k *= 1 + .05 * arc * (1 - .7 * open);
+  k *= 1 + (.25 + .75 * open) * sand.in * .42 * (sand.tone - .48);
+  k *= 1 - .34 * pit.in * (.45 + .55 * pit.dome) - .17 * small.in;
+  k *= 1 - .10 * Smooth(.56, .70, Fbm(u, v, 9, 6, 69)) + .05 * Smooth(.60, .74, Fbm(u, v, 14, 5, 70)); // what was spilt and trodden in, what was scoured
+  k *= 1 - (.05 + .05 * drop.tone) * drop.in * Smooth(0, .25, drop.dome) - .05 * drop.in * (1 - Smooth(.0, .16, drop.dome));
+  k *= 1 - .34 * craze + .09 * scrape;
+  Lay(1.6 * soft + .10 * arc + .22 * fine + (.10 + .10 * open) * grain + (.15 + .45 * open) * sand.dome * sand.tone - 1.9 * std::sqrt(pit.dome) * std::min(1.0, pit.size * 900) - .5 * small.dome - .5 * craze - .08 * scrape, .62 + .22 * open + .30 * soft + .10 * pit.in + .06 * scrape);
   return k;
 }
 
@@ -233,13 +261,17 @@ Image RoadPaint() {
   const int S = Px(1024);
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S, k = FloorTone(u, v, S);
-    // worn through where tyres and feet went, and speckled everywhere
-    const double wear = 0.62 * Fbm(u, v, 10, 4, 71) + 0.38 * Fbm(u, v, 90, 2, 72);
-    const double paint = 0.86 * Smooth(0.40, 0.50, wear);
-    r = 137 * k * (1 - paint) + 186 * (0.75 + 0.25 * k) * paint;
-    g = 135 * k * (1 - paint) + 184 * (0.75 + 0.25 * k) * paint;
-    b = 130 * k * (1 - paint) + 174 * (0.75 + 0.25 * k) * paint;
-    Lay(Here().mm * (1 - .4 * paint) + .35 * paint, Here().rough * (1 - paint) + .55 * paint);
+    // worn through where tyres and feet went, off every stone that stood up, and speckled everywhere
+    const double wear = .52 * Fbm(u, v, 10, 4, 71) + .24 * Fbm(u, v, 46, 3, 72) + .24 * Fbm(u, v, 230, 2, 73) - .05 * (Here().mm > .35);
+    const Plate chip = Packed(u + .012 * (Fbm(u, v, 34, 4, 74) - .5), v + .012 * (Fbm(u, v, 34, 4, 75) - .5), 62, 76);
+    const double film = Smooth(.448, .462, wear), rim = film * (1 - Smooth(.462, .492, wear));
+    const Bit hole = Pores(u, v, 190, .30, .36, 77);
+    const double crack = Hair(chip.edge, .00030) * Smooth(.47, .37, Fbm(u, v, 7, 4, 78)), paint = film * (.93 - .20 * rim) * (1 - .8 * hole.in);
+    const double dirt = 1 + .16 * (Fbm(u, v, 12, 5, 79) - .5) - .09 * Smooth(.50, .80, Fbm(u, v, 5, 6, 80)) - .06 * (Fbm(u, v, 90, 3, 122) - .5) - .22 * crack;
+    r = 137 * k * (1 - paint) + 190 * (.78 + .22 * k) * dirt * paint;
+    g = 135 * k * (1 - paint) + 188 * (.78 + .22 * k) * dirt * paint;
+    b = 130 * k * (1 - paint) + 178 * (.78 + .22 * k) * dirt * paint;
+    Lay(Here().mm * (1 - .35 * paint) + .42 * paint - .25 * crack * paint, Here().rough * (1 - paint) + (.52 + .10 * rim) * paint);
   });
 }
 
@@ -250,37 +282,62 @@ Image ConcreteWall() {
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
     const int panel = u < 0.5 ? 0 : 1;
-    const double soft = Fbm(u, v, 5, 6, 81) - 0.5, fine = Grain(u, v, S, 82), hole = Specks(u, v, 130, 0.05, 0.30, 85);
-    double k = (panel ? 0.985 : 1.015) * (1 + 0.18 * soft + 0.18 * fine);
+    const double soft = Fbm(u, v, 5, 6, 81) - .5, fine = Fbm(u, v, 280, 2, 90) - .5, grain = Grain(u, v, S, 82);
+    // the plywood it was poured against left its own face in it
+    const double ply = Streak(v, u, 6, 420, 91) * .6 + Streak(v, u, 15, 900, 92) * .4 - .5;
+    double k = (panel ? .985 : 1.015) * (1 + .15 * soft + .10 * fine + .13 * grain + .045 * ply);
     // water has run down it for years
-    const double run = 0.45 * Streak(u, v, 9, 1, 83) + 0.25 * Streak(u, v, 64, 2, 84) + 0.30 * Fbm(u, v, 4, 4, 86);
-    k *= 1 - 0.12 * Smooth(0.50, 0.78, run);
-    k *= 1 - 0.22 * hole; // blowholes
-    const double du = std::min(std::fmod(u, 0.5), 0.5 - std::fmod(u, 0.5)) * metre, dv = std::min(v, 1 - v) * metre;
-    k *= 1 - 0.20 * (1 - Smooth(0.003, 0.008, std::min(du, dv))) - 0.03 * (1 - Smooth(0.01, 0.06, std::min(du, dv)));
-    double tie = 0;
+    const double run = .45 * Streak(u + .004 * (Fbm(u, v, 6, 3, 93) - .5), v, 9, 1, 83) + .25 * Streak(u, v, 74, 2, 84) + .30 * Fbm(u, v, 4, 5, 86);
+    k *= 1 - .12 * Smooth(.50, .78, run) - .035 * Smooth(.70, .92, Streak(u, v, 230, 2, 94)) * Smooth(.45, .60, run);
+    // air that could not get out while it set: many small holes, a few large, more of them in some places
+    Bit hole = Pores(u, v, 54, .55, .19, 85);
+    const Bit small = Pores(u, v, 170, .24, .30, 88);
+    const double airy = .20 + 1.3 * Fbm(u, v, 5, 3, 89) - .30;
+    if (hole.kind > airy) hole.in = hole.dome = 0;
+    k *= 1 - .40 * hole.in * (.55 + .45 * hole.dome) - .22 * small.in;
+    const Plate skin = Packed(u + .05 * (Fbm(u, v, 11, 5, 95) - .5), v + .05 * (Fbm(u, v, 11, 5, 96) - .5), 9, 97);
+    const double craze = Hair(skin.edge, .00017) * Smooth(.54, .66, Fbm(u, v, 4, 3, 98));
+    k *= 1 - .24 * craze;
+    const double wob = .0028 * (Fbm(u, v, 50, 4, 99) - .5);
+    const double du = std::min(std::fmod(u, 0.5), 0.5 - std::fmod(u, 0.5)) * metre + wob, dv = std::min(v, 1 - v) * metre + wob, joint = std::min(du, dv);
+    const double seam = 1 - Smooth(.0014, .0044, joint);
+    k *= 1 - .24 * seam - .05 * (1 - Smooth(.004, .05, joint)) + .07 * (1 - Smooth(.0, .0020, std::abs(joint - .0062)));
+    double tie = 0, plug = 0;
+    int n = 0;
     for (double tu : {0.125, 0.375, 0.625, 0.875})
       for (double tv : {0.18, 0.50, 0.82}) {
-        const double m = std::hypot(u - tu, v - tv) * metre;
-        k *= 1 - 0.34 * (1 - Smooth(0.011, 0.016, m)) - 0.05 * (1 - Smooth(0.016, 0.035, m));
-        tie = std::max(tie, 1 - Smooth(0.008, 0.015, m));
+        const double m = std::hypot(u - tu, v - tv) * metre + .5 * wob;
+        const bool filled = Hash2(++n, 1, 100) < .42; // some were stopped with mortar
+        const double in = 1 - Smooth(.0125, .0142, m);
+        k *= 1 - (filled ? .10 * (1 - Smooth(.0, .0012, std::abs(m - .0134))) - .06 * in : .46 * in * Smooth(.016, .004, m) + .16 * in) - .05 * (1 - Smooth(.015, .034, m));
+        if (filled) plug = std::max(plug, in); else tie = std::max(tie, in);
+        const double below = (v - tv) * metre; // rust from the tie
+        if (below > .008) k *= 1 - .055 * (filled ? .3 : 1) * (1 - Smooth(.003, .010, std::abs(u - tu) * metre + 2 * wob)) * (1 - Smooth(.05, .34, below));
       }
     r = 171 * k; g = 169 * k; b = 164 * k;
-    Lay((panel ? -.4 : .4) + 2.2 * (Fbm(u, v, 3, 3, 87) - .5) + .8 * soft + .16 * fine - 1.6 * hole - 7 * tie - 1.8 * (1 - Smooth(.0015, .005, std::min(du, dv))), .80 + .25 * soft + .06 * fine);
+    Lay((panel ? -.4 : .4) + 2.2 * (Fbm(u, v, 3, 3, 87) - .5) + .8 * soft + .16 * ply + .12 * fine + .12 * grain - 3.2 * std::sqrt(hole.dome) * std::min(1.0, hole.size * 500) - .7 * small.dome - 7 * tie - .5 * plug - 1.9 * seam + .5 * (1 - Smooth(0, .0022, std::abs(joint - .0062))) - .3 * craze, .78 + .25 * soft + .10 * fine);
   });
 }
 
 Image ConcreteCeiling() {
-  const int S = Px(512), boards = 4;
+  // poured on sawn boards: each left its rings and its knots, its own depth, and a thin fin where it met the next
+  const int S = Px(512), boards = 12;
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
-    const int board = static_cast<int>(u * boards);
-    const double e = u * boards - board, edge = std::min(e, 1 - e) * kConcreteRepeat / boards;
-    double k = (0.975 + 0.05 * Hash2(board, 0, 91)) * (1 + 0.05 * (Streak(u, v, 160, 6, 92) - 0.5));
-    k *= 1 + 0.14 * (Fbm(u, v, 5, 4, 93) - 0.5) + 0.10 * (Fbm(u, v, 96, 2, 94) - 0.5);
-    k *= 1 - 0.11 * (1 - Smooth(0.003, 0.009, edge));
-    r = 166 * k; g = 164 * k; b = 158 * k;
-    Lay(1.4 * (Hash2(board, 0, 95) - .5) + .55 * (Streak(u, v, 160, 6, 92) - .5) + 1.0 * (Fbm(u, v, 5, 4, 93) - .5) + .12 * Grain(u, v, S, 96) - 1.3 * Specks(u, v, 90, .05, .3, 97) + 1.2 * (1 - Smooth(.0, .004, edge)), .88);
+    const double wide = 1000 * kConcreteRepeat / boards, wu = u + .0012 * (Fbm(u, v, 14, 3, 98) - .5);
+    const int board = static_cast<int>(std::floor(wu * boards) + boards) % boards;
+    const double e = wu * boards - std::floor(wu * boards), edge = std::min(e, 1 - e) * wide; // mm
+    const Sawn w = SawnFace(v, (e - .5) * wide, 1000 * kConcreteRepeat, 560, 910 + 13 * static_cast<uint32_t>(board));
+    const double soft = Fbm(u, v, 5, 5, 93) - .5, fine = Fbm(u, v, 260, 2, 94) - .5, grain = Grain(u, v, S, 96);
+    Bit hole = Pores(u, v, 70, .30, .22, 97);
+    if (hole.kind > .25 + 1.1 * (Fbm(u, v, 4, 3, 99) - .2)) hole.in = hole.dome = 0;
+    const double fin = 1 - Smooth(.6, 2.4, edge), lime = Smooth(.60, .82, Fbm(u, v, 5, 6, 90)); // salts that came through with the wet
+    double k = (.965 + .07 * Hash2(board, 0, 91)) * (1 + .13 * soft + .10 * fine + .10 * grain);
+    k *= 1 - .070 * w.ring + .13 * w.fibre - .06 * w.knot;
+    k *= 1 - .16 * (1 - Smooth(1.5, 4.5, edge)) + .20 * fin;
+    k *= 1 - .36 * hole.in * (.5 + .5 * hole.dome) + .055 * lime;
+    r = 168.5 * k; g = 166.5 * k; b = (160 + 3 * lime) * k;
+    Lay(2.2 * (Hash2(board, 0, 95) - .5) + .30 * w.ring + .5 * w.fibre + .5 * w.knot + 1.0 * soft + .12 * grain + .14 * fine - 2.0 * std::sqrt(hole.dome) * std::min(1.0, hole.size * 600) + 2.6 * fin, .88 - .05 * w.ring);
   });
 }
 
@@ -306,31 +363,45 @@ Image ColumnMarks() {
 }
 
 Image Metal() {
-  // painted long ago, dull, with the first rust showing through
+  // rolled on long ago and dulled since: a skin like orange peel, scratches, and chips with a rim of rust
   const int S = Px(256);
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
-    const double k = 1 + 0.14 * (Fbm(u, v, 6, 4, 101) - 0.5) + 0.08 * (Fbm(u, v, 64, 2, 102) - 0.5);
-    const double rust = 0.6 * Smooth(0.69, 0.80, Fbm(u, v, 9, 4, 103));
-    r = 176 * k * (1 - rust) + 132 * k * rust; g = 178 * k * (1 - rust) + 104 * k * rust; b = 175 * k * (1 - rust) + 78 * k * rust;
-    const double off = Smooth(.69, .80, Fbm(u, v, 9, 4, 103));
-    Lay(.10 * (Fbm(u, v, 90, 2, 104) - .5) + .25 * (Fbm(u, v, 6, 4, 101) - .5) - .12 * off + .5 * off * (Fbm(u, v, 60, 3, 105) - .5), .42 + .20 * (Fbm(u, v, 7, 4, 106) - .5) + .45 * off);
+    const double cloud = Fbm(u, v, 6, 5, 101) - .5, peel = Fbm(u, v, 240, 2, 102) - .5, dust = Grain(u, v, S, 107), wiped = Streak(u + .02 * (Fbm(u, v, 5, 3, 108) - .5), v, 60, 4, 109) - .5;
+    const double line = Scratched(u, v, 11, .70, .95, .0005, 110), deep = Scratched(u, v, 7, .45, .7, .0007, 111);
+    // chips lie together where things were knocked against it
+    Bit chip = Pores(u, v, 58, .60, .30, 112);
+    const double knocked = Fbm(u, v, 5, 4, 113);
+    if (chip.kind > 3.2 * (knocked - .50)) chip.in = chip.dome = 0;
+    const double field = Fbm(u, v, 9, 6, 103), off = Smooth(.672, .690, field + .05 * (Fbm(u, v, 70, 3, 114) - .5)), halo = Smooth(.60, .69, field);
+    const double bare = std::max(off, chip.in), old = Fbm(u, v, 60, 4, 105);
+    double k = 1 + .10 * cloud + .04 * peel + .10 * dust + .05 * wiped + .10 * line - .05 * halo;
+    const double kr = (.72 + .62 * (old - .3)) * (1 + .5 * dust);
+    r = 178 * k; g = (182 - 5 * halo) * k; b = (180 - 14 * halo) * k;
+    r += (142 * kr - r) * .86 * bare; g += (102 * kr - g) * .86 * bare; b += (70 * kr - b) * .86 * bare;
+    const double mark = deep * (1 - bare);
+    r *= 1 - .24 * mark; g *= 1 - .27 * mark; b *= 1 - .30 * mark;
+    Lay(.05 * peel + .25 * cloud + .02 * dust - .05 * line - .10 * deep - .16 * bare + .45 * off * (old - .5), .40 + .20 * (Fbm(u, v, 7, 4, 106) - .5) + .10 * wiped + .46 * bare + .10 * line);
   });
 }
 
 Image Timber() {
   const int S = Px(512), boards = 8;
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
-    const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
+    const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S, wide = 1000 * kTimberRepeat / boards;
     const int board = static_cast<int>(v * boards);
-    const double e = v * boards - board, edge = std::min(e, 1 - e) * kTimberRepeat / boards;
-    double k = 0.86 + 0.22 * Hash2(board, 1, 111);
-    k *= 1 + 0.26 * (Streak(u, v, 5, 220, 112) - 0.5) + 0.16 * (Streak(u, v, 14, 110, 113) - 0.5);
-    k *= 1 + 0.10 * (Fbm(u, v, 8, 3, 114) - 0.5);
-    k *= 1 - 0.40 * Specks(u, v, 16, 0.05, 0.26, 115); // knots
-    k *= 0.42 + 0.58 * Smooth(0.0015, 0.0060, edge);
-    r = 166 * k; g = 143 * k; b = 112 * k;
-    Lay(1.0 * (Hash2(board, 2, 116) - .5) + .9 * (Streak(u, v, 5, 220, 112) - .5) + .45 * (Streak(u, v, 14, 110, 113) - .5) + .35 * (Streak(u, v, 9, 460, 117) - .5) + .4 * Specks(u, v, 16, .05, .26, 115) - 5 * (1 - Smooth(.0010, .0045, edge)), .80);
+    const double e = v * boards - board, edge = std::min(e, 1 - e) * wide + 1.2 * (Fbm(u, v, 40, 3, 118) - .5); // mm
+    const Sawn w = SawnFace(u, (e - .5) * wide, 1000 * kTimberRepeat, 900, 1200 + 17 * static_cast<uint32_t>(board));
+    const double soft = Fbm(u, v, 6, 5, 114) - .5, grain = Grain(u, v, S, 119), check = Scratched(u, v, 12, .45, .95, .0011, 113, 0, .05);
+    const double saw = Streak(u, v, 300, 9, 120) - .5; // across it, the marks of the blade
+    double k = .90 + .20 * Hash2(board, 1, 111);
+    k *= 1 - .30 * w.ring + .42 * w.fibre + .16 * grain + .05 * saw + .16 * soft;
+    k *= 1 - .38 * w.knot;
+    k *= 1 - .50 * check;
+    k *= .34 + .66 * Smooth(1.2, 5.0, edge);
+    const double red = .5 * w.ring + .8 * w.knot + .5 * (Hash2(board, 3, 112) - .5), old = Smooth(.45, .75, Fbm(u, v, 4, 4, 117)); // it greys where hands and weather had it
+    r = (172 - 8 * old) * k; g = (148 - 9 * red - 2 * old) * k; b = (115 - 16 * red + 8 * old) * k;
+    Lay(1.0 * (Hash2(board, 2, 116) - .5) + .30 * w.ring + .9 * w.fibre + .10 * saw + .16 * grain + .25 * w.knot - 1.5 * check - 5 * (1 - Smooth(.8, 4.5, edge)), .80 - .06 * w.ring);
   });
 }
 
@@ -350,47 +421,54 @@ Image BlockWall() {
     const int row = static_cast<int>(v * courses);
     const double a = u * across + (row % 2 ? 0.5 : 0.0), e = a - std::floor(a), f = v * courses - row;
     const int col = static_cast<int>(std::floor(a)) % across;
-    const double du = std::min(e, 1 - e) * metre / across, dv = std::min(f, 1 - f) * metre / courses, joint = std::min(du, dv);
-    double k = 0.94 + 0.10 * Hash2(col, row, 131);
-    k *= 1 + 0.12 * (Fbm(u, v, 6, 5, 132) - 0.5) + 0.20 * Grain(u, v, S, 133);
-    k *= 1 - 0.20 * Specks(u, v, 200, 0.16, 0.36, 134); // open pores that the paint never closed
-    k *= 1 - 0.30 * (1 - Smooth(0.004, 0.0075, joint)) - 0.05 * (1 - Smooth(0.008, 0.02, joint));
-    if (f < 0.5) k *= 1 + 0.05 * (1 - Smooth(0.0065, 0.011, dv)); // light catches the upper edges
+    const Bit nick = Stones(u, v, 26, .20, .30, 139); // corners and arrises that were knocked off before it was laid
+    const double coarse = Fbm(u, v, 110, 3, 136) - .5, grain = Grain(u, v, S, 133);
+    const double du = std::min(e, 1 - e) * metre / across, dv = std::min(f, 1 - f) * metre / courses;
+    const double joint = std::min(du, dv) + .0030 * (Fbm(u, v, 60, 4, 138) - .5) - .0050 * nick.dome * (1 - Smooth(.006, .014, std::min(du, dv)));
+    const double bed = 1 - Smooth(.0040, .0068, joint); // struck with a round iron
+    // open pores that the paint never closed: between the grains, of any shape
+    const Bit pore = Pores(u, v, 128, .50, .36, 134), fine = Pores(u, v, 300, .40, .40, 137);
+    const double face = 1 - bed;
+    double k = .945 + .09 * Hash2(col, row, 131);
+    k *= 1 + .12 * (Fbm(u, v, 6, 5, 132) - .5) + .10 * coarse + .12 * grain;
+    k *= 1 - face * (.34 * pore.in * (.4 + .6 * pore.dome) + .15 * fine.in);
+    k *= 1 - .20 * bed - .16 * (1 - Smooth(.0, .0018, std::abs(joint - .0052))) - .04 * (1 - Smooth(.008, .02, joint));
+    const double run = Smooth(.80, .96, Streak(u, v, 210, 5, 140)); // where the coat ran
+    k *= 1 + .035 * run;
     r = 186 * k; g = 184 * k; b = 178 * k;
-    Lay(.9 * (Hash2(col, row, 135) - .5) + .7 * (Fbm(u, v, 40, 4, 136) - .5) + .18 * Grain(u, v, S, 133) - 1.5 * Specks(u, v, 200, .16, .36, 134) - 3.2 * (1 - Smooth(.0028, .0080, joint)), .60 + .10 * (Fbm(u, v, 6, 5, 132) - .5));
+    Lay(.9 * (Hash2(col, row, 135) - .5) + face * (.9 * coarse + .5 * (Fbm(u, v, 40, 3, 141) - .5) - 2.2 * std::sqrt(pore.dome) * std::min(1.0, pore.size * 700) - .7 * fine.dome) + .10 * grain + .15 * run - 3.4 * bed, .60 + .10 * (Fbm(u, v, 6, 5, 132) - .5) + .12 * pore.in * face);
   });
 }
 
 Image PeelPaint() {
-  // Many coats of gloss on plaster. Where damp got behind it the paint has gone, in scales with a lifted,
-  // shadowed edge; around those it is crazed.
+  // Many coats of gloss on plaster. Damp got behind it: the coat has split into plates, and plate by plate it lets go, its edge
+  // standing off the wall before it falls.
   const int S = Px(1024);
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
-    auto Gone = [&](double p, double q) { return 0.40 * Fbm(p, q, 7, 3, 141) + 0.60 * Fbm(p, q, 30, 3, 142); };
-    const double at = Gone(u, v), below = Gone(u, v - 0.0024 + (v < 0.0024 ? 1 : 0));
-    const double bare = Smooth(0.634, 0.644, at), lip = Smooth(0.612, 0.634, at) * (1 - bare), shade = std::max(0.0, Smooth(0.634, 0.644, below) - bare);
-    // cracks: where two fields of cells meet
-    const int n = 70;
-    double d1 = 9, d2 = 9;
-    const int ci = static_cast<int>(u * n), cj = static_cast<int>(v * n);
-    for (int j = -1; j <= 1; ++j)
-      for (int i = -1; i <= 1; ++i) {
-        const int hi = (ci + i + n) % n, hj = (cj + j + n) % n;
-        const double d = std::hypot(ci + i + Hash2(hi, hj, 143) - u * n, cj + j + Hash2(hi, hj, 144) - v * n);
-        if (d < d1) { d2 = d1; d1 = d; } else d2 = std::min(d2, d);
-      }
-    const double crack = (1 - Smooth(0.015, 0.06, d2 - d1)) * Smooth(0.52, 0.62, at);
-    double k = 1 + 0.10 * (Fbm(u, v, 5, 5, 145) - 0.5) + 0.05 * Grain(u, v, S, 146);
-    const double run = 0.6 * Streak(u, v, 12, 1, 147) + 0.4 * Streak(u, v, 70, 2, 148);
-    k *= 1 - 0.13 * Smooth(0.55, 0.85, run);
-    k *= 1 - 0.38 * crack;
-    k *= 1 + 0.07 * lip;
-    const double plaster = 0.62 + 0.30 * (Fbm(u, v, 9, 5, 149) - 0.5) + 0.22 * Grain(u, v, S, 150);
-    const double t = (1 - bare) * k + bare * plaster * (1 - 0.35 * shade);
-    r = 206 * t; g = (204 - 6 * bare) * t; b = (196 - 18 * bare) * t;
-    if (shade > 0) { r *= 1 - 0.45 * shade; g *= 1 - 0.45 * shade; b *= 1 - 0.45 * shade; }
-    Lay((1 - bare) * (.9 + 1.3 * lip - .7 * crack + .10 * (Fbm(u, v, 90, 2, 151) - .5)) + bare * (.5 * (Fbm(u, v, 60, 3, 152) - .5) + .25 * Grain(u, v, S, 150)) + 1.6 * (Fbm(u, v, 6, 3, 153) - .5),
+    const auto Damp = [](double p, double q) { p -= std::floor(p); q -= std::floor(q); return .46 * Fbm(p, q, 7, 3, 141) + .54 * Fbm(p, q, 26, 3, 142); };
+    const double at = Damp(u, v);
+    const double wu = u + .0120 * (Fbm(u, v, 30, 5, 155) - .5), wv = v + .0120 * (Fbm(u, v, 30, 5, 156) - .5);
+    // large plates, each split again where it is worst
+    const Plate big = Packed(wu, wv, 62, 143, .9), little = at > .55 ? Packed(wu, wv, 150, 144, .9) : Plate();
+    const bool split = at > .575;
+    const Plate& p = split ? little : big;
+    const auto Fallen = [&](double from, double to) { const double d = Damp(from, to); return d + .05 * (Hash2(static_cast<int>(from * 8192), static_cast<int>(to * 8192), 157) - .5) > .618; };
+    const bool gone = Fallen(wu - p.x, wv - p.y), beyond = Fallen(wu - p.nx, wv - p.ny);
+    const double mm = p.edge * 1000 * kPeelRepeat; // from the edge of its plate
+    const double bare = gone ? (beyond ? 1.0 : std::min(1.0, .5 + p.edge / Texel())) : (beyond ? std::max(0.0, .5 - p.edge / Texel()) : 0.0);
+    const double worst = Smooth(.50, .62, at), crack = (1 - bare) * std::max(Hair(big.edge, .00014 + .00016 * worst) * Smooth(.485, .56, at), at > .55 ? Hair(little.edge, .00010 + .00014 * worst) * Smooth(.553, .605, at) : 0.0);
+    const double lip = !gone ? (1 - Smooth(0, beyond ? 9 : 5, mm)) * (beyond ? 1 : .55 * worst) : 0, shade = gone && !beyond ? 1 - Smooth(0, 5, mm) : 0;
+    double k = 1 + .09 * (Fbm(u, v, 5, 5, 145) - .5) + .04 * Grain(u, v, S, 146) + .025 * (Streak(u, v, 7, 640, 158) - .5); // the brush went along it
+    const double run = .6 * Streak(u + .003 * (Fbm(u, v, 7, 3, 159) - .5), v, 14, 1, 147) + .4 * Streak(u, v, 84, 2, 148);
+    k *= 1 - .13 * Smooth(.55, .85, run);
+    k *= 1 - .52 * crack;
+    k *= 1 + .05 * lip;
+    const Bit pit = Pores(u, v, 260, .35, .36, 160);
+    const double plaster = .62 + .26 * (Fbm(u, v, 9, 6, 149) - .5) + .16 * (Fbm(u, v, 320, 2, 161) - .5) + .16 * Grain(u, v, S, 150) - .14 * pit.in;
+    const double t = (1 - bare) * k + bare * plaster * (1 - .42 * shade);
+    r = 208 * t; g = (206 - 6 * bare) * t; b = (198 - 18 * bare) * t;
+    Lay((1 - bare) * (1.1 + 1.7 * lip - .6 * crack + .05 * (Fbm(u, v, 200, 2, 151) - .5) + .05 * (Streak(u, v, 7, 640, 158) - .5)) + bare * (.5 * (Fbm(u, v, 60, 3, 152) - .5) + .2 * Grain(u, v, S, 150) - .4 * pit.dome) + 1.6 * (Fbm(u, v, 6, 3, 153) - .5),
         (1 - bare) * (.34 + .16 * (Fbm(u, v, 9, 4, 154) - .5) + .25 * crack) + bare * .92);
   });
 }
@@ -401,23 +479,34 @@ Image BrickWall() {
   const double metre = kBrickRepeat;
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
-    const double wu = u + 0.0016 * (Fbm(u, v, 30, 2, 151) - 0.5), wv = v + 0.0020 * (Fbm(u, v, 34, 2, 152) - 0.5);
+    const double wu = u + .0024 * (Fbm(u, v, 22, 3, 151) - .5), wv = v + .0026 * (Fbm(u, v, 26, 3, 152) - .5);
     const int row = static_cast<int>(std::floor(wv * courses));
     const double a = wu * across + (row & 1 ? 0.5 : 0.0), e = a - std::floor(a), f = wv * courses - row;
     const int col = (static_cast<int>(std::floor(a)) + across) % across, line = (row + courses) % courses;
-    const double joint = std::min(std::min(e, 1 - e) * metre / across, std::min(f, 1 - f) * metre / courses);
-    const double brick = Smooth(0.0042, 0.0072, joint), tone = Hash2(col, line, 153), hue = Hash2(col, line, 154);
-    double k = 0.74 + 0.40 * tone;
-    k *= 1 + 0.26 * (Fbm(u, v, 24, 4, 155) - 0.5) + 0.30 * Grain(u, v, S, 156);
-    k *= 1 - 0.30 * Specks(u, v, 150, 0.10, 0.40, 157);
-    k *= 1 - 0.16 * (1 - Smooth(0.007, 0.012, joint));
-    const double m = 0.80 + 0.24 * (Fbm(u, v, 40, 3, 158) - 0.5) + 0.26 * Grain(u, v, S, 159);
-    const double lime = Smooth(0.66, 0.80, Fbm(u, v, 5, 5, 160)) * 0.45; // salts coming out of the wall
-    const double br = (131 + 30 * hue) * k, bg = (98 + 12 * hue) * k, bb = (84 + 8 * hue) * k;
-    r = brick * br + (1 - brick) * 104 * m; g = brick * bg + (1 - brick) * 98 * m; b = brick * bb + (1 - brick) * 88 * m;
+    // none was ever quite straight, and hardly one kept all its corners
+    const double raw = std::min(std::min(e, 1 - e) * metre / across, std::min(f, 1 - f) * metre / courses);
+    const Bit nick = Stones(u, v, 34, .42, .34, 165);
+    const double joint = raw + .0026 * (Fbm(u, v, 90, 3, 166) - .5) - .0095 * nick.dome * (1 - Smooth(.008, .018, raw));
+    const double brick = Smooth(.0044, .0060, joint), tone = Hash2(col, line, 153), hue = Hash2(col, line, 154), burnt = Hash2(col, line, 167);
+    const double coarse = Fbm(u, v, 24, 5, 155) - .5, fine = Fbm(u, v, 190, 2, 168) - .5, grain = Grain(u, v, S, 156);
+    const Bit pit = Pores(u, v, 74, .30, .34, 157), grit = Stones(u, v, 230, .42, .44, 169);
+    const double fold = Smooth(.62, .74, Streak(u + .010 * (Fbm(u, v, 20, 2, 170) - .5), v + .016 * (Fbm(u, v, 14, 3, 171) - .5), 16, 150, 172)); // creases of the clay when it was thrown into its mould
+    double k = .78 + .36 * tone;
+    k *= 1 + .24 * coarse + .16 * fine + .20 * grain;
+    k *= 1 + (burnt < .35 ? .30 : .10) * (e - .5) * (hue > .5 ? 1 : -1); // one end lay nearer to the fire
+    k *= 1 - .34 * pit.in * (.4 + .6 * pit.dome) - .14 * fold;
+    k *= 1 + grit.in * (grit.kind < .3 ? .34 : -.22) * grit.tone;
+    k *= 1 - .14 * (1 - Smooth(.006, .012, joint));
+    const Bit sand = Stones(u, v, 300, .60, .46, 173);
+    const double m = .80 + .22 * (Fbm(u, v, 40, 4, 158) - .5) + .20 * Grain(u, v, S, 159) + sand.in * .34 * (sand.tone - .45);
+    const double lime = Smooth(.64, .82, Fbm(u, v, 5, 6, 160)) * (.30 + .30 * Fbm(u, v, 120, 2, 174)); // salts coming out of the wall
+    const double smear = .55 * Smooth(.60, .74, Fbm(u, v, 30, 4, 175)) * (1 - Smooth(.007, .016, joint)); // mortar the trowel left on the face
+    const double on = brick * (1 - smear);
+    const double br = (133 + 30 * hue) * k, bg = (99 + 12 * hue) * k, bb = (84 + 8 * hue) * k;
+    r = on * br + (1 - on) * 104 * m; g = on * bg + (1 - on) * 98 * m; b = on * bb + (1 - on) * 88 * m;
     r += (176 - r) * lime; g += (172 - g) * lime; b += (162 - b) * lime;
-    const double body = Smooth(.0030, .0085, joint), lean = (Hash2(col, line, 161) - .5) * (e - .5) + (Hash2(col, line, 162) - .5) * (f - .5);
-    Lay(body * (6 + 1.6 * (tone - .5) + 2.2 * lean + 1.6 * (Fbm(u, v, 30, 4, 163) - .5) + .30 * Grain(u, v, S, 156) - 2.0 * Specks(u, v, 150, .10, .40, 157)) + (1 - body) * (1.2 * (Fbm(u, v, 60, 3, 164) - .5) + .5 * Grain(u, v, S, 159)), .90 - .06 * brick * hue);
+    const double body = Smooth(.0032, .0080, joint), lean = (Hash2(col, line, 161) - .5) * (e - .5) + (Hash2(col, line, 162) - .5) * (f - .5);
+    Lay(body * (6 + 1.6 * (tone - .5) + 2.2 * lean + 1.7 * coarse + .35 * fine + .16 * grain - 2.4 * std::sqrt(pit.dome) * std::min(1.0, pit.size * 500) - .8 * fold + .4 * grit.dome) + (1 - body) * (1.2 * (Fbm(u, v, 60, 3, 164) - .5) + .30 * Grain(u, v, S, 159) + .6 * sand.dome), .90 - .06 * on * hue);
   });
 }
 
@@ -438,15 +527,20 @@ Image PipeWrap() {
 }
 
 Image RustMetal() {
+  // the dark skin it left the mill with, flaking off; brown rust under it, eaten into pits; orange where it is still wet
   const int S = Px(512);
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
-    const double old = Smooth(0.36, 0.62, 0.6 * Fbm(u, v, 5, 5, 171) + 0.4 * Fbm(u, v, 30, 3, 172)), fresh = Smooth(0.60, 0.76, Fbm(u, v, 12, 5, 173));
-    const double k = 1 + 0.30 * (Fbm(u, v, 40, 3, 174) - 0.5) + 0.30 * Grain(u, v, S, 175);
-    // dark mill skin, brown rust, and orange where it still runs
+    const double fine = Fbm(u, v, 210, 2, 178) - .5, grain = Grain(u, v, S, 175), mid = Fbm(u, v, 40, 4, 174) - .5;
+    const double eaten = .6 * Fbm(u, v, 5, 6, 171) + .4 * Fbm(u, v, 30, 4, 172) + .05 * fine, old = Smooth(.452, .478, eaten), lip = Smooth(.415, .452, eaten) * (1 - old);
+    const double fresh = Smooth(.58, .72, Fbm(u, v, 12, 6, 173) + .05 * mid);
+    const Bit pit = Pores(u, v, 105, .62, .40, 179), flake = Stones(u, v, 190, .50, .46, 180);
+    double k = 1 + .30 * mid + .24 * fine + .18 * grain;
+    k *= 1 - old * .34 * pit.in * (.4 + .6 * pit.dome) + old * .30 * flake.in * (flake.tone - .40) - .10 * (1 - old) * (Streak(u, v, 260, 12, 181) - .5) + .12 * lip;
     r = ((1 - old) * 88 + old * 122) * k; g = ((1 - old) * 78 + old * 84) * k; b = ((1 - old) * 70 + old * 58) * k;
-    r += (164 * k - r) * 0.7 * fresh; g += (101 * k - g) * 0.7 * fresh; b += (54 * k - b) * 0.7 * fresh;
-    Lay(.5 * old * (Fbm(u, v, 40, 3, 174) - .3) + .7 * fresh * Fbm(u, v, 26, 4, 176) + .16 * old * Grain(u, v, S, 175) + .3 * (Fbm(u, v, 5, 3, 177) - .5), .46 + .38 * old + .12 * fresh);
+    const double wet = fresh * (.35 + .65 * old);
+    r += (164 * k - r) * .75 * wet; g += (101 * k - g) * .75 * wet; b += (54 * k - b) * .75 * wet;
+    Lay(old * (-.45 + .9 * mid + .35 * fine + .16 * grain + .35 * flake.dome - 1.1 * std::sqrt(pit.dome) * std::min(1.0, pit.size * 420)) + .30 * lip + .6 * wet * Fbm(u, v, 60, 3, 176) + .3 * (Fbm(u, v, 5, 3, 177) - .5), .44 + .42 * old + .06 * fresh);
   });
 }
 
@@ -500,14 +594,21 @@ Image Stains() {
 }
 
 Image CarDust() {
-  // over the paint of the cars: settled dust, dried drops, the marks of a sleeve
+  // over the paint of the cars: settled dust, drops that dried in it, runs, the marks of a sleeve
   const int S = Px(512);
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
-    double k = 1 + 0.16 * (Fbm(u, v, 4, 5, 191) - 0.5) + 0.12 * Grain(u, v, S, 192);
-    k *= 1 - 0.06 * Specks(u, v, 46, 0.16, 0.45, 193) - 0.07 * Smooth(0.55, 0.85, Streak(u, v, 40, 3, 194));
-    r = 232 * k; g = 229 * k; b = 222 * k;
-    Lay(.02 * Grain(u, v, S, 192), .46 + .5 * (Fbm(u, v, 4, 5, 191) - .5) + .10 * Smooth(.55, .85, Streak(u, v, 40, 3, 194)));
+    const double cloud = Fbm(u, v, 4, 6, 191) - .5, fine = Fbm(u, v, 200, 2, 195) - .5, grain = Grain(u, v, S, 192), run = Smooth(.60, .90, Streak(u + .006 * (Fbm(u, v, 9, 3, 196) - .5), v, 90, 3, 194));
+    // a drop takes the dust to its edge and leaves it there
+    double ring = 0, clean = 0;
+    for (int l = 0; l < 2; ++l) {
+      const Bit drop = Drops(u, v, l ? 118 : 52, l ? .34 : .30, .40, 193 + 20 * static_cast<uint32_t>(l));
+      ring = std::max(ring, drop.in * (1 - Smooth(.06, .30, drop.dome)) * (.4 + .6 * drop.tone)); clean = std::max(clean, Smooth(.1, .4, drop.dome) * (.4 + .6 * drop.tone));
+    }
+    const double wipe = Smooth(.60, .74, Fbm(u + .3 * v, v, 4, 3, 197)) * (.6 + .8 * (Streak(u + .5 * v, v, 300, 3, 198) - .5));
+    double k = 1 + .15 * cloud + .07 * fine + .09 * grain - .045 * run - .05 * clean + .035 * ring - .03 * wipe;
+    r = 231 * k; g = 228 * k; b = 221 * k;
+    Lay(.02 * grain + .02 * ring, .46 + .5 * cloud + .10 * run - .10 * clean + .12 * ring - .08 * wipe);
   });
 }
 

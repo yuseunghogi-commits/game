@@ -43,7 +43,7 @@ static double Glass(int side) { // m2 of windows in a wall
 static bool Soft(int kind) { return kind == static_cast<int>(pools::Thing::Tube) || kind == static_cast<int>(pools::Thing::Rope) || kind == static_cast<int>(pools::Thing::Board); }
 
 TEST(buffers_and_surfaces) {
-  BuffersAndSurfaces(The().built, yr::Layout::Pools, {Surface::PoolTile, Surface::Mosaic, Surface::Ripple, Surface::WindowGlass, Surface::Gloss, Surface::Plaster, Surface::Cloth, Surface::Wood, Surface::Louvre, Surface::ShadeGlass}, 44000, 1500);
+  BuffersAndSurfaces(The().built, yr::Layout::Pools, {Surface::PoolTile, Surface::Mosaic, Surface::Ripple, Surface::WindowGlass, Surface::Gloss, Surface::Plaster, Surface::Cloth, Surface::Wood, Surface::Louvre, Surface::ShadeGlass}, 90000, 1500);
 }
 TEST(nothing_lies_twice) { NothingLiesTwice(The().built); }
 TEST(floors_ceilings_and_walls_closed) { Closed(The().built, Glass, 0, nullptr, Foot); }

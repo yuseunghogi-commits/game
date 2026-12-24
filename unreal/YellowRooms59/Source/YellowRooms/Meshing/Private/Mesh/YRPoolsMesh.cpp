@@ -267,6 +267,12 @@ void Arch(Piece& p, const Level& L, const pools::Opening& o) {
   const P2 e = plan::Left(o.n);
   const auto At = [&](int k) { const double t = kPi * k / n; return P2{-half * std::cos(t), foot + o.rise * std::sin(t)}; }; // across, up
   const auto P = [&](P2 at, double x, double y) { const P2 q = at + e * x; return V3{q.x, y, q.z}; };
+  const double through = plan::Length(o.b - o.a);
+  /** Where a doorway stands out into a room whose wall passes it at a slant, its flank is bare: for how far from that end. */
+  const auto Bare = [&](P2 at, P2 in, double s) {
+    const P2 q = at + e * (s * (half + .004)) + in * .002;
+    return L.map.FloorAt(q) < 0 ? 0.0 : std::min(through, L.map.Ray(q, in, through) + .002);
+  };
   for (int side = 0; side < 2; ++side) {
     const P2 at = side ? o.b : o.a, out = side ? o.n : o.n * -1;
     const int room = L.map.FloorAt(at + out * .1);
@@ -285,16 +291,31 @@ void Arch(Piece& p, const Level& L, const pools::Opening& o) {
       if (o.h - b.z > 1e-4) Face(w, {P(m, a.x, a.z), P(m, b.x, b.z), P(m, b.x, o.h), P(m, a.x, o.h)}, to, {from + a.x, -a.z, from + b.x, -b.z, from + b.x, -o.h, from + a.x, -o.h}, {1, 1, 1, 1});
       else Face(w, {P(m, a.x, o.h), P(m, a.x, a.z), P(m, b.x, b.z), P(m, b.x, o.h)}, to, {from + a.x, -o.h, from + a.x, -a.z, from + b.x, -b.z, from + b.x, -o.h}, {1, 1, 1, 1}); // it comes to a point there
     }
+    const double bare[2] = {Bare(at, out * -1, -1), Bare(at, out * -1, 1)};
+    for (int s = 0; s < 2; ++s) if (bare[s] > 0) {
+      const double x = s ? half : -half, t0 = plan::Dot(at, out), t1 = t0 - bare[s];
+      const P2 far = at - out * bare[s], way = e * (s ? 1.0 : -1.0);
+      Face(w, {P(at, x, foot), P(far, x, foot), P(far, x, o.h), P(at, x, o.h)}, V3{way.x, 0, way.z}, {t0, -foot, t1, -foot, t1, -o.h, t0, -o.h}, {1, 1, 1, 1});
+    }
     // a course round it, a hand wide
     Writer r = W(p, Surface::Mosaic);
     Paint(r, look.line);
     r.a = 0;
     constexpr double ring = .10;
     for (int k = 0; k < n; ++k) {
-      const auto Out = [&](P2 q) { const P2 d = plan::Unit(P2{q.x / (half * half), (q.z - foot) / (o.rise * o.rise)}); return q + d * ring; };
+      const auto Out = [&](P2 q) { // no further than the wall it lies on
+        const P2 d = plan::Unit(P2{q.x / (half * half), (q.z - foot) / (o.rise * o.rise)}) * ring;
+        return P2{std::min(bare[1] > 0 ? half : 1e9, std::max(bare[0] > 0 ? -half : -1e9, q.x + d.x)), q.z + d.z};
+      };
       const P2 a = At(k), b = At(k + 1), c0 = Out(a), c1 = Out(b), f = at + out * .004;
       const double l = plan::Length(b - a);
       Face(r, {P(f, a.x, a.z), P(f, b.x, b.z), P(f, c1.x, c1.z), P(f, c0.x, c0.z)}, to, {l * k, 0, l * (k + 1), 0, l * (k + 1), -ring, l * k, -ring}, {1, 1, 1, 1});
+      // its tiles stand a little out of the wall
+      const P2 mid = (a + b) * .5, up = plan::Unit(P2{mid.x / (half * half), (mid.z - foot) / (o.rise * o.rise)});
+      const V3 away{e.x * up.x, up.z, e.z * up.x};
+      Face(r, {P(f, a.x, a.z), P(f, b.x, b.z), P(at, b.x, b.z), P(at, a.x, a.z)}, V3{-away.x, -away.y, -away.z}, {l * k, 0, l * (k + 1), 0, l * (k + 1), .004, l * k, .004}, {.8f, .8f, .8f, .8f});
+      Face(r, {P(f, c0.x, c0.z), P(f, c1.x, c1.z), P(at, c1.x, c1.z), P(at, c0.x, c0.z)}, away, {l * k, -ring, l * (k + 1), -ring, l * (k + 1), -ring - .004, l * k, -ring - .004}, {.8f, .8f, .8f, .8f});
+      if (!k || k + 1 == n) { const P2 i = k ? b : a, g = k ? c1 : c0; Face(r, {P(f, i.x, i.z), P(f, g.x, g.z), P(at, g.x, g.z), P(at, i.x, i.z)}, {0, -1, 0}, {0, 0, ring, 0, ring, .004, 0, .004}, {.8f, .8f, .8f, .8f}); }
     }
   }
   // its underside
@@ -376,7 +397,7 @@ void ColumnPiece(ChunkBuild& out, const Level& L, const pools::Column& c) {
   if (c.sides == 4) return; // its sides are walls
   const Base b = Standing(c.at.x, c.at.z, c.turn);
   const double r = c.r / std::cos(kPi / c.sides);
-  const int sides = c.r > .35 ? 18 : 14;
+  const int sides = RoundEnough(r, 14);
   const bool deep = Hash01(c.shape, 3, 61) < .4;
   Writer w = W(out.main, deep ? Surface::Mosaic : Surface::PoolTile), n = W(out.main, Surface::Mosaic);
   Paint(w, deep ? DecorOf(L, s.zone).deep : look.wall.courses.back().t);
@@ -519,15 +540,15 @@ struct Maker : Stock {
   void Ring() { // for swimming; nobody is in it
     static const Tint all[] = {{.78f, .20f, .13f}, {.86f, .62f, .16f}, {.16f, .40f, .55f}};
     Writer c = Of(Surface::Gloss, all[r.Int(3)]), e = Of(Surface::Gloss, kPale);
-    constexpr int round = 20, about = 10;
     const double R = u - .11, t = .11;
+    const int round = RoundEnough(R + t, 20) / 5 * 5, about = RoundEnough(t, 10);
     b.o.y = pools::kWater + .05;
     for (int i = 0; i < round; ++i) for (int j = 0; j < about; ++j) {
       const auto At = [&](int a, int k, V3& n) { const double x = 2 * kPi * a / round, y = 2 * kPi * k / about; n = b.Dir(std::cos(x) * std::cos(y), std::sin(y), std::sin(x) * std::cos(y)); return b.At((R + t * std::cos(y)) * std::cos(x), t * std::sin(y), (R + t * std::cos(y)) * std::sin(x)); };
       V3 q[4], n[4];
       for (int k = 0; k < 4; ++k) q[k] = At(i + (k == 1 || k == 2), j + (k > 1), n[k]);
-      Writer& w = i % 5 == 0 ? e : c;
-      for (int k = 0; k < 4; ++k) w.Push(q[k], n[k], (i + (k == 1 || k == 2)) * .1, (j + (k > 1)) * .06);
+      Writer& w = i * 20 / round % 5 == 0 ? e : c;
+      for (int k = 0; k < 4; ++k) w.Push(q[k], n[k], (i + (k == 1 || k == 2)) * 2.0 / round, (j + (k > 1)) * .6 / about);
       w.Close(q[0], q[1], q[2], Norm(Add(Add(n[0], n[1]), Add(n[2], n[3]))));
     }
   }
@@ -540,8 +561,8 @@ struct Maker : Stock {
   void Bin() { Writer m = Of(Surface::Gloss, {.40f, .42f, .40f}), k = Of(Surface::Gloss, kIron); Lathe(m, b, {{u * .82, 0}, {u * .95, .66}, {u * .98, .70}, {u * .80, .76}, {u * .42, .79}}, 16); Disc(k, b.At(0, .7905, 0), {0, 1, 0}, u * .42, 16); }
   void Locker() {
     Writer m = Of(Surface::Gloss, d.deep, 1.0), l = Of(Surface::Louvre, d.deep, .8), k = Of(Surface::Plate, kPale);
-    Bar(m, b, -u, .10, -v + .02, u, o.h, v, true, 16);
-    Bar(m, b, -u + .02, 0, -v + .06, u - .02, .10, v, true, 8 | 16);
+    Bar(m, b, -u, .10, -v + .0215, u, o.h, v, true, 4);
+    Bar(m, b, -u + .02, 0, -v + .06, u - .02, .10, v, true, 4 | 8);
     for (int i = 0; i < 3; ++i) for (int j = 0; j < 2; ++j) {
       const double w = o.w / 3, x = -u + w * (i + .5), y0 = j ? 1.02 : .13, y1 = j ? o.h - .03 : 1.00;
       if (r.Chance(.12)) { Writer dark = Of(Surface::Gloss, kIron); Bar(dark, b, x - w / 2 + .012, y0, -v + .016, x + w / 2 - .012, y1, -v + .0195, true, 1 | 2 | 4 | 8 | 32); continue; }
@@ -627,14 +648,14 @@ void Belt(Piece& p, const Base& b, Tint t) {
   Paint(c, t);
   Paint(e, kPale);
   Paint(k, kSteel);
-  constexpr int round = 20, about = 8;
   const double R = .25, tube = .055;
+  const int round = RoundEnough(R + tube, 20) / 5 * 5, about = RoundEnough(tube, 8);
   for (int i = 0; i < round; ++i) for (int j = 0; j < about; ++j) {
     const auto At = [&](int a, int q, V3& n) { const double x = 2 * kPi * a / round, y = 2 * kPi * q / about; n = b.Dir(std::cos(x) * std::cos(y), std::sin(x) * std::cos(y), std::sin(y)); return b.At(std::cos(x) * (R + tube * std::cos(y)), std::sin(x) * (R + tube * std::cos(y)), tube + .012 + tube * std::sin(y)); };
     V3 q[4], n[4];
     for (int s = 0; s < 4; ++s) q[s] = At(i + (s == 1 || s == 2), j + (s > 1), n[s]);
-    Writer& w = i % 5 == 0 ? e : c;
-    for (int s = 0; s < 4; ++s) w.Push(q[s], n[s], (i + (s == 1 || s == 2)) * .1, (j + (s > 1)) * .06);
+    Writer& w = i * 20 / round % 5 == 0 ? e : c;
+    for (int s = 0; s < 4; ++s) w.Push(q[s], n[s], (i + (s == 1 || s == 2)) * 2.0 / round, (j + (s > 1)) * .48 / about);
     w.Close(q[0], q[1], q[2], Norm(Add(Add(n[0], n[1]), Add(n[2], n[3]))));
   }
   Tube(k, b.At(0, .20, 0), b.At(0, .20, .15), .010, .010, 6);

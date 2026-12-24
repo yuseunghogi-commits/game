@@ -1,5 +1,7 @@
 #include "YRPlanMeshParts.h"
 
+#include <array>
+
 namespace yr {
 namespace mesh {
 namespace parts {
@@ -12,6 +14,7 @@ void Across(V3 d, V3& a, V3& b, double spin) {
   b = Cross(a, d);
 }
 void Tube(Writer& w, V3 a, V3 b, double r0, double r1, int sides, double along, double spin) {
+  sides = RoundEnough(std::max(r0, r1), sides);
   const V3 d = Norm(Sub(b, a));
   const double l = std::sqrt(Dot(Sub(b, a), Sub(b, a)));
   if (l < 1e-6) return;
@@ -31,7 +34,31 @@ void Tube(Writer& w, V3 a, V3 b, double r0, double r1, int sides, double along, 
     w.Close(c[0], c[1], c[2], Norm(Add(n[0], n[1])));
   }
 }
+void Winding(Writer& w, const std::vector<V3>& way, const std::vector<double>& r, int sides) {
+  const size_t n = way.size();
+  if (n < 2) return;
+  const double most = *std::max_element(r.begin(), r.end());
+  sides = RoundEnough(most, sides);
+  std::vector<double> at{0};
+  for (size_t k = 1; k < n; ++k) { const V3 d = Sub(way[k], way[k - 1]); at.push_back(at.back() + std::sqrt(Dot(d, d))); }
+  V3 p, q;
+  for (size_t k = 0; k < n; ++k) {
+    const V3 in = Norm(Sub(way[k], way[k ? k - 1 : 0])), on = Norm(Sub(way[std::min(n - 1, k + 1)], way[k])), d = Norm(Add(in, on));
+    // each ring stands as the last one did, turned no more than the way is
+    if (k) p = Norm(Sub(p, Add({0, 0, 0}, d, Dot(p, d)))), q = Cross(p, d);
+    else Across(d, p, q);
+    const size_t i = k ? k - 1 : 0, j = std::min(n - 1, k + 1);
+    const double lean = (r[i] - r[j]) / std::max(1e-9, at[j] - at[i]);
+    for (int s = 0; s <= sides; ++s) {
+      const double t = 2 * kPi * s / sides;
+      const V3 o = Add({p.x * std::cos(t), p.y * std::cos(t), p.z * std::cos(t)}, q, std::sin(t));
+      w.Push(Add(way[k], o, r[k]), r[k] > 0 ? Norm(Add(o, d, lean)) : Add({0, 0, 0}, d, k ? 1 : -1), at[k], most * t);
+    }
+  }
+  w.Net(static_cast<size_t>(sides) + 1, n);
+}
 void Disc(Writer& w, V3 m, V3 n, double r, int sides, double spin) {
+  sides = RoundEnough(r, sides);
   V3 p, q;
   Across(n, p, q, spin);
   const auto At = [&](int k) { const double t = 2 * kPi * k / sides + kPi / sides; return Add(Add(m, p, r * std::cos(t)), q, r * std::sin(t)); };
@@ -42,6 +69,8 @@ void Disc(Writer& w, V3 m, V3 n, double r, int sides, double spin) {
   }
 }
 void Ball(Writer& w, V3 m, double r, int around, int up, double spin) {
+  around = RoundEnough(r, around);
+  up = std::max(up, around / 2);
   const auto Dir = [&](int i, int j) { const double t = 2 * kPi * i / around + spin, e = kPi * j / up - kPi / 2; return V3{std::cos(e) * std::cos(t), std::sin(e), std::cos(e) * std::sin(t)}; };
   for (int j = 0; j < up; ++j)
     for (int i = 0; i < around; ++i) {
@@ -94,63 +123,80 @@ void Glazing(Piece& p, const Base& b, double x0, double y0, double x1, double y1
 }
 
 void Soft(Writer& w, const Base& b, double x0, double y0, double z0, double x1, double y1, double z1, double r) {
-  // corner k of level l: which way it lies (sx, sz), and the points on its two sides
-  struct Pt { V3 p, n; };
-  const auto put = [&](const Pt& p0, const Pt& p1, const Pt& p2, const Pt& p3) {
-    V3 n{0, 0, 0};
-    for (const Pt* q : {&p0, &p1, &p2, &p3}) {
-      const V3 at = b.At(q->p.x, q->p.y, q->p.z), m = b.Dir(q->n.x, q->n.y, q->n.z);
-      n = Add(n, m);
-      const double u = std::abs(q->n.y) > .7 ? q->p.x : q->p.x + q->p.z, v = std::abs(q->n.y) > .7 ? q->p.z : -q->p.y;
-      w.Push(at, m, u + b.off, v + b.off);
-    }
-    const V3 a = b.At(p0.p.x, p0.p.y, p0.p.z), c = b.At(p1.p.x, p1.p.y, p1.p.z), d = b.At(p2.p.x, p2.p.y, p2.p.z);
-    w.Close(a, c, d, Norm(n));
-  };
-  const V3 left{-1, 0, 0}, right{1, 0, 0}, back{0, 0, -1}, front{0, 0, 1}, top{0, 1, 0};
-  const double t = y1 - r;
-  const auto side = [&](V3 a, V3 c, V3 n) { put({{a.x, y0, a.z}, n}, {{c.x, y0, c.z}, n}, {{c.x, t, c.z}, n}, {{a.x, t, a.z}, n}); };
-  side({x0 + r, 0, z0}, {x1 - r, 0, z0}, back);
-  side({x0 + r, 0, z1}, {x1 - r, 0, z1}, front);
-  side({x0, 0, z0 + r}, {x0, 0, z1 - r}, left);
-  side({x1, 0, z0 + r}, {x1, 0, z1 - r}, right);
-  put({{x0 + r, y1, z0 + r}, top}, {{x1 - r, y1, z0 + r}, top}, {{x1 - r, y1, z1 - r}, top}, {{x0 + r, y1, z1 - r}, top});
-  const auto edge = [&](V3 a, V3 c, V3 n, V3 in) { put({{a.x, t, a.z}, n}, {{c.x, t, c.z}, n}, {{c.x + in.x * r, y1, c.z + in.z * r}, top}, {{a.x + in.x * r, y1, a.z + in.z * r}, top}); };
-  edge({x0 + r, 0, z0}, {x1 - r, 0, z0}, back, front);
-  edge({x0 + r, 0, z1}, {x1 - r, 0, z1}, front, back);
-  edge({x0, 0, z0 + r}, {x0, 0, z1 - r}, left, right);
-  edge({x1, 0, z0 + r}, {x1, 0, z1 - r}, right, left);
-  for (int k = 0; k < 4; ++k) {
-    const bool a = k & 1, c = k & 2;
-    const double x = a ? x1 : x0, z = c ? z1 : z0, ix = a ? -r : r, iz = c ? -r : r;
-    const V3 nx = a ? right : left, nz = c ? front : back;
-    put({{x + ix, y0, z}, nz}, {{x, y0, z + iz}, nx}, {{x, t, z + iz}, nx}, {{x + ix, t, z}, nz});
-    put({{x + ix, t, z}, nz}, {{x, t, z + iz}, nx}, {{x + ix, y1, z + iz}, top}, {{x + ix, y1, z + iz}, top});
+  r = std::max(1e-4, std::min(r, std::min((x1 - x0) / 2, std::min((z1 - z0) / 2, y1 - y0))));
+  int cuts = 1; // as many as it takes to look round
+  while (cuts < 9 && r * (1 - std::cos(kPi / (4 * cuts))) > .0009) ++cuts;
+  // one net round its sides and over its edges, up to the flat of its top
+  const auto put = [&](V3 p, V3 n, double u, double v) { w.Push(b.At(p.x, p.y, p.z), b.Dir(n.x, n.y, n.z), u + b.off, v + b.off); };
+  const double cx[4] = {x1 - r, x0 + r, x0 + r, x1 - r}, cz[4] = {z1 - r, z1 - r, z0 + r, z0 + r}, t = y1 - r;
+  for (int j = -1; j <= cuts; ++j) {
+    const double up = j < 0 ? 0 : kPi / 2 * j / cuts, out = j == cuts ? 0 : std::cos(up), y = j < 0 ? y0 : t + r * std::sin(up);
+    double along = 0;
+    for (int c = 0; c <= 4; ++c)
+      for (int i = 0; i <= cuts; ++i) {
+        if (c == 4 && i) break;
+        const double turn = kPi / 2 * (c % 4 + static_cast<double>(i) / cuts), nx = std::cos(turn), nz = std::sin(turn);
+        if (i) along += r * kPi / 2 / cuts;
+        else if (c) along += c % 2 ? x1 - x0 - 2 * r : z1 - z0 - 2 * r;
+        put({cx[c % 4] + r * out * nx, y, cz[c % 4] + r * out * nz}, {nx * out, std::sin(up), nz * out}, along, j < 0 ? -y0 : -t - r * up);
+      }
   }
+  w.Net(static_cast<size_t>(4 * (cuts + 1) + 1), static_cast<size_t>(cuts + 2));
+  for (int c = 0; c < 4; ++c) put({cx[c], y1, cz[c]}, {0, 1, 0}, cx[c], cz[c]);
+  w.Close(b.At(cx[0], y1, cz[0]), b.At(cx[1], y1, cz[1]), b.At(cx[2], y1, cz[2]), b.Dir(0, 1, 0));
 }
 
 void Lathe(Writer& w, const Base& b, const std::vector<Ring>& o, int sides) {
   const size_t n = o.size();
+  if (n < 2) return;
+  double most = 0;
+  bool wavy = false; // its corners are what it looks like
+  for (const Ring& g : o) { most = std::max(most, g.r); wavy = wavy || g.wave != 0; }
+  if (!wavy) sides = RoundEnough(most, sides);
   std::vector<P2> own; // of each length of the outline: outwards, up
-  for (size_t j = 0; j + 1 < n; ++j) own.push_back(plan::Unit(P2{o[j + 1].y - o[j].y, o[j].r - o[j + 1].r}));
+  std::vector<double> long_;
+  for (size_t j = 0; j + 1 < n; ++j) {
+    long_.push_back(plan::Length(P2{o[j + 1].r - o[j].r, o[j + 1].y - o[j].y}));
+    own.push_back(plan::Unit(P2{o[j + 1].y - o[j].y, o[j].r - o[j + 1].r}));
+  }
+  // where two lengths meet at a blunt angle one runs into the other, and the longer one gives way the less
+  const auto Meets = [&](size_t i, size_t k) { return k < own.size() && plan::Dot(own[i], own[k]) > .55; };
+  const auto Shared = [&](size_t i, size_t k) { return Meets(i, k) ? plan::Unit(own[i] * long_[i] + own[k] * long_[k]) : own[i]; };
   double along = b.off;
   for (size_t j = 0; j + 1 < n; ++j) {
-    const auto Shared = [&](size_t i, size_t k) { return k < own.size() && plan::Dot(own[i], own[k]) > .55 ? plan::Unit(own[i] + own[k]) : own[i]; };
-    const P2 m[2] = {j ? Shared(j, j - 1) : own[j], Shared(j, j + 1)};
-    const double l = plan::Length(P2{o[j + 1].r - o[j].r, o[j + 1].y - o[j].y});
-    for (int k = 0; k < sides; ++k) {
-      V3 c[4], mid{0, 0, 0};
-      for (int i = 0; i < 4; ++i) {
-        const int q = k + (i == 1 || i == 2), e = i > 1;
-        const Ring& g = o[j + static_cast<size_t>(e)];
-        const double t = 2 * kPi * q / sides, r = g.r * (1 + (q & 1 ? -g.wave : g.wave));
-        c[i] = b.At(r * std::cos(t), g.y, r * std::sin(t));
-        const V3 v = b.Dir(m[e].x * std::cos(t), m[e].z, m[e].x * std::sin(t));
-        mid = Add(mid, v);
-        w.Push(c[i], v, q * 2 * kPi * std::max(o[j].r, o[j + 1].r) / sides, along + (e ? l : 0));
+    const double l = long_[j];
+    if (l < 1e-9) continue;
+    const P2 m[2] = {j ? Shared(j, j - 1) : own[j], Shared(j, j + 1)}, e{o[j + 1].r - o[j].r, o[j + 1].y - o[j].y};
+    // between such joints it bends, but for a length far longer than its neighbour, which is straight
+    const auto Way = [&](size_t end, size_t k) { const P2 q = !wavy && Meets(j, k) && l < 3 * long_[k] ? m[end] : own[j]; return P2{-q.z, q.x} * l; };
+    const P2 t0 = Way(0, j ? j - 1 : own.size()), t1 = Way(1, j + 1);
+    const double bend = .125 * plan::Length(t0 - t1);
+    const int parts = std::max(1, std::min(6, static_cast<int>(std::ceil(std::sqrt(bend / .0008)))));
+    const auto On = [&](double t, P2& at, P2& out) {
+      const double u = 1 - t;
+      at = P2{o[j].r, o[j].y} + e * (t * t * (3 - 2 * t)) + t0 * (t * u * u) - t1 * (t * t * u);
+      const P2 d = e * (6 * t * u) + t0 * (u * (1 - 3 * t)) - t1 * (t * (2 - 3 * t));
+      at.x = std::max(0.0, at.x);
+      out = parts == 1 ? (t < .5 ? m[0] : m[1]) : t <= 0 ? m[0] : t >= 1 ? m[1] : plan::Unit(P2{d.z, -d.x});
+    };
+    for (int s = 0; s < parts; ++s) {
+      const double q0 = static_cast<double>(s) / parts, q1 = static_cast<double>(s + 1) / parts;
+      P2 at[2], out[2];
+      On(q0, at[0], out[0]);
+      On(q1, at[1], out[1]);
+      for (int k = 0; k < sides; ++k) {
+        V3 c[4], mid{0, 0, 0};
+        for (int i = 0; i < 4; ++i) {
+          const int q = k + (i == 1 || i == 2), end = i > 1;
+          const double t = 2 * kPi * q / sides, wave = o[j].wave + (o[j + 1].wave - o[j].wave) * (end ? q1 : q0), r = at[end].x * (1 + (q & 1 ? -wave : wave));
+          c[i] = b.At(r * std::cos(t), at[end].z, r * std::sin(t));
+          const V3 v = b.Dir(out[end].x * std::cos(t), out[end].z, out[end].x * std::sin(t));
+          mid = Add(mid, v);
+          w.Push(c[i], v, q * 2 * kPi * std::max(o[j].r, o[j + 1].r) / sides, along + l * (end ? q1 : q0));
+        }
+        // the ring may shrink to a point at either end
+        if (at[0].x > 1e-6) w.Close(c[0], c[1], c[2], Norm(mid)); else w.Close(c[0], c[2], c[3], Norm(mid));
       }
-      // the ring may shrink to a point at either end
-      if (o[j].r > 1e-6) w.Close(c[0], c[1], c[2], Norm(mid)); else w.Close(c[0], c[2], c[3], Norm(mid));
     }
     along += l;
   }
@@ -410,6 +456,51 @@ void Beams(Piece& p, const plan::Shape& s, Tint wood) {
   Paint(w, wood, .95);
   const double up = s.height - deep;
   for (int k = 1; k < n; ++k) { const double x = lu * (static_cast<double>(k) / n - .5); Bar(w, b.On(0, 0, 0), x - half, up, -lv / 2, x + half, s.height, lv / 2, false, 8 | 16 | 32); }
+}
+
+void Moulded(Writer& w, const Base& b, const std::vector<V3>& at, int across, double thick) {
+  const int rows = across > 1 ? static_cast<int>(at.size()) / across : 0;
+  if (rows < 2) return;
+  const auto unit = [](V3 a) { const double l = std::sqrt(Dot(a, a)); return l > 1e-12 ? V3{a.x / l, a.y / l, a.z / l} : V3{0, 1, 0}; };
+  const auto P = [&](int i, int j) { return at[static_cast<size_t>(j) * static_cast<size_t>(across) + static_cast<size_t>(i)]; };
+  const auto put = [&](V3 p, V3 n, double s, double t) { w.Push(b.At(p.x, p.y, p.z), b.Dir(n.x, n.y, n.z), s, t); };
+  std::vector<V3> out(at.size());
+  std::vector<double> s(static_cast<size_t>(across), 0), t(static_cast<size_t>(rows), 0);
+  for (int i = 1; i < across; ++i) { const V3 d = Sub(P(i, rows / 2), P(i - 1, rows / 2)); s[static_cast<size_t>(i)] = s[static_cast<size_t>(i - 1)] + std::sqrt(Dot(d, d)); }
+  for (int j = 1; j < rows; ++j) { const V3 d = Sub(P(across / 2, j), P(across / 2, j - 1)); t[static_cast<size_t>(j)] = t[static_cast<size_t>(j - 1)] + std::sqrt(Dot(d, d)); }
+  for (int j = 0; j < rows; ++j)
+    for (int i = 0; i < across; ++i)
+      out[static_cast<size_t>(j * across + i)] = unit(Cross(Sub(P(std::min(i + 1, across - 1), j), P(std::max(i - 1, 0), j)), Sub(P(i, std::min(j + 1, rows - 1)), P(i, std::max(j - 1, 0)))));
+  for (double side : {0.0, 1.0}) {
+    for (int j = 0; j < rows; ++j)
+      for (int i = 0; i < across; ++i) {
+        const V3 n = out[static_cast<size_t>(j * across + i)], q = P(i, j);
+        put(Add(q, n, -side * thick), side > 0 ? V3{-n.x, -n.y, -n.z} : n, s[static_cast<size_t>(i)], -t[static_cast<size_t>(j)]);
+      }
+    w.Net(static_cast<size_t>(across), static_cast<size_t>(rows), true);
+  }
+  // the rim, once round
+  std::vector<std::array<int, 4>> rim; // a point of it, and its neighbour further in
+  for (int i = 0; i < across; ++i) rim.push_back({i, 0, i, 1});
+  for (int j = 1; j < rows; ++j) rim.push_back({across - 1, j, across - 2, j});
+  for (int i = across - 2; i >= 0; --i) rim.push_back({i, rows - 1, i, rows - 2});
+  for (int j = rows - 2; j >= 0; --j) rim.push_back({0, j, 1, j});
+  double along = 0;
+  V3 last = P(0, 0);
+  for (const auto& k : rim) {
+    const V3 q = P(k[0], k[1]), n = out[static_cast<size_t>(k[1] * across + k[0])];
+    V3 e = Sub(q, P(k[2], k[3]));
+    const bool corner = (k[0] == 0 || k[0] == across - 1) && (k[1] == 0 || k[1] == rows - 1);
+    if (corner) e = Add(unit(Sub(q, P(k[0] == 0 ? 1 : across - 2, k[1]))), unit(Sub(q, P(k[0], k[1] == 0 ? 1 : rows - 2))), 1);
+    e = unit(Add(e, n, -Dot(e, n)));
+    const V3 d = Sub(q, last);
+    along += std::sqrt(Dot(d, d));
+    last = q;
+    put(q, unit(Add(e, n, 1)), along, 0);
+    put(Add(Add(q, n, -thick / 2), e, thick * .35), e, along, thick * .6);
+    put(Add(q, n, -thick), unit(Add(e, n, -1)), along, thick * 1.2);
+  }
+  w.Net(3, rim.size());
 }
 
 // ------------------------------------------------------------------ furniture
