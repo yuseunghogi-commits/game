@@ -31,8 +31,10 @@ if [ ! -d "$base/Source/YRSpatial" ]; then echo "baseline project not found at $
 #   YRGlow.*        new: the light of those levels, worked out before they are drawn
 #   YRStairs.*      new: Level 8's wells and storeys, and what holds them together
 #   YRSea.*         new: Level 9's mud, channels, ships and trails of prints
+#   YRNet.*         new: ways laid along a turned lattice, for the stations and halls from Level 10 on
+#   YRMetro.*       new: Level 10's train, tunnel and station
 #   YRDrift*        new: Level 0.5's blocks, its light, how one moves there and way out
-x=(-x YRExit.h -x YRExit.cpp -x YRGenerate.h -x YRGenerate.cpp -x YRTypes.h -x YRWorld.h -x YRWorld.cpp -x YRBays.h -x YRBays.cpp -x YRGeom.h -x YRGeom.cpp -x YRSense.cpp -x YRDirector.h -x YRDirector.cpp -x YRLightField.h -x YRLightField.cpp -x YRTube.h -x YRTube.cpp -x YRPlan.h -x YRPlan.cpp -x YRPlanLight.h -x YRPlanLight.cpp -x YRPipes.h -x YRPipes.cpp -x 'YRPlanKit.*' -x 'YRHotel.*' -x 'YRPlanFit.*' -x 'YRSchool.*' -x 'YRMall.*' -x 'YRSuburb.*' -x 'YRPools.*' -x 'YRCourt.*' -x 'YRSeam.*' -x 'YRDrift*' -x 'YRFoot.*' -x 'YRGlow.*' -x 'YRStairs.*' -x 'YRSea.*')
+x=(-x YRExit.h -x YRExit.cpp -x YRGenerate.h -x YRGenerate.cpp -x YRTypes.h -x YRWorld.h -x YRWorld.cpp -x YRBays.h -x YRBays.cpp -x YRGeom.h -x YRGeom.cpp -x YRSense.cpp -x YRDirector.h -x YRDirector.cpp -x YRLightField.h -x YRLightField.cpp -x YRTube.h -x YRTube.cpp -x YRPlan.h -x YRPlan.cpp -x YRPlanLight.h -x YRPlanLight.cpp -x YRPipes.h -x YRPipes.cpp -x 'YRPlanKit.*' -x 'YRHotel.*' -x 'YRPlanFit.*' -x 'YRSchool.*' -x 'YRMall.*' -x 'YRSuburb.*' -x 'YRPools.*' -x 'YRCourt.*' -x 'YRSeam.*' -x 'YRDrift*' -x 'YRFoot.*' -x 'YRGlow.*' -x 'YRStairs.*' -x 'YRSea.*' -x 'YRNet.*' -x 'YRMetro.*')
 diff -r "${x[@]}" "$here/Source/YellowRooms/Spatial/Public" "$base/Source/YRSpatial/Public"
 diff -r "${x[@]}" "$here/Source/YellowRooms/Spatial/Private/Core" "$base/Source/YRSpatial/Private/Core"
 cmp "$here/Tests/Core/CoreTests.cpp" "$base/Tests/Core/Main.cpp"

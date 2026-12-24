@@ -294,7 +294,8 @@ TEST(sounds_valid_and_seamless) {
       {"climbing in", CourtClimb(), .5, 3}, {"curtain rings", CourtRail(), .5, 3},
       {"a leap", DriftLeap(), .5, 3}, {"landing", DriftLand(), .5, 3}, {"pieces", DriftWhole(), 2, 5},
       {"stair", StairStep(), .5, 2}, {"can taken", CanTake(), .3, 2}, {"can let go", CanLetGo(), .3, 2}, {"can set down", CanDown(), .3, 2}, {"can in passing", CanTing(), 1, 3}, {"can lands", CanLand(), 2, 5}, {"can caught", CanClang(), 3, 8}, {"the end", RingBreak(), 5, 12},
-      {"horn", HornFar(), 5, 12}, {"hull", HullCreak(), 1, 5}, {"splash", Splash(), .3, 2}, {"mud a", MudStepA(), .3, 1.5}, {"mud b", MudStepB(), .3, 1.5}, {"plank", PlankStep(), .3, 1.5}, {"iron deck", HullStep(), .5, 3}};
+      {"horn", HornFar(), 5, 12}, {"hull", HullCreak(), 1, 5}, {"splash", Splash(), .3, 2}, {"mud a", MudStepA(), .3, 1.5}, {"mud b", MudStepB(), .3, 1.5}, {"plank", PlankStep(), .3, 1.5}, {"iron deck", HullStep(), .5, 3},
+      {"joint", RailBeat(), .3, 1.5}, {"train doors", TrainDoors(), 1, 3}, {"train chime", TrainChime(), 1, 3}, {"brake handle", BrakeHandle(), 1, 4}, {"lights out", LightsOut(), 1, 4}, {"tiles", TileStep(), .3, 1.5}};
   for (const auto& q : lock) {
     int top = 0;
     double mean = 0, first = 0;
@@ -311,7 +312,8 @@ TEST(sounds_valid_and_seamless) {
       {"night", NightLoop(), 16, 6000}, {"box", MusicBox(), 0, 9000},
       {"baths", PoolLoop(), 16, 4000}, {"lapping", LapLoop(), 8, 6000}, {"yards", CourtLoop(), 16, 3000}, {"mist", DriftLoop(), 16, 3000},
       {"stairwell", StairLoop(), 16, 3000}, {"falling", CanFallLoop(), 4, 9000}, {"wind", WindLoop(), 16, 5000},
-      {"wide mud", SeaLoop(), 16, 4000}, {"tide", TideLoop(), 8, 7000}, {"below", UnderLoop(), 16, 3000}};
+      {"wide mud", SeaLoop(), 16, 4000}, {"tide", TideLoop(), 8, 7000}, {"below", UnderLoop(), 16, 3000},
+      {"train", TrainLoop(), 12, 5000}, {"train brake", TrainBrake(), 6, 7000}, {"station", StationLoop(), 12, 4000}};
   for (const auto& q : bed) {
     double step = 0, mean = 0, level = 0;
     int top = 0;
@@ -338,6 +340,7 @@ TEST(deterministic) {
   CHECK(Papers().px == Papers().px, "papers");
   CHECK(StairLoop().samples == StairLoop().samples && RingBreak().samples == RingBreak().samples && CanLand().samples == CanLand().samples, "Level 8's");
   CHECK(Mud().px == Mud().px && MudBump().px == MudBump().px && SeaBump().px == SeaBump().px && SeaLoop().samples == SeaLoop().samples && HullCreak().samples == HullCreak().samples, "Level 9's");
+  CHECK(TrainLoop().samples == TrainLoop().samples && LightsOut().samples == LightsOut().samples, "Level 10's");
   CHECK(PileCarpet().px == PileCarpet().px && DriftLoop().samples == DriftLoop().samples && DriftWhole().samples == DriftWhole().samples, "and Level 0.5's");
   CHECK(MossBed().px == MossBed().px && LimeWall().px == LimeWall().px && Drape().px == Drape().px && CourtLoop().samples == CourtLoop().samples && CourtClimb().samples == CourtClimb().samples && CourtRail().samples == CourtRail().samples, "and Level 8's");
 }

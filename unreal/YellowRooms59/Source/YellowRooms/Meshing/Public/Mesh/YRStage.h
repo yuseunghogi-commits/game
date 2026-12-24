@@ -28,6 +28,7 @@ struct Want {
   int part = 0, copy = 0;
   V3 shift;
   double gap = 0; // m from the eye: the nearest first
+  bool asleep = false; // kept ready, but not to be seen now
 };
 /** Something small that moves. */
 struct Moved {

@@ -199,6 +199,9 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 	if (Layout == yr::Layout::Sea)
 		for (const TCHAR* Name : {TEXT("S_YRSeaLoop"), TEXT("S_YRWindLoop"), TEXT("S_YRTideLoop"), TEXT("S_YRUnderLoop"), TEXT("S_YRHornFar"), TEXT("S_YRHullCreak"), TEXT("S_YRSplash"), TEXT("S_YRMudStepA"),
 			TEXT("S_YRMudStepB"), TEXT("S_YRPlankStep"), TEXT("S_YRHullStep"), TEXT("S_YRStairStep")}) Named.Add(Name, Sound(Name));
+	if (Layout == yr::Layout::Metro)
+		for (const TCHAR* Name : {TEXT("S_YRHumLoop"), TEXT("S_YRTrainLoop"), TEXT("S_YRTrainBrake"), TEXT("S_YRStationLoop"), TEXT("S_YRRailBeat"), TEXT("S_YRTrainChime"), TEXT("S_YRTrainDoors"),
+			TEXT("S_YRBrakeHandle"), TEXT("S_YRLightsOut"), TEXT("S_YRTileStep")}) Named.Add(Name, Sound(Name));
 	if (bAdrift)
 	{
 		Room = Sound(TEXT("S_YRDriftLoop"));

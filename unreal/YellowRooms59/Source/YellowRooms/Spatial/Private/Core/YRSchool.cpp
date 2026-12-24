@@ -582,7 +582,7 @@ struct Builder {
           const Lot& l = o.lot;
           if (l.W() > 20) for (double e : {-.27, .27}) Put(Thing::Tree, l.At((l.u0 + l.u1) / 2 + e * l.W(), (l.v0 + l.v1) / 2), r.Range(0, 6), .9, .9, 6.4, o.shape);
           else Put(Thing::Tree, l.Mid(), r.Range(0, 6), .9, .9, 5.6, o.shape);
-          Against(Thing::Trough, 1.9, .5, .85, o.shape);
+          for (double w : {1.9, 1.5, 1.2, 1.0}) if (Against(Thing::Trough, w, .5, .85, o.shape)) break; // most of a yard's walls are windows
           for (int c = 0; c < 7; ++c) Against(Thing::Bench, 1.8, .4, .45, o.shape);
           for (int c = 0; c < 2; ++c) Against(Thing::Stacked, .46, .56, 1.3, o.shape, true);
           break;

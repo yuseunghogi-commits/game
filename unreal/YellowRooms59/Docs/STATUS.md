@@ -1,4 +1,4 @@
-# Status: UE 5.9, Levels 0 to 8, 0.5 and 13
+# Status: UE 5.9, Levels 0 to 10, 0.5 and 13
 
 **Verified here** means built and run in this environment (Linux, g++ 13 / clang 18, no Unreal, no GPU).
 **Seen in UE** means seen on the user's PC in UE 5.9 (their screenshots and build output).
@@ -40,6 +40,8 @@
 | Level 8: showing what the stage says, sounds, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 9: mud, channels, prints, water that comes back, walking, light, meshes, sounds, way out | **verified here**, played through by the tests (see "Level 9" below); not seen yet |
 | Level 9: showing it, open sky and haze, wet mud, moving water, sounds, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
+| Level 10: train, brake, tunnel, station on two storeys, walking, light, meshes, sounds, way out | **verified here**, played through by the tests (see "Level 10" below); not seen yet |
+| Level 10: showing it, straps and door leaves that move, sounds, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 13: map, windows, scenes behind them, way out, meshes, collision, textures, sounds | **verified here** (see "Level 13" below); not seen yet |
 | Level 13: streaming, windows that change, climbing in, what is heard at them, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 0.5: map, moving with any face as the floor, door in pieces, light, meshes, collision, textures, sounds | **verified here** (see "Level 0.5" below); not seen yet |
@@ -55,32 +57,33 @@ See `Docs/test-results.log`.
 | Suite | Tests | Checks | Failures |
 |---|---|---|---|
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
-| `yr_mesh_tests` (Level 0) | 15 | 27,817 | 0 |
+| `yr_mesh_tests` (Level 0) | 15 | 28,329 | 0 |
 | `yr_level_tests` (Level 0) | 8 | 455 | 0 |
-| `yr_level05_tests` (Level 0.5 and the corridor to it) | 19 | 6,336,641 | 0 |
-| `yr_level05_mesh_tests` (Level 0.5) | 9 | 27,969 | 0 |
+| `yr_level05_tests` (Level 0.5 and the corridor to it) | 19 | 6,334,613 | 0 |
+| `yr_level05_mesh_tests` (Level 0.5) | 9 | 28,005 | 0 |
 | `yr_level1_tests` (Level 1) | 12 | 80,549 | 0 |
-| `yr_level1_mesh_tests` (Level 1) | 20 | 143,939 | 0 |
+| `yr_level1_mesh_tests` (Level 1) | 20 | 147,395 | 0 |
 | `yr_level2_tests` (Level 2) | 13 | 126,750 | 0 |
-| `yr_level2_mesh_tests` (Level 2) | 9 | 114,560 | 0 |
-| `yr_level3_tests` (Level 3) | 17 | 171,923 | 0 |
-| `yr_level3_mesh_tests` (Level 3) | 13 | 12,825 | 0 |
-| `yr_level4_tests` (Level 4) | 19 | 486,374 | 0 |
-| `yr_level4_mesh_tests` (Level 4) | 15 | 4,184 | 0 |
-| `yr_level5_tests` (Level 5) | 21 | 187,195 | 0 |
-| `yr_level5_mesh_tests` (Level 5) | 13 | 4,894,905 | 0 |
-| `yr_level6_tests` (Level 6) | 21 | 929,005 | 0 |
-| `yr_level6_mesh_tests` (Level 6) | 17 | 951,337 | 0 |
+| `yr_level2_mesh_tests` (Level 2) | 9 | 117,316 | 0 |
+| `yr_level3_tests` (Level 3) | 17 | 175,257 | 0 |
+| `yr_level3_mesh_tests` (Level 3) | 13 | 12,841 | 0 |
+| `yr_level4_tests` (Level 4) | 19 | 486,572 | 0 |
+| `yr_level4_mesh_tests` (Level 4) | 15 | 4,243 | 0 |
+| `yr_level5_tests` (Level 5) | 21 | 187,488 | 0 |
+| `yr_level5_mesh_tests` (Level 5) | 13 | 4,872,703 | 0 |
+| `yr_level6_tests` (Level 6) | 21 | 933,172 | 0 |
+| `yr_level6_mesh_tests` (Level 6) | 17 | 952,359 | 0 |
 | `yr_level7_tests` (Level 7) | 19 | 534 | 0 |
 | `yr_level7_mesh_tests` (Level 7) | 15 | 2,337 | 0 |
-| `yr_level8_tests` (Level 8: everything) | 10 | 1,035 | 0 |
+| `yr_level8_tests` (Level 8: everything) | 10 | 1,039 | 0 |
 | `yr_level9_tests` (Level 9: everything) | 9 | 1,607 | 0 |
+| `yr_level10_tests` (Level 10: everything) | 10 | 17,361 | 0 |
 | `yr_level13_tests` (Level 13) | 18 | 10,842 | 0 |
-| `yr_level13_mesh_tests` (Level 13) | 15 | 10,076 | 0 |
-| `yr_asset_tests` | 19 | 2,969 | 0 |
+| `yr_level13_mesh_tests` (Level 13) | 15 | 10,296 | 0 |
+| `yr_asset_tests` | 19 | 2,988 | 0 |
 
-- One check of Level 13 measures time. It failed once (4.04 ms instead of at most 3) while pictures were being drawn on the
-  same machine; alone, it passed three times in a row (0.02 ms).
+- One check of Level 13 measures time. It counted the time gone by and failed twice (4.04 ms instead of at most 3) while pictures were being drawn on the
+  same machine; it now counts the time the program itself worked (0.02 ms).
 - All suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
 - The mesher is also clean under `-Wconversion -Wfloat-conversion`; the generator has a few warnings there (sizes turned into fractions, bytes cut from larger numbers), all meant.
 - The mesher, asset and level suites of Levels 0 and 1 pass under AddressSanitizer + UndefinedBehaviorSanitizer (g++).
@@ -775,6 +778,57 @@ Pictures: `Docs/preview/level9-views.jpg`, `level9-map.jpg` (drawn here, not Unr
 
 Nobody has measured what it costs on an integrated GPU.
 
+## Level 10
+
+A train that does not stop, and behind it a station with nobody in it. Endless trains and empty stations are a common sight in the genre;
+this train, its tunnel, the station's plan, look, sounds and way out were made for this game. It runs as a stage, like Levels 8 and 9.
+
+### The map: tested here
+
+- Fourteen cars of 13 m that close into a ring: whoever walks on through the last comes into the first. The train stands still and the tunnel moves
+  past it: 1,092 m that begin again, 68 s for a round. A platform of 24 m goes by each time, and 14 other things in the tunnel wall.
+- The station: two storeys of 400 x 300 m, 10 km of passages, seven platforms, four ticket halls, some 700 rooms, 18 stairs. Every place on
+  foot reaches every other, also when any one of the stairs is taken away; four numbers build and were walked through.
+- Trains pass the other platforms slowly and do not stop.
+- The lamps of the tunnel never pass faster than three a second.
+
+### The way out (this gives the answer away)
+
+- The emergency brake can be pulled at the end of any car once the train is up to speed. It then slides 168.4 m before it stands, always the same.
+- Pulled anywhere, the doors open on the tunnel wall. The first time, the lamps go out and only the emergency lamps come back: that is how the
+  train stays. After 15 s the doors shut and it goes on.
+- One of the things in the wall, a lit niche with one chair in it, lies 168.4 m before the platform. Pulled when the chair is beside one, a door
+  comes to stand at the platform. Up to 0.4 s too early or too late still does; the platform is as long as two cars.
+- In the station somebody has left bags. There are more of them the nearer one is to the airport, and each stands as it was let go of: its wheels ahead,
+  its handle towards where it came from. The way ends in the hall of the airport's railway.
+
+### Shapes, light, sounds: tested here
+
+- 674 parts, at most 61 of them up at once while walking, the largest with 90,000 triangles.
+- Straps swing with the train's speed and lean when it brakes; door leaves, handles and their lamps move.
+- Nine sounds of its own: the car under way, the brakes, the station, joints of the rails, doors, a chime of three notes, the handle, the failing of the
+  lamps, steps on tiles.
+
+### The game layer: not compiled
+
+First to look at: whether the tunnel goes by without jumps at 60 frames and at 30, whether the straps' and leaves' shapes sit where they should, whether
+the ends of the train look closed while the first and last car are joined. In-engine test: `YellowRooms.Stage`.
+Pictures: `Docs/preview/level10-views.jpg`, `level10-map.jpg` (drawn here, not Unreal).
+
+Nobody has measured what it costs on an integrated GPU.
+
+## Doorways that were walls (Levels 3 to 6 and 8, repaired with Level 10)
+
+The tests of Level 10 found rooms nobody could get into. Where two rooms are parted by a wall of only 15 cm, the program that fills in what cannot be
+reached sometimes took the doorway itself for unreachable, because no point of its 25 cm raster lay in it, and walled it up. Now a doorway is judged by its two sides
+(`Kit::Join` in `YRPlanKit.cpp`). In the maps of the game's own number this gives back 443 shapes in Level 3 (245 of them doorways, the others rooms
+behind them), 31 in Level 4, 24 in Level 5 and 115 in Level 6; Level 8 is changed only for other numbers. Those maps now differ a little from the
+pictures in `Docs/preview`, and saves made in them before begin their level again.
+
+Two things follow from the rooms that are open again. In Level 3, five of 300 places tried now see more lit lamps than the game keeps lights for (16, for
+up to 6 of 300 the test allows; it was 4), so a far lamp may come on a little late there. In Level 4 one map had been left without a washing trough in any yard;
+troughs may now be narrower where there is no wall for a wide one, and every map tried has 9 to 11 of them.
+
 ## Level 13
 
 Bryony Court: courtyards indoors, with walls that are nothing but windows, and layers of small rooms behind those. Too many
@@ -951,7 +1005,7 @@ the look.
 
 ## Not in this milestone
 
-- Levels 10 to 12.
+- Levels 11 and 12.
 - Levels 0 and 1 at the size of the later ones (500 x 500 m).
 - Menus.
 - Packaging.

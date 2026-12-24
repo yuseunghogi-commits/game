@@ -238,6 +238,17 @@ Sound MudStepB();
 Sound PlankStep();    // one-shot: a step on boards over nothing
 Sound HullStep();     // one-shot: a step on an iron deck
 
+// Level 10: a train that does not stop, and the station (YRAssetGenMetro.cpp)
+Sound TrainLoop();    // 12 s seamless loop: a car under way, from inside
+Sound TrainBrake();   // 6 s seamless loop: the blocks on the wheels
+Sound StationLoop();  // 12 s seamless loop: a large station without anybody
+Sound RailBeat();     // one-shot: two axles over a joint of the rails
+Sound TrainDoors();   // one-shot: the doors of a car, air and all
+Sound TrainChime();   // one-shot: three notes before they shut
+Sound BrakeHandle();  // one-shot: the emergency brake, pulled
+Sound LightsOut();    // one-shot: the lamps' current fails
+Sound TileStep();     // one-shot: a step on a hard floor
+
 // For all the later levels (original too)
 Image Papers();          // 2048 x 1024 px, with a fourth channel (cover): 8 x 4 things of paper and gaps in walls (yr::mesh::kSheetNotice and the others)
 

@@ -194,7 +194,7 @@ yr::mall::Level  the map of Level 5                               UYRSuburbLevel
 yr::suburb::Level the map of Level 6                             UYRPoolsLevel  Level 7: wading, the lapping of the water
 yr::pools::Level the map of Level 7                               UYRCourtLevel  Level 13: windows that change, climbing in at them
 yr::court::Level the map of Level 13                              UYRStageLevel  Levels 8 to 12: shows and sounds a yr::stage::Stage
-yr::stage::Stage a level that runs by itself: stairs (Level 8), the sea (Level 9)
+yr::stage::Stage a level that runs by itself: stairs (Level 8), the sea (Level 9), the train and its station (Level 10)
 ```
 
 - **The map** (`Plan`) is a list of polygons, each open floor or solid, later ones over earlier ones. `Finish()` works
@@ -241,6 +241,12 @@ yr::stage::Stage a level that runs by itself: stairs (Level 8), the sea (Level 9
 - **Ground that is not boxes** (Level 9): `foot::Ground::land` gives a height for any place; `Walker::steep` is the slope a foot holds on, steeper banks
   slide one down. What floats (`Ground::loose`) carries whoever stands on it.
 - **What changes** in Level 9 is the height of the water, which ships have been looked at, and the prints one leaves (`YRSeaStage.cpp`). Prints are meshes of 64 each.
+- **A train that stands still** (Level 10): while one is on board, the origin is the train and the tunnel's pieces are placed anew every frame (`Want::shift`); once one steps
+  out, the origin is the station and what is left of the train moves. `metro::Drive` alone knows speed, doors and how far it still slides; how far it slides is worked out from the square of the speed, so it is the same at any frame rate.
+- **What changes** in Level 10 is that `Drive`, whether the lamps have failed, and whether one has got out (`YRMetroStage.cpp`).
+- **Kept ready** (`Want::asleep`): a part that will soon be needed is made and hidden: the farther pieces of the tunnel, and the station behind the short platform as long as the train is not near it.
+- **Ways along a lattice** (`kit::Net`, `YRNet.cpp`): lays a storey's passages along a turned lattice round what is there already, joins all openings, adds loops, and
+  gives the ground beside them to rooms.
 - **Floors at different heights** (Level 7): `Plan` stays flat, `Level::FloorHeight` says how high each shape lies. Nothing is under the
   lowest floor but the catch-all; what carries the rest are `pools::Slab`s, spawned with the ground (`UYRPlanLevel::GroundBoxes`).
 - **Water** (`M_YRRipple`) looks clear but is drawn as an opaque surface: the shader bends the line of sight at the surface and paints

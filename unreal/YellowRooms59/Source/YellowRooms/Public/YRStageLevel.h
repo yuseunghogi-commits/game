@@ -52,7 +52,8 @@ public:
 	void Show(int32 Part, int32 Copy, int32 Look, const FVector& At, const yr::mesh::Piece& Piece);
 	/** Is it up, and as what? -1: no. */
 	int32 LookOf(int32 Part, int32 Copy) const;
-	void Place(int32 Part, int32 Copy, const FVector& At, double Now);
+	/** `bAsleep`: ready, but not to be seen now. */
+	void Place(int32 Part, int32 Copy, const FVector& At, bool bAsleep, double Now);
 	/** Take down what nobody has wanted for a while. */
 	void Clear(double Now, double KeepSeconds);
 	/** What moves: number `Mover` is `Piece` now, there and turned so; null hides it. */

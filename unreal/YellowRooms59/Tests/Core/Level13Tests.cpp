@@ -4,6 +4,8 @@
 
 #include "Core/YRCourt.h"
 
+#include <ctime>
+
 using namespace planchecks;
 using yr::court::Bay;
 using yr::court::Level;
@@ -203,9 +205,9 @@ TEST(they_change_when_nobody_looks) {
       const std::vector<court::Show> before = s.shows;
       const auto Differs = [&] { int n = 0; for (int t : y.stages) { const court::Show &p = s.shows[static_cast<size_t>(t)], &o = before[static_cast<size_t>(t)]; n += p.scene != o.scene || p.marks != o.marks; } return n; };
       for (int t = 0; t < 40; ++t) {
-        const auto t0 = std::chrono::steady_clock::now();
+        const std::clock_t t0 = std::clock(); // time worked, not time gone by: other programs must not count
         court::Watch(l, s, {q.x, q.z, yaw + (t % 2 ? .1 : -.1), 1.57}, .1);
-        slow = std::max(slow, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
+        slow = std::max(slow, 1000.0 * static_cast<double>(std::clock() - t0) / CLOCKS_PER_SEC);
       }
       still += Differs() == 0;
       seen += court::InView(l, y.stages[0], {q.x, q.z, yaw, 1.57});

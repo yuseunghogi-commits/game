@@ -461,7 +461,8 @@ void Kit::Join(int doorKind, double doorHigh, const std::function<Rule(const Spa
     std::vector<Gap> keep;
     for (const Gap& g : gaps) {
       const auto In = [&](P2 q) { const int c = CellOf(q); return c >= 0 && spaceOf[static_cast<size_t>(c)] == main; };
-      if (In(g.a - g.n * .45) && In((g.a + g.b) * .5) && In(g.b + g.n * .45)) keep.push_back(g);
+      // (a doorway thinner than a cell may lie between their middles: it is judged by its two sides)
+      if (In(g.a - g.n * .45) && In((g.a + g.b) * .5) && In(g.b + g.n * .45)) { keep.push_back(g); good[static_cast<size_t>(g.shape)] = 1; }
       else { good[static_cast<size_t>(g.shape)] = 0; mixed[static_cast<size_t>(g.shape)] = 1; }
     }
     gaps = keep;

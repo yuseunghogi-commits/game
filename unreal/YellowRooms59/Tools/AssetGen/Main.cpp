@@ -48,7 +48,9 @@ int main(int argc, char** argv) {
              {"S_YRStairLoop.wav", StairLoop}, {"S_YRCanFallLoop.wav", CanFallLoop}, {"S_YRWindLoop.wav", WindLoop}, {"S_YRStairStep.wav", StairStep}, {"S_YRCanTake.wav", CanTake},
              {"S_YRCanLetGo.wav", CanLetGo}, {"S_YRCanDown.wav", CanDown}, {"S_YRCanTing.wav", CanTing}, {"S_YRCanLand.wav", CanLand}, {"S_YRCanClang.wav", CanClang}, {"S_YRRingBreak.wav", RingBreak},
              {"S_YRSeaLoop.wav", SeaLoop}, {"S_YRTideLoop.wav", TideLoop}, {"S_YRUnderLoop.wav", UnderLoop}, {"S_YRHornFar.wav", HornFar}, {"S_YRHullCreak.wav", HullCreak},
-             {"S_YRSplash.wav", Splash}, {"S_YRMudStepA.wav", MudStepA}, {"S_YRMudStepB.wav", MudStepB}, {"S_YRPlankStep.wav", PlankStep}, {"S_YRHullStep.wav", HullStep}};
+             {"S_YRSplash.wav", Splash}, {"S_YRMudStepA.wav", MudStepA}, {"S_YRMudStepB.wav", MudStepB}, {"S_YRPlankStep.wav", PlankStep}, {"S_YRHullStep.wav", HullStep},
+             {"S_YRTrainLoop.wav", TrainLoop}, {"S_YRTrainBrake.wav", TrainBrake}, {"S_YRStationLoop.wav", StationLoop}, {"S_YRRailBeat.wav", RailBeat}, {"S_YRTrainDoors.wav", TrainDoors},
+             {"S_YRTrainChime.wav", TrainChime}, {"S_YRBrakeHandle.wav", BrakeHandle}, {"S_YRLightsOut.wav", LightsOut}, {"S_YRTileStep.wav", TileStep}};
   int failed = 0;
   for (const T& t : tex) {
     const std::string p = dir + "/" + t.name;

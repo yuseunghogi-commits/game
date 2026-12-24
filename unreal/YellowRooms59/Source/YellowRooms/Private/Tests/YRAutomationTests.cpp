@@ -526,7 +526,7 @@ bool FYRStageTest::RunTest(const FString& Parameters)
 		const int32 Look = Map.Stage->LookOf(First);
 		TestEqual(Say(TEXT("nothing is up")), Parts->LookOf(First.part, First.copy), -1);
 		Parts->Show(First.part, First.copy, Look, FVector::ZeroVector, *Map.Ready[{First.part, Look}]);
-		Parts->Place(First.part, First.copy, FVector(0, 0, 100), 1.0);
+		Parts->Place(First.part, First.copy, FVector(0, 0, 100), false, 1.0);
 		TestEqual(Say(TEXT("now it is")), Parts->LookOf(First.part, First.copy), Look);
 		Parts->Clear(1.0, 5.0);
 		TestEqual(Say(TEXT("and stays while it is wanted")), Parts->NumShown(), 1);

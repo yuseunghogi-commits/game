@@ -84,14 +84,14 @@ void AYRStageParts::Show(int32 Part, int32 Copy, int32 Look, const FVector& At, 
 	Meshes[S.Slot]->SetWorldLocation(At);
 }
 
-void AYRStageParts::Place(int32 Part, int32 Copy, const FVector& At, double Now)
+void AYRStageParts::Place(int32 Part, int32 Copy, const FVector& At, bool bAsleep, double Now)
 {
 	FShown* S = Shown.Find(TPair<int32, int32>(Part, Copy));
 	if (!S) return;
 	S->Wanted = Now;
 	UProceduralMeshComponent* M = Meshes[S->Slot];
 	if (!M->GetComponentLocation().Equals(At, 0.01)) M->SetWorldLocation(At);
-	if (!M->IsVisible()) M->SetVisibility(true);
+	if (M->IsVisible() == bAsleep) M->SetVisibility(!bAsleep);
 }
 
 void AYRStageParts::Clear(double Now, double KeepSeconds)
@@ -302,6 +302,10 @@ void UYRStageLevel::Prepare(const FVector& Where, double WithinM)
 	std::vector<FYRPiecePtr> Made(Keys.size());
 	OnWorkers(static_cast<int>(Keys.size()), [&](int K) { Made[static_cast<size_t>(K)] = std::make_shared<yr::mesh::Piece>(Stage->Part(Keys[static_cast<size_t>(K)].first, Keys[static_cast<size_t>(K)].second)); });
 	for (size_t K = 0; K < Keys.size(); ++K) Ready[Keys[K]] = Made[K];
+	// and all that can move, whether it does already or not
+	std::vector<FYRPiecePtr> Moving(static_cast<size_t>(FMath::Max(0, Stage->Pieces())));
+	OnWorkers(static_cast<int>(Moving.size()), [&](int K) { Moving[static_cast<size_t>(K)] = std::make_shared<yr::mesh::Piece>(Stage->PieceOf(K)); });
+	for (size_t K = 0; K < Moving.size(); ++K) Small[static_cast<int>(K)] = Moving[K];
 	Follow(100000, 14.0);
 	ShowMovers();
 }
@@ -332,7 +336,7 @@ void UYRStageLevel::Follow(int32 Budget, double MustM)
 			if (Piece) { Parts->Show(W.part, W.copy, Look, At, *Piece); --Budget; ++Builds; }
 			else { ++Missing; Still[Key] = true; }
 		}
-		Parts->Place(W.part, W.copy, At, Time);
+		Parts->Place(W.part, W.copy, At, W.asleep, Time);
 	}
 	Parts->Clear(Time, kKeepSeconds);
 	// once it is up its numbers are no longer needed here

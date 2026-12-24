@@ -45,7 +45,8 @@ TEST(shades_are_whole) {
   CHECK(looked > 6, "%d shades", looked);
 }
 TEST(folded_passages_alike_inside) { FoldsAlikeInside(The().built, 60); }
-TEST(light_pool_covers_the_view) { LightPoolCoversTheView(The().level.map, 9, 40, 4); }
+// some 200 rooms were walled up by mistake once; with their lamps a few more places want more than there are (5 of 300, farthest lamps only)
+TEST(light_pool_covers_the_view) { LightPoolCoversTheView(The().level.map, 9, 40, 6); }
 TEST(a_chunk_is_quick) { AChunkIsQuick(The().built, Make); }
 
 /** All that stands in a room keeps to the room it was given: nothing pokes through a wall. */

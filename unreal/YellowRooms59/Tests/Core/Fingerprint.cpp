@@ -11,6 +11,7 @@
 #include "Core/YRCourt.h"
 #include "Core/YRDrift.h"
 #include "Core/YRSea.h"
+#include "Core/YRMetro.h"
 #include "Core/YRStairs.h"
 #include "Core/YRSuburb.h"
 
@@ -83,6 +84,19 @@ int main() {
       for (const auto& t : l.things) s.Add(t.at.x, t.at.z, t.size);
       s.Add(l.out.at.x, l.out.turn, l.startZ, yr::sea::PrintOf(l));
       Say("level9", seed, ok, s);
+    }
+    {
+      yr::metro::Level l;
+      const bool ok = yr::metro::Build(l, seed, [](int n, const std::function<void(int)>& job) { for (int k = 0; k < n; ++k) job(k); });
+      Sum s;
+      for (const auto& o : l.storeys) Map(s, o.map);
+      for (const auto& m : l.marks) s.Add(static_cast<int>(m.what), m.at, m.half, m.left);
+      for (double c : l.cuts) s.Add(c);
+      for (const auto& p : l.halls) s.Add(p.mid.x, p.mid.z, p.turn, p.half, p.deep, p.both, p.tone);
+      for (const auto& p : l.stairs) s.Add(p.foot.x, p.foot.z, p.turn, p.wide, p.still);
+      for (const auto& g : l.signs) s.Add(g.at.x, g.at.z, g.turn, g.storey, g.tone);
+      s.Add(l.last.x, l.airport.z, l.walk, l.cases, yr::metro::PrintOf(l));
+      Say("level10", seed, ok, s);
     }
     {
       yr::court::Level l;

@@ -40,8 +40,10 @@ prototype (`src/yellowrooms/`) are unchanged.
 >
 > **Level 9** (a sea without its water, 600 x 600 m of mud flats and channels that begin again past every edge), likewise. Level 8's way out leads there.
 >
+> **Level 10** (a train of fourteen cars that does not stop, and a station of 400 x 300 m on two storeys), likewise. Level 9's way out leads there.
+>
 > **Level 13**, Bryony Court (some 360 x 300 m of small rooms behind the windows of thirty indoor courtyards), likewise. It is the last one:
-> its way out leads back to Level 0. Levels 10 to 12 come before it and are not made yet; until then Level 9 leads there.
+> its way out leads back to Level 0. Levels 11 and 12 come before it and are not made yet; until then Level 10 leads there.
 
 ## Layout
 
@@ -51,7 +53,7 @@ YellowRooms59/
   Source/
     YellowRooms/                  the one game module
       Spatial/                    spatial core, C++17, no Unreal types (copy of the 5.4 project's YRSpatial; what differs on purpose is listed in Tools/check_core_sync.sh)
-      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh and YRCarMesh (Level 1), YRPipeMesh (Level 2), YRHotelMesh (Level 3), YRSchoolMesh (Level 4), YRMallMesh (Level 5), YRSuburbMesh (Level 6), YRPoolsMesh (Level 7), YRStairsMesh (Level 8), YRSeaMesh (Level 9), YRCourtMesh (Level 13), YRDriftMesh (Level 0.5); YRPlanMeshParts, YRFurniture and YRDressing (wear, papers, what hangs on walls) are shared by the later ones
+      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh and YRCarMesh (Level 1), YRPipeMesh (Level 2), YRHotelMesh (Level 3), YRSchoolMesh (Level 4), YRMallMesh (Level 5), YRSuburbMesh (Level 6), YRPoolsMesh (Level 7), YRStairsMesh (Level 8), YRSeaMesh (Level 9), YRMetroMesh and YRStationMesh (Level 10), YRCourtMesh (Level 13), YRDriftMesh (Level 0.5); YRPlanMeshParts, YRFurniture and YRDressing (wear, papers, what hangs on walls) are shared by the later ones
       Public/, Private/           the Unreal game layer (new, UE 5.9)
   Tests/Core/                     standalone CMake build: core tests (24, unchanged), mesher and level tests of every level, asset tests
   Tools/AssetGen/                 generator of the textures (PNG) and sounds (WAV), C++17
@@ -60,7 +62,7 @@ YellowRooms59/
   Content/SourceArt/              generated textures and sounds (inputs of the editor import)
   Content/Python/yr_setup.py      editor script: imports SourceArt, builds the materials
   Config/                         engine, game and input settings
-  Docs/                           ARCHITECTURE, STATUS (verified / unverified / risks), MIGRATION, preview images
+  Docs/                           ARCHITECTURE, STATUS (verified / unverified / risks), MIGRATION; preview images (in the repository only, not in the ZIP)
 ```
 
 ## Updating an existing copy (Windows)
@@ -77,7 +79,7 @@ When `Content/SourceArt` or `yr_setup.py` changed, as with every new level, run 
 
 ## Walking the later levels
 
-Project Settings → Game → **Yellow Rooms** → World → **Start Level** = *Level 1* to *Level 9*, *Level 13*, or *Level 0.5* (last in the list), then Play. Set it back to
+Project Settings → Game → **Yellow Rooms** → World → **Start Level** = *Level 1* to *Level 10*, *Level 13*, or *Level 0.5* (last in the list), then Play. Set it back to
 *Level 0* the same way. F5 / F9 keep one save for all; loading it goes to the level it was made in.
 
 ## First build (Windows, UE 5.9.0)

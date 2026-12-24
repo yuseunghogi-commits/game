@@ -20,8 +20,8 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Audio/S_YRPool*, S_YRLapLoop, S_YRWade*   Level 7: its halls, moving water, steps in it, a drop, going under
     Audio/S_YRCourt*       Level 13: its yards, climbing in at a window, curtains drawn somewhere
     Audio/S_YRStair*, S_YRCan*, S_YRRingBreak, S_YRWindLoop   Level 8: the well, the can, the end of the ring, the open air at the bottom
-    Audio/S_YRSeaLoop, S_YRTideLoop, S_YRHornFar, S_YRHull*, S_YRMud*, S_YRPlankStep, S_YRSplash, S_YRUnderLoop   Level 9
     Audio/S_YRSeaLoop, S_YRTideLoop, S_YRUnderLoop, S_YRHornFar, S_YRHullCreak, S_YRSplash, S_YRMudStep*, S_YRPlankStep, S_YRHullStep   Level 9
+    Audio/S_YRTrain*, S_YRStationLoop, S_YRRailBeat, S_YRBrakeHandle, S_YRLightsOut, S_YRTileStep   Level 10
     Audio/S_YRDrift*       Level 0.5: its air, a leap, a landing, the pieces of a picture that find their places
     Materials/M_YRSurface  master: BaseTex * Tint * vertex colour * macro variation (UV1)
     Materials/M_YRLens     master: lens texture, emissive scaled by vertex colour red and
@@ -142,7 +142,8 @@ def import_sounds():
                  "S_YRNightLoop.wav", "S_YRMusicBox.wav",
                  "S_YRPoolLoop.wav", "S_YRLapLoop.wav", "S_YRCourtLoop.wav", "S_YRDriftLoop.wav",
                  "S_YRStairLoop.wav", "S_YRCanFallLoop.wav", "S_YRWindLoop.wav",
-                 "S_YRSeaLoop.wav", "S_YRTideLoop.wav", "S_YRUnderLoop.wav"):
+                 "S_YRSeaLoop.wav", "S_YRTideLoop.wav", "S_YRUnderLoop.wav",
+                 "S_YRTrainLoop.wav", "S_YRTrainBrake.wav", "S_YRStationLoop.wav"):
         loop = import_file(name, ROOT + "/Audio")
         loop.set_editor_property("looping", True)
         EAL.save_loaded_asset(loop)
@@ -156,7 +157,8 @@ def import_sounds():
                  "S_YRCourtClimb.wav", "S_YRCourtRail.wav",
                  "S_YRDriftLeap.wav", "S_YRDriftLand.wav", "S_YRDriftWhole.wav",
                  "S_YRStairStep.wav", "S_YRCanTake.wav", "S_YRCanLetGo.wav", "S_YRCanDown.wav", "S_YRCanTing.wav", "S_YRCanLand.wav", "S_YRCanClang.wav", "S_YRRingBreak.wav",
-                 "S_YRHornFar.wav", "S_YRHullCreak.wav", "S_YRSplash.wav", "S_YRMudStepA.wav", "S_YRMudStepB.wav", "S_YRPlankStep.wav", "S_YRHullStep.wav"):
+                 "S_YRHornFar.wav", "S_YRHullCreak.wav", "S_YRSplash.wav", "S_YRMudStepA.wav", "S_YRMudStepB.wav", "S_YRPlankStep.wav", "S_YRHullStep.wav",
+                 "S_YRRailBeat.wav", "S_YRTrainDoors.wav", "S_YRTrainChime.wav", "S_YRBrakeHandle.wav", "S_YRLightsOut.wav", "S_YRTileStep.wav"):
         import_file(name, ROOT + "/Audio")
 
 

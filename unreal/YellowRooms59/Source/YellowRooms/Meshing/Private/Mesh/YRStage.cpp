@@ -102,7 +102,7 @@ void Shine(Piece& p, const glow::Field& f, const Shining& how, glow::V3 off) {
     // a side is cut where the light between its ends is not simply what lies between theirs
     Refine(b, how.longest, [&](uint32_t i, uint32_t j) {
       const V3 n = way(i), a = light(place(i), n), c = light(place(j), n), m = light((place(i) + place(j)) * .5, n);
-      const auto tone = [](V3 l) { return l.x * .3 + l.y * .6 + l.z * .1; };
+      const auto tone = [](V3 l) { return std::max(l.x * .3 + l.y * .6 + l.z * .1, .7 * std::max(l.x, std::max(l.y, l.z))); }; // a red lamp's light must be as smooth as a white one's
       const double ta = tone(a), tc = tone(c), tm = tone(m);
       return std::fabs(tm - (ta + tc) * .5) > .6 + .06 * std::min(ta, tc) || std::fabs(ta - tc) > 2.5 + .9 * std::min(ta, tc);
     });

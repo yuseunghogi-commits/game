@@ -83,7 +83,7 @@ target_link_libraries(yr_level7_mesh_tests PRIVATE yr_mesh)
 add_executable(yr_level13_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level13MeshTests.cpp)
 target_link_libraries(yr_level13_mesh_tests PRIVATE yr_mesh)
 # the levels that run by themselves: layout, light, shapes and the whole of playing them in one
-foreach(n 8 9)
+foreach(n 8 9 10)
   add_executable(yr_level${n}_tests ${CMAKE_CURRENT_SOURCE_DIR}/Level${n}Tests.cpp)
   target_link_libraries(yr_level${n}_tests PRIVATE yr_mesh)
 endforeach()
@@ -91,7 +91,7 @@ endforeach()
 foreach(t yr_core yr_mesh yr_core_tests yr_mesh_tests yr_level_tests yr_level05_tests yr_level05_mesh_tests yr_level1_tests yr_level1_mesh_tests yr_level2_tests yr_level2_mesh_tests
         yr_level3_tests yr_level3_mesh_tests yr_level4_tests yr_level4_mesh_tests
         yr_level5_tests yr_level5_mesh_tests yr_level6_tests yr_level6_mesh_tests
-        yr_level7_tests yr_level7_mesh_tests yr_level8_tests yr_level9_tests yr_level13_tests yr_level13_mesh_tests)
+        yr_level7_tests yr_level7_mesh_tests yr_level8_tests yr_level9_tests yr_level10_tests yr_level13_tests yr_level13_mesh_tests)
   if(MSVC)
     target_compile_options(${t} PRIVATE /W4 /WX /EHs-c-)
   else()
