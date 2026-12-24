@@ -21,6 +21,8 @@ public:
 	/** Level 0.5: how one stands (feet, which way is down, heading, how far up one looks), and how far each picture has come together. */
 	UPROPERTY() TArray<double> Stance;
 	UPROPERTY() TArray<double> Pictures;
+	/** Levels 8 to 12: what the stage keeps, in its own order. */
+	UPROPERTY() TArray<double> Kept;
 	UPROPERTY() FVector PlayerLocation = FVector::ZeroVector;
 	UPROPERTY() FRotator PlayerRotation = FRotator::ZeroRotator;
 };

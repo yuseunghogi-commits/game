@@ -102,7 +102,7 @@ enum class Surface : uint8_t {
   PoolTile,       // glazed, 10 cm, tinted; vertex colour alpha = how much light the water throws on it
   Mosaic,         // 2.5 cm, tinted; alpha as well
   Ripple,         // the top of water that moves: vertex colour = two sets of ripples, UV0 = how far they have come (RippleCode)
-  // Level 8; tinted by the vertex colour
+  // Level 13; tinted by the vertex colour
   MossBed,        // ground with nothing but moss on it
   LimeWall,       // white concrete under old limewash
   Drape,          // curtains: coarse linen; vertex colour alpha = how much light comes through from behind
@@ -121,6 +121,8 @@ constexpr double kPanelHigh = 0.95; // of Panelling
 constexpr int kPictureCols = 4, kPictureRows = 3;
 /** Is this surface part of that kind of level? (The game loads materials for these only.) */
 bool Used(Surface s, Layout layout);
+/** The engine lights nothing there: what falls on a surface comes with its mesh (Buffer::sun, M_YROwn). Levels 8 to 12. */
+inline bool OwnLight(Layout layout) { return layout >= Layout::Stairs; }
 /** The surface that glows in that kind of level (its colours follow the lights). */
 Surface LensSurface(Layout layout);
 /** Characters on the ColumnMark sheet: A-L, then 0-9, then blank paint; for the keypad a cross, a hook and a solid cell. */

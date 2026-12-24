@@ -22,6 +22,7 @@
 #include "YRRegionActor.h"
 #include "YRSaveGame.h"
 #include "YRSeamCorridor.h"
+#include "YRStageLevel.h"
 #include "Core/YRExit.h"
 #include "Core/YRGenerate.h"
 #include "Core/YRSeam.h"
@@ -238,7 +239,7 @@ bool FYRPlanChunkTest::RunTest(const FString& Parameters)
 	FYRTestWorld T;
 	for (const FYRPlanKind& Kind : YRPlanKinds())
 	{
-		if (Kind.Layout == yr::Layout::Drift) continue; // has no plan: YellowRooms.Drift
+		if (Kind.Layout == yr::Layout::Drift || yr::mesh::OwnLight(Kind.Layout)) continue; // these have no plan: YellowRooms.Drift, YellowRooms.Stage
 		const auto Say = [&Kind](const TCHAR* What) { return FString(Kind.Name) + TEXT(": ") + What; };
 		const FYRMapPtr Made = Kind.LayOut(20190513);
 		if (!TestTrue(Say(TEXT("laid out")), Made.IsValid())) return false;
@@ -498,13 +499,61 @@ bool FYRPoolsGroundTest::RunTest(const FString& Parameters)
 	return true;
 }
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRStageTest, "YellowRooms.Stage", kFlags)
+bool FYRStageTest::RunTest(const FString& Parameters)
+{
+	// The levels that run by themselves: laid out with all that is seen at first; one stands where the stage says; a part
+	// is shown once, moved without being made again, and taken down when nobody wants it; a save fits and brings it back.
+	FYRTestWorld T;
+	for (const FYRPlanKind& Kind : YRPlanKinds())
+	{
+		if (!yr::mesh::OwnLight(Kind.Layout)) continue;
+		const auto Say = [&Kind](const TCHAR* What) { return FString(Kind.Name) + TEXT(": ") + What; };
+		const FYRMapPtr Made = Kind.LayOut(20190513);
+		if (!TestTrue(Say(TEXT("laid out")), Made.IsValid())) return false;
+		FYRStageMap& Map = UYRStageLevel::In(Made);
+		std::vector<yr::stage::Want> Wants;
+		Map.Stage->Wanted(Wants);
+		TestTrue(Say(TEXT("something is to be seen")), !Wants.empty());
+		int32 Lacking = 0;
+		for (const yr::stage::Want& W : Wants) Lacking += Map.Ready.count({W.part, Map.Stage->LookOf(W)}) == 0;
+		TestEqual(Say(TEXT("all of it is ready")), Lacking, 0);
+
+		UYRMaterialLibrary* Lib = Library(T.World, Kind.Layout);
+		AYRStageParts* Parts = T.World->SpawnActor<AYRStageParts>();
+		Parts->Begin(Lib);
+		const yr::stage::Want First = Wants[0];
+		const int32 Look = Map.Stage->LookOf(First);
+		TestEqual(Say(TEXT("nothing is up")), Parts->LookOf(First.part, First.copy), -1);
+		Parts->Show(First.part, First.copy, Look, FVector::ZeroVector, *Map.Ready[{First.part, Look}]);
+		Parts->Place(First.part, First.copy, FVector(0, 0, 100), 1.0);
+		TestEqual(Say(TEXT("now it is")), Parts->LookOf(First.part, First.copy), Look);
+		Parts->Clear(1.0, 5.0);
+		TestEqual(Say(TEXT("and stays while it is wanted")), Parts->NumShown(), 1);
+		Parts->Clear(20.0, 5.0);
+		TestEqual(Say(TEXT("no longer")), Parts->NumShown(), 0);
+		Parts->Destroy();
+
+		UYRStageLevel* Level = NewObject<UYRStageLevel>(T.World, Kind.Class());
+		Level->Take(Made);
+		const yr::stage::View V = Map.Stage->ViewNow();
+		TestTrue(Say(TEXT("one begins where the stage says")), Level->StartLocation().Equals(YRConv::ToUE(V.eye.x, V.eye.z, V.eye.y), 0.1));
+		UYRSaveGame* Save = NewObject<UYRSaveGame>(T.World);
+		Level->Save(*Save);
+		TestTrue(Say(TEXT("a save fits")), Level->Restore(*Save));
+		Save->Kept.Pop();
+		TestFalse(Say(TEXT("a broken one does not")), Level->Restore(*Save));
+	}
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRCourtWindowsTest, "YellowRooms.Court.Windows", kFlags)
 bool FYRCourtWindowsTest::RunTest(const FString& Parameters)
 {
-	// Level 8's windows come back from a save as they were, and nobody gets through one on foot: an open one stops what is as high as the player.
+	// Level 13's windows come back from a save as they were, and nobody gets through one on foot: an open one stops what is as high as the player.
 	FYRTestWorld T;
 	const FYRMapPtr Made = UYRCourtLevel::LayOut(20190513);
-	if (!TestTrue(TEXT("Level 8 is laid out"), Made.IsValid())) return false;
+	if (!TestTrue(TEXT("Level 13 is laid out"), Made.IsValid())) return false;
 	const yr::court::Level& Court = UYRCourtLevel::In(Made);
 	yr::court::State Now = yr::court::Begin(Court), Back;
 	for (int32 K = 0; K < 3; ++K) for (int32 Yard = 0; Yard < static_cast<int32>(Court.yards.size()); ++Yard) yr::court::Draw(Court, Now, Yard);

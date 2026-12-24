@@ -283,6 +283,6 @@ FString UYRCourtLevel::DebugText() const
 	const yr::court::Bay& B = Court->bays[static_cast<size_t>(Court->stages[static_cast<size_t>(Right)])];
 	int32 OpenNow = 0;
 	for (const yr::court::Show& S : State.shows) OpenNow += S.scene >= 0;
-	return FString::Printf(TEXT("level8 seed %u | the way out (%.0f, %.0f) for now | %d windows open of %d | yards shown %d\n"), Court->seed,
+	return FString::Printf(TEXT("level13 seed %u | the way out (%.0f, %.0f) for now | %d windows open of %d | yards shown %d\n"), Court->seed,
 		B.at.x * YRConv::M, B.at.z * YRConv::M, OpenNow, static_cast<int32>(State.shows.size()), Windows.Num()) + Super::DebugText();
 }

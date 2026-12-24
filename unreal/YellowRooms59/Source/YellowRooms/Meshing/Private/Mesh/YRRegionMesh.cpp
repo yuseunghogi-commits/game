@@ -394,6 +394,13 @@ bool Used(Surface s, Layout layout) {
       case Surface::Wood: case Surface::Plaster: case Surface::Paper: case Surface::PileCarpet: return true;
       default: return false;
     }
+  if (layout == Layout::Stairs)
+    switch (s) {
+      case Surface::ConcreteFloor: case Surface::ConcreteWall: case Surface::ConcreteCeiling: case Surface::Metal: case Surface::Timber: case Surface::TubeLens: case Surface::BlockWall: case Surface::Stain:
+      case Surface::CarTrim: case Surface::PeelPaint: case Surface::BrickWall: case Surface::PipeWrap: case Surface::RustMetal: case Surface::WarmTube: case Surface::Wood:
+      case Surface::Plaster: case Surface::Cloth: case Surface::Gloss: case Surface::Paper: return true;
+      default: return false;
+    }
   if (s == Surface::PileCarpet) return layout == Layout::Partitions;
   if (s == Surface::HoleDark) return true;
   if (s == Surface::Paper) return layout != Layout::Partitions && layout != Layout::Bays;

@@ -18,7 +18,8 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Audio/S_YRMall*        Level 5: the music, the air, the ruin, the turn of an age, the handles, the bolts, the gate
     Audio/S_YRNightLoop, S_YRMusicBox, S_YRBoxFlag, S_YRDoorRattle, S_YRDoorKnock, S_YRHouseLatch, S_YRHouseDoor   Level 6
     Audio/S_YRPool*, S_YRLapLoop, S_YRWade*   Level 7: its halls, moving water, steps in it, a drop, going under
-    Audio/S_YRCourt*       Level 8: its yards, climbing in at a window, curtains drawn somewhere
+    Audio/S_YRCourt*       Level 13: its yards, climbing in at a window, curtains drawn somewhere
+    Audio/S_YRStair*, S_YRCan*, S_YRRingBreak, S_YRWindLoop   Level 8: the well, the can, the end of the ring, the open air at the bottom
     Audio/S_YRDrift*       Level 0.5: its air, a leap, a landing, the pieces of a picture that find their places
     Materials/M_YRSurface  master: BaseTex * Tint * vertex colour * macro variation (UV1)
     Materials/M_YRLens     master: lens texture, emissive scaled by vertex colour red and
@@ -37,13 +38,14 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Materials/M_YRMoss     master, Level 5: moss, cut out where the texture's fourth channel and vertex alpha say it has grown
     Materials/M_YRLeaf     master, Level 5: cut-out plants; M_YRCrown the same for Level 6's trees, hedges and wire;
                            M_YRPaper, M_YRPaperSun for what is printed, and gaps in walls, in all the later levels
-    Materials/M_YRLit      master, Level 5: signs and shop windows (Level 6: windows of houses, street signs; Level 8: curtains with a light behind them); vertex alpha is how brightly they are lit from inside
+    Materials/M_YRLit      master, Level 5: signs and shop windows (Level 6: windows of houses, street signs; Level 13: curtains with a light behind them); vertex alpha is how brightly they are lit from inside
     Materials/M_YRPool     master, Level 7: as M_YRSunlit, with the light that moving water throws back up on it
     Materials/M_YRRipple   master, Level 7: the water; it works out itself what it mirrors
     Materials/M_YRDrift, M_YRDriftPaper  masters, Level 0.5: unlit; the light that falls on a surface comes with the mesh
                            (UV2, UV3), and the mist between it and the eye is worked out in the material
     Materials/M_YRMist     master, Level 0.5: the mist itself, where nothing stands before it
     Materials/MI_YR<Surface>Adrift  their instances
+    Materials/M_YROwn, M_YROwnCut  masters, Levels 8 to 12: unlit as well; MI_YR<Surface>Own their instances
     Materials/MI_YR<Surface>Sun  their instances, one per yr::mesh::Sunlit surface
     Materials/MI_YR<Surface> one instance per yr::mesh::Surface (names must match the C++)
 
@@ -110,7 +112,7 @@ def import_textures():
                        ("T_YRHedge", True), ("T_YRCrown", True), ("T_YRPanes", True), ("T_YRWaysigns", True),
                        # Level 7
                        ("T_YRPoolTile", True), ("T_YRMosaic", True), ("T_YRWaterLight", False),
-                       # Level 8
+                       # Level 13
                        ("T_YRMossBed", True), ("T_YRLimeWall", True), ("T_YRDrape", True),
                        # Level 0.5
                        ("T_YRPileCarpet", True),
@@ -133,7 +135,8 @@ def import_sounds():
                  "S_YRSchoolLoop.wav", "S_YRSchoolChildren.wav", "S_YRSchoolOrgan.wav",
                  "S_YRMallMusic.wav", "S_YRMallLoop.wav", "S_YRMallRuin.wav",
                  "S_YRNightLoop.wav", "S_YRMusicBox.wav",
-                 "S_YRPoolLoop.wav", "S_YRLapLoop.wav", "S_YRCourtLoop.wav", "S_YRDriftLoop.wav"):
+                 "S_YRPoolLoop.wav", "S_YRLapLoop.wav", "S_YRCourtLoop.wav", "S_YRDriftLoop.wav",
+                 "S_YRStairLoop.wav", "S_YRCanFallLoop.wav", "S_YRWindLoop.wav"):
         loop = import_file(name, ROOT + "/Audio")
         loop.set_editor_property("looping", True)
         EAL.save_loaded_asset(loop)
@@ -145,7 +148,8 @@ def import_sounds():
                  "S_YRBoxFlag.wav", "S_YRDoorRattle.wav", "S_YRDoorKnock.wav", "S_YRHouseLatch.wav", "S_YRHouseDoor.wav",
                  "S_YRWadeA.wav", "S_YRWadeB.wav", "S_YRWadeC.wav", "S_YRPoolDrop.wav", "S_YRPoolUnder.wav",
                  "S_YRCourtClimb.wav", "S_YRCourtRail.wav",
-                 "S_YRDriftLeap.wav", "S_YRDriftLand.wav", "S_YRDriftWhole.wav"):
+                 "S_YRDriftLeap.wav", "S_YRDriftLand.wav", "S_YRDriftWhole.wav",
+                 "S_YRStairStep.wav", "S_YRCanTake.wav", "S_YRCanLetGo.wav", "S_YRCanDown.wav", "S_YRCanTing.wav", "S_YRCanLand.wav", "S_YRCanClang.wav", "S_YRRingBreak.wav"):
         import_file(name, ROOT + "/Audio")
 
 
@@ -726,6 +730,13 @@ def mist_colour(mat, x, y, code):
                                           ("High", scalar(mat, x, y + 200, "EyeHigh", 0.0), ""), ("V", expr(mat, unreal.MaterialExpressionCameraVectorWS, x, y + 320), "")), 3)
 
 
+OWN_CODE = """
+float3 c = Base * Tint.rgb * lerp(V.rgb, V.rrr, Lens) * (1.0 + (Macro - 0.5) * 2.0 * Much);
+float damp = saturate((Wet + (Fine - 1.0) * 0.15 - 0.56) * 14.0) * Damp;
+return c * (1.0 - 0.45 * damp);
+"""
+
+
 def build_drift_master(white, cutout=None):
     """Level 0.5. All of its light is worked out before one gets there and comes with the mesh, so that the thousands of lamps cost nothing."""
     MUL = unreal.MaterialExpressionMultiply
@@ -747,6 +758,43 @@ def build_drift_master(white, cutout=None):
     thick = custom(mat, -750, 450, "return (1.0 - exp(-Per * max(0.0, Way * 0.01 - Clear))) * B.y;",
                    (("Per", scalar(mat, -1000, 700, "MistPerM", MIST_PER_M), ""), ("Way", way, ""), ("Clear", scalar(mat, -1000, 560, "MistClear", 0.0), ""), ("B", blue, "")))
     MEL.connect_material_property(lerp(mat, -200, 0, seen, mist_colour(mat, -1200, 900, MIST_CODE), thick), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    if cutout:
+        MEL.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+    MEL.recompile_material(mat)
+    EAL.save_loaded_asset(mat)
+    return mat
+
+
+def build_own_master(white, macro, wet, cutout=None):
+    """Levels 8 to 12. Unlit as Level 0.5's, for the same reason; over it, what makes a surface look worn: tones that drift, and damp."""
+    MUL = unreal.MaterialExpressionMultiply
+    mat = new_material("M_YROwnCut" if cutout else "M_YROwn")
+    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    if cutout:
+        mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        mat.set_editor_property("opacity_mask_clip_value", 0.3333)
+        mat.set_editor_property("two_sided", True)
+    tex = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1500, -300, parameter_name="BaseTex", texture=cutout or white)
+    vcol = expr(mat, unreal.MaterialExpressionVertexColor, -1500, 0)
+    masks = {"sampler_type": unreal.MaterialSamplerType.SAMPLERTYPE_MASKS}
+    mac = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1500, 200, parameter_name="MacroTex", texture=macro, **masks)
+    link(macro_uv(mat, -1750, 200), "", mac, "UVs")
+    damp = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1500, 450, parameter_name="WetTex", texture=wet, **masks)
+    link(macro_uv(mat, -1750, 450, 4.0 / 25.0), "", damp, "UVs")
+    # a lamp's glass is as bright as vertex red says (Lens 1), everything else has the vertex's colour
+    colour = custom(mat, -1000, -100, OWN_CODE, (
+        ("Base", tex, "RGB"), ("V", vcol, ""), ("Fine", vcol, "A"), ("Macro", mac, "R"), ("Wet", damp, "R"), ("Tint", vector(mat, -1300, 650, "Tint", (1, 1, 1, 1)), ""),
+        ("Much", scalar(mat, -1300, 850, "MacroAmount", 0.08), ""), ("Damp", scalar(mat, -1300, 950, "DampAmount", 0.0), ""), ("Lens", scalar(mat, -1300, 1050, "Lens", 0.0), "")), 3)
+    light = custom(mat, -1000, 300, "return float3(A.x, A.y, B.x) * Here * All;", (
+        ("A", expr(mat, unreal.MaterialExpressionTextureCoordinate, -1300, 300, coordinate_index=2), ""), ("B", expr(mat, unreal.MaterialExpressionTextureCoordinate, -1300, 400, coordinate_index=3), ""),
+        ("Here", vector(mat, -1300, 1150, "Here", (1, 1, 1, 1)), ""), ("All", scalar(mat, -1300, 1350, "Light", 1.0), "")), 3)
+    way = expr(mat, unreal.MaterialExpressionDistance, -1000, 700)
+    link(expr(mat, unreal.MaterialExpressionWorldPosition, -1200, 1500), "", way, "A")
+    link(expr(mat, unreal.MaterialExpressionCameraPositionWS, -1200, 1600), "", way, "B")
+    thick = custom(mat, -750, 700, "return 1.0 - exp(-Per * max(0.0, Way * 0.01 - Clear));",
+                   (("Per", scalar(mat, -1000, 850, "MistPerM", 0.024), ""), ("Way", way, ""), ("Clear", scalar(mat, -1000, 950, "MistClear", 7.0), "")))
+    mist = custom(mat, -750, 1000, "return Mist.rgb * All;", (("Mist", vector(mat, -1000, 1100, "MistColour", (0.30, 0.33, 0.30, 1)), ""), ("All", scalar(mat, -1000, 1300, "Light", 1.0), "")), 3)
+    MEL.connect_material_property(lerp(mat, -200, 0, math2(mat, MUL, -600, 0, colour, light), mist, thick), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     if cutout:
         MEL.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
     MEL.recompile_material(mat)
@@ -886,7 +934,7 @@ def run():
     ripple = build_ripple_master(tex["T_YRWaterLight"], tex["T_YRPoolTile"])
     instance("MI_YRRipple", ripple)
     instance("MI_YRRippleSun", ripple)
-    # Level 8: moss, old whitewash, and curtains, some with a light behind them
+    # Level 13: moss, old whitewash, and curtains, some with a light behind them
     for name, rough, spec, macro, broad in (("MossBed", 0.95, 0.20, 0.22, 0.42), ("LimeWall", 0.90, 0.28, 0.07, 0.09)):
         instance("MI_YR" + name, concrete, {"BaseTex": tex["T_YR" + name]},
                  {"MacroAmount": macro, "Broad": broad, "PaintLine": -10.0, "Roughness": rough, "Specular": spec, "DampTone": 1.0, "Puddles": 0.0})
@@ -899,6 +947,23 @@ def run():
         instance("MI_YR%sAdrift" % name, drift, {"BaseTex": tex[base]})
     instance("MI_YRPaperAdrift", build_drift_master(white, tex["T_YRPapers"]))
     instance("MI_YRMist", build_mist_master())
+    # Levels 8 to 12: what the light comes to is in the mesh; every surface again, unlit
+    own = build_own_master(white, tex["T_YRMacro"], tex["T_YRWet"])
+    for name in ("Wallpaper", "Carpet", "CeilingTile", "ConcreteFloor", "RoadPaint", "ConcreteWall", "ConcreteCeiling", "Metal", "Timber", "BlockWall", "PeelPaint", "BrickWall",
+                 "PipeWrap", "RustMetal", "BellPaper", "WovenCarpet", "Panelling", "Parquet", "Wood", "Plaster", "Tile", "Cloth", "FloorTile", "Louvre", "Books", "Ground",
+                 "Terrazzo", "Panels", "Goods", "Siding", "Shingle", "Lawn", "Hedge", "Asphalt", "Paving", "PoolTile", "Mosaic", "MossBed", "LimeWall", "Drape", "PileCarpet"):
+        rough = name in ("ConcreteFloor", "ConcreteWall", "ConcreteCeiling", "BlockWall", "PeelPaint", "BrickWall")
+        instance("MI_YR%sOwn" % name, own, {"BaseTex": tex["T_YR" + name]}, {"MacroAmount": 0.20 if rough else 0.08, "DampAmount": 1.0 if name in ("ConcreteFloor", "ConcreteCeiling") else 0.0})
+    for name, base in (("Picture", "T_YRPictures"), ("Poster", "T_YRPosters"), ("Display", "T_YRDisplays"), ("SignBox", "T_YRSigns"), ("CarPaint", "T_YRCarDust")):
+        instance("MI_YR%sOwn" % name, own, {"BaseTex": tex[base]}, {"MacroAmount": 0.0})
+    for name, tint in (("Baseboard", (0.50, 0.44, 0.32, 1)), ("CeilingGrid", (0.70, 0.67, 0.58, 1)), ("HoleDark", (0.012, 0.010, 0.008, 1)), ("TrofferHousing", (0.74, 0.72, 0.66, 1)),
+                       ("Gloss", (1, 1, 1, 1)), ("CarTrim", (1, 1, 1, 1)), ("WindowGlass", (1, 1, 1, 1))):
+        instance("MI_YR%sOwn" % name, own, {"BaseTex": white}, {"MacroAmount": 0.0 if name == "WindowGlass" else 0.05}, {"Tint": tint})
+    for name, tint in (("TubeLens", (0.88, 1.0, 0.95, 1)), ("TrofferLens", (1.0, 0.97, 0.90, 1)), ("WarmTube", (1.0, 0.80, 0.52, 1)), ("ShadeGlass", (1.0, 0.80, 0.52, 1))):
+        instance("MI_YR%sOwn" % name, own, {"BaseTex": white}, {"MacroAmount": 0.0, "Lens": 1.0}, {"Tint": tint})
+    cut = build_own_master(white, tex["T_YRMacro"], tex["T_YRWet"], tex["T_YRPapers"])
+    for name, base in (("Paper", "T_YRPapers"), ("Moss", "T_YRMoss"), ("Foliage", "T_YRFoliage"), ("Crown", "T_YRCrown")):
+        instance("MI_YR%sOwn" % name, cut, {"BaseTex": tex[base]})
     # all the later levels: what is printed and written, and where walls have let go of their paper
     for sun in (False, True):
         name = "Sun" if sun else ""

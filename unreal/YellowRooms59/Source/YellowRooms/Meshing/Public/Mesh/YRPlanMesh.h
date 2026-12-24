@@ -3,14 +3,14 @@
 // so collision comes as upright boxes turned about the vertical.
 #pragma once
 
+#include "Core/YRFoot.h"
 #include "Core/YRPlan.h"
 #include "Mesh/YRRegionMesh.h"
 
 namespace yr {
 namespace mesh {
 
-/** An upright box, `turn` radians from +x towards +z. */
-struct TurnedBox { double x = 0, z = 0, turn = 0, hx = 0, hz = 0, y0 = 0, y1 = 0; };
+using TurnedBox = Upright; // YRFoot.h
 
 struct ChunkBuild {
   int chunk = -1;

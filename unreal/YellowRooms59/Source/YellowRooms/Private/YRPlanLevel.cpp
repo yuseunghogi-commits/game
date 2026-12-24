@@ -23,10 +23,12 @@
 #include "YRPoolsLevel.h"
 #include "YRSchoolLevel.h"
 #include "YRSettings.h"
+#include "YRStageLevel.h"
 #include "YRSuburbLevel.h"
 #include "YRUpload.h"
 #include "Core/YRLighting.h"
 #include "Core/YRTube.h"
+#include "Mesh/YRStairsMesh.h"
 
 namespace
 {
@@ -51,7 +53,8 @@ const TArray<FYRPlanKind>& YRPlanKinds()
 		{TEXT("level5"), TEXT("Level 5"), yr::Layout::Mall, &UYRMallLevel::StaticClass, &UYRMallLevel::LayOut},
 		{TEXT("level6"), TEXT("Level 6"), yr::Layout::Suburb, &UYRSuburbLevel::StaticClass, &UYRSuburbLevel::LayOut},
 		{TEXT("level7"), TEXT("Level 7"), yr::Layout::Pools, &UYRPoolsLevel::StaticClass, &UYRPoolsLevel::LayOut},
-		{TEXT("level8"), TEXT("Level 8"), yr::Layout::Court, &UYRCourtLevel::StaticClass, &UYRCourtLevel::LayOut},
+		{TEXT("level8"), TEXT("Level 8"), yr::Layout::Stairs, &UYRStageLevel::StaticClass, &UYRStageLevel::LayOut<&yr::stage::MakeStairs>},
+		{TEXT("level13"), TEXT("Level 13"), yr::Layout::Court, &UYRCourtLevel::StaticClass, &UYRCourtLevel::LayOut},
 		{TEXT("level0.5"), TEXT("Level 0.5"), yr::Layout::Drift, &UYRDriftLevel::StaticClass, &UYRDriftLevel::LayOut},
 	};
 	return Kinds;

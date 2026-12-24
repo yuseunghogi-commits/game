@@ -1,4 +1,4 @@
-// Meshes and collision of Level 8, Bryony Court (Core/YRCourt.h), one chunk of its map at a time.
+// Meshes and collision of Level 13, Bryony Court (Core/YRCourt.h), one chunk of its map at a time.
 #pragma once
 
 #include "Core/YRCourt.h"

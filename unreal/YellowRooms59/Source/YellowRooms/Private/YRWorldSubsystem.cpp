@@ -471,7 +471,7 @@ void UYRWorldSubsystem::TickSeam(APawn* Pawn)
 	const yr::SeamLine Way = yr::SeamOf(World);
 	const double Away = SeamWay > 0 ? 0.0 : FMath::Sqrt(FMath::Square(Way.x - X) + FMath::Square(Way.z - Z));
 	if (Seam) Seam->Wake(Away < kSeamWakeM);
-	if (Away < kSeamAskM) AskForPlan(kYRDriftKind);
+	if (Away < kSeamAskM) AskForPlan(YRDriftKind());
 }
 
 void UYRWorldSubsystem::GuardFall(APawn* Pawn)
@@ -891,7 +891,7 @@ void UYRWorldSubsystem::TickExit(APawn* Pawn, float DeltaSeconds)
 		PoseExit(false);
 	}
 	// Level 0 leads to 0.5, that to 1, that to 2 and so on; the last one back to the first of all
-	const int32 NextKind = bSeam ? kYRDriftKind : bPad ? 0 : PlaceKind + 1 < kYRDriftKind ? PlaceKind + 1 : -1;
+	const int32 NextKind = bSeam ? YRDriftKind() : bPad ? 0 : PlaceKind + 1 < YRDriftKind() ? PlaceKind + 1 : -1;
 	if (Place && Place->IsWayOutOpen() && NextKind >= 0) AskForPlan(NextKind);
 
 	APlayerController* PC = Cast<APlayerController>(Pawn->GetController());
@@ -908,7 +908,7 @@ void UYRWorldSubsystem::TickExit(APawn* Pawn, float DeltaSeconds)
 	}
 	if (ExitTime < (bSeam ? kMistLeave : kLeaveSeconds)) return;
 	const FString From = Place ? FString(YRPlanKinds()[PlaceKind].Name) : FString(bSeam ? TEXT("Level 0") : TEXT("Level 1"));
-	const bool bFirst = PlaceKind == kYRDriftKind; // on to Level 1
+	const bool bFirst = PlaceKind == YRDriftKind(); // on to Level 1
 	FYRMapPtr Map;
 	if (NextKind >= 0)
 	{

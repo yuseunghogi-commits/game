@@ -35,8 +35,11 @@ prototype (`src/yellowrooms/`) are unchanged.
 > **Level 7**, Marram Baths (some 500 x 450 m of tiled halls that open into one another, most of them knee-deep in water), likewise.
 > Level 6's way out leads there.
 >
-> **Level 8**, Bryony Court (some 360 x 300 m of small rooms behind the windows of thirty indoor courtyards), likewise. Level 7's
-> way out leads there; its own leads back to Level 0, for it is the last one.
+> **Level 8** (nine emergency stairwells round 246 x 246 m, twenty storeys that repeat for ever, some 40 km of corridors), likewise.
+> Level 7's way out leads there.
+>
+> **Level 13**, Bryony Court (some 360 x 300 m of small rooms behind the windows of thirty indoor courtyards), likewise. It is the last one:
+> its way out leads back to Level 0. Levels 9 to 12 come before it and are not made yet; until then Level 8 leads there.
 
 ## Layout
 
@@ -72,7 +75,7 @@ When `Content/SourceArt` or `yr_setup.py` changed, as with every new level, run 
 
 ## Walking the later levels
 
-Project Settings → Game → **Yellow Rooms** → World → **Start Level** = *Level 1* to *Level 8*, or *Level 0.5* (last in the list), then Play. Set it back to
+Project Settings → Game → **Yellow Rooms** → World → **Start Level** = *Level 1* to *Level 8*, *Level 13*, or *Level 0.5* (last in the list), then Play. Set it back to
 *Level 0* the same way. F5 / F9 keep one save for all; loading it goes to the level it was made in.
 
 ## First build (Windows, UE 5.9.0)

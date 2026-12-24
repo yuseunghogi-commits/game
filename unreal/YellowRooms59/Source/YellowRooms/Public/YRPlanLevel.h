@@ -234,7 +234,7 @@ private:
 	double NextStrike = 0;
 };
 
-/** The levels of this kind: Level 2 to 8 in the order they are played, then Level 0.5, which lies between the first two (kYRDriftKind). */
+/** The levels of this kind: from Level 2 on in the order they are played, then Level 0.5, which lies between the first two (YRDriftKind). EYRStartLevel has the same order. */
 struct FYRPlanKind
 {
 	const TCHAR* Id;       // as saves name it
@@ -244,4 +244,4 @@ struct FYRPlanKind
 	FYRMapPtr (*LayOut)(uint32 Seed);
 };
 const TArray<FYRPlanKind>& YRPlanKinds();
-constexpr int32 kYRDriftKind = 7;
+inline int32 YRDriftKind() { return YRPlanKinds().Num() - 1; }

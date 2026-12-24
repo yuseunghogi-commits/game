@@ -1,4 +1,4 @@
-// Level 8, Bryony Court: some 360 x 300 m of small rooms and narrow corridors behind the windows of thirty courtyards.
+// Level 13, Bryony Court: some 360 x 300 m of small rooms and narrow corridors behind the windows of thirty courtyards.
 // An original place: its plan, its look, its rule and its way out were made for this game.
 //
 // The courtyards lie indoors. Their walls are four storeys of windows, all alike and evenly spaced, nearly all with

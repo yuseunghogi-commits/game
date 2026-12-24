@@ -99,8 +99,12 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 	Surfaces.Reset();
 	Sunlit.Reset();
 	Adrift.Reset();
+	Own.Reset();
+	OwnFrom.Reset();
 	MistMaterial = nullptr;
 	const bool bAdrift = Layout == yr::Layout::Drift;
+	const bool bOwn = yr::mesh::OwnLight(Layout);
+	OwnFrom.SetNum(yr::mesh::kSurfaces);
 	const bool bSun = Layout == yr::Layout::School || Layout == yr::Layout::Pools;
 	Surfaces.SetNum(yr::mesh::kSurfaces);
 	bComplete = true;
@@ -110,7 +114,7 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 		const yr::mesh::Surface S = static_cast<yr::mesh::Surface>(K);
 		if (!yr::mesh::Used(S, Layout)) continue;
 		const bool bLit = bSun && yr::mesh::Sunlit(S);
-		const FString Name = MaterialName(S) + (bLit ? TEXT("Sun") : bAdrift ? TEXT("Adrift") : TEXT(""));
+		const FString Name = MaterialName(S) + (bLit ? TEXT("Sun") : bAdrift ? TEXT("Adrift") : bOwn && S != yr::mesh::Surface::Stain ? TEXT("Own") : TEXT(""));
 		const FString Path = FString::Printf(TEXT("%s/Materials/%s.%s"), *Root, *Name, *Name);
 		UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *Path, nullptr, LOAD_Quiet);
 		if (!M)
@@ -131,6 +135,11 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, this);
 			(bLit ? Sunlit : Adrift).Add(D);
 			M = D;
+		}
+		else if (bOwn && S != yr::mesh::Surface::Stain) // that one only darkens what is behind it, in every level alike
+		{
+			OwnFrom[K] = M;
+			M = NewOwn(S);
 		}
 		Surfaces[K] = M;
 	}
@@ -182,6 +191,9 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 		// and what is heard at the windows: the places behind them
 		for (const TCHAR* Name : {TEXT("S_YRCourtClimb"), TEXT("S_YRCourtRail"), TEXT("S_YRPipeLoop"), TEXT("S_YRInnLoop"), TEXT("S_YRSchoolLoop"), TEXT("S_YRMallLoop"), TEXT("S_YRNightLoop")}) Named.Add(Name, Sound(Name));
 	}
+	if (Layout == yr::Layout::Stairs)
+		for (const TCHAR* Name : {TEXT("S_YRHumLoop"), TEXT("S_YRStairLoop"), TEXT("S_YRCanFallLoop"), TEXT("S_YRWindLoop"), TEXT("S_YRStairStep"), TEXT("S_YRCanTake"), TEXT("S_YRCanLetGo"), TEXT("S_YRCanDown"),
+			TEXT("S_YRCanTing"), TEXT("S_YRCanLand"), TEXT("S_YRCanClang"), TEXT("S_YRRingBreak")}) Named.Add(Name, Sound(Name));
 	if (bAdrift)
 	{
 		Room = Sound(TEXT("S_YRDriftLoop"));
@@ -210,6 +222,34 @@ void UYRMaterialLibrary::SetMist(double EyeHigh, double Clear)
 		M->SetScalarParameterValue(TEXT("MistClear"), static_cast<float>(Clear));
 	}
 	if (MistMaterial) MistMaterial->SetScalarParameterValue(TEXT("EyeHigh"), static_cast<float>(EyeHigh));
+}
+
+void UYRMaterialLibrary::Breathe(UMaterialInstanceDynamic* M) const
+{
+	M->SetVectorParameterValue(TEXT("MistColour"), AirMist);
+	M->SetScalarParameterValue(TEXT("MistPerM"), static_cast<float>(AirPer));
+	M->SetScalarParameterValue(TEXT("MistClear"), static_cast<float>(AirClear));
+	M->SetScalarParameterValue(TEXT("Light"), static_cast<float>(AirLight));
+}
+
+void UYRMaterialLibrary::SetAir(const FLinearColor& Mist, double PerM, double Clear, double Light)
+{
+	if (Mist.Equals(AirMist, 1e-4f) && PerM == AirPer && Clear == AirClear && Light == AirLight) return;
+	AirMist = Mist;
+	AirPer = PerM;
+	AirClear = Clear;
+	AirLight = Light;
+	for (UMaterialInstanceDynamic* M : Own) if (M) Breathe(M);
+}
+
+UMaterialInstanceDynamic* UYRMaterialLibrary::NewOwn(yr::mesh::Surface S)
+{
+	const int32 K = static_cast<int32>(S);
+	if (!OwnFrom.IsValidIndex(K) || !OwnFrom[K]) return nullptr;
+	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(OwnFrom[K], this);
+	Breathe(M);
+	Own.Add(M);
+	return M;
 }
 
 USoundBase* UYRMaterialLibrary::Find(const TCHAR* Name) const

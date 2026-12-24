@@ -43,7 +43,9 @@ int main(int argc, char** argv) {
              {"S_YRPoolLoop.wav", PoolLoop}, {"S_YRLapLoop.wav", LapLoop}, {"S_YRWadeA.wav", WadeA}, {"S_YRWadeB.wav", WadeB}, {"S_YRWadeC.wav", WadeC},
              {"S_YRPoolDrop.wav", PoolDrop}, {"S_YRPoolUnder.wav", PoolUnder},
              {"S_YRCourtLoop.wav", CourtLoop}, {"S_YRCourtClimb.wav", CourtClimb}, {"S_YRCourtRail.wav", CourtRail},
-             {"S_YRDriftLoop.wav", DriftLoop}, {"S_YRDriftLeap.wav", DriftLeap}, {"S_YRDriftLand.wav", DriftLand}, {"S_YRDriftWhole.wav", DriftWhole}};
+             {"S_YRDriftLoop.wav", DriftLoop}, {"S_YRDriftLeap.wav", DriftLeap}, {"S_YRDriftLand.wav", DriftLand}, {"S_YRDriftWhole.wav", DriftWhole},
+             {"S_YRStairLoop.wav", StairLoop}, {"S_YRCanFallLoop.wav", CanFallLoop}, {"S_YRWindLoop.wav", WindLoop}, {"S_YRStairStep.wav", StairStep}, {"S_YRCanTake.wav", CanTake},
+             {"S_YRCanLetGo.wav", CanLetGo}, {"S_YRCanDown.wav", CanDown}, {"S_YRCanTing.wav", CanTing}, {"S_YRCanLand.wav", CanLand}, {"S_YRCanClang.wav", CanClang}, {"S_YRRingBreak.wav", RingBreak}};
   int failed = 0;
   for (const T& t : tex) {
     const std::string p = dir + "/" + t.name;

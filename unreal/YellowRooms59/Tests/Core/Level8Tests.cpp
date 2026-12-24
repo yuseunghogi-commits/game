@@ -1,279 +1,349 @@
-// Tests for Level 8, Bryony Court (YRCourt): the map every plan level must be, its yards and their windows, what the
-// windows show and when they change, and the way out.
-#include "PlanChecks.h"
+// Tests for Level 8 (YRStairs, YRStairsMesh, the stage that runs it), and for what it shares with the levels after it:
+// walking (YRFoot), the light that comes with the meshes (YRGlow) and cutting meshes finer for it.
+#include "StageChecks.h"
 
-#include "Core/YRCourt.h"
+#include <map>
 
-using namespace planchecks;
-using yr::court::Bay;
-using yr::court::Level;
-using yr::court::Pane;
-using yr::court::State;
-using yr::court::Thing;
-using yr::court::Yard_;
-namespace court = yr::court;
-namespace plan = yr::plan;
+#include "Core/YRStairs.h"
+#include "Mesh/YRStairsMesh.h"
 
-/** The game's own yards and others. */
-static const std::vector<Level>& Samples() {
+using namespace yr;
+using namespace yr::stairs;
+using namespace stagechecks;
+using foot::Ground;
+using foot::Walker;
+using foot::Wish;
+
+namespace {
+/** The game's own map and others. */
+const std::vector<Level>& Samples() {
   static std::vector<Level> all;
   if (!all.empty()) return all;
-  all.resize(2);
-  const uint32_t seeds[] = {20190513u, 7u};
-  for (size_t k = 0; k < 2; ++k) CHECK(court::Build(all[k], seeds[k]), "level, seed %u", seeds[k]);
+  all.resize(4);
+  const uint32_t seeds[] = {20190512u, 7u, 11u, 2024u};
+  for (size_t k = 0; k < 4; ++k) CHECK(Build(all[k], seeds[k], OnThreads), "level, seed %u", seeds[k]);
   return all;
 }
-static bool Flat(const plan::Prop& p) { return p.kind == static_cast<int>(Thing::Rug) || p.kind == static_cast<int>(Thing::Heap); }
-static int KindAt(const Level& l, P2 q) { const int s = l.map.FloorAt(q); return s < 0 ? -1 : l.map.shapes[static_cast<size_t>(s)].kind; }
-static const Bay& BayOf(const Level& l, int stage) { return l.bays[static_cast<size_t>(l.stages[static_cast<size_t>(stage)])]; }
+std::unique_ptr<Stage> Laid(uint32_t seed) {
+  std::unique_ptr<Stage> st = stage::MakeStairs();
+  st->each = OnThreads;
+  CHECK(st->Build(seed), "the level itself, seed %u", seed);
+  return st;
+}
+double Facing(P2 d) { return std::atan2(-d.x, -d.z); }
+} // namespace
 
-TEST(floors_covered_once) { for (const Level& l : Samples()) FloorsOnce(l.map, l.seed); }
-TEST(walls_where_floor_ends) { for (const Level& l : Samples()) WallsWhereFloorEnds(l.map, l.seed); }
-TEST(folded_passages) { for (const Level& l : Samples()) FoldedPassages(l.map, l.seed, 8, 60); }
-TEST(chunks_hold_everything) {
-  for (const Level& l : Samples()) {
-    ChunksHoldAll(l.map, l.seed, 40, 60);
-    size_t bays = 0;
-    for (const court::Dressing& d : l.dressing) bays += d.bays.size();
-    CHECK(bays == l.bays.size(), "each window once: %zu of %zu", bays, l.bays.size());
-  }
+// ------------------------------------------------------------------------------------------------ walking
+TEST(walking_on_boxes) {
+  Ground g;
+  g.Add(Upright{0, 0, 0, 10, 10, -.2, 0});
+  g.Add(Upright{0, 4.2, .3, 6, .2, 0, 3});                        // a wall, askew
+  for (int k = 0; k < 10; ++k) g.Add(Upright{5 + .28 * k + 1.4, -3, 0, 1.4 - .14 * k + .7, .6, .17 * k, .17 * (k + 1)}); // steps
+  g.Add(Upright{-4, -3, 0, .5, .5, 0, .6});                      // too high to step onto
+  g.Finish();
+  const double kPi = 3.14159265358979323846;
+  Walker w;
+  w.Put({0, 0, 0}, kPi); // looks along +z
+  Wish go;
+  go.ahead = 1;
+  for (int k = 0; k < 400; ++k) w.Step(g, go, .02);
+  CHECK(w.standing && std::fabs(w.at.y) < 1e-6 && w.at.z > 3.2, "one walks (z %.2f)", w.at.z);
+  Upright wall{0, 4.2, .3, 6, .2, 0, 3};
+  CHECK(foot::Apart(wall, w.at.x, w.at.z) > w.radius - .01, "and stops, or slides along, where a wall is");
+  // up the steps, without a jump, and at the walking pace
+  w.Put({3.6, 0, -3}, -kPi / 2);
+  double top = 0, jump = 0, before = w.Eye().y;
+  for (int k = 0; k < 260 && w.at.x < 7.6; ++k) { w.Step(g, go, .02); top = std::max(top, w.at.y); jump = std::max(jump, std::fabs(w.Eye().y - before)); before = w.Eye().y; }
+  CHECK(top > 1.3, "one walks up steps (%.2f m)", top);
+  CHECK(jump < .07, "and the eye glides (%.3f m a step)", jump);
+  w.Put({-2, 0, -3}, kPi / 2);
+  for (int k = 0; k < 200; ++k) w.Step(g, go, .02);
+  CHECK(w.at.x > -3.3 && w.at.y < 1e-6, "a box as high as a table is walked round (x %.2f)", w.at.x);
+  // off the edge
+  w.Put({9.5, 0, 6}, -kPi / 2);
+  for (int k = 0; k < 60; ++k) w.Step(g, go, .02);
+  CHECK(!w.standing && w.at.y < -.5, "over the edge one falls");
+  // the pace does not depend on the frame rate
+  double far[3];
+  int n = 0;
+  for (double dt : {1 / 144.0, 1 / 60.0, 1 / 15.0}) { w.Put({-8, 0, -8}, -kPi / 2); for (double t = 0; t < 3 - 1e-9; t += dt) w.Step(g, go, dt); far[n++] = w.at.x + 8; }
+  CHECK(std::fabs(far[0] - far[2]) < .12 && far[1] > 4 && far[1] < 4.6, "three seconds are %.2f, %.2f and %.2f m", far[0], far[1], far[2]);
+  // carried by what one stands on
+  g.loose.push_back({-8, 8, 0, 1, 1, 0, .2});
+  g.looseTag.push_back(77);
+  w.Put({-8, .2, 8}, 0);
+  for (int k = 0; k < 50; ++k) { w.Step(g, {}, .02, [](int tag) { return tag == 77 ? V3{.5, 0, 0} : V3{}; }); g.loose[0].x += .01; }
+  CHECK(w.on == 77 && std::fabs(w.at.x + 7.5) < .06, "what one stands on takes one along (%.2f)", w.at.x);
 }
 
-TEST(the_place_is_large_and_varied) {
-  for (const Level& l : Samples()) {
-    const Plan& m = l.map;
-    int kinds[court::Folded + 1] = {}, panes[5] = {}, lit = 0;
-    double area = 0, yard = 0;
-    for (size_t k = 0; k < m.shapes.size(); ++k) {
-      const plan::Shape& s = m.shapes[k];
-      if (s.solid) continue;
-      ++kinds[s.kind];
-      for (const Poly& p : m.Showing(static_cast<int>(k))) { area += plan::Area(p); if (s.kind == court::Yard || s.kind == court::Stone) yard += plan::Area(p); }
+TEST(walking_in_a_ring) {
+  Ground g;
+  g.Add(Upright{0, 0, 0, 5, 5, -.2, 0});
+  g.Add(Upright{0, 0, 0, 1, 1, 3, 3.2});
+  g.period = 10;
+  g.Finish();
+  Walker w;
+  for (int turn : {-3, 0, 4}) {
+    w.Put({2, turn * 10.0, 2}, 0);
+    for (int k = 0; k < 20; ++k) w.Step(g, {}, .02);
+    CHECK(w.standing && std::fabs(w.at.y - turn * 10) < 1e-6, "there is floor on every turn");
+    CHECK(std::fabs(g.Under(0, 0, .2, turn * 10 + 5) - (turn * 10 + 3.2)) < 1e-9, "and all else");
+  }
+  int tag = 0;
+  CHECK(std::fabs(g.Ray({3, 5, 3}, {0, -1, 0}, 40, &tag) - 5) < 1e-6 && std::fabs(g.Ray({3, 5, 3}, {0, 1, 0}, 40) - 4.8) < 1e-6, "a ray meets the next floor either way");
+  g.low = 9;
+  g.high = 11;
+  CHECK(g.Under(3, 3, .2, 5) < -1e8, "cut open, it ends");
+}
+
+// -------------------------------------------------------------------------------------------------- light
+TEST(light_and_its_shadows) {
+  glow::Field f;
+  f.Add(Upright{0, 0, 0, 4, 4, -.2, 0}, {.6, .6, .6});
+  f.Add(Upright{0, 0, 0, 4, 4, 3, 3.2}, {.6, .6, .6});
+  for (int k = 0; k < 4; ++k) f.Add(Upright{k == 0 ? 4.1 : k == 1 ? -4.1 : 0, k == 2 ? 4.1 : k == 3 ? -4.1 : 0, 0, k < 2 ? .1 : 4.2, k < 2 ? 4.2 : .1, 0, 3}, {.7, .6, .4});
+  f.Add(Upright{1, 0, 0, .1, 2.4, 0, 3}, {.6, .6, .6}); // stands across the middle of the room
+  glow::Source l;
+  l.at = {-1.5, 2.8, 0};
+  l.along = {.6, 0, 0};
+  l.power = {800, 900, 700};
+  f.lamps.push_back(l);
+  f.Finish();
+  const V3 up{0, 1, 0};
+  const V3 under = f.Direct({-1.5, 0, 0}, up), behind = f.Direct({2, 0, 0}, up), beside = f.Direct({-3.5, 0, 0}, up), open = f.Direct({1.6, 0, 3.8}, up);
+  CHECK(under.y > beside.y * 1.4 && beside.y > 0, "brightest under the lamp (%.1f, %.1f)", under.y, beside.y);
+  CHECK(under.y > under.x && under.x > under.z, "in the lamp's own colour");
+  CHECK(behind.y == 0 && open.y > 0, "none behind the wall, some past its end (%.2f)", open.y);
+  CHECK(Length(f.Direct({-1.5, 3, 0}, {0, 1, 0})) == 0, "nor on what faces away");
+  // what is thrown back reaches where the lamp does not
+  glow::Probes p(f);
+  p.rays = 200;
+  const V3 more = p.At({2, .01, 0}, up), dark = p.At({2, 0.01, 40}, up);
+  V3 sum;
+  constexpr int kAsked = 6000;
+  for (int k = 0; k < kAsked; ++k) { // the same asked for one by one: directions as close together as a flat surface sees them
+    const double t = 2.399963 * k, r = std::sqrt((k + .5) / kAsked);
+    sum = sum + f.Seen({2, .01, 0}, {r * std::cos(t), std::sqrt(1 - r * r), r * std::sin(t)}, 40) * (1.0 / kAsked);
+  }
+  CHECK(more.y > 0 && more.y < under.y && more.y > sum.y * .4 && more.y < sum.y * 2.5, "light thrown back gets behind it (%.3f, looked for %.3f; the lamp gives %.2f)", more.y, sum.y, under.y);
+  CHECK(Length(dark) < 1e-6, "but not out of the room");
+  glow::Probes q(f);
+  q.rays = 200;
+  CHECK(Length(q.At({2, .01, 0}, up) - more) < 1e-12, "and always comes to the same");
+  // a pillar's shadow
+  CHECK(!f.Clear({0, 1, 0}, {2, 1, 0}) && f.Clear({0, 1, 0}, {-2, 1, 1}), "one sees round no corner");
+}
+
+TEST(cut_finer_where_it_matters) {
+  using namespace yr::mesh;
+  Buffer b;
+  // two triangles that share an edge, of a very different size from the first
+  const auto Put = [&](double x, double y) { b.pos.insert(b.pos.end(), {static_cast<float>(x), 0, static_cast<float>(y)}); b.nrm.insert(b.nrm.end(), {0, 1, 0}); b.uv0.insert(b.uv0.end(), {static_cast<float>(x), static_cast<float>(y)}); b.uv1.insert(b.uv1.end(), {0, 0}); b.col.insert(b.col.end(), {1, 1, 1, 1}); };
+  Put(0, 0); Put(6, 0); Put(6, 4); Put(0, 4);
+  b.idx = {0, 2, 1, 0, 3, 2};
+  const auto Area = [&] { double a = 0; for (size_t t = 0; t < b.idx.size(); t += 3) a += Length(Cross(Pos(b, b.idx[t + 1]) - Pos(b, b.idx[t]), Pos(b, b.idx[t + 2]) - Pos(b, b.idx[t]))) / 2; return a; };
+  const auto Longest = [&] { double a = 0; for (size_t t = 0; t < b.idx.size(); t += 3) for (size_t k = 0; k < 3; ++k) a = std::max(a, Length(Pos(b, b.idx[t + k]) - Pos(b, b.idx[t + (k + 1) % 3]))); return a; };
+  const auto Holes = [&] { // every edge inside has exactly two triangles
+    std::map<std::pair<uint32_t, uint32_t>, int> n;
+    for (size_t t = 0; t < b.idx.size(); t += 3) for (size_t k = 0; k < 3; ++k) { const uint32_t i = b.idx[t + k], j = b.idx[t + (k + 1) % 3]; ++n[{std::min(i, j), std::max(i, j)}]; }
+    int bad = 0;
+    for (const auto& e : n) {
+      const V3 m = (Pos(b, e.first.first) + Pos(b, e.first.second)) * .5;
+      const bool rim = m.x < 1e-5 || m.x > 6 - 1e-5 || m.z < 1e-5 || m.z > 4 - 1e-5;
+      bad += e.second != (rim ? 1 : 2);
     }
-    std::set<int> turns, looks, sizes;
-    for (const court::Zone& z : l.zones) { turns.insert(static_cast<int>(std::lround(std::remainder(z.turn, kPi / 2) * 180 / kPi))); looks.insert(z.look); }
-    for (const Yard_& y : l.yards) sizes.insert(static_cast<int>(y.bays.size()));
-    for (const Bay& b : l.bays) { ++panes[static_cast<int>(b.what)]; for (int k = 0; k < court::kStoreys; ++k) lit += b.lit >> k & 1; }
-    std::printf("    seed %u: %d rooms on %.0f m2, %zu yards of together %.0f m2, %zu doorways, %zu x %d windows (%d lit; on the ground floor %d with their curtains drawn, %d to look through, %d with scenes), %d gates, %zu folds, %zu lamps, %zu things, walk %.0f m\n",
-                l.seed, l.rooms, area, l.yards.size(), yard, l.openings.size(), l.bays.size(), court::kStoreys, lit, panes[1] + panes[0], panes[2], panes[3], panes[4], m.folds.size(), m.lamps.size(), m.props.size(), l.walk);
-    CHECK(m.w == court::kWide && m.d == court::kDeep && l.rooms > 5000 && area > 60000, "size");
-    CHECK(l.yards.size() >= 26 && yard > 6000 && l.bays.size() > 600, "%zu yards, %.0f m2, %zu windows", l.yards.size(), yard, l.bays.size());
-    for (int k = 0; k <= court::Folded; ++k) CHECK(kinds[k] > 0, "nothing of kind %d", k);
-    CHECK(turns.size() >= 14 && looks.size() >= 5 && sizes.size() >= 8, "%zu turns, %zu looks, %zu sizes of yards", turns.size(), looks.size(), sizes.size());
-    CHECK(panes[2] > 60 && panes[3] > 110 && lit > 100 && lit < static_cast<int>(l.bays.size()) * court::kStoreys / 10, "%d to look through, %d with scenes, %d lit", panes[2], panes[3], lit);
-  }
+    return bad;
+  };
+  const Buffer was = b;
+  Refine(b, .7);
+  CHECK(Longest() <= .7 + 1e-6 && std::fabs(Area() - 24) < 1e-3 && Holes() == 0, "every side is short (%.2f), nothing is lost (%.3f), nothing gapes (%d)", Longest(), Area(), Holes());
+  const size_t all = b.Tris();
+  b = was;
+  Refine(b, .7, [&](uint32_t i, uint32_t j) { return Pos(b, i).x + Pos(b, j).x < 3; });
+  CHECK(b.Tris() < all * 2 / 3 && Longest() <= 2.1 + 1e-6 && std::fabs(Area() - 24) < 1e-3 && Holes() == 0, "only where it is worth it: %zu instead of %zu, sides up to %.2f, %d gaps", b.Tris(), all, Longest(), Holes());
 }
 
-/** Every window stands in a wall of its yard, evenly spaced, and what is behind it is what it says. */
-TEST(where_windows_are) {
+// ------------------------------------------------------------------------------------------------ the map
+TEST(nine_wells_twenty_storeys) {
+  std::set<uint64_t> prints;
   for (const Level& l : Samples()) {
-    int off = 0, behind = 0, across = 0, stage = 0;
-    for (size_t k = 0; k < l.bays.size(); ++k) {
-      const Bay& b = l.bays[k];
-      const P2 e = plan::Left(b.n);
-      for (double t : {-court::kPitch / 2 + .05, 0.0, court::kPitch / 2 - .05}) off += l.map.HeightAt(b.at + e * t + b.n * .1) != court::kYardHigh;
-      for (double t : {-court::kPitch / 2 + .3, court::kPitch / 2 - .3}) off += l.map.FloorAt(b.at + e * t - b.n * .1) >= 0; // wall beside it
-      const auto In = [&](double deep) { return KindAt(l, b.at - b.n * deep); };
-      if (b.what == Pane::Gate) { behind += In(.1) != court::Gate || In(2) != court::Gate || In(court::kWall + court::kRoomDeep + court::kParting + .4) != court::Hall; continue; }
-      const bool deep = b.what == Pane::Through || b.what == Pane::Stage;
-      behind += In(court::kReveal - .02) != court::Sill || In(court::kWall - .02) != (deep ? static_cast<int>(court::Sill) : -1);
-      const int room = In(court::kWall + .3);
-      behind += b.what == Pane::Stage ? room != court::Niche : b.what == Pane::Blind ? b.room >= 0 : (b.room < 0 || (room != court::Front && room != court::Doorway));
-      if (b.what == Pane::Stage) { // closed all round
-        ++stage;
-        const P2 m = b.at - b.n * (court::kWall + court::kNicheDeep / 2);
-        for (int a = 0; a < 40; ++a) { const P2 d{std::cos(a * kPi / 20), std::sin(a * kPi / 20)}, q = m + d * (l.map.Ray(m, d, 9) + .02); behind += l.map.FloorAt(q) >= 0 && KindAt(l, q) != court::Niche && plan::Dot(d, b.n) < .7; }
-        behind += b.stage < 0 || l.stages[static_cast<size_t>(b.stage)] != static_cast<int>(k) || l.stageLamp[static_cast<size_t>(b.stage)] < 0;
-      }
-      const Bay& o = l.bays[static_cast<size_t>(b.across)];
-      const double far = plan::Length(o.at - b.at);
-      across += o.across != static_cast<int>(k) || o.yard != b.yard || plan::Dot(o.n, b.n) > -.999 || std::abs(plan::Dot(o.at - b.at, e)) > 1e-6 || l.map.Ray(b.at + b.n * .02, b.n, 200) < far - .1;
-    }
-    CHECK(off == 0 && behind == 0 && across == 0 && stage > 0, "seed %u: %d not in their wall, %d with something else behind, %d not across from their partner", l.seed, off, behind, across);
+    int rooms[8] = {}, doors = 0, barred = 0, most = 0, bent = 0;
+    double corridor = 0;
+    for (const Storey& s : l.storeys) { for (const plan::Shape& o : s.map.shapes) if (!o.solid && o.kind < 8) ++rooms[o.kind]; for (const Run& r : s.runs) corridor += plan::Length(r.b - r.a); most = std::max(most, static_cast<int>(s.map.shapes.size())); }
+    for (const Well& w : l.wells) for (int s = 0; s < kStoreys; ++s) { doors += w.Opens(s); barred += w.Barred(s); bent += w.bend[s] != Bend::None; }
+    std::printf("    seed %u: %.1f km of corridors, rooms %d %d %d %d, %d doors from the wells, %d flights barred, %d rails bent, %zu cans, starts in well %d, right is %d at %d\n", l.seed, corridor / 1000, rooms[Machine], rooms[TankRoom],
+                rooms[Store], rooms[Lockers], doors, barred, bent, l.cans.size(), l.startWell, l.right, l.crook);
+    CHECK(static_cast<int>(l.storeys.size()) == kStoreys && corridor > 6000, "how large it is (%.0f m)", corridor);
+    CHECK(rooms[Machine] > 30 && rooms[TankRoom] > 12 && rooms[Store] > 60 && rooms[Lockers] > 20, "rooms of every kind");
+    CHECK(doors > 90 && doors < 170 && barred >= 10, "a well has not a door on every storey");
+    CHECK(bent > 8 && l.cans.size() > 20, "bent rails in many places, and cans");
+    const Well& r = l.wells[l.right];
+    int into = 0;
+    for (const Well& w : l.wells) for (int s = 0; s < kStoreys; ++s) into += w.bend[s] == Bend::Into;
+    CHECK(r.bend[l.crook] == Bend::Into && into == 1, "only one rail is bent into the gap (%d)", into);
+    CHECK(l.right != l.startWell && plan::Length(r.at - l.wells[l.startWell].at) > 80, "and not where one starts");
+    CHECK(l.wells[l.startWell].Opens(l.startStorey), "one can leave where one starts");
+    for (size_t a = 0; a < static_cast<size_t>(kWells); ++a) for (size_t b = a + 1; b < static_cast<size_t>(kWells); ++b) CHECK(plan::Length(l.wells[a].at - l.wells[b].at) > 25, "the wells keep apart");
+    prints.insert(PrintOf(l));
   }
-}
-
-/** On foot one gets into every yard, up to every window and into the rooms behind them, but not through a window. */
-TEST(it_can_be_walked) {
-  for (const Level& l : Samples()) {
-    std::vector<P2> places;
-    for (const Bay& b : l.bays) {
-      if (b.what == Pane::Gate) places.push_back(b.at - b.n * 2);
-      else places.push_back(b.at + b.n * .7);
-      if (b.room >= 0) places.push_back(b.at - b.n * (court::kWall + .5));
-    }
-    const Yard_& y = l.yards[static_cast<size_t>(l.right)];
-    const Bay& in = l.bays[static_cast<size_t>(y.gates[0])];
-    CanBeWalked(l.map, l.seed, Flat, {l.start.x, l.start.z}, in.at - in.n, std::atan2(in.n.z, in.n.x), 0, places, l.openings, &l.floor);
-  }
-}
-TEST(doorways_join_two_rooms) { for (const Level& l : Samples()) DoorwaysJoin(l.map, l.seed, l.openings, 1.0); }
-
-TEST(things_stand_clear) {
-  for (const Level& l : Samples()) {
-    const std::vector<int> kinds = StandsClear(l.map, l.seed, Flat, static_cast<int>(Thing::Line) + 1);
-    for (size_t k = 0; k < kinds.size(); ++k) CHECK(kinds[k] > 0, "none of thing %zu", k);
-    int before = 0; // of a window, on either side
-    std::vector<std::vector<int>> near(31);
-    for (size_t k = 0; k < l.map.props.size(); ++k) if (!Flat(l.map.props[k])) near[static_cast<size_t>(l.map.props[k].x / 12)].push_back(static_cast<int>(k));
-    for (const Bay& b : l.bays) {
-      std::vector<Poly> free{plan::Strip(b.at + b.n * .05, b.at + b.n, court::kPaneW)};
-      if (b.room >= 0) free.push_back(plan::Strip(b.at - b.n * (court::kWall + .05), b.at - b.n * (court::kWall + .5), court::kPaneW));
-      for (int i = std::max(0, static_cast<int>(b.at.x / 12) - 1); i <= static_cast<int>(b.at.x / 12) + 1 && i < 31; ++i)
-        for (int k : near[static_cast<size_t>(i)]) for (const Poly& p : free) before += plan::Meet(p, l.map.props[static_cast<size_t>(k)].Foot());
-    }
-    CHECK(before == 0, "seed %u: %d things stand in front of windows", l.seed, before);
-    std::vector<int> bins(30, 0);
-    for (const plan::Prop& p : l.map.props) ++bins[static_cast<size_t>(std::min(5, static_cast<int>(p.x / 60)) + 6 * std::min(4, static_cast<int>(p.z / 60)))];
-    for (int b : bins) CHECK(b > 80, "seed %u: a part of it with only %d things", l.seed, b);
-  }
-}
-
-/** The pale path of every yard ends at the gate from where it is the shortest way to the right yard. */
-TEST(paths_lead_to_the_right_yard) {
-  for (const Level& l : Samples()) {
-    int off = 0, none = 0;
-    for (size_t k = 0; k < l.yards.size(); ++k) {
-      const Yard_& y = l.yards[k];
-      if (static_cast<int>(k) == l.right) { for (int g : y.gates) { const Bay& b = l.bays[static_cast<size_t>(g)]; off += KindAt(l, b.at + b.n * .3) != court::Stone; } continue; }
-      none += y.toward < 0;
-      if (y.toward < 0) continue;
-      const Bay& b = l.bays[static_cast<size_t>(y.toward)];
-      off += KindAt(l, b.at + b.n * .3) != court::Stone;
-      int others = 0; // no path to a third gate
-      for (int g : y.gates) { const Bay& o = l.bays[static_cast<size_t>(g)]; others += g != y.toward && KindAt(l, o.at + o.n * .3) == court::Stone; }
-      off += others > 1;
-    }
-    CHECK(off == 0 && none == 0, "seed %u: %d gates without their path, %d yards without a way on", l.seed, off, none);
-  }
-}
-
-static int Bits(int marks) { return (marks & 1) + (marks >> 1 & 1) + (marks >> 2 & 1); }
-
-/** One window of the whole level shows all that was done; the farther from it, the less is to be seen. */
-TEST(what_the_windows_show) {
-  for (const Level& l : Samples()) {
-    State s = court::Begin(l);
-    int near[4] = {}, seen[4] = {};
-    for (int round = 0; round < 40; ++round) {
-      int all = 0, more = 0, few = 0, unread = 0;
-      for (size_t k = 0; k < l.yards.size(); ++k) {
-        const Yard_& y = l.yards[k];
-        int open = 0, most = 0;
-        for (int t : y.stages) {
-          const court::Show& w = s.shows[static_cast<size_t>(t)];
-          if (w.scene < 0) continue;
-          ++open;
-          CHECK(w.scene < court::kScenes && w.marks >= 0 && w.marks <= court::kAll, "scene %d, marks %d", w.scene, w.marks);
-          all += w.marks == court::kAll;
-          most = std::max(most, Bits(w.marks));
-          if (round == 0) { near[y.most] += Bits(w.marks); ++seen[y.most]; }
-        }
-        more += most > y.most;
-        unread += most < y.most; // each yard shows how near it is
-        few += open < 3 || open >= static_cast<int>(y.stages.size()) + (y.stages.size() > 4 ? 0 : 1);
-      }
-      const int right = s.Right(l);
-      CHECK(all == 1 && right >= 0 && BayOf(l, right).yard == l.right, "seed %u, round %d: %d windows lead out", l.seed, round, all);
-      CHECK(more == 0 && few == 0 && unread == 0, "seed %u, round %d: %d yards show too much, %d too little, %d open too few or all", l.seed, round, more, unread, few);
-      for (size_t k = 0; k < l.yards.size(); ++k) court::Draw(l, s, static_cast<int>(k));
-      CHECK(s.Right(l) != right, "seed %u: the same window twice", l.seed);
-    }
-    const auto Mean = [&](int k) { return static_cast<double>(near[k]) / std::max(1, seen[k]); };
-    int by[4] = {};
-    double far[4] = {};
-    for (const Yard_& y : l.yards) { ++by[y.most]; far[y.most] += y.walk; }
-    std::printf("    seed %u: %d yards show nothing (%.0f m to walk), %d one thing (%.0f m), %d two (%.0f m); as a rule %.2f, %.2f, %.2f and in the right one %.2f a window\n", l.seed, by[0], far[0] / by[0], by[1], far[1] / by[1], by[2], far[2] / by[2], Mean(0), Mean(1), Mean(2), Mean(3));
-    CHECK(by[0] >= 6 && by[1] >= 6 && by[2] >= 5 && by[3] == 1 && Mean(0) == 0 && Mean(1) > .2 && Mean(2) > Mean(1) && Mean(3) > Mean(1), "in steps");
-  }
-}
-
-/** While somebody can see a window nothing about it changes; as soon as nobody does, others are open. */
-TEST(they_change_when_nobody_looks) {
-  for (const Level& l : Samples()) {
-    State s = court::Begin(l);
-    int still = 0, changed = 0, seen = 0, wrong = 0;
-    double slow = 0;
-    for (size_t k = 0; k < l.yards.size(); ++k) {
-      const Yard_& y = l.yards[k];
-      const Bay& b = BayOf(l, y.stages[0]);
-      const P2 q = b.at + b.n * 1.5;
-      const double yaw = plan::YawOf(b.n * -1);
-      for (int t : y.stages) if (t == y.stages[0]) s.shows[static_cast<size_t>(t)] = {1, 0}; // an open one, looked at
-      const std::vector<court::Show> before = s.shows;
-      const auto Differs = [&] { int n = 0; for (int t : y.stages) { const court::Show &p = s.shows[static_cast<size_t>(t)], &o = before[static_cast<size_t>(t)]; n += p.scene != o.scene || p.marks != o.marks; } return n; };
-      for (int t = 0; t < 40; ++t) {
-        const auto t0 = std::chrono::steady_clock::now();
-        court::Watch(l, s, {q.x, q.z, yaw + (t % 2 ? .1 : -.1), 1.57}, .1);
-        slow = std::max(slow, std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count());
-      }
-      still += Differs() == 0;
-      seen += court::InView(l, y.stages[0], {q.x, q.z, yaw, 1.57});
-      // turned away, in the corridor behind it
-      const Bay& g = l.bays[static_cast<size_t>(y.gates[0])];
-      const P2 out = g.at - g.n * 4.6;
-      const yr::Camera2D cam{out.x, out.z, plan::YawOf(g.n * -1), 1.57};
-      for (int t : y.stages) wrong += court::InView(l, t, cam);
-      court::Watch(l, s, cam, .3);
-      const int early = Differs();
-      for (int t = 0; t < 5; ++t) court::Watch(l, s, cam, .3);
-      changed += early == 0 && Differs() > 0;
-    }
-    const int n = static_cast<int>(l.yards.size());
-    std::printf("    seed %u: a look at all windows about takes %.2f ms at most\n", l.seed, slow);
-    CHECK(seen == n && wrong == 0 && still == n && changed == n && slow < 3, "seed %u: of %d yards %d stay while looked at, %d change afterwards; %d windows in view through a wall; %.2f ms", l.seed, n, still, changed, wrong, slow);
-  }
-}
-
-TEST(climbing_through) {
-  for (const Level& l : Samples()) {
-    State s = court::Begin(l);
-    int off = 0, stand = 0, far = 0, closed = 0;
-    for (size_t t = 0; t < l.stages.size(); ++t) {
-      const Bay& b = BayOf(l, static_cast<int>(t));
-      const auto Aim = [&](double back, double yaw, double pitch) { const P2 q = b.at + b.n * back, f = plan::Facing(plan::YawOf(b.n * -1) + yaw); return court::AimedAt(l, s, {q.x, 1.45, q.z}, {f.x * std::cos(pitch), std::sin(pitch), f.z * std::cos(pitch)}); };
-      const int want = s.shows[t].scene >= 0 ? static_cast<int>(t) : -1;
-      off += Aim(.6, 0, 0) != want || Aim(1.5, .1, -.2) != want;
-      far += Aim(2.6, 0, 0) >= 0 || Aim(.6, kPi, 0) >= 0 || Aim(1.5, 0, 1.0) >= 0 || Aim(1.5, 1.0, 0) == static_cast<int>(t);
-      closed += want < 0;
-      const plan::Pose p = court::Across(l, static_cast<int>(t));
-      const P2 q{p.x, p.z}, f = plan::Facing(p.yaw);
-      stand += l.map.Clear(q, 1) < .6 || plan::Dot(f, b.n) > -.999 || l.map.FloorAt(q) < 0; // looking back at where one came from
-      for (const plan::Prop& o : l.map.props) if (!Flat(o) && std::abs(o.x - q.x) < 3 && std::abs(o.z - q.z) < 3) stand += plan::Inside(o.Foot(.33), q);
-    }
-    CHECK(off == 0 && far == 0 && stand == 0 && closed > 20, "seed %u: %d windows cannot be meant, %d can from too far, %d lead into something", l.seed, off, far, stand);
-  }
-}
-
-TEST(the_start_shows_the_rule) {
-  for (const Level& l : Samples()) {
-    const State s = court::Begin(l);
-    const P2 q{l.start.x, l.start.z};
-    const int k = KindAt(l, q);
-    CHECK((k == court::Yard || k == court::Stone) && l.map.Clear(q, 1.2) > .7, "seed %u: in a yard", l.seed);
-    int open = 0;
-    for (size_t t = 0; t < l.stages.size(); ++t) open += s.shows[t].scene >= 0 && plan::Length(BayOf(l, static_cast<int>(t)).at - q) < 15 && court::InView(l, static_cast<int>(t), {q.x, q.z, l.start.yaw, 1.2});
-    CHECK(open >= 2, "seed %u: %d open windows in view", l.seed, open);
-    CHECK(l.walk > 150 && l.walk < 420, "seed %u: %.0f m", l.seed, l.walk);
-  }
-}
-
-TEST(what_lamps_light) { WhatLampsLight(Samples()[0].map, 12, 40, 60); }
-
-TEST(the_same_every_time) {
+  CHECK(prints.size() == Samples().size(), "every number has its own map");
   Level again;
-  const Level& l = Samples()[0];
-  const auto t1 = std::chrono::steady_clock::now();
-  CHECK(court::Build(again, l.seed), "again");
-  const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count();
-  bool same = again.map.sides.size() == l.map.sides.size() && again.map.lamps.size() == l.map.lamps.size() && again.bays.size() == l.bays.size() && again.map.props.size() == l.map.props.size();
-  for (size_t k = 0; same && k < l.map.props.size(); ++k) same = again.map.props[k].x == l.map.props[k].x && again.map.props[k].turn == l.map.props[k].turn;
-  CHECK(same && court::Print(again) == court::Print(l) && court::Print(l) != court::Print(Samples()[1]), "two builds of one seed differ");
-  std::printf("    %.2f s\n", s);
-  CHECK(s < 40, "%.1f s", s);
+  CHECK(Build(again, 7, [](int n, const std::function<void(int)>& j) { for (int k = n - 1; k >= 0; --k) j(k); }) && PrintOf(again) == PrintOf(Samples()[1]), "the same number the same one, whoever does the work in whatever order");
 }
 
-TEST(other_seeds) { for (uint32_t seed : {1u, 2u, 99u}) { Level l; CHECK(court::Build(l, seed), "seed %u", seed); } }
-TEST(more_seeds) { for (uint32_t seed : {1234567u, 31u, 4242u}) { Level l; CHECK(court::Build(l, seed), "seed %u", seed); } }
+/** Landings with a door that cannot be reached from where one starts, if one flight is missing (-1: none is). */
+static int Lost(const Level& l, int well, int flight) {
+  std::vector<uint8_t> seen(static_cast<size_t>(kWells * kStoreys), 0);
+  std::vector<int> todo{l.startWell * kStoreys + l.startStorey};
+  seen[static_cast<size_t>(todo[0])] = 1;
+  const auto to = [&](int w, int s) { uint8_t& q = seen[static_cast<size_t>(w * kStoreys + Mod(s))]; if (!q) { q = 1; todo.push_back(w * kStoreys + Mod(s)); } };
+  const auto open = [&](int w, int s) { return !l.wells[w].Barred(Mod(s)) && !(w == well && Mod(s) == flight); };
+  while (!todo.empty()) {
+    const int w = todo.back() / kStoreys, s = todo.back() % kStoreys;
+    todo.pop_back();
+    if (open(w, s)) to(w, s + 1);
+    if (open(w, s - 1)) to(w, s - 1);
+    if (l.wells[w].Opens(s)) for (int k = 0; k < kWells; ++k) if (l.wells[k].Opens(s)) to(k, s);
+  }
+  int lost = 0;
+  for (int w = 0; w < kWells; ++w) for (int s = 0; s < kStoreys; ++s) lost += l.wells[w].Opens(s) && !seen[static_cast<size_t>(w * kStoreys + s)];
+  return lost;
+}
+
+TEST(every_way_twice) {
+  for (const Level& l : Samples()) {
+    CHECK(AllJoined(l) && Lost(l, -1, -1) == 0, "seed %u: every landing can be reached", l.seed);
+    int only = 0;
+    for (int w = 0; w < kWells; ++w) for (int s = 0; s < kStoreys; ++s) if (!l.wells[w].Barred(s)) only += Lost(l, w, s) > 0;
+    CHECK(only == 0, "seed %u: %d flights are the only way to a door", l.seed, only);
+    // once the ring is broken it is cut open under the lowest storey: wherever the can came from that is one of these
+    for (int above = 0; above < kStoreys; ++above) {
+      const int below = BelowCrook(above);
+      CHECK(below >= 0 && below <= 4 && AllJoined(l, Mod(l.crook - below - 1)), "seed %u: cut open %d storeys below the bent rail it still hangs together", l.seed, below);
+    }
+  }
+}
+
+// ----------------------------------------------------------------------------------------------- the rule
+namespace {
+struct Play {
+  std::unique_ptr<Stage> st;
+  Level l;
+  Guide g;
+  explicit Play(uint32_t seed) : st(Laid(seed)), g(*st) { CHECK(Build(l, seed, OnThreads), "map"); }
+  const Well& Right() const { return l.wells[l.right]; }
+  void StandAt(const Well& w, double u, double v, double y, P2 way, double lift) { const P2 p = w.At(u, v), d = w.U() * way.x + w.V() * way.z; st->Stand({p.x, y, p.z}, Facing(d), lift); st->Step({}, .02); }
+  bool Take(size_t k) {
+    const CanAt& c = l.cans[k];
+    for (int n = 0; n < 8; ++n) { // from a side where one can stand
+      const P2 d{std::cos(n * .785), std::sin(n * .785)};
+      st->Stand({c.at.x + d.x * .7, c.storey * kHigh, c.at.z + d.z * .7}, Facing(d * -1), -1.1);
+      st->Step({}, .02);
+      if (st->Hint() == "take the can") { st->Use(); g.Listen(); return true; }
+    }
+    return false;
+  }
+  /** From the landing with the doors (or the half landing: `half`) of the right well, `up` storeys above the bent rail. */
+  void Over(bool half, int up) {
+    const double y = (l.crook + up) * kHigh;
+    if (half) StandAt(Right(), 0, kGapV + .45, y + kHigh / 2, {0, -1}, -.95);
+    else StandAt(Right(), 0, -kGapV - .45, y, {0, 1}, -1.0);
+    g.Wait(.5);
+  }
+};
+} // namespace
+
+TEST(a_can_that_comes_again) {
+  Play p(20190512);
+  CHECK(!p.st->WayOutOpen() && p.st->Hint().empty(), "at first there is nothing to do");
+  CHECK(p.Take(0), "a can is taken");
+  p.Over(true, 2);
+  CHECK(p.st->Hint() == "let go of the can", "and held over the gap (%s)", p.st->Hint().c_str());
+  p.st->Use();
+  double first = -1, last = -1, gap = 0;
+  int times = 0;
+  const V3 at = p.st->ViewNow().eye;
+  std::vector<stage::Loop> loops;
+  bool loud = false;
+  for (int k = 0; k < 60 * 50; ++k) { // is it seen passing?
+    p.g.Wait(.02);
+    double near = 1e9;
+    for (int m = 0; m < p.st->Movers(); ++m) { const stage::Moved o = p.st->MoverAt(m); if (o.piece == 0) near = std::min(near, std::fabs(o.at.y - at.y)); }
+    if (near < .35 && p.g.spent - last > 1) { ++times; if (first < 0) first = p.g.spent; gap = std::max(gap, p.g.spent - last); last = p.g.spent; }
+    p.st->Hear(loops);
+    for (const auto& s : loops) loud = loud || (std::string(s.name) == "CanFallLoop" && s.volume > .5);
+  }
+  CHECK(times >= 5 && loud, "it comes by again from above: %d times, and is heard", times);
+  CHECK(p.g.Heard("CanTing") >= 4 && p.g.Heard("CanLand") == 1, "it touches the rail (%d) and in the end lands (%d)", p.g.Heard("CanTing"), p.g.Heard("CanLand"));
+  CHECK(!p.st->WayOutOpen() && p.g.Heard("RingBreak") == 0, "at this end nothing is broken by it");
+  // it can be had again
+  int lying = 0;
+  for (int m = 0; m < p.st->Movers(); ++m) lying += p.st->MoverAt(m).piece == 0;
+  CHECK(lying >= 1, "it lies near by");
+}
+
+TEST(the_ring_is_broken) {
+  for (uint32_t seed : {20190512u, 11u}) {
+    Play p(seed);
+    const std::unique_ptr<Stage> twin = Laid(seed);
+    Kept(*p.st, *twin, "at the start");
+    CHECK(p.Take(1), "a can is taken");
+    Kept(*p.st, *twin, "with a can in the hand");
+    p.Over(false, 2);
+    CHECK(p.st->Hint() == "let go of the can", "held over the right end (%s)", p.st->Hint().c_str());
+    p.st->Use();
+    Wants(*p.st, "in the ring", 90);
+    p.g.Wait(6);
+    CHECK(p.g.Heard("CanClang") == 1 && p.g.Heard("RingBreak") == 1 && p.st->WayOutOpen(), "seed %u: caught, and the ring is broken", seed);
+    CHECK(!p.st->PastWayOut(), "one is not out yet");
+    Kept(*p.st, *twin, "once it is broken");
+    Wants(*p.st, "once it is broken", 90);
+    // down the right well on foot to its lowest landing
+    const Well& r = p.Right();
+    const double um = (kGapU + kHalfU) / 2, vl = (kGapV + kHalfV) / 2;
+    const P2 round[] = {r.At(um, -vl), r.At(um, vl), r.At(-um, vl), r.At(-um, -vl)};
+    double low = 1e9;
+    int legs = 0;
+    for (; legs < 200; ++legs) {
+      const P2 to = round[static_cast<size_t>(legs) % 4];
+      if (!p.g.Go(to.x, to.z, .25, 9)) break; // the end of it is a wall
+      const double y = p.st->ViewNow().eye.y;
+      if (y > low + .5) break;                 // from the lowest landing it only goes up again
+      low = std::min(low, y);
+    }
+    const double feet = low - foot::kEyeHigh;
+    CHECK(legs > 8 && legs < 60, "seed %u: down to y %.2f in %d legs", seed, feet, legs);
+    CHECK(p.st->Doing().find("of") != std::string::npos, "%s", p.st->Doing().c_str());
+    p.StandAt(r, -.4, -vl, feet, {1, 0}, 0);
+    const P2 out = r.At(kHalfU + 7, -vl);
+    Meshes(*p.st, Layout::Stairs, 0, 1, 90000);
+    p.g.Go(out.x, out.z, .2, 14);
+    CHECK(p.st->PastWayOut(), "seed %u: and out at the door (%s)", seed, p.st->Doing().c_str());
+    p.st->Restart();
+    CHECK(!p.st->WayOutOpen() && !p.st->PastWayOut(), "begun again it is whole again");
+  }
+}
+
+TEST(what_is_put_down_stays) {
+  Play p(7);
+  CHECK(p.Take(2), "a can is taken");
+  const CanAt& c = p.l.cans[2];
+  p.st->Stand({c.at.x, c.storey * kHigh, c.at.z}, .4, -.9);
+  p.g.Wait(.3);
+  CHECK(p.st->Hint() == "put the can down", "it can be put down (%s)", p.st->Hint().c_str());
+  p.st->Use();
+  p.g.Wait(.2);
+  CHECK(p.st->Hint() == "take the can" && p.g.Heard("CanDown") == 1, "and taken again (%s)", p.st->Hint().c_str());
+}
+
+TEST(shapes_with_their_light) {
+  const std::unique_ptr<Stage> st = Laid(20190512);
+  Wants(*st, "at the start", 90);
+  Meshes(*st, Layout::Stairs, 40, 5, 90000);
+  const mesh::Piece a = st->Part(3, 0), b = st->Part(3, 0);
+  bool same = true;
+  for (size_t s = 0; s < a.surf.size(); ++s) same = same && a.surf[s].pos == b.surf[s].pos && a.surf[s].sun == b.surf[s].sun && a.surf[s].idx == b.surf[s].idx;
+  CHECK(same, "a part is made the same every time");
+}
 
 int main(int argc, char** argv) { return RunTests(argc, argv, "yr_level8_tests"); }

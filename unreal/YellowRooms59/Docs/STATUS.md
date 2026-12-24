@@ -1,4 +1,4 @@
-# Status: UE 5.9, Levels 0 to 8 and 0.5
+# Status: UE 5.9, Levels 0 to 8, 0.5 and 13
 
 **Verified here** means built and run in this environment (Linux, g++ 13 / clang 18, no Unreal, no GPU).
 **Seen in UE** means seen on the user's PC in UE 5.9 (their screenshots and build output).
@@ -36,8 +36,10 @@
 | Level 6: streaming out of doors, mist, street lamps, flags, front doors, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 7: map, ripples and way out, floors at different heights, meshes, collision, textures, sounds | **verified here** (see "Level 7" below); not seen yet |
 | Level 7: streaming, moving water, wading and lapping, windows as lamps, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
-| Level 8: map, windows, scenes behind them, way out, meshes, collision, textures, sounds | **verified here** (see "Level 8" below); not seen yet |
-| Level 8: streaming, windows that change, climbing in, what is heard at them, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
+| Level 8: wells and storeys, walking, the can, light, meshes, sounds, way out | **verified here**, played through by the tests (see "Level 8" below); not seen yet |
+| Level 8: showing what the stage says, sounds, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
+| Level 13: map, windows, scenes behind them, way out, meshes, collision, textures, sounds | **verified here** (see "Level 13" below); not seen yet |
+| Level 13: streaming, windows that change, climbing in, what is heard at them, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 0.5: map, moving with any face as the floor, door in pieces, light, meshes, collision, textures, sounds | **verified here** (see "Level 0.5" below); not seen yet |
 | Level 0.5: streaming, camera, mist, input, pieces setting solid, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Way out of Level 0: a corridor whose carpet turns blue | place, shape, collision and save **verified here**; its lamps, the lighter step and the fade checked only against stand-ins; not seen yet |
@@ -69,11 +71,12 @@ See `Docs/test-results.log`.
 | `yr_level6_mesh_tests` (Level 6) | 17 | 951,337 | 0 |
 | `yr_level7_tests` (Level 7) | 19 | 534 | 0 |
 | `yr_level7_mesh_tests` (Level 7) | 15 | 2,337 | 0 |
-| `yr_level8_tests` (Level 8) | 18 | 10,842 | 0 |
-| `yr_level8_mesh_tests` (Level 8) | 15 | 10,076 | 0 |
+| `yr_level8_tests` (Level 8: everything) | 10 | 1,035 | 0 |
+| `yr_level13_tests` (Level 13) | 18 | 10,842 | 0 |
+| `yr_level13_mesh_tests` (Level 13) | 15 | 10,076 | 0 |
 | `yr_asset_tests` | 18 | 2,906 | 0 |
 
-- One check of Level 8 measures time. It failed once (4.04 ms instead of at most 3) while pictures were being drawn on the
+- One check of Level 13 measures time. It failed once (4.04 ms instead of at most 3) while pictures were being drawn on the
   same machine; alone, it passed three times in a row (0.02 ms).
 - All suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
 - The mesher is also clean under `-Wconversion -Wfloat-conversion`; the generator has a few warnings there (sizes turned into fractions, bytes cut from larger numbers), all meant.
@@ -689,6 +692,49 @@ Nobody has measured what this level costs on an integrated GPU.
 
 ## Level 8
 
+An emergency staircase without an end, its landings, corridors, plant rooms and stores. Endless stairs are a common sight in the
+genre; this one's plan, look, sounds and way out were made for this game.
+
+### How it runs: one program for the tests, the previews and the game
+
+This level and those after it are a `yr::stage::Stage` (`Mesh/YRStage.h`): C++ without Unreal that lays the level out, moves whoever
+plays, knows the rule, and says what is to be seen and heard. The tests play it from the first step to the door. The game
+(`UYRStageLevel`) only shows and sounds what it says. The engine lights nothing in it: the light of every lamp, its shadows and what
+the walls throw back are worked out once and come with the meshes, so lamps cost nothing while one plays.
+
+### The map: tested here
+
+- Nine stairwells in 246 x 246 m, twenty storeys of 3.4 m, on every storey another net of corridors between four to six of the
+  wells: some 40 km of corridors, 3,200 plant rooms, tank rooms, stores and locker rooms.
+- The twenty storeys are a ring: below the lowest comes the highest again, for walking, for looking and for falling.
+- 26 flights are behind gratings. Every landing with a door can still be reached if any one other flight is taken away, and
+  after the ring is broken as well, wherever that happens. Checked for four numbers.
+- 41 cans lie about, at least one near the start.
+
+### The way out (this gives the answer away)
+
+- A can dropped down the gap of any well comes past again from above every 4.7 s, seven times, then lands.
+- In one well (more than 90 m from the start) a rail is bent into the gap; in some fifteen other places rails are bent back or torn, which does nothing.
+  A can dropped above that end of it is caught. The ring breaks: one breath of darkness, and from then on every stair has a top and a bottom.
+- At the bottom of that well stands an open door with daylight behind it. The two storeys above are lit.
+
+### Shapes, light, sounds: tested here
+
+- 16 million triangles over the whole ring; a part has at most 72,084. At the start 51 parts are up (0.8 million triangles), 40 of
+  them different. Working one out takes 0.5 s on one core of this container, its light included; the first forty are ready before one arrives.
+- No surface without light, no face turned away, no number that is none, in 48 parts at random and in all that is round the door.
+- Eleven sounds of its own: the well, a step with its echo, the can in the hand, on a rail, on a landing, caught, the break, wind behind the door.
+
+### The game layer: not compiled
+
+First to look at: whether the walls are lit at all (materials `MI_YR<Surface>Own`, made by `yr_setup.run()`, which has to be run
+once more), whether parts of the corridor ahead appear late, whether the can falls smoothly, and how many ms the F3 line says a
+frame costs. In-engine test: `YellowRooms.Stage`. Pictures: `Docs/preview/level8-views.jpg`, `level8-map.jpg` (drawn here, not Unreal).
+
+Nobody has measured what it costs on an integrated GPU.
+
+## Level 13
+
 Bryony Court: courtyards indoors, with walls that are nothing but windows, and layers of small rooms behind those. Too many
 windows that all look alike are a common sight in the genre; this one's name, plan, look, sounds and way out were made for this game.
 
@@ -712,7 +758,7 @@ windows that all look alike are a common sight in the genre; this one's name, pl
 - A wrong window lets one in too, but one comes out at the window on the other side of the same yard.
 - When the scenes of a yard have been seen and then been out of sight for 0.7 s, other windows are open, and curtain rings are
   heard. The right one is never the same twice running.
-- It leads back to Level 0: there is no level after it.
+- It leads back to Level 0: there is no level after it. (Built as Level 8 and moved to the end when the stairs took that number.)
 
 ### Shapes and collision: tested here
 
@@ -729,7 +775,7 @@ windows that all look alike are a common sight in the genre; this one's name, pl
 First to look at: whether scenes stand in their windows as soon as a yard comes into view, whether they look like rooms, the
 curtains with a light behind them (`MI_YRDrape`), windows changing behind one's back and never in sight, climbing in at a wrong
 one (dark, then the other side of the yard, looking into it) and at the right one. `yr_setup.run()` has to be run once more
-after building. In-engine test: `YellowRooms.Court.Windows`. Pictures: `Docs/preview/level8-views.jpg` (the small path tracer, not Unreal).
+after building. In-engine test: `YellowRooms.Court.Windows`. Pictures: `Docs/preview/level13-views.jpg` (the small path tracer, not Unreal).
 
 What is behind the windows is the same for everyone: it does not look up what this player really did in those levels.
 Sight reaches 75 m here, so that the far side of a yard is always there. Nobody has measured what that costs on an integrated GPU.
@@ -745,7 +791,7 @@ moderately fuller rooms (some stay bare), soft wear, the dark places as dark as 
 - **Level 5**: goods on the walls of shops, ends on the shelves, papers left in the empty ones.
 - **Level 6**: trees with leaves, kerbs, drains, wires between poles, windows in blank walls; nothing stands before one's eyes at the start.
 - **Level 7**: clear water with the bed's tiles seen wavering through it (painted by the water's material), more in the dry rooms.
-- **Level 8**: rooms with a use each, washing lines in the yards, moss with smaller cushions so that it does not repeat.
+- **Level 13**: rooms with a use each, washing lines in the yards, moss with smaller cushions so that it does not repeat.
 - **All**: stains, cracks, lifted wallpaper, dropped papers; cracks one could see through between walls are closed.
 
 This costs triangles: 1.2 to 2.4 times as many as before. Only `stat unit` on the PC can tell what that means there. The first
@@ -863,7 +909,7 @@ the look.
 
 ## Not in this milestone
 
-- Levels after Level 8.
+- Levels 9 to 12.
 - Levels 0 and 1 at the size of the later ones (500 x 500 m).
 - Menus.
 - Packaging.

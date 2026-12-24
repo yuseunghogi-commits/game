@@ -142,7 +142,7 @@ const char* StreetName(int k); // what the k-th board says
 Image PoolTile();        // 1024 px per kPoolTileRepeat: glazed, 10 cm; pale, takes the colour it is given
 Image Mosaic();          // 1024 px per kMosaicRepeat: the same in little, 2.5 cm
 Image WaterLight();      // 512 px per kWaterLightRepeat, linear: the light that ripples throw (R); a quarter is as much as without them
-// Level 8 (original too): yards of windows
+// Level 13 (original too): yards of windows
 Image MossBed();         // 1024 px per kMossBedRepeat: ground with nothing but moss
 Image LimeWall();        // 1024 px per kLimeRepeat: whitewashed concrete
 Image Drape();           // 512 px per kDrapeRepeat: coarse linen; pale, takes the colour it is given
@@ -210,6 +210,18 @@ Sound DriftLoop();    // 16 s seamless loop: air in a very large place
 Sound DriftLeap();    // one-shot: off the carpet, and away
 Sound DriftLand();    // one-shot: both feet on carpet
 Sound DriftWhole();   // one-shot: pieces that find their places
+// Level 8
+Sound StairLoop();    // 16 s seamless loop: the air of a very deep stairwell
+Sound CanFallLoop();  // 4 s seamless loop: a tin can turning over in the air it falls through
+Sound WindLoop();     // 16 s seamless loop: open air behind a door, and water far off
+Sound StairStep();    // one-shot: a step on concrete, with the shaft's echo
+Sound CanTake();      // one-shot: a can picked up
+Sound CanLetGo();     // one-shot: let go of
+Sound CanDown();      // one-shot: set down on concrete
+Sound CanTing();      // one-shot: it touches a rail in passing
+Sound CanLand();      // one-shot: it lands and rolls
+Sound CanClang();     // one-shot: it is caught by a bent rail
+Sound RingBreak();    // one-shot: the staircase comes to an end
 
 // For all the later levels (original too)
 Image Papers();          // 2048 x 1024 px, with a fourth channel (cover): 8 x 4 things of paper and gaps in walls (yr::mesh::kSheetNotice and the others)

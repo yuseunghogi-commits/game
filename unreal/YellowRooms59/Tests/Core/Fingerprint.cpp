@@ -10,6 +10,7 @@
 #include "Core/YRPools.h"
 #include "Core/YRCourt.h"
 #include "Core/YRDrift.h"
+#include "Core/YRStairs.h"
 #include "Core/YRSuburb.h"
 
 #include <cstdio>
@@ -63,6 +64,16 @@ int main() {
     { yr::suburb::Level l; const bool ok = yr::suburb::Build(l, seed); Sum s; Map(s, l.map); for (const auto& h : l.houses) s.Add(h.at.x, h.at.z, h.turn, h.look, h.number, h.differs); for (const auto& w : l.windows) s.Add(w.at.x, w.y, w.lit, w.look); for (const auto& f : l.fences) s.Add(f.a.x, f.b.z, f.high); for (const auto& p : l.posts) { s.Add(p.at.x); for (const auto& b : p.boards) s.Add(static_cast<int>(b.what), b.turn, b.name); } s.Add(l.in, l.out, l.start.x, l.start.yaw); Say("level6", seed, ok, s); }
     { yr::pools::Level l; const bool ok = yr::pools::Build(l, seed); Sum s; Map(s, l.map); for (double y : l.floor) s.Add(y); for (const auto& w : l.windows) s.Add(w.at.x, w.at.z, w.count, w.sun); for (const auto& c : l.columns) s.Add(c.at.x, c.at.z, c.r, c.sides); for (const auto& f : l.flights) s.Add(f.at.x, f.at.z, f.count); for (const auto& b : l.slabs) s.Add(b.at.x, b.turn, b.top); for (const auto& w : l.waters) for (const auto& p : w.springs) s.Add(p.at.x, p.start); s.Add(l.start.x, l.start.yaw, l.door.x); Say("level7", seed, ok, s); }
     {
+      yr::stairs::Level l;
+      const bool ok = yr::stairs::Build(l, seed, [](int n, const std::function<void(int)>& job) { for (int k = 0; k < n; ++k) job(k); });
+      Sum s;
+      for (const auto& o : l.storeys) Map(s, o.map);
+      for (const auto& w : l.wells) s.Add(w.at.x, w.at.z, w.turn, w.doors, w.barred);
+      for (const auto& c : l.cans) s.Add(c.at.x, c.at.z, c.storey);
+      s.Add(l.right, l.crook, l.startWell, l.startStorey, yr::stairs::PrintOf(l));
+      Say("level8", seed, ok, s);
+    }
+    {
       yr::court::Level l;
       const bool ok = yr::court::Build(l, seed);
       Sum s;
@@ -73,7 +84,7 @@ int main() {
       for (int k = 0; k < static_cast<int>(l.yards.size()); ++k) yr::court::Draw(l, t, k);
       for (const auto& w : t.shows) s.Add(w.scene, w.marks);
       s.Add(l.start.x, l.right, t.Right(l));
-      Say("level8", seed, ok, s);
+      Say("level13", seed, ok, s);
     }
   }
 }

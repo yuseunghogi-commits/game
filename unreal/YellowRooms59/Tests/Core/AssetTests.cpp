@@ -279,7 +279,8 @@ TEST(sounds_valid_and_seamless) {
       {"flag", BoxFlag(), .3, 1.5}, {"rattle", DoorRattle(), .5, 2}, {"knocks", DoorKnock(), .8, 3}, {"latch", HouseLatch(), .5, 3}, {"front door", HouseDoor(), 1.2, 4},
       {"wade a", WadeA(), .3, 2}, {"wade b", WadeB(), .3, 2}, {"wade c", WadeC(), .3, 2}, {"pool drop", PoolDrop(), .3, 5}, {"under", PoolUnder(), 1, 6},
       {"climbing in", CourtClimb(), .5, 3}, {"curtain rings", CourtRail(), .5, 3},
-      {"a leap", DriftLeap(), .5, 3}, {"landing", DriftLand(), .5, 3}, {"pieces", DriftWhole(), 2, 5}};
+      {"a leap", DriftLeap(), .5, 3}, {"landing", DriftLand(), .5, 3}, {"pieces", DriftWhole(), 2, 5},
+      {"stair", StairStep(), .5, 2}, {"can taken", CanTake(), .3, 2}, {"can let go", CanLetGo(), .3, 2}, {"can set down", CanDown(), .3, 2}, {"can in passing", CanTing(), 1, 3}, {"can lands", CanLand(), 2, 5}, {"can caught", CanClang(), 3, 8}, {"the end", RingBreak(), 5, 12}};
   for (const auto& q : lock) {
     int top = 0;
     double mean = 0, first = 0;
@@ -293,7 +294,8 @@ TEST(sounds_valid_and_seamless) {
       {"school", SchoolLoop(), 8, 3000}, {"children", SchoolChildren(), 16, 6000}, {"organ", SchoolOrgan(), 0, 9000},
       {"mall", MallLoop(), 8, 3000}, {"ruin", MallRuin(), 16, 7000}, {"music", MallMusic(), 0, 9000},
       {"night", NightLoop(), 16, 6000}, {"box", MusicBox(), 0, 9000},
-      {"baths", PoolLoop(), 16, 4000}, {"lapping", LapLoop(), 8, 6000}, {"yards", CourtLoop(), 16, 3000}, {"mist", DriftLoop(), 16, 3000}};
+      {"baths", PoolLoop(), 16, 4000}, {"lapping", LapLoop(), 8, 6000}, {"yards", CourtLoop(), 16, 3000}, {"mist", DriftLoop(), 16, 3000},
+      {"stairwell", StairLoop(), 16, 3000}, {"falling", CanFallLoop(), 4, 9000}, {"wind", WindLoop(), 16, 5000}};
   for (const auto& q : bed) {
     double step = 0, mean = 0, level = 0;
     int top = 0;
@@ -318,6 +320,7 @@ TEST(deterministic) {
   CHECK(Siding().px == Siding().px && Lawn().px == Lawn().px && Crown().px == Crown().px && Panes().px == Panes().px && Waysigns().px == Waysigns().px && NightLoop().samples == NightLoop().samples && MusicBox().samples == MusicBox().samples && HouseDoor().samples == HouseDoor().samples, "and Level 6's");
   CHECK(PoolTile().px == PoolTile().px && Mosaic().px == Mosaic().px && WaterLight().px == WaterLight().px && PoolLoop().samples == PoolLoop().samples && WadeA().samples == WadeA().samples && PoolUnder().samples == PoolUnder().samples, "and Level 7's");
   CHECK(Papers().px == Papers().px, "papers");
+  CHECK(StairLoop().samples == StairLoop().samples && RingBreak().samples == RingBreak().samples && CanLand().samples == CanLand().samples, "Level 8's");
   CHECK(PileCarpet().px == PileCarpet().px && DriftLoop().samples == DriftLoop().samples && DriftWhole().samples == DriftWhole().samples, "and Level 0.5's");
   CHECK(MossBed().px == MossBed().px && LimeWall().px == LimeWall().px && Drape().px == Drape().px && CourtLoop().samples == CourtLoop().samples && CourtClimb().samples == CourtClimb().samples && CourtRail().samples == CourtRail().samples, "and Level 8's");
 }
@@ -506,7 +509,7 @@ TEST(repeats_match_mesher) {
   CHECK(RepeatMetres(Surface::Terrazzo) == kTerrazzoRepeat && RepeatMetres(Surface::Panels) == kPanelsRepeat && RepeatMetres(Surface::Moss) == kMossRepeat && RepeatMetres(Surface::Goods) == kGoodsRepeat && RepeatMetres(Surface::Water) == kWaterRepeat, "Level 5's repeats");
   CHECK(RepeatMetres(Surface::Siding) == kSidingRepeat && RepeatMetres(Surface::Shingle) == kShingleRepeat && RepeatMetres(Surface::Asphalt) == kAsphaltRepeat && RepeatMetres(Surface::Paving) == kPavingRepeat && RepeatMetres(Surface::Lawn) == kLawnRepeat && RepeatMetres(Surface::Hedge) == kHedgeRepeat, "Level 6's repeats");
   CHECK(RepeatMetres(Surface::PoolTile) == kPoolTileRepeat && RepeatMetres(Surface::Mosaic) == kMosaicRepeat, "Level 7's repeats");
-  CHECK(RepeatMetres(Surface::MossBed) == kMossBedRepeat && RepeatMetres(Surface::LimeWall) == kLimeRepeat && RepeatMetres(Surface::Drape) == kDrapeRepeat, "Level 8's repeats");
+  CHECK(RepeatMetres(Surface::MossBed) == kMossBedRepeat && RepeatMetres(Surface::LimeWall) == kLimeRepeat && RepeatMetres(Surface::Drape) == kDrapeRepeat, "Level 13's repeats");
   CHECK(RepeatMetres(Surface::PileCarpet) == kPileRepeat, "Level 0.5's repeat");
   CHECK(kWetRepeat / 4.0 == 6.25, "the puddle map's tiling in yr_setup.py is 4 / 25");
   CHECK(yr::mesh::kMacroRepeat == kMacroRepeat, "macro repeat");

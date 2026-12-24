@@ -55,6 +55,16 @@ public:
 	/** The mist itself, where nothing stands before it; loaded for Level 0.5 and for the corridor in Level 0 that leads there. Null when it is missing. */
 	UMaterialInstanceDynamic* Mist() const { return MistMaterial; }
 
+	/**
+	 * Levels 8 to 12 are drawn without a light as well (M_YROwn): what falls on a surface comes with its mesh. The mist before
+	 * it: its colour, how much a metre takes, how far off it begins (m); and everything's light, by this much.
+	 */
+	void SetAir(const FLinearColor& Mist, double PerM, double Clear, double Light);
+	/** The same material once more, for something that moves and is lit where it is ("Here"); null where the surface has no such. */
+	UMaterialInstanceDynamic* NewOwn(yr::mesh::Surface S);
+	/** That one is no longer used. */
+	void DropOwn(UMaterialInstanceDynamic* Old) { Own.Remove(Old); }
+
 	/** Asset name of a surface's material instance, e.g. MI_YRWallpaper. */
 	static FString MaterialName(yr::mesh::Surface S);
 
@@ -62,6 +72,11 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> Surfaces;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Sunlit;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Adrift;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Own;
+	UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> OwnFrom; // by surface
+	FLinearColor AirMist = FLinearColor::Black;
+	double AirPer = 0, AirClear = 0, AirLight = 1;
+	void Breathe(UMaterialInstanceDynamic* M) const;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MistMaterial;
 	UPROPERTY() TObjectPtr<USoundBase> Hum;
 	UPROPERTY() TObjectPtr<USoundBase> Room;

@@ -1,7 +1,7 @@
 #include "Mesh/YRPipeMesh.h"
 
 #include "Core/YRRng.h"
-#include "YRDressing.h"
+#include "YRPlantRoom.h"
 
 namespace yr {
 namespace mesh {
@@ -207,14 +207,12 @@ void WirePiece(Piece& p, const Level& L, const pipes::Wire& w, int piece) {
 }
 
 // ------------------------------------------------------------------ lamps
-void LampPiece(ChunkBuild& out, const Level& L, int index, bool taken) {
-  const plan::Lamp& l = L.map.lamps[static_cast<size_t>(index)];
+void Holder(Piece& p, const plan::Lamp& l, double top) {
   const Frame f(l.x, l.z, l.turn);
-  Writer m = W(out.main, Surface::Metal);
+  Writer m = W(p, Surface::Metal);
   Paint(m, {.30f, .31f, .29f});
   Block(m, f, -.64, l.y + .045, -.045, .64, l.y + .10, .045, true, true);
   for (double s : {-1.0, 1.0}) Block(m, f, std::min(s * .61, s * .585), l.y - .03, -.02, std::max(s * .61, s * .585), l.y + .045, .02, false, true);
-  const double top = L.map.HeightAt({l.x, l.z});
   for (double s : {-.42, .42}) Tube(m, f.At(s, l.y + .10, 0), f.At(s, top, 0), .006, .006, 4, 0, l.turn);
   // a guard of wire
   Paint(m, {.20f, .20f, .19f});
@@ -224,6 +222,11 @@ void LampPiece(ChunkBuild& out, const Level& L, int index, bool taken) {
   }
   for (double v : {-.056, .056}) Tube(m, f.At(-.55, l.y - .022, v), f.At(.55, l.y - .022, v), .0025, .0025, 3);
   Tube(m, f.At(-.55, l.y - .053, 0), f.At(.55, l.y - .053, 0), .0025, .0025, 3);
+}
+void LampPiece(ChunkBuild& out, const Level& L, int index, bool taken) {
+  const plan::Lamp& l = L.map.lamps[static_cast<size_t>(index)];
+  const Frame f(l.x, l.z, l.turn);
+  Holder(out.main, l, L.map.HeightAt({l.x, l.z}));
   if (taken) return;
   Writer g = W(out.main, l.warm ? Surface::WarmTube : Surface::TubeLens);
   LensRef ref;
@@ -644,6 +647,29 @@ void Thing(ChunkBuild& out, const plan::Prop& o) {
 }
 
 } // namespace
+
+namespace parts {
+void PlantThing(ChunkBuild& out, const plan::Prop& o) { Thing(out, o); }
+void PlantPipe(Piece& p, V3 a, V3 b, double r, int look) {
+  static const Level none;
+  pipes::Pipe i;
+  i.a = {a.x, a.y, a.z};
+  i.b = {b.x, b.y, b.z};
+  i.r = r;
+  i.look = static_cast<Look>(look % 7);
+  PipePiece(p, none, i);
+}
+void JunctionBoxOn(Piece& p, const Base& b, double w, double h, double up, Rng& r) { JunctionBox(p, b, w, h, up, r); }
+void ToolBoardOn(Piece& p, const Base& b, double w, double h, Rng& r) { ToolBoard(p, b, w, h, r); }
+void DrainAt(Piece& p, plan::P2 q, double turn, double w, double d) { Drain(p, q, turn, w, d); }
+void PlantTube(Piece& p, const plan::Lamp& l, double top, bool burns) {
+  Holder(p, l, top);
+  const Frame f(l.x, l.z, l.turn);
+  Writer g = W(p, !burns ? Surface::Gloss : l.warm ? Surface::WarmTube : Surface::TubeLens);
+  if (!burns) Paint(g, {.42f, .43f, .41f});
+  Tube(g, f.At(-.585, l.y, 0), f.At(.585, l.y, 0), .017, .017, 8);
+}
+} // namespace parts
 
 ChunkBuild BuildPipeChunk(const Level& L, int chunk, const pipes::Fuses& fuses) {
   ChunkBuild out;

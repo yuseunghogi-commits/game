@@ -1,4 +1,4 @@
-// Level 8, Bryony Court (Core/YRCourt.h), in the game: yards of windows. A few stand open on places the player has come
+// Level 13, Bryony Court (Core/YRCourt.h), in the game: yards of windows. A few stand open on places the player has come
 // through; one can climb into those. All but one of them lead out at the window across the same yard.
 #pragma once
 
