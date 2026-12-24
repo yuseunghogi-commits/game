@@ -222,6 +222,21 @@ Sound CanTing();      // one-shot: it touches a rail in passing
 Sound CanLand();      // one-shot: it lands and rolls
 Sound CanClang();     // one-shot: it is caught by a bent rail
 Sound RingBreak();    // one-shot: the staircase comes to an end
+// Level 9
+constexpr double kMudRepeat = 2.5, kSeaRepeat = 5.0;
+Image Mud();          // 1024 px per kMudRepeat: the bottom of a sea without its water; takes the colour it is given
+Image MudBump();      // the same, linear: how it slopes (R right, G down, a half is level) and how high it stands (B)
+Image SeaBump();      // 1024 px per kSeaRepeat, linear: how small waves slope
+Sound SeaLoop();      // 16 s seamless loop: a very wide place, wet and still
+Sound TideLoop();     // 8 s seamless loop: water that runs into channels
+Sound UnderLoop();    // 16 s seamless loop: air and machines out of a passage under the ground
+Sound HornFar();      // one-shot: a ship's horn beyond the haze
+Sound HullCreak();    // one-shot: a hull that has begun to lift
+Sound Splash();       // one-shot: a step into water
+Sound MudStepA();     // one-shots: a foot in mud, and out of it
+Sound MudStepB();
+Sound PlankStep();    // one-shot: a step on boards over nothing
+Sound HullStep();     // one-shot: a step on an iron deck
 
 // For all the later levels (original too)
 Image Papers();          // 2048 x 1024 px, with a fourth channel (cover): 8 x 4 things of paper and gaps in walls (yr::mesh::kSheetNotice and the others)

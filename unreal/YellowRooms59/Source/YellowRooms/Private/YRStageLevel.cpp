@@ -377,7 +377,9 @@ void UYRStageLevel::Tick(APawn* Pawn, const yr::Camera2D& Cam, float DeltaSecond
 	Follow(2, kMustM);
 	ShowMovers();
 	const yr::stage::Air Air = Stage->AirNow();
-	Library->SetAir(Colour(Air.mist), Air.per, Air.clear, Air.light);
+	FLinearColor Over = Colour(Air.over);
+	Over.A = Air.sky ? 1.f : 0.f;
+	Library->SetAir(Colour(Air.mist), Air.per, Air.clear, Air.light, Over, Colour(Air.glare), FVector(Air.sunFrom.x, Air.sunFrom.z, Air.sunFrom.y));
 	Listen(DeltaSeconds);
 	if (!Stage->say.empty())
 	{

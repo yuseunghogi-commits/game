@@ -86,6 +86,8 @@ namespace
 		case Surface::Drape: return FLinearColor(0.27f, 0.36f, 0.28f);
 		case Surface::Paper: return FLinearColor(0.60f, 0.54f, 0.42f);
 		case Surface::PileCarpet: return FLinearColor(0.06f, 0.16f, 0.26f);
+		case Surface::Mud: return FLinearColor(0.13f, 0.11f, 0.08f);
+		case Surface::Sea: return FLinearColor(0.05f, 0.06f, 0.055f);
 		default: return FLinearColor::Gray;
 		}
 	}
@@ -194,6 +196,9 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 	if (Layout == yr::Layout::Stairs)
 		for (const TCHAR* Name : {TEXT("S_YRHumLoop"), TEXT("S_YRStairLoop"), TEXT("S_YRCanFallLoop"), TEXT("S_YRWindLoop"), TEXT("S_YRStairStep"), TEXT("S_YRCanTake"), TEXT("S_YRCanLetGo"), TEXT("S_YRCanDown"),
 			TEXT("S_YRCanTing"), TEXT("S_YRCanLand"), TEXT("S_YRCanClang"), TEXT("S_YRRingBreak")}) Named.Add(Name, Sound(Name));
+	if (Layout == yr::Layout::Sea)
+		for (const TCHAR* Name : {TEXT("S_YRSeaLoop"), TEXT("S_YRWindLoop"), TEXT("S_YRTideLoop"), TEXT("S_YRUnderLoop"), TEXT("S_YRHornFar"), TEXT("S_YRHullCreak"), TEXT("S_YRSplash"), TEXT("S_YRMudStepA"),
+			TEXT("S_YRMudStepB"), TEXT("S_YRPlankStep"), TEXT("S_YRHullStep"), TEXT("S_YRStairStep")}) Named.Add(Name, Sound(Name));
 	if (bAdrift)
 	{
 		Room = Sound(TEXT("S_YRDriftLoop"));
@@ -230,11 +235,17 @@ void UYRMaterialLibrary::Breathe(UMaterialInstanceDynamic* M) const
 	M->SetScalarParameterValue(TEXT("MistPerM"), static_cast<float>(AirPer));
 	M->SetScalarParameterValue(TEXT("MistClear"), static_cast<float>(AirClear));
 	M->SetScalarParameterValue(TEXT("Light"), static_cast<float>(AirLight));
+	M->SetVectorParameterValue(TEXT("MistOver"), AirOver);
+	M->SetVectorParameterValue(TEXT("Glare"), AirGlare);
+	M->SetVectorParameterValue(TEXT("SunWay"), FLinearColor(static_cast<float>(AirSun.X), static_cast<float>(AirSun.Y), static_cast<float>(AirSun.Z), 0.f));
 }
 
-void UYRMaterialLibrary::SetAir(const FLinearColor& Mist, double PerM, double Clear, double Light)
+void UYRMaterialLibrary::SetAir(const FLinearColor& Mist, double PerM, double Clear, double Light, const FLinearColor& Over, const FLinearColor& Glare, const FVector& SunWay)
 {
-	if (Mist.Equals(AirMist, 1e-4f) && PerM == AirPer && Clear == AirClear && Light == AirLight) return;
+	if (Mist.Equals(AirMist, 1e-4f) && PerM == AirPer && Clear == AirClear && Light == AirLight && Over.Equals(AirOver, 1e-4f) && Glare.Equals(AirGlare, 1e-4f) && SunWay.Equals(AirSun, 1e-6)) return;
+	AirOver = Over;
+	AirGlare = Glare;
+	AirSun = SunWay;
 	AirMist = Mist;
 	AirPer = PerM;
 	AirClear = Clear;

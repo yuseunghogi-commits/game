@@ -10,6 +10,7 @@
 #include "Core/YRPools.h"
 #include "Core/YRCourt.h"
 #include "Core/YRDrift.h"
+#include "Core/YRSea.h"
 #include "Core/YRStairs.h"
 #include "Core/YRSuburb.h"
 
@@ -72,6 +73,16 @@ int main() {
       for (const auto& c : l.cans) s.Add(c.at.x, c.at.z, c.storey);
       s.Add(l.right, l.crook, l.startWell, l.startStorey, yr::stairs::PrintOf(l));
       Say("level8", seed, ok, s);
+    }
+    {
+      yr::sea::Level l;
+      const bool ok = yr::sea::Build(l, seed, [](int n, const std::function<void(int)>& job) { for (int k = 0; k < n; ++k) job(k); });
+      Sum s;
+      for (const auto& c : l.crossings) s.Add(c.at.x, c.at.z, c.turn, c.span, c.hull);
+      for (const auto& t : l.trails) for (const auto& q : t.prints) s.Add(q.at.x, q.at.z, q.turn);
+      for (const auto& t : l.things) s.Add(t.at.x, t.at.z, t.size);
+      s.Add(l.out.at.x, l.out.turn, l.startZ, yr::sea::PrintOf(l));
+      Say("level9", seed, ok, s);
     }
     {
       yr::court::Level l;

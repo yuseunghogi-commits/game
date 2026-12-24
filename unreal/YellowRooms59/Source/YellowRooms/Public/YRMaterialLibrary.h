@@ -57,9 +57,10 @@ public:
 
 	/**
 	 * Levels 8 to 12 are drawn without a light as well (M_YROwn): what falls on a surface comes with its mesh. The mist before
-	 * it: its colour, how much a metre takes, how far off it begins (m); and everything's light, by this much.
+	 * it: its colour, how much a metre takes, how far off it begins (m); and everything's light, by this much. Out of doors
+	 * the sky takes its place: its colour straight up (alpha 1; 0 for none), and how much brighter it is where the sun is.
 	 */
-	void SetAir(const FLinearColor& Mist, double PerM, double Clear, double Light);
+	void SetAir(const FLinearColor& Mist, double PerM, double Clear, double Light, const FLinearColor& Over = FLinearColor(0, 0, 0, 0), const FLinearColor& Glare = FLinearColor::Black, const FVector& SunWay = FVector::UpVector);
 	/** The same material once more, for something that moves and is lit where it is ("Here"); null where the surface has no such. */
 	UMaterialInstanceDynamic* NewOwn(yr::mesh::Surface S);
 	/** That one is no longer used. */
@@ -74,7 +75,8 @@ private:
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Adrift;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Own;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> OwnFrom; // by surface
-	FLinearColor AirMist = FLinearColor::Black;
+	FLinearColor AirMist = FLinearColor::Black, AirOver = FLinearColor(0, 0, 0, 0), AirGlare = FLinearColor::Black;
+	FVector AirSun = FVector::UpVector;
 	double AirPer = 0, AirClear = 0, AirLight = 1;
 	void Breathe(UMaterialInstanceDynamic* M) const;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MistMaterial;

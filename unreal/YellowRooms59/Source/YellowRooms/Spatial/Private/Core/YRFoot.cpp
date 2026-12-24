@@ -135,7 +135,7 @@ void Walker::Put(V3 soles, double facing) {
   lift = 0;
   vel = {};
   standing = true;
-  aloft = lag_ = stride_ = 0;
+  aloft = lag_ = stride_ = caught_ = 0;
   stooped = false;
   tall_ = kEyeHigh;
 }
@@ -175,12 +175,25 @@ void Walker::Small(const Ground& g, const Wish& w, double dt, const std::functio
   vel.z += (to.z - vel.z) * std::min(1.0, dt * grip);
   V3 with{};
   if (standing && on >= 0 && carry) with = carry(on);
+  bool bank = false;
+  if (steep > 0 && standing && g.land && std::fabs(g.land(at.x, at.z) - at.y) < .06) { // a bank: no way up, and no standing on it
+    constexpr double e = .2;
+    const double gx = (g.land(at.x + e, at.z) - g.land(at.x - e, at.z)) / (2 * e), gz = (g.land(at.x, at.z + e) - g.land(at.x, at.z - e)) / (2 * e), rise = std::hypot(gx, gz);
+    bank = rise > steep && rise < 1e6;
+    if (bank && caught_ < .6) {
+      const double up = (vel.x * gx + vel.z * gz) / rise, want_ = -std::min(2.8, (rise - steep) * 2.4);
+      const double by = up > 0 ? -up : up > want_ ? (want_ - up) * std::min(1.0, dt * 8) : 0;
+      vel.x += gx / rise * by;
+      vel.z += gz / rise * by;
+    }
+  }
   const V3 before = at;
   at.x += (vel.x + with.x) * dt;
   at.z += (vel.z + with.z) * dt;
   at.y += with.y * dt;
 
   // out of whatever is in the way
+  bool against = false;
   for (int k = 0; k < 4; ++k) {
     double deepest = 1e-6, nx = 0, nz = 0;
     g.Near(at.x, at.z, radius, at.y + kStepUp, at.y + head, [&](const Upright& u, int) {
@@ -191,6 +204,7 @@ void Walker::Small(const Ground& g, const Wish& w, double dt, const std::functio
       return true;
     });
     if (deepest <= 1e-6) break;
+    against = true;
     at.x += nx * deepest;
     at.z += nz * deepest;
     const double into = vel.x * nx + vel.z * nz;
@@ -201,6 +215,9 @@ void Walker::Small(const Ground& g, const Wish& w, double dt, const std::functio
       if (stuck) { at.x = before.x; at.z = before.z; vel.x = vel.z = 0; }
     }
   }
+
+  if (!bank || (caught_ >= .6 && l < .05)) caught_ = 0;
+  else if (caught_ < .6) caught_ = against && std::hypot(at.x - before.x, at.z - before.z) < .35 * dt ? caught_ + dt : 0;
 
   // what is under one's feet
   int tag = -1;

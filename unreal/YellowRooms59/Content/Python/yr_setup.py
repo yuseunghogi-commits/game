@@ -20,6 +20,8 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Audio/S_YRPool*, S_YRLapLoop, S_YRWade*   Level 7: its halls, moving water, steps in it, a drop, going under
     Audio/S_YRCourt*       Level 13: its yards, climbing in at a window, curtains drawn somewhere
     Audio/S_YRStair*, S_YRCan*, S_YRRingBreak, S_YRWindLoop   Level 8: the well, the can, the end of the ring, the open air at the bottom
+    Audio/S_YRSeaLoop, S_YRTideLoop, S_YRHornFar, S_YRHull*, S_YRMud*, S_YRPlankStep, S_YRSplash, S_YRUnderLoop   Level 9
+    Audio/S_YRSeaLoop, S_YRTideLoop, S_YRUnderLoop, S_YRHornFar, S_YRHullCreak, S_YRSplash, S_YRMudStep*, S_YRPlankStep, S_YRHullStep   Level 9
     Audio/S_YRDrift*       Level 0.5: its air, a leap, a landing, the pieces of a picture that find their places
     Materials/M_YRSurface  master: BaseTex * Tint * vertex colour * macro variation (UV1)
     Materials/M_YRLens     master: lens texture, emissive scaled by vertex colour red and
@@ -46,6 +48,7 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Materials/M_YRMist     master, Level 0.5: the mist itself, where nothing stands before it
     Materials/MI_YR<Surface>Adrift  their instances
     Materials/M_YROwn, M_YROwnCut  masters, Levels 8 to 12: unlit as well; MI_YR<Surface>Own their instances
+    Materials/M_YROwnMud, M_YROwnSea  masters, Level 9: mud that mirrors the sky where it is wet, and the sea
     Materials/MI_YR<Surface>Sun  their instances, one per yr::mesh::Sunlit surface
     Materials/MI_YR<Surface> one instance per yr::mesh::Surface (names must match the C++)
 
@@ -116,6 +119,8 @@ def import_textures():
                        ("T_YRMossBed", True), ("T_YRLimeWall", True), ("T_YRDrape", True),
                        # Level 0.5
                        ("T_YRPileCarpet", True),
+                       # Level 9
+                       ("T_YRMud", True), ("T_YRMudBump", False), ("T_YRSeaBump", False),
                        # every later level
                        ("T_YRPapers", True)):
         t = import_file(name + ".png", ROOT + "/Textures")
@@ -136,7 +141,8 @@ def import_sounds():
                  "S_YRMallMusic.wav", "S_YRMallLoop.wav", "S_YRMallRuin.wav",
                  "S_YRNightLoop.wav", "S_YRMusicBox.wav",
                  "S_YRPoolLoop.wav", "S_YRLapLoop.wav", "S_YRCourtLoop.wav", "S_YRDriftLoop.wav",
-                 "S_YRStairLoop.wav", "S_YRCanFallLoop.wav", "S_YRWindLoop.wav"):
+                 "S_YRStairLoop.wav", "S_YRCanFallLoop.wav", "S_YRWindLoop.wav",
+                 "S_YRSeaLoop.wav", "S_YRTideLoop.wav", "S_YRUnderLoop.wav"):
         loop = import_file(name, ROOT + "/Audio")
         loop.set_editor_property("looping", True)
         EAL.save_loaded_asset(loop)
@@ -149,7 +155,8 @@ def import_sounds():
                  "S_YRWadeA.wav", "S_YRWadeB.wav", "S_YRWadeC.wav", "S_YRPoolDrop.wav", "S_YRPoolUnder.wav",
                  "S_YRCourtClimb.wav", "S_YRCourtRail.wav",
                  "S_YRDriftLeap.wav", "S_YRDriftLand.wav", "S_YRDriftWhole.wav",
-                 "S_YRStairStep.wav", "S_YRCanTake.wav", "S_YRCanLetGo.wav", "S_YRCanDown.wav", "S_YRCanTing.wav", "S_YRCanLand.wav", "S_YRCanClang.wav", "S_YRRingBreak.wav"):
+                 "S_YRStairStep.wav", "S_YRCanTake.wav", "S_YRCanLetGo.wav", "S_YRCanDown.wav", "S_YRCanTing.wav", "S_YRCanLand.wav", "S_YRCanClang.wav", "S_YRRingBreak.wav",
+                 "S_YRHornFar.wav", "S_YRHullCreak.wav", "S_YRSplash.wav", "S_YRMudStepA.wav", "S_YRMudStepB.wav", "S_YRPlankStep.wav", "S_YRHullStep.wav"):
         import_file(name, ROOT + "/Audio")
 
 
@@ -765,36 +772,102 @@ def build_drift_master(white, cutout=None):
     return mat
 
 
-def build_own_master(white, macro, wet, cutout=None):
-    """Levels 8 to 12. Unlit as Level 0.5's, for the same reason; over it, what makes a surface look worn: tones that drift, and damp."""
+# The mist, or out of doors the sky, along a direction D away from the eye. The same sum as yr::stage::MistAlong (C++).
+AIR_CODE = """
+float up = pow(saturate(D.z), 0.7), to = pow(saturate(dot(D, SunWay)), 10.0);
+return Mist + ((Over - Mist) * up + Glare * to) * Outside;
+"""
+
+# Mud: Bump is how it slopes and how high it stands; water stands where vertex alpha says so, first in what lies low.
+MUD_CODE = """
+float2 s = (Bump.rg - 0.5) * 2.0;
+float film = saturate((Fine + (Wet - 0.5) * 0.55 - (Bump.b - 0.42) * 0.55 - 0.60) * 7.0);
+return float3(s * (1.0 - film * 0.96), film);
+"""
+MUD_LOOK_CODE = """
+float sunny = max(0.3, 1.0 + 0.62 * (dot(W, SunWay) - dot(N, SunWay)));
+return Base * V.rgb * (1.0 + (Macro - 0.5) * 2.0 * Much) * (1.0 - 0.40 * min(1.0, max(Fine * 0.8, S.z))) * sunny;
+"""
+# What it mirrors: a sheen where it is wet, the sky itself where water stands
+SHINE_CODE = """
+float open = saturate(Light.y / max(1.0, (Over.y + Mist.y) * 0.5));
+float f = 0.02 + 0.98 * pow(1.0 - saturate(dot(W, Eye)), 5.0);
+float rough = 0.30 * min(1.0, Fine + 0.25) * (1.0 - Film) + Film;
+return lerp(Body * Light, Sky * (0.35 + 0.65 * open), f * rough);
+"""
+WAVE_CODE = "return normalize(float3(-((A - 0.5) * 2.0 + (B - 0.5) * 1.3) * 0.16, 1.0));"
+
+
+def build_own_master(white, macro, wet, cutout=None, bump=None, sea=False):
+    """Levels 8 to 12. Unlit as Level 0.5's, for the same reason; over it, what makes a surface look worn: tones that drift, and damp.
+    With `bump` it is mud, or with `sea` open water: both mirror the sky, which is worked out, not traced."""
     MUL = unreal.MaterialExpressionMultiply
-    mat = new_material("M_YROwnCut" if cutout else "M_YROwn")
+    mat = new_material("M_YROwnSea" if sea else "M_YROwnMud" if bump else "M_YROwnCut" if cutout else "M_YROwn")
     mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     if cutout:
         mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
         mat.set_editor_property("opacity_mask_clip_value", 0.3333)
         mat.set_editor_property("two_sided", True)
-    tex = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1500, -300, parameter_name="BaseTex", texture=cutout or white)
     vcol = expr(mat, unreal.MaterialExpressionVertexColor, -1500, 0)
     masks = {"sampler_type": unreal.MaterialSamplerType.SAMPLERTYPE_MASKS}
-    mac = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1500, 200, parameter_name="MacroTex", texture=macro, **masks)
-    link(macro_uv(mat, -1750, 200), "", mac, "UVs")
-    damp = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1500, 450, parameter_name="WetTex", texture=wet, **masks)
-    link(macro_uv(mat, -1750, 450, 4.0 / 25.0), "", damp, "UVs")
-    # a lamp's glass is as bright as vertex red says (Lens 1), everything else has the vertex's colour
-    colour = custom(mat, -1000, -100, OWN_CODE, (
-        ("Base", tex, "RGB"), ("V", vcol, ""), ("Fine", vcol, "A"), ("Macro", mac, "R"), ("Wet", damp, "R"), ("Tint", vector(mat, -1300, 650, "Tint", (1, 1, 1, 1)), ""),
-        ("Much", scalar(mat, -1300, 850, "MacroAmount", 0.08), ""), ("Damp", scalar(mat, -1300, 950, "DampAmount", 0.0), ""), ("Lens", scalar(mat, -1300, 1050, "Lens", 0.0), "")), 3)
-    light = custom(mat, -1000, 300, "return float3(A.x, A.y, B.x) * Here * All;", (
+    # the air: its colour, and out of doors the sky's
+    over = vector(mat, -1900, 1300, "MistOver", (0, 0, 0, 0))
+    air = [("Mist", vector(mat, -1900, 1100, "MistColour", (0.30, 0.33, 0.30, 1)), ""), ("Over", over, ""), ("Glare", vector(mat, -1900, 1500, "Glare", (0, 0, 0, 0)), ""),
+           ("SunWay", vector(mat, -1900, 1700, "SunWay", (0, 0, 1, 0)), ""), ("Outside", over, "A")]
+    eye = expr(mat, unreal.MaterialExpressionCameraVectorWS, -1900, 1900)
+    ahead = custom(mat, -1650, 1900, "return -Eye;", (("Eye", eye, ""),), 3)
+    every = scalar(mat, -1000, 1300, "Light", 1.0)
+    light = custom(mat, -1000, 300, "return float3(A.x, A.y, B.x) * Here;", (
         ("A", expr(mat, unreal.MaterialExpressionTextureCoordinate, -1300, 300, coordinate_index=2), ""), ("B", expr(mat, unreal.MaterialExpressionTextureCoordinate, -1300, 400, coordinate_index=3), ""),
-        ("Here", vector(mat, -1300, 1150, "Here", (1, 1, 1, 1)), ""), ("All", scalar(mat, -1300, 1350, "Light", 1.0), "")), 3)
+        ("Here", vector(mat, -1300, 1150, "Here", (1, 1, 1, 1)), "")), 3)
+    if sea:
+        where = masked(mat, -2500, -300, expr(mat, unreal.MaterialExpressionWorldPosition, -2700, -300), "rg")
+        time = expr(mat, unreal.MaterialExpressionTime, -2700, 0)
+        waves = []
+        for k, (long, drift) in enumerate(((500.0, "float2(0.021, 0.013)"), (230.0, "float2(-0.030, 0.024)"))):
+            at = expr(mat, unreal.MaterialExpressionAdd, -2100, -300 + 250 * k)
+            link(math2(mat, MUL, -2300, -300 + 250 * k, where, 1.0 / long), "", at, "A")
+            link(custom(mat, -2300, -200 + 250 * k, "return frac(T * %s);" % drift, (("T", time, ""),), 2), "", at, "B")
+            t = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1900, -300 + 250 * k, parameter_name="BumpTex", texture=bump, **masks)
+            link(at, "", t, "UVs")
+            waves.append(masked(mat, -1700, -300 + 250 * k, t, "rg", "RGB"))
+        way_up = custom(mat, -1500, -300, WAVE_CODE, (("A", waves[0], ""), ("B", waves[1], "")), 3)
+        body = masked(mat, -1300, -100, vector(mat, -1500, -100, "Tint", (0.030, 0.036, 0.032, 1)), "rgb")
+        film, fine = scalar(mat, -1300, 100, "Film", 1.0), (vcol, "A")
+    else:
+        tex = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1500, -300, parameter_name="BaseTex", texture=cutout or white)
+        mac = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1500, 200, parameter_name="MacroTex", texture=macro, **masks)
+        link(macro_uv(mat, -1750, 200), "", mac, "UVs")
+        damp = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1500, 450, parameter_name="WetTex", texture=wet, **masks)
+        link(macro_uv(mat, -1750, 450, 8.0 / 25.0 if bump else 4.0 / 25.0), "", damp, "UVs")
+        much = scalar(mat, -1300, 850, "MacroAmount", 0.08)
+        if bump:
+            rough = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1500, -550, parameter_name="BumpTex", texture=bump, **masks)
+            stands = expr(mat, unreal.MaterialExpressionVertexNormalWS, -1500, -750)
+            slope = custom(mat, -1250, -550, MUD_CODE, (("Bump", rough, "RGB"), ("Fine", vcol, "A"), ("Wet", damp, "R")), 3)
+            way_up = custom(mat, -1050, -650, "return normalize(N - float3(S.xy, 0.0) * 0.75);", (("N", stands, ""), ("S", slope, "")), 3)
+            body = custom(mat, -850, -300, MUD_LOOK_CODE, (("Base", tex, "RGB"), ("V", vcol, ""), ("Fine", vcol, "A"), ("Macro", mac, "R"), ("Much", much, ""), ("S", slope, ""),
+                                                           ("W", way_up, ""), ("N", stands, ""), air[3]), 3)
+            film, fine = masked(mat, -1050, -500, slope, "b"), (vcol, "A")
+        else:
+            # a lamp's glass is as bright as vertex red says (Lens 1), everything else has the vertex's colour
+            body = custom(mat, -1000, -100, OWN_CODE, (
+                ("Base", tex, "RGB"), ("V", vcol, ""), ("Fine", vcol, "A"), ("Macro", mac, "R"), ("Wet", damp, "R"), ("Tint", vector(mat, -1300, 650, "Tint", (1, 1, 1, 1)), ""),
+                ("Much", much, ""), ("Damp", scalar(mat, -1300, 950, "DampAmount", 0.0), ""), ("Lens", scalar(mat, -1300, 1050, "Lens", 0.0), "")), 3)
+    if bump:
+        back = custom(mat, -850, -700, "float3 r = reflect(-Eye, W); return normalize(float3(r.xy, abs(r.z)));", (("Eye", eye, ""), ("W", way_up, "")), 3)
+        sky = custom(mat, -650, -700, AIR_CODE, [("D", back, "")] + air, 3)
+        seen = custom(mat, -450, -300, SHINE_CODE, (("Body", body, ""), ("Light", light, ""), ("Sky", sky, ""), ("W", way_up, ""), ("Eye", eye, ""), ("Film", film, ""), ("Fine",) + fine,
+                                                    air[0], air[1]), 3)
+    else:
+        seen = math2(mat, MUL, -600, 0, body, light)
     way = expr(mat, unreal.MaterialExpressionDistance, -1000, 700)
     link(expr(mat, unreal.MaterialExpressionWorldPosition, -1200, 1500), "", way, "A")
     link(expr(mat, unreal.MaterialExpressionCameraPositionWS, -1200, 1600), "", way, "B")
     thick = custom(mat, -750, 700, "return 1.0 - exp(-Per * max(0.0, Way * 0.01 - Clear));",
                    (("Per", scalar(mat, -1000, 850, "MistPerM", 0.024), ""), ("Way", way, ""), ("Clear", scalar(mat, -1000, 950, "MistClear", 7.0), "")))
-    mist = custom(mat, -750, 1000, "return Mist.rgb * All;", (("Mist", vector(mat, -1000, 1100, "MistColour", (0.30, 0.33, 0.30, 1)), ""), ("All", scalar(mat, -1000, 1300, "Light", 1.0), "")), 3)
-    MEL.connect_material_property(lerp(mat, -200, 0, math2(mat, MUL, -600, 0, colour, light), mist, thick), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    mist = custom(mat, -750, 1000, AIR_CODE, [("D", ahead, "")] + air, 3)
+    MEL.connect_material_property(math2(mat, MUL, -50, 0, lerp(mat, -200, 0, seen, mist, thick), every), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     if cutout:
         MEL.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
     MEL.recompile_material(mat)
@@ -961,6 +1034,10 @@ def run():
         instance("MI_YR%sOwn" % name, own, {"BaseTex": white}, {"MacroAmount": 0.0 if name == "WindowGlass" else 0.05}, {"Tint": tint})
     for name, tint in (("TubeLens", (0.88, 1.0, 0.95, 1)), ("TrofferLens", (1.0, 0.97, 0.90, 1)), ("WarmTube", (1.0, 0.80, 0.52, 1)), ("ShadeGlass", (1.0, 0.80, 0.52, 1))):
         instance("MI_YR%sOwn" % name, own, {"BaseTex": white}, {"MacroAmount": 0.0, "Lens": 1.0}, {"Tint": tint})
+    # Level 9: mud and water. The two are only ever seen there, so what stands in for them elsewhere is the same
+    for name, mat in (("Mud", build_own_master(white, tex["T_YRMacro"], tex["T_YRWet"], bump=tex["T_YRMudBump"])), ("Sea", build_own_master(white, tex["T_YRMacro"], tex["T_YRWet"], bump=tex["T_YRSeaBump"], sea=True))):
+        for own_name in ("MI_YR%sOwn" % name, "MI_YR" + name):
+            instance(own_name, mat, {"BaseTex": tex["T_YRMud"], "BumpTex": tex["T_YRMudBump"]} if name == "Mud" else {"BumpTex": tex["T_YRSeaBump"]}, {"MacroAmount": 0.14} if name == "Mud" else {})
     cut = build_own_master(white, tex["T_YRMacro"], tex["T_YRWet"], tex["T_YRPapers"])
     for name, base in (("Paper", "T_YRPapers"), ("Moss", "T_YRMoss"), ("Foliage", "T_YRFoliage"), ("Crown", "T_YRCrown")):
         instance("MI_YR%sOwn" % name, cut, {"BaseTex": tex[base]})

@@ -194,7 +194,7 @@ yr::mall::Level  the map of Level 5                               UYRSuburbLevel
 yr::suburb::Level the map of Level 6                             UYRPoolsLevel  Level 7: wading, the lapping of the water
 yr::pools::Level the map of Level 7                               UYRCourtLevel  Level 13: windows that change, climbing in at them
 yr::court::Level the map of Level 13                              UYRStageLevel  Levels 8 to 12: shows and sounds a yr::stage::Stage
-yr::stage::Stage a level that runs by itself: stairs (Level 8)
+yr::stage::Stage a level that runs by itself: stairs (Level 8), the sea (Level 9)
 ```
 
 - **The map** (`Plan`) is a list of polygons, each open floor or solid, later ones over earlier ones. `Finish()` works
@@ -236,6 +236,11 @@ yr::stage::Stage a level that runs by itself: stairs (Level 8)
   `AYRStageParts`, one procedural mesh each. Everything const in a stage may be asked from any thread and does not depend on what has happened.
 - **Light that comes with the mesh** (Level 8 on, `mesh::OwnLight`): `glow::Field` holds upright prisms and lamps, `mesh::Shine` cuts a mesh finer where
   light is not even and writes what falls on each corner into `Buffer::sun` (UV2, UV3); `M_YROwn` multiplies it in and adds the mist. No engine lights, no shadows.
+- **Open sky** (Level 9): `Stage::AirNow` can say that one is out of doors; the mist then takes the colour of the sky behind it, brighter towards the sun
+  (`UYRMaterialLibrary::SetAir`). `M_YROwnMud` mirrors that sky where the mud is wet, `M_YROwnSea` in moving waves.
+- **Ground that is not boxes** (Level 9): `foot::Ground::land` gives a height for any place; `Walker::steep` is the slope a foot holds on, steeper banks
+  slide one down. What floats (`Ground::loose`) carries whoever stands on it.
+- **What changes** in Level 9 is the height of the water, which ships have been looked at, and the prints one leaves (`YRSeaStage.cpp`). Prints are meshes of 64 each.
 - **Floors at different heights** (Level 7): `Plan` stays flat, `Level::FloorHeight` says how high each shape lies. Nothing is under the
   lowest floor but the catch-all; what carries the rest are `pools::Slab`s, spawned with the ground (`UYRPlanLevel::GroundBoxes`).
 - **Water** (`M_YRRipple`) looks clear but is drawn as an opaque surface: the shader bends the line of sight at the surface and paints

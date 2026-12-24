@@ -110,6 +110,9 @@ enum class Surface : uint8_t {
   Paper,          // what was printed or written, and gaps in walls, and nothing round them: UV0 picks from an 8 x 4 sheet
   // Level 0.5, and the corridor that leads there
   PileCarpet,     // cut pile, tinted
+  // Level 9: both mirror the sky, the more the lower one looks across them (M_YROwnWet)
+  Mud,            // the ribbed bed of a sea; vertex colour alpha = how much water stands on it
+  Sea,            // open water that moves
   Count
 };
 constexpr int kSurfaces = static_cast<int>(Surface::Count);

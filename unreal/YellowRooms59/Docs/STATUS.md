@@ -38,6 +38,8 @@
 | Level 7: streaming, moving water, wading and lapping, windows as lamps, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 8: wells and storeys, walking, the can, light, meshes, sounds, way out | **verified here**, played through by the tests (see "Level 8" below); not seen yet |
 | Level 8: showing what the stage says, sounds, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
+| Level 9: mud, channels, prints, water that comes back, walking, light, meshes, sounds, way out | **verified here**, played through by the tests (see "Level 9" below); not seen yet |
+| Level 9: showing it, open sky and haze, wet mud, moving water, sounds, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 13: map, windows, scenes behind them, way out, meshes, collision, textures, sounds | **verified here** (see "Level 13" below); not seen yet |
 | Level 13: streaming, windows that change, climbing in, what is heard at them, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 0.5: map, moving with any face as the floor, door in pieces, light, meshes, collision, textures, sounds | **verified here** (see "Level 0.5" below); not seen yet |
@@ -72,9 +74,10 @@ See `Docs/test-results.log`.
 | `yr_level7_tests` (Level 7) | 19 | 534 | 0 |
 | `yr_level7_mesh_tests` (Level 7) | 15 | 2,337 | 0 |
 | `yr_level8_tests` (Level 8: everything) | 10 | 1,035 | 0 |
+| `yr_level9_tests` (Level 9: everything) | 9 | 1,607 | 0 |
 | `yr_level13_tests` (Level 13) | 18 | 10,842 | 0 |
 | `yr_level13_mesh_tests` (Level 13) | 15 | 10,076 | 0 |
-| `yr_asset_tests` | 18 | 2,906 | 0 |
+| `yr_asset_tests` | 19 | 2,969 | 0 |
 
 - One check of Level 13 measures time. It failed once (4.04 ms instead of at most 3) while pictures were being drawn on the
   same machine; alone, it passed three times in a row (0.02 ms).
@@ -733,6 +736,45 @@ frame costs. In-engine test: `YellowRooms.Stage`. Pictures: `Docs/preview/level8
 
 Nobody has measured what it costs on an integrated GPU.
 
+It leads on to Level 9.
+
+## Level 9
+
+A sea without its water: mud flats under a white sky, channels deeper than a person, stranded ships, a breakwater. Dried seas and
+ships on land are a common sight in the genre; this one's plan, look, sounds and way out were made for this game. It runs as a stage, like Level 8.
+
+### The map: tested here
+
+- 600 x 600 m. Past any edge it begins again on the other side, so nobody comes to an end of it and nothing marks one.
+- 56 islands of mud between channels 2.75 m deep. One slides down a bank but cannot climb it; ramps lead up again. 30 footbridges and 18 dams
+  of stone cross channels, 43 barges lie on their beds. 18 ships, 274 things stuck in the mud, 9 trails with 4,352 footprints.
+- From nearly every square metre one comes back to the breakwater on foot, at low and at high water; where the map says no, the tests put
+  somebody there and walk them out. Eight numbers build.
+
+### The way out (this gives the answer away)
+
+- All trails lead from the sea to the breakwater: people who came, it seems. Eight of them begin at a ship, and there is nothing at those ships.
+- One was walked backwards: deep heels, short steps, and at one place the walker backed into a ship and went round it. Whoever made it did not come but left.
+- Followed out from the breakwater it leads by that ship to a way down into an underground station, in the middle of the mud.
+- Between the ship and the station lie channels no foot gets over. When one has come to that ship, or to five others, a horn sounds far off and
+  in 95 s the water rises 2.30 m, at most 5 cm a second. Barges and ships lift and become crossings; dams and ramps go under.
+- Water deeper than 40 cm carries one off, always to the nearest bank from where one can go on. Nobody drowns.
+- One leaves prints oneself. While one does not look, a second line appears beside them, always a little behind.
+
+### Shapes, light, sounds: tested here
+
+- The ground is drawn in three finenesses; at the start 278 parts are up, 0.7 million triangles.
+- The sky's light and the shade of ships and banks come with the meshes. The haze, the wet mud's shine and the waves are worked out in the materials.
+- Nine sounds of its own: wind over the mud, water, the horn, hulls that creak, steps on mud, planks and iron, a splash, the hall below.
+
+### The game layer: not compiled
+
+First to look at: whether the mud shines where it is wet and not everywhere (`M_YROwnMud`), whether the far ground ends in white and not in an
+edge, whether the water moves without jumps, whether the ground changes its fineness visibly. In-engine test: `YellowRooms.Stage`.
+Pictures: `Docs/preview/level9-views.jpg`, `level9-map.jpg` (drawn here, not Unreal).
+
+Nobody has measured what it costs on an integrated GPU.
+
 ## Level 13
 
 Bryony Court: courtyards indoors, with walls that are nothing but windows, and layers of small rooms behind those. Too many
@@ -909,7 +951,7 @@ the look.
 
 ## Not in this milestone
 
-- Levels 9 to 12.
+- Levels 10 to 12.
 - Levels 0 and 1 at the size of the later ones (500 x 500 m).
 - Menus.
 - Packaging.

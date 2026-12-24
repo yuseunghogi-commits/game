@@ -36,30 +36,6 @@ void Tin(std::vector<double>& v, int rate, double at, double gain, double pitch,
     v[i] += gain * x * std::min(1.0, static_cast<double>(j) / 12);
   }
 }
-/** A bed of noise whose end runs into its beginning. */
-std::vector<double> Bed(int rate, int seconds, const std::function<double(double, size_t)>& at) {
-  const size_t n = static_cast<size_t>(seconds) * static_cast<size_t>(rate), fade = static_cast<size_t>(rate);
-  std::vector<double> raw(n + fade), v(n);
-  for (size_t i = 0; i < raw.size(); ++i) raw[i] = at(static_cast<double>(i % n) / rate, i);
-  for (size_t i = 0; i < n; ++i) {
-    const double t = static_cast<double>(i) / static_cast<double>(fade);
-    v[i] = i < fade ? raw[i] * std::sqrt(t) + raw[n + i] * std::sqrt(1 - t) : raw[i];
-  }
-  return v;
-}
-/** `soft`: how much of the hiss is left, 1 all of it. */
-Sound Looped(std::vector<double> v, int rate, double peak, double soft = 1) {
-  for (int pole = 0; pole < 2 && soft < 1; ++pole) { // twice round, so that the end still meets the beginning
-    double lp = 0;
-    for (int round = 0; round < 2; ++round) for (size_t i = 0; i < v.size(); ++i) { lp += soft * (v[i] - lp); if (round) v[i] = lp; }
-  }
-  double mean = 0;
-  for (double x : v) mean += x / static_cast<double>(v.size());
-  for (double& x : v) x -= mean;
-  Sound s = Shut(v, rate, peak / Peak(v));
-  s.loop = true;
-  return s;
-}
 } // namespace
 
 Sound StairLoop() {

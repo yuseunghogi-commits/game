@@ -84,6 +84,7 @@ enum class Layout : uint8_t {
   Court,      // Level 13: the same, yards walled in by windows (YRCourt)
   Drift,      // Level 0.5: blocks adrift in mist, any of whose faces can be the floor (YRDrift)
   Stairs,     // Level 8: a staircase without an end (YRStairs); this and what follows brings its own light (mesh::OwnLight)
+  Sea,        // Level 9: a sea without its water (YRSea)
 };
 
 /**

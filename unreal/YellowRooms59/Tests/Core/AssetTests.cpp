@@ -38,13 +38,25 @@ static const std::vector<Named>& All() {
                                  {"crown", Crown(), false}, {"panes", Panes(), false}, {"waysigns", Waysigns(), false},
                                  {"pooltile", PoolTile(), true}, {"mosaic", Mosaic(), true}, {"waterlight", WaterLight(), true},
                                  {"mossbed", MossBed(), true}, {"limewall", LimeWall(), true}, {"drape", Drape(), true},
-                                 {"papers", Papers(), false}, {"pile", PileCarpet(), true}};
+                                 {"papers", Papers(), false}, {"pile", PileCarpet(), true},
+                                 {"mud", Mud(), true}, {"mud's slopes", MudBump(), true}, {"waves", SeaBump(), true}};
   return v;
 }
 
-/** Mean absolute difference across the wrap seam vs. between neighbouring interior columns. */
-static double SeamRatio(const Image& im, bool horizontal) {
+/** Mean absolute difference across the wrap seam vs. between neighbouring interior columns: the middle two, or, for what is
+ *  calm here and rough there and has no pattern to follow, the mean of 64 pairs of them. */
+static double SeamRatio(const Image& im, bool horizontal, bool uneven = false) {
   double seam = 0, inner = 0;
+  if (uneven) {
+    const int n = horizontal ? im.h : im.w, m = horizontal ? im.w : im.h;
+    for (int k = 0; k < n; ++k)
+      for (int c = 0; c < im.channels; ++c) {
+        const auto at = [&](int q) { return static_cast<double>(horizontal ? im.At(q, k, c) : im.At(k, q, c)); };
+        seam += std::abs(at(m - 1) - at(0));
+        for (int q = 0; q < 64; ++q) { const int o = (2 * q + 1) * m / 128; inner += std::abs(at(o) - at(o - 1)) / 64; }
+      }
+    return (seam + 1) / (inner + 1);
+  }
   const int n = horizontal ? im.h : im.w;
   for (int k = 0; k < n; ++k)
     for (int c = 0; c < im.channels; ++c) {
@@ -78,7 +90,8 @@ TEST(png_round_trip) {
 TEST(textures_tile_seamlessly) {
   for (const Named& n : All()) {
     if (!n.tiles) continue;
-    const double h = SeamRatio(n.img, true), v = SeamRatio(n.img, false);
+    const bool uneven = std::string(n.name) == "mud's slopes";
+    const double h = SeamRatio(n.img, true, uneven), v = SeamRatio(n.img, false, uneven);
     std::printf("    %-9s seam/inner  horizontal %.2f  vertical %.2f\n", n.name, h, v);
     // the ceiling tile is deliberately darker at its bevelled edge; it still has to match across
     // panelling stands on the floor, once from its foot to its top; the herringbone's joints lie on the seam
@@ -280,7 +293,8 @@ TEST(sounds_valid_and_seamless) {
       {"wade a", WadeA(), .3, 2}, {"wade b", WadeB(), .3, 2}, {"wade c", WadeC(), .3, 2}, {"pool drop", PoolDrop(), .3, 5}, {"under", PoolUnder(), 1, 6},
       {"climbing in", CourtClimb(), .5, 3}, {"curtain rings", CourtRail(), .5, 3},
       {"a leap", DriftLeap(), .5, 3}, {"landing", DriftLand(), .5, 3}, {"pieces", DriftWhole(), 2, 5},
-      {"stair", StairStep(), .5, 2}, {"can taken", CanTake(), .3, 2}, {"can let go", CanLetGo(), .3, 2}, {"can set down", CanDown(), .3, 2}, {"can in passing", CanTing(), 1, 3}, {"can lands", CanLand(), 2, 5}, {"can caught", CanClang(), 3, 8}, {"the end", RingBreak(), 5, 12}};
+      {"stair", StairStep(), .5, 2}, {"can taken", CanTake(), .3, 2}, {"can let go", CanLetGo(), .3, 2}, {"can set down", CanDown(), .3, 2}, {"can in passing", CanTing(), 1, 3}, {"can lands", CanLand(), 2, 5}, {"can caught", CanClang(), 3, 8}, {"the end", RingBreak(), 5, 12},
+      {"horn", HornFar(), 5, 12}, {"hull", HullCreak(), 1, 5}, {"splash", Splash(), .3, 2}, {"mud a", MudStepA(), .3, 1.5}, {"mud b", MudStepB(), .3, 1.5}, {"plank", PlankStep(), .3, 1.5}, {"iron deck", HullStep(), .5, 3}};
   for (const auto& q : lock) {
     int top = 0;
     double mean = 0, first = 0;
@@ -288,14 +302,16 @@ TEST(sounds_valid_and_seamless) {
     const double len = static_cast<double>(q.s.samples.size()) / q.s.rate;
     std::printf("    %s: %.1f s, peak %d\n", q.name, len, top);
     CHECK(!q.s.loop && q.s.samples.back() == 0 && top > 3000 && top < 32767 && len > q.least && len < q.most, "%s: ends on silence, unclipped (%d), %.2f s", q.name, top, len);
-    CHECK(first > 0.1 * top && std::abs(mean / static_cast<double>(q.s.samples.size())) < 100, "%s: answers at once, no offset", q.name);
+    const bool swells = !std::strcmp(q.name, "horn") || !std::strcmp(q.name, "hull"); // come by themselves, from afar: nobody waits for them
+    CHECK((swells || first > 0.1 * top) && std::abs(mean / static_cast<double>(q.s.samples.size())) < 100, "%s: answers at once, no offset", q.name);
   }
   const struct { const char* name; Sound s; int seconds; double step; } bed[] = {{"pipes", PipeLoop(), 8, 3000}, {"magnet", MagnetLoop(), 4, 6000}, {"inn", InnLoop(), 8, 3000}, {"waltz", InnWaltz(), 0, 9000},
       {"school", SchoolLoop(), 8, 3000}, {"children", SchoolChildren(), 16, 6000}, {"organ", SchoolOrgan(), 0, 9000},
       {"mall", MallLoop(), 8, 3000}, {"ruin", MallRuin(), 16, 7000}, {"music", MallMusic(), 0, 9000},
       {"night", NightLoop(), 16, 6000}, {"box", MusicBox(), 0, 9000},
       {"baths", PoolLoop(), 16, 4000}, {"lapping", LapLoop(), 8, 6000}, {"yards", CourtLoop(), 16, 3000}, {"mist", DriftLoop(), 16, 3000},
-      {"stairwell", StairLoop(), 16, 3000}, {"falling", CanFallLoop(), 4, 9000}, {"wind", WindLoop(), 16, 5000}};
+      {"stairwell", StairLoop(), 16, 3000}, {"falling", CanFallLoop(), 4, 9000}, {"wind", WindLoop(), 16, 5000},
+      {"wide mud", SeaLoop(), 16, 4000}, {"tide", TideLoop(), 8, 7000}, {"below", UnderLoop(), 16, 3000}};
   for (const auto& q : bed) {
     double step = 0, mean = 0, level = 0;
     int top = 0;
@@ -321,6 +337,7 @@ TEST(deterministic) {
   CHECK(PoolTile().px == PoolTile().px && Mosaic().px == Mosaic().px && WaterLight().px == WaterLight().px && PoolLoop().samples == PoolLoop().samples && WadeA().samples == WadeA().samples && PoolUnder().samples == PoolUnder().samples, "and Level 7's");
   CHECK(Papers().px == Papers().px, "papers");
   CHECK(StairLoop().samples == StairLoop().samples && RingBreak().samples == RingBreak().samples && CanLand().samples == CanLand().samples, "Level 8's");
+  CHECK(Mud().px == Mud().px && MudBump().px == MudBump().px && SeaBump().px == SeaBump().px && SeaLoop().samples == SeaLoop().samples && HullCreak().samples == HullCreak().samples, "Level 9's");
   CHECK(PileCarpet().px == PileCarpet().px && DriftLoop().samples == DriftLoop().samples && DriftWhole().samples == DriftWhole().samples, "and Level 0.5's");
   CHECK(MossBed().px == MossBed().px && LimeWall().px == LimeWall().px && Drape().px == Drape().px && CourtLoop().samples == CourtLoop().samples && CourtClimb().samples == CourtClimb().samples && CourtRail().samples == CourtRail().samples, "and Level 8's");
 }
@@ -479,7 +496,7 @@ TEST(pools_sheets) {
 /** The yards': moss is green and full of small shadows, limewash pale and nearly without colour, linen pale enough to take any. */
 TEST(court_sheets) {
   const struct { const char* name; Image img; double low, high, green, rough; } all[] = {
-      {"moss", MossBed(), 40, 130, 1.04, 14}, {"limewash", LimeWall(), 185, 235, .97, 2}, {"linen", Drape(), 180, 240, .97, 4}, {"pile", PileCarpet(), 90, 190, .97, 12}};
+      {"moss", MossBed(), 40, 130, 1.04, 14}, {"limewash", LimeWall(), 185, 235, .97, 2}, {"linen", Drape(), 180, 240, .97, 4}, {"pile", PileCarpet(), 90, 190, .97, 12}, {"mud", Mud(), 110, 175, .93, 4}};
   for (const auto& q : all) {
     double sum[3] = {}, dev = 0;
     const double n = static_cast<double>(q.img.w) * q.img.h;
@@ -489,6 +506,22 @@ TEST(court_sheets) {
     }
     std::printf("    %s: mean %.0f %.0f %.0f, from one place to the next %.1f\n", q.name, sum[0], sum[1], sum[2], dev);
     CHECK(sum[1] > q.low && sum[1] < q.high && sum[1] > q.green * sum[0] && sum[1] >= sum[2] - 1 && dev > q.rough, "%s: %.0f %.0f %.0f, %.1f", q.name, sum[0], sum[1], sum[2], dev);
+  }
+}
+
+/** What slopes is level on the whole, and nowhere cut off. */
+TEST(slopes_are_level_on_the_whole) {
+  const struct { const char* name; Image img; } all[] = {{"mud", MudBump()}, {"waves", SeaBump()}};
+  for (const auto& q : all) {
+    double mean[3] = {}, steep = 0;
+    int cut = 0;
+    const double n = static_cast<double>(q.img.w) * q.img.h;
+    for (int y = 0; y < q.img.h; ++y) for (int x = 0; x < q.img.w; ++x) {
+      for (int c = 0; c < 3; ++c) mean[c] += static_cast<double>(q.img.At(x, y, c)) / n;
+      for (int c = 0; c < 2; ++c) { cut += q.img.At(x, y, c) == 0 || q.img.At(x, y, c) == 255; steep += std::abs(static_cast<double>(q.img.At(x, y, c)) - 127.5) / 127.5 / n / 2; }
+    }
+    std::printf("    %s: mean %.1f %.1f %.1f, slopes %.3f, %d cut off\n", q.name, mean[0], mean[1], mean[2], steep, cut);
+    CHECK(std::abs(mean[0] - 127.5) < 1.5 && std::abs(mean[1] - 127.5) < 1.5 && steep > .02 && steep < .25 && cut < n * .001, "%s: level on the whole", q.name);
   }
 }
 
@@ -511,6 +544,7 @@ TEST(repeats_match_mesher) {
   CHECK(RepeatMetres(Surface::PoolTile) == kPoolTileRepeat && RepeatMetres(Surface::Mosaic) == kMosaicRepeat, "Level 7's repeats");
   CHECK(RepeatMetres(Surface::MossBed) == kMossBedRepeat && RepeatMetres(Surface::LimeWall) == kLimeRepeat && RepeatMetres(Surface::Drape) == kDrapeRepeat, "Level 13's repeats");
   CHECK(RepeatMetres(Surface::PileCarpet) == kPileRepeat, "Level 0.5's repeat");
+  CHECK(RepeatMetres(Surface::Mud) == kMudRepeat && RepeatMetres(Surface::Sea) == kSeaRepeat, "Level 9's repeats");
   CHECK(kWetRepeat / 4.0 == 6.25, "the puddle map's tiling in yr_setup.py is 4 / 25");
   CHECK(yr::mesh::kMacroRepeat == kMacroRepeat, "macro repeat");
   // texel density: 0.5 to 1.5 mm per texel on the big surfaces

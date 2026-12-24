@@ -18,6 +18,7 @@ enum class EYRStartLevel : uint8
 	Level6 UMETA(DisplayName = "Level 6"),
 	Level7 UMETA(DisplayName = "Level 7"),
 	Level8 UMETA(DisplayName = "Level 8"),
+	Level9 UMETA(DisplayName = "Level 9"),
 	Level13 UMETA(DisplayName = "Level 13"),
 	Level0_5 UMETA(DisplayName = "Level 0.5") // last, as in YRPlanKinds
 };

@@ -46,7 +46,12 @@ struct Air {
   double clear = 0;   // m without any
   double light = 1;   // everything's light, by this much
   double exposure = 5.6; // EV100 of the camera
+  bool sky = false;      // out of doors the mist is `over` straight up, and brighter by `glare` where the sun is
+  V3 over, glare, sunFrom{0, 1, 0};
+  double time = 0;       // s: waves
 };
+/** The mist, or the sky, as it is seen along `d`. */
+V3 MistAlong(const Air& a, V3 d);
 
 /** Runs n jobs, at the same time if it can. */
 using Each = std::function<void(int, const std::function<void(int)>&)>;

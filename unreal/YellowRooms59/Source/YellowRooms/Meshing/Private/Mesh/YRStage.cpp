@@ -5,6 +5,14 @@
 #include <unordered_map>
 
 namespace yr {
+namespace stage {
+V3 MistAlong(const Air& a, V3 d) {
+  if (!a.sky) return a.mist;
+  const double up = std::pow(std::max(0.0, d.y), .7), to = std::pow(std::max(0.0, drift::Dot(d, a.sunFrom)), 10.0);
+  return a.mist + (a.over - a.mist) * up + a.glare * to;
+}
+} // namespace stage
+
 namespace mesh {
 
 bool IsLens(Surface s) { return s == Surface::TubeLens || s == Surface::WarmTube || s == Surface::TrofferLens || s == Surface::ShadeGlass; }

@@ -75,6 +75,7 @@ public:
   double radius = 0.27;
   double walkSpeed = 1.5, runSpeed = 3.4, carefulSpeed = 0.8;
   double slow = 1;       // mud, water: the share of the speed that is left
+  double steep = 0;      // above 0: open ground that rises more than this for each metre throws one back; caught between a bank and something solid, one can climb it all the same
   double aloft = 0;      // s since one last stood
   bool stooped = false;
 
@@ -96,6 +97,7 @@ public:
 private:
   void Small(const Ground& g, const Wish& w, double dt, const std::function<V3(int)>& carry);
   double tall_ = kEyeHigh, lag_ = 0, stride_ = 0;
+  double caught_ = 0; // s on a bank without getting anywhere
 };
 
 } // namespace foot
