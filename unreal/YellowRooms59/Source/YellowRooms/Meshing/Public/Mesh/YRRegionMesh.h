@@ -115,6 +115,9 @@ enum class Surface : uint8_t {
   Sea,            // open water that moves
   // Level 11
   Slab,           // polished stone in slabs of 60 cm, tinted
+  // Level 12
+  Damask,         // cloth on a wall with a large pattern of our own, tinted
+  Oil,            // brushed paint: what is painted comes with the mesh
   Count
 };
 constexpr int kSurfaces = static_cast<int>(Surface::Count);
@@ -280,6 +283,8 @@ Buffer EngineFrame(const Buffer& b);
  */
 constexpr double kMacroSteps = 25.0;
 void NearUv(Buffer& b);
+/** A piece of which some texture repeats too often for that (a papered wall of seventy metres) is taken apart into lengths. */
+void CutUv(Buffer& b);
 /** Collision box in Unreal's frame: centre and half extent (cm). */
 void EngineBox(const Box& b, double centre[3], double half[3]);
 

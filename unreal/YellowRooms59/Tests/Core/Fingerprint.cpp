@@ -12,6 +12,7 @@
 #include "Core/YRDrift.h"
 #include "Core/YRSea.h"
 #include "Core/YRMetro.h"
+#include "Core/YRMuseum.h"
 #include "Core/YRPort.h"
 #include "Core/YRStairs.h"
 #include "Core/YRSuburb.h"
@@ -113,6 +114,18 @@ int main() {
       for (const auto& g : l.signs) s.Add(g.at.x, g.at.z, g.turn, g.storey, g.tone);
       s.Add(l.walk, yr::port::PrintOf(l));
       Say("level11", seed, ok, s);
+    }
+    {
+      yr::museum::Level l;
+      const bool ok = yr::museum::Build(l, seed);
+      Sum s;
+      Map(s, l.map);
+      for (const auto& o : l.rooms) s.Add(o.at.x, o.at.z, o.turn, o.w, o.d, o.kind, o.tone, o.shape);
+      for (const auto& h : l.hooks) s.Add(h.at.x, h.at.z, h.n.x, h.n.z, h.room, h.mural);
+      for (const auto& p : l.pictures) s.Add(p.view.at.x, p.view.at.z, p.view.yaw, p.view.room, p.home, p.frame, p.mural);
+      for (const auto& w : l.ways) s.Add(w.a.x, w.a.z, w.b.x, w.b.z);
+      s.Add(l.gate.x, l.gate.z, l.end.x, l.end.z, l.walk, yr::museum::PrintOf(l));
+      Say("level12", seed, ok, s);
     }
     {
       yr::court::Level l;

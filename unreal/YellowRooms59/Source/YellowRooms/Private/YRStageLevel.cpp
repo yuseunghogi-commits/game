@@ -280,7 +280,7 @@ FYRPiecePtr UYRStageLevel::Fetch(const FYRPartKey& Key, bool bWait)
 	Asked[Key] = true;
 	Async(EAsyncExecution::ThreadPool, [Laid = Stage, To = Work, Key]()
 	{
-		FYRPiecePtr Made = std::make_shared<yr::mesh::Piece>(Laid->Part(Key.first, Key.second));
+		FYRPiecePtr Made = std::make_shared<yr::mesh::Piece>(Key.first < 0 ? Laid->PieceOf(-1 - Key.first) : Laid->Part(Key.first, Key.second));
 		const std::lock_guard<std::mutex> Guard(To->Lock);
 		To->Done[Key] = Made;
 		--To->Running;
@@ -302,10 +302,13 @@ void UYRStageLevel::Prepare(const FVector& Where, double WithinM)
 	std::vector<FYRPiecePtr> Made(Keys.size());
 	OnWorkers(static_cast<int>(Keys.size()), [&](int K) { Made[static_cast<size_t>(K)] = std::make_shared<yr::mesh::Piece>(Stage->Part(Keys[static_cast<size_t>(K)].first, Keys[static_cast<size_t>(K)].second)); });
 	for (size_t K = 0; K < Keys.size(); ++K) Ready[Keys[K]] = Made[K];
-	// and all that can move, whether it does already or not
-	std::vector<FYRPiecePtr> Moving(static_cast<size_t>(FMath::Max(0, Stage->Pieces())));
-	OnWorkers(static_cast<int>(Moving.size()), [&](int K) { Moving[static_cast<size_t>(K)] = std::make_shared<yr::mesh::Piece>(Stage->PieceOf(K)); });
-	for (size_t K = 0; K < Moving.size(); ++K) Small[static_cast<int>(K)] = Moving[K];
+	// and all that can move, whether it does already or not; where there is too much of it, what may be wanted soon
+	Soon.clear();
+	Stage->Likely(Soon);
+	for (int K = 0; K < Stage->Kept(); ++K) Soon.push_back(K);
+	std::vector<FYRPiecePtr> Moving(Soon.size());
+	OnWorkers(static_cast<int>(Soon.size()), [&](int K) { Moving[static_cast<size_t>(K)] = std::make_shared<yr::mesh::Piece>(Stage->PieceOf(Soon[static_cast<size_t>(K)])); });
+	for (size_t K = 0; K < Soon.size(); ++K) Small[Soon[K]] = Moving[K];
 	Follow(100000, 14.0);
 	ShowMovers();
 }
@@ -316,7 +319,12 @@ void UYRStageLevel::Follow(int32 Budget, double MustM)
 	const double T0 = FPlatformTime::Seconds();
 	{
 		const std::lock_guard<std::mutex> Guard(Work->Lock);
-		for (auto& KV : Work->Done) { Ready[KV.first] = KV.second; Asked.erase(KV.first); }
+		for (auto& KV : Work->Done)
+		{
+			if (KV.first.first < 0) Small[-1 - KV.first.first] = KV.second;
+			else Ready[KV.first] = KV.second;
+			Asked.erase(KV.first);
+		}
 		Work->Done.clear();
 	}
 	Wants.clear();
@@ -347,9 +355,13 @@ void UYRStageLevel::Follow(int32 Budget, double MustM)
 void UYRStageLevel::ShowMovers()
 {
 	if (!Parts) return;
+	Soon.clear();
+	Stage->Likely(Soon);
+	for (int K : Soon) if (!Small.count(K)) Fetch(FYRPartKey(-1 - K, 0), false); // made by a worker, before it is needed
 	for (int32 K = 0; K < Stage->Movers(); ++K)
 	{
 		const yr::stage::Moved M = Stage->MoverAt(K);
+		if (M.piece >= 0) Soon.push_back(M.piece);
 		const yr::mesh::Piece* Piece = nullptr;
 		if (M.piece >= 0 && !Parts->Holds(K, M.piece))
 		{
@@ -361,6 +373,8 @@ void UYRStageLevel::ShowMovers()
 		const FTransform Where(FMatrix(ToUE(M.x, 1.0), ToUE(M.z, 1.0), ToUE(M.y, 1.0), ToUE(M.at)));
 		Parts->Move(K, M.piece, Piece, Where, Colour(M.light));
 	}
+	// what is not likely to be wanted any more
+	for (auto It = Small.begin(); It != Small.end();) { if (It->first < Stage->Kept() || std::find(Soon.begin(), Soon.end(), It->first) != Soon.end()) ++It; else It = Small.erase(It); }
 }
 
 void UYRStageLevel::PosePlayer(APawn* Pawn) const

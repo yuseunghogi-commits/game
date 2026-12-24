@@ -89,6 +89,8 @@ namespace
 		case Surface::Mud: return FLinearColor(0.13f, 0.11f, 0.08f);
 		case Surface::Sea: return FLinearColor(0.05f, 0.06f, 0.055f);
 		case Surface::Slab: return FLinearColor(0.74f, 0.73f, 0.69f);
+		case Surface::Damask: return FLinearColor(0.57f, 0.56f, 0.53f);
+		case Surface::Oil: return FLinearColor(0.75f, 0.735f, 0.70f);
 		default: return FLinearColor::Gray;
 		}
 	}
@@ -206,6 +208,9 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 	if (Layout == yr::Layout::Port)
 		for (const TCHAR* Name : {TEXT("S_YRHumLoop"), TEXT("S_YRAirportLoop"), TEXT("S_YRBeltLoop"), TEXT("S_YRWalkLoop"), TEXT("S_YRBeltStart"), TEXT("S_YRShutterUp"), TEXT("S_YRReaderGood"), TEXT("S_YRReaderBad"),
 			TEXT("S_YRCaseUp"), TEXT("S_YRCaseDown"), TEXT("S_YRFlapBrush"), TEXT("S_YRTagTear"), TEXT("S_YRCarpetStep"), TEXT("S_YRTileStep"), TEXT("S_YRHullStep")}) Named.Add(Name, Sound(Name));
+	if (Layout == yr::Layout::Museum)
+		for (const TCHAR* Name : {TEXT("S_YRHumLoop"), TEXT("S_YRMuseumLoop"), TEXT("S_YRWindLoop"), TEXT("S_YRPaintThrough"), TEXT("S_YRCanvasPaint"), TEXT("S_YRPictureHang"), TEXT("S_YRPictureTake"), TEXT("S_YRFarShift"),
+			TEXT("S_YRBoardCreak"), TEXT("S_YRPlankStep"), TEXT("S_YRTileStep"), TEXT("S_YRCarpetStep"), TEXT("S_YRHullStep")}) Named.Add(Name, Sound(Name));
 	if (bAdrift)
 	{
 		Room = Sound(TEXT("S_YRDriftLoop"));

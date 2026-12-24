@@ -23,6 +23,7 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Audio/S_YRSeaLoop, S_YRTideLoop, S_YRUnderLoop, S_YRHornFar, S_YRHullCreak, S_YRSplash, S_YRMudStep*, S_YRPlankStep, S_YRHullStep   Level 9
     Audio/S_YRTrain*, S_YRStationLoop, S_YRRailBeat, S_YRBrakeHandle, S_YRLightsOut, S_YRTileStep   Level 10
     Audio/S_YRAirportLoop, S_YRBelt*, S_YRWalkLoop, S_YRShutterUp, S_YRReader*, S_YRCase*, S_YRFlapBrush, S_YRTagTear, S_YRCarpetStep   Level 11
+    Audio/S_YRMuseumLoop, S_YRPicture*, S_YRPaintThrough, S_YRCanvasPaint, S_YRFarShift, S_YRBoardCreak   Level 12
     Audio/S_YRDrift*       Level 0.5: its air, a leap, a landing, the pieces of a picture that find their places
     Materials/M_YRSurface  master: BaseTex * Tint * vertex colour * macro variation (UV1)
     Materials/M_YRLens     master: lens texture, emissive scaled by vertex colour red and
@@ -124,6 +125,8 @@ def import_textures():
                        ("T_YRMud", True), ("T_YRMudBump", False), ("T_YRSeaBump", False),
                        # Level 11
                        ("T_YRSlab", True),
+                       # Level 12
+                       ("T_YRDamask", True), ("T_YROil", True),
                        # every later level
                        ("T_YRPapers", True)):
         t = import_file(name + ".png", ROOT + "/Textures")
@@ -147,7 +150,8 @@ def import_sounds():
                  "S_YRStairLoop.wav", "S_YRCanFallLoop.wav", "S_YRWindLoop.wav",
                  "S_YRSeaLoop.wav", "S_YRTideLoop.wav", "S_YRUnderLoop.wav",
                  "S_YRTrainLoop.wav", "S_YRTrainBrake.wav", "S_YRStationLoop.wav",
-                 "S_YRAirportLoop.wav", "S_YRBeltLoop.wav", "S_YRWalkLoop.wav"):
+                 "S_YRAirportLoop.wav", "S_YRBeltLoop.wav", "S_YRWalkLoop.wav",
+                 "S_YRMuseumLoop.wav"):
         loop = import_file(name, ROOT + "/Audio")
         loop.set_editor_property("looping", True)
         EAL.save_loaded_asset(loop)
@@ -163,7 +167,8 @@ def import_sounds():
                  "S_YRStairStep.wav", "S_YRCanTake.wav", "S_YRCanLetGo.wav", "S_YRCanDown.wav", "S_YRCanTing.wav", "S_YRCanLand.wav", "S_YRCanClang.wav", "S_YRRingBreak.wav",
                  "S_YRHornFar.wav", "S_YRHullCreak.wav", "S_YRSplash.wav", "S_YRMudStepA.wav", "S_YRMudStepB.wav", "S_YRPlankStep.wav", "S_YRHullStep.wav",
                  "S_YRRailBeat.wav", "S_YRTrainDoors.wav", "S_YRTrainChime.wav", "S_YRBrakeHandle.wav", "S_YRLightsOut.wav", "S_YRTileStep.wav",
-                 "S_YRBeltStart.wav", "S_YRShutterUp.wav", "S_YRReaderGood.wav", "S_YRReaderBad.wav", "S_YRCaseUp.wav", "S_YRCaseDown.wav", "S_YRFlapBrush.wav", "S_YRTagTear.wav", "S_YRCarpetStep.wav"):
+                 "S_YRBeltStart.wav", "S_YRShutterUp.wav", "S_YRReaderGood.wav", "S_YRReaderBad.wav", "S_YRCaseUp.wav", "S_YRCaseDown.wav", "S_YRFlapBrush.wav", "S_YRTagTear.wav", "S_YRCarpetStep.wav",
+                 "S_YRPictureTake.wav", "S_YRPictureHang.wav", "S_YRPaintThrough.wav", "S_YRCanvasPaint.wav", "S_YRFarShift.wav", "S_YRBoardCreak.wav"):
         import_file(name, ROOT + "/Audio")
 
 
@@ -1023,6 +1028,9 @@ def run():
     instance("MI_YRPileCarpet", surface, {"BaseTex": tex["T_YRPileCarpet"]}, {"Roughness": 0.97, "Specular": 0.2, "MacroAmount": 0.12})
     # Level 11's floor: only ever seen there, unlit; this one stands in for it elsewhere
     instance("MI_YRSlab", surface, {"BaseTex": tex["T_YRSlab"]}, {"Roughness": 0.24, "Specular": 0.5, "MacroAmount": 0.05})
+    # as are the silk on Level 12's walls and the paint of its pictures
+    instance("MI_YRDamask", surface, {"BaseTex": tex["T_YRDamask"]}, {"Roughness": 0.62, "Specular": 0.4, "MacroAmount": 0.06})
+    instance("MI_YROil", surface, {"BaseTex": tex["T_YROil"]}, {"Roughness": 0.42, "Specular": 0.5, "MacroAmount": 0.0})
     drift = build_drift_master(white)
     for name, base in (("Wallpaper", "T_YRWallpaper"), ("Carpet", "T_YRCarpet"), ("CeilingTile", "T_YRCeilingTile"), ("TrofferLens", "T_YRLens"),
                        ("ConcreteWall", "T_YRConcreteWall"), ("Wood", "T_YRWood"), ("Plaster", "T_YRPlaster"), ("PileCarpet", "T_YRPileCarpet")):
@@ -1033,9 +1041,9 @@ def run():
     own = build_own_master(white, tex["T_YRMacro"], tex["T_YRWet"])
     for name in ("Wallpaper", "Carpet", "CeilingTile", "ConcreteFloor", "RoadPaint", "ConcreteWall", "ConcreteCeiling", "Metal", "Timber", "BlockWall", "PeelPaint", "BrickWall",
                  "PipeWrap", "RustMetal", "BellPaper", "WovenCarpet", "Panelling", "Parquet", "Wood", "Plaster", "Tile", "Cloth", "FloorTile", "Louvre", "Books", "Ground",
-                 "Terrazzo", "Panels", "Goods", "Siding", "Shingle", "Lawn", "Hedge", "Asphalt", "Paving", "PoolTile", "Mosaic", "MossBed", "LimeWall", "Drape", "PileCarpet", "Slab"):
+                 "Terrazzo", "Panels", "Goods", "Siding", "Shingle", "Lawn", "Hedge", "Asphalt", "Paving", "PoolTile", "Mosaic", "MossBed", "LimeWall", "Drape", "PileCarpet", "Slab", "Damask", "Oil"):
         rough = name in ("ConcreteFloor", "ConcreteWall", "ConcreteCeiling", "BlockWall", "PeelPaint", "BrickWall")
-        instance("MI_YR%sOwn" % name, own, {"BaseTex": tex["T_YR" + name]}, {"MacroAmount": 0.20 if rough else 0.08, "DampAmount": 1.0 if name in ("ConcreteFloor", "ConcreteCeiling") else 0.0})
+        instance("MI_YR%sOwn" % name, own, {"BaseTex": tex["T_YR" + name]}, {"MacroAmount": 0.20 if rough else 0.0 if name == "Oil" else 0.08, "DampAmount": 1.0 if name in ("ConcreteFloor", "ConcreteCeiling") else 0.0})
     for name, base in (("Picture", "T_YRPictures"), ("Poster", "T_YRPosters"), ("Display", "T_YRDisplays"), ("SignBox", "T_YRSigns"), ("CarPaint", "T_YRCarDust")):
         instance("MI_YR%sOwn" % name, own, {"BaseTex": tex[base]}, {"MacroAmount": 0.0})
     for name, tint in (("Baseboard", (0.50, 0.44, 0.32, 1)), ("CeilingGrid", (0.70, 0.67, 0.58, 1)), ("HoleDark", (0.012, 0.010, 0.008, 1)), ("TrofferHousing", (0.74, 0.72, 0.66, 1)),

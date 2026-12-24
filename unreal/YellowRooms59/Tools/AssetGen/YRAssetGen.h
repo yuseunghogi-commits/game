@@ -265,6 +265,18 @@ Sound FlapBrush();    // one-shot: rubber strips over something that comes throu
 Sound TagTear();      // one-shot: a paper tag torn off
 Sound CarpetStep();   // one-shot: a step on carpet
 
+// Level 12: a museum (YRAssetGenMuseum.cpp)
+constexpr double kDamaskRepeat = 1.2, kOilRepeat = 0.8;
+Image Damask();       // 1024 px per kDamaskRepeat: silk with a pattern in its weave; takes the colour it is given
+Image Oil();          // 1024 px per kOilRepeat: brushed paint, nearly white; what is painted comes with the mesh
+Sound MuseumLoop();   // 16 s seamless loop: warm rooms behind rooms
+Sound PictureTake();  // one-shots: a frame off its hooks, and on to others
+Sound PictureHang();
+Sound PaintThrough(); // one-shot: through a picture
+Sound CanvasPaint();  // one-shot: a brush, when nobody is there
+Sound FarShift();     // one-shot: far off, something heavy moves
+Sound BoardCreak();   // one-shot: a board of the floor
+
 // For all the later levels (original too)
 Image Papers();          // 2048 x 1024 px, with a fourth channel (cover): 8 x 4 things of paper and gaps in walls (yr::mesh::kSheetNotice and the others)
 

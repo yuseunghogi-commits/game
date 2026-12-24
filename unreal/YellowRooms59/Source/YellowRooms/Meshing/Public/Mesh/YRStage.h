@@ -81,6 +81,9 @@ public:
   /** The mesh of what moves, about its own middle; `look` as above. */
   virtual int Pieces() const { return 0; }
   virtual mesh::Piece PieceOf(int) const { return {}; }
+  /** So many of them, the first, are made before one plays; the others when they are likely to be wanted soon. */
+  virtual int Kept() const { return Pieces(); }
+  virtual void Likely(std::vector<int>&) const {}
   virtual Air AirNow() const = 0;
   virtual View ViewNow() const = 0;
 

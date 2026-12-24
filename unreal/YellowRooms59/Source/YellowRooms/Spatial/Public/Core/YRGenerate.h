@@ -87,6 +87,7 @@ enum class Layout : uint8_t {
   Sea,        // Level 9: a sea without its water (YRSea)
   Metro,      // Level 10: a train that does not stop, and a station (YRMetro)
   Port,       // Level 11: an airport (YRPort)
+  Museum,     // Level 12: a museum of its own rooms (YRMuseum)
 };
 
 /**

@@ -39,7 +39,8 @@ static const std::vector<Named>& All() {
                                  {"pooltile", PoolTile(), true}, {"mosaic", Mosaic(), true}, {"waterlight", WaterLight(), true},
                                  {"mossbed", MossBed(), true}, {"limewall", LimeWall(), true}, {"drape", Drape(), true},
                                  {"papers", Papers(), false}, {"pile", PileCarpet(), true},
-                                 {"mud", Mud(), true}, {"mud's slopes", MudBump(), true}, {"waves", SeaBump(), true}, {"slabs", Slab(), true}};
+                                 {"mud", Mud(), true}, {"mud's slopes", MudBump(), true}, {"waves", SeaBump(), true}, {"slabs", Slab(), true},
+                                 {"damask", Damask(), true}, {"oil", Oil(), true}};
   return v;
 }
 
@@ -296,7 +297,8 @@ TEST(sounds_valid_and_seamless) {
       {"stair", StairStep(), .5, 2}, {"can taken", CanTake(), .3, 2}, {"can let go", CanLetGo(), .3, 2}, {"can set down", CanDown(), .3, 2}, {"can in passing", CanTing(), 1, 3}, {"can lands", CanLand(), 2, 5}, {"can caught", CanClang(), 3, 8}, {"the end", RingBreak(), 5, 12},
       {"horn", HornFar(), 5, 12}, {"hull", HullCreak(), 1, 5}, {"splash", Splash(), .3, 2}, {"mud a", MudStepA(), .3, 1.5}, {"mud b", MudStepB(), .3, 1.5}, {"plank", PlankStep(), .3, 1.5}, {"iron deck", HullStep(), .5, 3},
       {"joint", RailBeat(), .3, 1.5}, {"train doors", TrainDoors(), 1, 3}, {"train chime", TrainChime(), 1, 3}, {"brake handle", BrakeHandle(), 1, 4}, {"lights out", LightsOut(), 1, 4}, {"tiles", TileStep(), .3, 1.5},
-      {"belts start", BeltStart(), 1, 8}, {"shutter", ShutterUp(), 1, 8}, {"read", ReaderGood(), .1, 1.5}, {"nothing read", ReaderBad(), .1, 1.5}, {"case up", CaseUp(), .2, 1.5}, {"case down", CaseDown(), .2, 1.5}, {"flaps", FlapBrush(), .3, 2}, {"tag", TagTear(), .2, 1.5}, {"carpet", CarpetStep(), .2, 1.5}};
+      {"belts start", BeltStart(), 1, 8}, {"shutter", ShutterUp(), 1, 8}, {"read", ReaderGood(), .1, 1.5}, {"nothing read", ReaderBad(), .1, 1.5}, {"case up", CaseUp(), .2, 1.5}, {"case down", CaseDown(), .2, 1.5}, {"flaps", FlapBrush(), .3, 2}, {"tag", TagTear(), .2, 1.5}, {"carpet", CarpetStep(), .2, 1.5},
+      {"picture off", PictureTake(), .3, 2}, {"picture up", PictureHang(), .3, 2}, {"through", PaintThrough(), .5, 3}, {"canvas", CanvasPaint(), 2, 8}, {"far off", FarShift(), 2, 8}, {"board", BoardCreak(), .2, 1.5}};
   for (const auto& q : lock) {
     int top = 0;
     double mean = 0, first = 0;
@@ -304,7 +306,7 @@ TEST(sounds_valid_and_seamless) {
     const double len = static_cast<double>(q.s.samples.size()) / q.s.rate;
     std::printf("    %s: %.1f s, peak %d\n", q.name, len, top);
     CHECK(!q.s.loop && q.s.samples.back() == 0 && top > 3000 && top < 32767 && len > q.least && len < q.most, "%s: ends on silence, unclipped (%d), %.2f s", q.name, top, len);
-    const bool swells = !std::strcmp(q.name, "horn") || !std::strcmp(q.name, "hull"); // come by themselves, from afar: nobody waits for them
+    const bool swells = !std::strcmp(q.name, "horn") || !std::strcmp(q.name, "hull") || !std::strcmp(q.name, "canvas") || !std::strcmp(q.name, "far off"); // come by themselves, from afar: nobody waits for them
     CHECK((swells || first > 0.1 * top) && std::abs(mean / static_cast<double>(q.s.samples.size())) < 100, "%s: answers at once, no offset", q.name);
   }
   const struct { const char* name; Sound s; int seconds; double step; } bed[] = {{"pipes", PipeLoop(), 8, 3000}, {"magnet", MagnetLoop(), 4, 6000}, {"inn", InnLoop(), 8, 3000}, {"waltz", InnWaltz(), 0, 9000},
@@ -315,7 +317,7 @@ TEST(sounds_valid_and_seamless) {
       {"stairwell", StairLoop(), 16, 3000}, {"falling", CanFallLoop(), 4, 9000}, {"wind", WindLoop(), 16, 5000},
       {"wide mud", SeaLoop(), 16, 4000}, {"tide", TideLoop(), 8, 7000}, {"below", UnderLoop(), 16, 3000},
       {"train", TrainLoop(), 12, 5000}, {"train brake", TrainBrake(), 6, 7000}, {"station", StationLoop(), 12, 4000},
-      {"airport", AirportLoop(), 14, 4000}, {"belts", BeltLoop(), 6, 6000}, {"moving walk", WalkLoop(), 6, 6000}};
+      {"airport", AirportLoop(), 14, 4000}, {"belts", BeltLoop(), 6, 6000}, {"moving walk", WalkLoop(), 6, 6000}, {"museum", MuseumLoop(), 16, 4000}};
   for (const auto& q : bed) {
     double step = 0, mean = 0, level = 0;
     int top = 0;
@@ -344,6 +346,7 @@ TEST(deterministic) {
   CHECK(Mud().px == Mud().px && MudBump().px == MudBump().px && SeaBump().px == SeaBump().px && SeaLoop().samples == SeaLoop().samples && HullCreak().samples == HullCreak().samples, "Level 9's");
   CHECK(TrainLoop().samples == TrainLoop().samples && LightsOut().samples == LightsOut().samples, "Level 10's");
   CHECK(Slab().px == Slab().px && AirportLoop().samples == AirportLoop().samples && FlapBrush().samples == FlapBrush().samples, "Level 11's");
+  CHECK(Damask().px == Damask().px && Oil().px == Oil().px && MuseumLoop().samples == MuseumLoop().samples && CanvasPaint().samples == CanvasPaint().samples, "Level 12's");
   CHECK(PileCarpet().px == PileCarpet().px && DriftLoop().samples == DriftLoop().samples && DriftWhole().samples == DriftWhole().samples, "and Level 0.5's");
   CHECK(MossBed().px == MossBed().px && LimeWall().px == LimeWall().px && Drape().px == Drape().px && CourtLoop().samples == CourtLoop().samples && CourtClimb().samples == CourtClimb().samples && CourtRail().samples == CourtRail().samples, "and Level 8's");
 }
@@ -502,7 +505,8 @@ TEST(pools_sheets) {
 /** The yards': moss is green and full of small shadows, limewash pale and nearly without colour, linen pale enough to take any. */
 TEST(court_sheets) {
   const struct { const char* name; Image img; double low, high, green, rough; } all[] = {
-      {"moss", MossBed(), 40, 130, 1.04, 14}, {"limewash", LimeWall(), 185, 235, .97, 2}, {"linen", Drape(), 180, 240, .97, 4}, {"pile", PileCarpet(), 90, 190, .97, 12}, {"mud", Mud(), 110, 175, .93, 4}, {"slabs", Slab(), 200, 240, .97, 1}};
+      {"moss", MossBed(), 40, 130, 1.04, 14}, {"limewash", LimeWall(), 185, 235, .97, 2}, {"linen", Drape(), 180, 240, .97, 4}, {"pile", PileCarpet(), 90, 190, .97, 12}, {"mud", Mud(), 110, 175, .93, 4}, {"slabs", Slab(), 200, 240, .97, 1},
+      {"damask", Damask(), 180, 210, .97, 2}, {"oil", Oil(), 210, 235, .97, 1}};
   for (const auto& q : all) {
     double sum[3] = {}, dev = 0;
     const double n = static_cast<double>(q.img.w) * q.img.h;
@@ -552,6 +556,7 @@ TEST(repeats_match_mesher) {
   CHECK(RepeatMetres(Surface::PileCarpet) == kPileRepeat, "Level 0.5's repeat");
   CHECK(RepeatMetres(Surface::Mud) == kMudRepeat && RepeatMetres(Surface::Sea) == kSeaRepeat, "Level 9's repeats");
   CHECK(RepeatMetres(Surface::Slab) == kSlabRepeat, "Level 11's repeat");
+  CHECK(RepeatMetres(Surface::Damask) == kDamaskRepeat && RepeatMetres(Surface::Oil) == kOilRepeat, "Level 12's repeats");
   CHECK(kWetRepeat / 4.0 == 6.25, "the puddle map's tiling in yr_setup.py is 4 / 25");
   CHECK(yr::mesh::kMacroRepeat == kMacroRepeat, "macro repeat");
   // texel density: 0.5 to 1.5 mm per texel on the big surfaces

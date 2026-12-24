@@ -194,7 +194,8 @@ yr::mall::Level  the map of Level 5                               UYRSuburbLevel
 yr::suburb::Level the map of Level 6                             UYRPoolsLevel  Level 7: wading, the lapping of the water
 yr::pools::Level the map of Level 7                               UYRCourtLevel  Level 13: windows that change, climbing in at them
 yr::court::Level the map of Level 13                              UYRStageLevel  Levels 8 to 12: shows and sounds a yr::stage::Stage
-yr::stage::Stage a level that runs by itself: stairs (Level 8), the sea (Level 9), the train and its station (Level 10), the airport (Level 11)
+yr::stage::Stage a level that runs by itself: stairs (Level 8), the sea (Level 9), the train and its station (Level 10), the airport (Level 11),
+                 the museum (Level 12)
 ```
 
 - **The map** (`Plan`) is a list of polygons, each open floor or solid, later ones over earlier ones. `Finish()` works
@@ -248,6 +249,9 @@ yr::stage::Stage a level that runs by itself: stairs (Level 8), the sea (Level 9
   along. The bridges are alike down to their lamps, so nothing seen from inside changes. The light outside is the look (`LookOf`) of every part.
 - **Belts** (Level 11): `port::Sorter` moves everything that lies on them in lengths along `port::Line` and `port::Loop`; the walker's `carry` gives the way of whatever one stands on. What
   changes besides: where the cases are, the shutters, the arm, the light, and whether one has the tag on.
+- **Pictures that are places** (Level 12): `museum::Hung` knows what hangs where and turns a step into a picture into a place in the room it shows. `mesh::Painter` paints that room from the map: a grid of rays
+  against the plan, its things and lamps, then patches of like colour, finer where there is much to see. What a picture shows of other pictures is in its look, so it is only made anew when that changes.
+- **Pieces made ahead** (`Stage::Kept`, `Stage::Likely`, Level 12): a moving piece that is not made at load, such as the picture one is about to take down, is asked for early and made by a worker.
 - **Kept ready** (`Want::asleep`): a part that will soon be needed is made and hidden: the farther pieces of the tunnel, and the station behind the short platform as long as the train is not near it.
 - **Ways along a lattice** (`kit::Net`, `YRNet.cpp`): lays a storey's passages along a turned lattice round what is there already, joins all openings, adds loops, and
   gives the ground beside them to rooms.

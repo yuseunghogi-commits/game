@@ -120,6 +120,7 @@ private:
 	std::map<FYRPartKey, FYRPiecePtr> Ready;
 	std::map<FYRPartKey, bool> Asked;
 	std::map<int, FYRPiecePtr> Small; // what moves
+	std::vector<int> Soon;            // and what of that may be wanted soon
 	std::vector<yr::stage::Want> Wants;
 	std::vector<yr::stage::Loop> Loops;
 	int32 Missing = 0;

@@ -44,6 +44,8 @@
 | Level 10: showing it, straps and door leaves that move, sounds, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 11: airport on two storeys, gates, belts, cases, tag, walking, light, meshes, sounds, way out | **verified here**, played through by the tests (see "Level 11" below); not seen yet |
 | Level 11: showing it, bags on the belts, shutters, sounds, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
+| Level 12: museum, pictures that lead into their rooms, the canvas, walking, light, meshes, painted pictures, sounds, way out | **verified here**, played through by the tests (see "Level 12" below); not seen yet |
+| Level 12: showing it, the picture one carries, pictures that change, sounds, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 13: map, windows, scenes behind them, way out, meshes, collision, textures, sounds | **verified here** (see "Level 13" below); not seen yet |
 | Level 13: streaming, windows that change, climbing in, what is heard at them, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 0.5: map, moving with any face as the floor, door in pieces, light, meshes, collision, textures, sounds | **verified here** (see "Level 0.5" below); not seen yet |
@@ -59,31 +61,32 @@ See `Docs/test-results.log`.
 | Suite | Tests | Checks | Failures |
 |---|---|---|---|
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
-| `yr_mesh_tests` (Level 0) | 15 | 28,585 | 0 |
+| `yr_mesh_tests` (Level 0) | 15 | 29,097 | 0 |
 | `yr_level_tests` (Level 0) | 8 | 455 | 0 |
-| `yr_level05_tests` (Level 0.5 and the corridor to it) | 19 | 6,334,765 | 0 |
-| `yr_level05_mesh_tests` (Level 0.5) | 9 | 28,023 | 0 |
+| `yr_level05_tests` (Level 0.5 and the corridor to it) | 19 | 6,336,914 | 0 |
+| `yr_level05_mesh_tests` (Level 0.5) | 9 | 28,059 | 0 |
 | `yr_level1_tests` (Level 1) | 12 | 80,549 | 0 |
-| `yr_level1_mesh_tests` (Level 1) | 20 | 149,123 | 0 |
+| `yr_level1_mesh_tests` (Level 1) | 20 | 152,579 | 0 |
 | `yr_level2_tests` (Level 2) | 13 | 126,750 | 0 |
-| `yr_level2_mesh_tests` (Level 2) | 9 | 118,694 | 0 |
+| `yr_level2_mesh_tests` (Level 2) | 9 | 121,450 | 0 |
 | `yr_level3_tests` (Level 3) | 17 | 175,257 | 0 |
-| `yr_level3_mesh_tests` (Level 3) | 13 | 12,849 | 0 |
+| `yr_level3_mesh_tests` (Level 3) | 13 | 12,865 | 0 |
 | `yr_level4_tests` (Level 4) | 19 | 486,572 | 0 |
-| `yr_level4_mesh_tests` (Level 4) | 15 | 4,249 | 0 |
+| `yr_level4_mesh_tests` (Level 4) | 15 | 4,261 | 0 |
 | `yr_level5_tests` (Level 5) | 21 | 187,488 | 0 |
-| `yr_level5_mesh_tests` (Level 5) | 13 | 4,872,736 | 0 |
+| `yr_level5_mesh_tests` (Level 5) | 13 | 4,872,802 | 0 |
 | `yr_level6_tests` (Level 6) | 21 | 933,172 | 0 |
-| `yr_level6_mesh_tests` (Level 6) | 17 | 952,371 | 0 |
+| `yr_level6_mesh_tests` (Level 6) | 17 | 952,395 | 0 |
 | `yr_level7_tests` (Level 7) | 19 | 534 | 0 |
 | `yr_level7_mesh_tests` (Level 7) | 15 | 2,337 | 0 |
 | `yr_level8_tests` (Level 8: everything) | 10 | 1,039 | 0 |
 | `yr_level9_tests` (Level 9: everything) | 9 | 1,607 | 0 |
 | `yr_level10_tests` (Level 10: everything) | 10 | 17,361 | 0 |
 | `yr_level11_tests` (Level 11: everything) | 14 | 21,917 | 0 |
+| `yr_level12_tests` (Level 12: everything) | 13 | 8,204 | 0 |
 | `yr_level13_tests` (Level 13) | 18 | 10,842 | 0 |
-| `yr_level13_mesh_tests` (Level 13) | 15 | 10,406 | 0 |
-| `yr_asset_tests` | 19 | 3,020 | 0 |
+| `yr_level13_mesh_tests` (Level 13) | 15 | 10,626 | 0 |
+| `yr_asset_tests` | 19 | 3,048 | 0 |
 
 - One check of Level 13 measures time. It counted the time gone by and failed twice (4.04 ms instead of at most 3) while pictures were being drawn on the
   same machine; it now counts the time the program itself worked (0.02 ms).
@@ -859,6 +862,46 @@ First to look at: whether the middle of a bridge is really without a seam (camer
 their belts and not in them, and whether one is carried smoothly down the chutes at 30 frames. In-engine test: `YellowRooms.Stage`.
 Pictures: `Docs/preview/level11-views.jpg`, `level11-map.jpg` (drawn here, not Unreal).
 
+## Level 12
+
+A museum whose pictures show nothing but its own rooms. Museums that lead one astray are a common idea; this museum's plan, look, pictures, sounds and way out were made for this game.
+It runs as a stage, like Levels 8 to 11.
+
+### The map: tested here
+
+- 350 x 350 m, 370 to 460 rooms (four numbers), 5 to 7 km of passages. Six blocks of galleries that lie at different angles, with doorways between nearly all neighbours; between them passages, stores and staff rooms.
+  At most four rooms have one doorway only.
+- 14 rooms have no door at all. In the middle lies a yard behind glass; no door leads there either.
+- 118 pictures on 380 to 450 hooks, and 23 large ones that are part of their walls.
+
+### The rules
+
+- A picture is the room it shows: whoever walks into it stands there, and looks the way the picture looks. Taken down and hung on another hook it leads there from that place.
+- One carries one picture at a time. On a hook that is taken the two are changed.
+- As soon as anything has been moved, the pictures show each other: what hangs where, one level deep. A picture is only painted anew while nobody looks at it.
+- Every room without a door has a picture that shows it and a large one that leads out, so nobody can shut himself in; a test does 6,000 things at random on each of four maps.
+
+### The way out (this gives the answer away)
+
+- No picture shows the yard. But in a studio without a door, which is reached by a picture in another room without a door, stands an empty canvas.
+- Four seconds after everybody has stopped looking at it, the canvas paints the farthest place it faces. In the long gallery across from the glass that is the yard.
+- One walks into it, and out by the gate on the far side.
+
+### Shapes, light, sounds: tested here
+
+- 324 parts of the building (the largest 85,670 triangles, 5.8 million in all) and one for each hook; at most 42 up at once on the whole way.
+- **The pictures are painted from the map**, not from photographs: rays from the picture's place into the plan, its furniture and lamps, in the colours and light the room has. Near by a picture has up to
+  19,500 triangles, from afar 7,300. A fine one takes some 0.14 s on a worker.
+- Two textures (a damask wall covering and oil paint) and seven sounds: the museum's air, a picture taken down and hung, walking through paint, the canvas painting itself, something shifting far away, a creaking board.
+- The whole way takes some three minutes for somebody who knows it.
+
+### The game layer: not compiled
+
+First to look at: whether the step into a picture is free of a jerk (the room behind is made and hidden before), whether the picture under one's arm keeps out of walls, and whether a picture that has changed
+appears without a gap. In-engine test: `YellowRooms.Stage`. Pictures: `Docs/preview/level12-views.jpg`, `level12-map.jpg` (drawn here, not Unreal).
+
+Nobody has measured what it costs on an integrated GPU.
+
 Nobody has measured what it costs on an integrated GPU.
 
 ## Doorways that were walls (Levels 3 to 6 and 8, repaired with Level 10)
@@ -1049,7 +1092,6 @@ the look.
 
 ## Not in this milestone
 
-- Level 12.
 - Levels 0 and 1 at the size of the later ones (500 x 500 m).
 - Menus.
 - Packaging.

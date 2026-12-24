@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 
 namespace yr {
 namespace mesh {
@@ -321,6 +322,8 @@ const char* SurfaceName(Surface s) {
     case Surface::Paper: return "Paper";
     case Surface::PileCarpet: return "PileCarpet";
     case Surface::Slab: return "Slab";
+    case Surface::Damask: return "Damask";
+    case Surface::Oil: return "Oil";
     case Surface::Mud: return "Mud";
     case Surface::Sea: return "Sea";
     default: return "?";
@@ -363,6 +366,8 @@ double RepeatMetres(Surface s) {
     case Surface::Drape: return 0.6;
     case Surface::PileCarpet: return 0.8;
     case Surface::Slab: return 2.4;
+    case Surface::Damask: return 1.2;
+    case Surface::Oil: return .8;
     case Surface::Mud: return 2.5;
     case Surface::Sea: return 5.0;
     default: return 1.0;
@@ -420,6 +425,14 @@ bool Used(Surface s, Layout layout) {
       case Surface::Stain: case Surface::CarTrim: case Surface::PeelPaint: case Surface::BrickWall: case Surface::RustMetal: case Surface::Wood: case Surface::Plaster: case Surface::Tile:
       case Surface::Cloth: case Surface::Gloss: case Surface::Louvre: case Surface::Ground: case Surface::WindowGlass: case Surface::Panels: case Surface::Display: case Surface::Poster:
       case Surface::Books: case Surface::Goods: case Surface::Foliage: case Surface::Paper: case Surface::PileCarpet: case Surface::Slab: return true;
+      default: return false;
+    }
+  if (layout == Layout::Museum)
+    switch (s) {
+      case Surface::HoleDark: case Surface::RustMetal: case Surface::ConcreteFloor: case Surface::ConcreteWall: case Surface::ConcreteCeiling: case Surface::Metal: case Surface::Timber: case Surface::BlockWall: case Surface::Stain: case Surface::CarTrim:
+      case Surface::BellPaper: case Surface::WovenCarpet: case Surface::Panelling: case Surface::Parquet: case Surface::Wood: case Surface::Plaster: case Surface::Cloth: case Surface::Gloss:
+      case Surface::ShadeGlass: case Surface::Books: case Surface::Ground: case Surface::WindowGlass: case Surface::Terrazzo: case Surface::MossBed: case Surface::LimeWall: case Surface::Paper:
+      case Surface::Slab: case Surface::Damask: case Surface::Oil: return true;
       default: return false;
     }
   if (layout == Layout::Metro)
@@ -672,6 +685,33 @@ void NearUv(Buffer& b) {
     for (size_t c = 0; c < 4; ++c) {
       const double mid = (static_cast<double>(r.lo[c]) + r.hi[c]) / 2, step = c < 2 ? 1 : kMacroSteps;
       At(k, c) = static_cast<float>(At(k, c) - step * (c < 2 ? std::floor(mid) : std::floor(mid / step + .5)));
+    }
+  }
+}
+
+void CutUv(Buffer& b) {
+  constexpr float kLength = 10;
+  float lo[2] = {1e9f, 1e9f}, hi[2] = {-1e9f, -1e9f};
+  for (size_t k = 0; k < b.uv0.size(); ++k) { lo[k & 1] = std::min(lo[k & 1], b.uv0[k]); hi[k & 1] = std::max(hi[k & 1], b.uv0[k]); }
+  if (hi[0] - lo[0] <= kLength && hi[1] - lo[1] <= kLength) return;
+  // each corner once for every length it is used in
+  std::map<std::array<int64_t, 3>, uint32_t> own;
+  std::vector<uint8_t> used(b.Verts(), 0);
+  const bool lit = b.sun.size() == b.Verts() * 4;
+  for (size_t t = 0; t + 2 < b.idx.size(); t += 3) {
+    int64_t in[2];
+    for (size_t c = 0; c < 2; ++c) in[c] = static_cast<int64_t>(std::floor((b.uv0[b.idx[t] * 2 + c] + b.uv0[b.idx[t + 1] * 2 + c] + b.uv0[b.idx[t + 2] * 2 + c]) / 3 / kLength));
+    for (size_t k = 0; k < 3; ++k) {
+      const uint32_t v = b.idx[t + k];
+      const auto made = own.insert({{static_cast<int64_t>(v), in[0], in[1]}, v});
+      if (made.second && used[v]) {
+        made.first->second = static_cast<uint32_t>(b.Verts());
+        for (size_t c = 0; c < 3; ++c) { b.pos.push_back(b.pos[v * 3 + c]); b.nrm.push_back(b.nrm[v * 3 + c]); }
+        for (size_t c = 0; c < 2; ++c) { b.uv0.push_back(b.uv0[v * 2 + c]); b.uv1.push_back(b.uv1[v * 2 + c]); }
+        for (size_t c = 0; c < 4; ++c) { b.col.push_back(b.col[v * 4 + c]); if (lit) b.sun.push_back(b.sun[v * 4 + c]); }
+      }
+      if (made.second && !used[v]) used[v] = 1;
+      b.idx[t + k] = made.first->second;
     }
   }
 }

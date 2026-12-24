@@ -29,6 +29,7 @@
 #include "Core/YRLighting.h"
 #include "Core/YRTube.h"
 #include "Mesh/YRMetroMesh.h"
+#include "Mesh/YRMuseumMesh.h"
 #include "Mesh/YRPortMesh.h"
 #include "Mesh/YRSeaMesh.h"
 #include "Mesh/YRStairsMesh.h"
@@ -60,6 +61,7 @@ const TArray<FYRPlanKind>& YRPlanKinds()
 		{TEXT("level9"), TEXT("Level 9"), yr::Layout::Sea, &UYRStageLevel::StaticClass, &UYRStageLevel::LayOut<&yr::stage::MakeSea>},
 		{TEXT("level10"), TEXT("Level 10"), yr::Layout::Metro, &UYRStageLevel::StaticClass, &UYRStageLevel::LayOut<&yr::stage::MakeMetro>},
 		{TEXT("level11"), TEXT("Level 11"), yr::Layout::Port, &UYRStageLevel::StaticClass, &UYRStageLevel::LayOut<&yr::stage::MakePort>},
+		{TEXT("level12"), TEXT("Level 12"), yr::Layout::Museum, &UYRStageLevel::StaticClass, &UYRStageLevel::LayOut<&yr::stage::MakeMuseum>},
 		{TEXT("level13"), TEXT("Level 13"), yr::Layout::Court, &UYRCourtLevel::StaticClass, &UYRCourtLevel::LayOut},
 		{TEXT("level0.5"), TEXT("Level 0.5"), yr::Layout::Drift, &UYRDriftLevel::StaticClass, &UYRDriftLevel::LayOut},
 	};
