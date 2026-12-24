@@ -134,6 +134,10 @@ public:
 	/** The map to play, before Open. */
 	virtual void Take(const FYRMapPtr& InMap) { Held = InMap; }
 	const FYRMapPtr& GetHeld() const { return Held; }
+	/** In which ways the player left the levels before, by number, -1 for one never left; after Take. */
+	virtual void Remember(const TArray<int32>& Deeds) {}
+	/** In which way the player leaves this one; asked when its way out has been taken. */
+	virtual int32 Deed() const { return 0; }
 	/** Put back what a saved game had changed, after Take; false when it was made on another layout. */
 	virtual bool Restore(const UYRSaveGame& From) { return false; }
 	const FYRPlanLook& GetStyle() const { return Style; }

@@ -225,6 +225,10 @@ TEST(to_the_ship_and_on) {
     CHECK(p.Go(p.l.out.at + e * -1.5, .4, 12), "before it");
     CHECK(p.Go(p.l.out.at + e * (.6 + kDownSteps * kDownRun + 7), .4, 20), "and down");
     CHECK(p.Feet() < p.l.out.y - 2 && p.st->PastWayOut(), "seed %u: out (%.0f s on the way)", seed, p.g.spent);
+    const sea::Ship* by = nullptr;
+    const auto off = [&](const sea::Ship& o) { return Apart(o.at, t.prints[static_cast<size_t>(t.bump)].at); };
+    for (const sea::Ship& o : p.l.ships) if (!by || off(o) < off(*by)) by = &o;
+    LeftAs(*p.st, yr::court::Scene::Sea, static_cast<int>(by->look % mesh::kHulls));
     p.st->Restart();
     CHECK(!p.st->WayOutOpen() && !p.st->PastWayOut(), "begun again it is as it was");
   }

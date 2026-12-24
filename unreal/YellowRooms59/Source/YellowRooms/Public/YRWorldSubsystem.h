@@ -152,6 +152,7 @@ private:
 	/** The level laid out once that is being played; then World is empty and there is no Director. */
 	UPROPERTY() TObjectPtr<UYRPlanLevel> Place;
 	int32 PlaceKind = -1; // which of YRPlanKinds it is
+	TArray<int32> Deeds;  // by level, 0 to 12: in which way it was left, -1 for never; Level 13 shows it
 	TFuture<FYRMapPtr> NextMap;
 	int32 NextMapSeed = 0, NextMapKind = -1;
 	yr::StartInfo Start{};

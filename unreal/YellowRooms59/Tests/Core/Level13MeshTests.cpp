@@ -134,10 +134,10 @@ TEST(scenes_look_as_deep_as_they_are) {
 TEST(scenes_are_sound_and_stay_in_their_niche) {
   const Sample& s = The();
   size_t most = 0, least = 1u << 30;
-  for (int k = 0; k < 40; ++k) {
+  for (int k = 0; k < 6 * court::kScenes; ++k) {
     const int stage = k * 3 % static_cast<int>(s.level.stages.size());
     const Place w = At(stage);
-    const court::Show show{k % court::kScenes, (k / court::kScenes) % 8};
+    const court::Show show{k % court::kScenes, k / court::kScenes % 2 ? court::kAll : k % 8, k / 3 % court::kHows[k % court::kScenes]};
     const Piece p = BuildCourtScene(s.level, stage, show);
     PieceIsSound(p, "a scene");
     size_t tris = 0;
@@ -166,32 +166,33 @@ TEST(scenes_have_no_gaps) {
   const Sample& s = The();
   for (int scene = 0; scene < court::kScenes; ++scene) for (int marks : {0, court::kAll}) {
     const int stage = scene * 7 + marks;
-    const Piece p = BuildCourtScene(s.level, stage, {scene, marks});
+    const Piece p = BuildCourtScene(s.level, stage, {scene, marks, marks % court::kHows[scene]});
     int gaps = 0, looks = 0;
     std::map<int, int> backs;
     for (double z : {.35, 1.0, 3.0, 7.0}) for (double a : {-1.1, -.6, -.2, 0.0, .2, .6, 1.1}) for (double y : {.95, 1.45}) for (const Seen& q : Through(p, At(stage), z * std::tan(a), y, z, 16, 18)) {
       if (q.side) continue;
       ++looks;
       gaps += q.surface < 0;
-      if (q.surface >= 0 && !q.front) backs[q.surface]++;
+      if (q.surface >= 0 && !q.front) { backs[q.surface]++; if (backs[q.surface] < 4) std::printf("      from %.2f %.2f %.2f, %.3f there, %.2f %.2f %.2f\n", z * std::tan(a), y, z, q.far, q.r, q.g, q.b); }
     }
     for (const auto& q : backs) std::printf("      scene %d (%d): %d looks at the back of %s\n", scene, marks, q.second, SurfaceName(static_cast<Surface>(q.first)));
     CHECK(gaps == 0 && backs.empty() && looks > 6000, "scene %d (%d): %d of %d looks into nothing", scene, marks, gaps, looks);
   }
 }
 
+static const char* const names[] = {"yellow", "garage", "tunnel", "inn", "school", "mall", "street", "pools", "stairs", "sea", "train", "airport", "museum"};
+
 /** Each of the three things that were done, or not, in each place changes what one sees from in front of the window, near and across the path (and, for the record, from aside). */
 TEST(what_was_done_can_be_seen) {
   const Sample& s = The();
-  static const char* names[] = {"tunnel", "inn", "school", "mall", "street"};
   for (int scene = 0; scene < court::kScenes; ++scene) {
     const int stage = 11 + scene * 5;
     constexpr int cols = 100, rows = 126;
     std::printf("    %-7s", names[scene]);
     for (double z : {2.0, 5.0}) for (double x : {0.0, .8}) {
-      const std::vector<Seen> none = Through(BuildCourtScene(s.level, stage, {scene, 0}), At(stage), x * z / 2, 1.45, z, cols, rows);
+      const std::vector<Seen> none = Through(BuildCourtScene(s.level, stage, {scene, 0, 0}), At(stage), x * z / 2, 1.45, z, cols, rows);
       for (int bit = 0; bit < 3; ++bit) {
-        const std::vector<Seen> one = Through(BuildCourtScene(s.level, stage, {scene, 1 << bit}), At(stage), x * z / 2, 1.45, z, cols, rows);
+        const std::vector<Seen> one = Through(BuildCourtScene(s.level, stage, {scene, 1 << bit, 0}), At(stage), x * z / 2, 1.45, z, cols, rows);
         double other = 0;
         const auto Glows = [](const Seen& q) { switch (static_cast<Surface>(q.surface)) { case Surface::WarmTube: case Surface::WindowGlass: return true; case Surface::KeyGlow: return q.r + q.g + q.b > .5f; case Surface::Panes: return q.a > .3f; default: return false; } };
         for (size_t k = 0; k < one.size(); ++k) other += (Glows(one[k]) != Glows(none[k]) ? 4 : 1) * (one[k].surface != none[k].surface || std::abs(one[k].far - none[k].far) * z > .01 || std::abs(one[k].r - none[k].r) + std::abs(one[k].g - none[k].g) + std::abs(one[k].b - none[k].b) > .15f); // what glows or no longer does catches the eye
@@ -206,12 +207,44 @@ TEST(what_was_done_can_be_seen) {
   }
 }
 
+/** Two windows that show the same place done in two ways can be told apart, wherever the level hangs them side by side. */
+TEST(in_which_way_can_be_seen) {
+  const Sample& s = The();
+  for (int scene = 0; scene < court::kScenes; ++scene) {
+    const int ways = court::kHows[scene], stage = 9 + scene * 4;
+    if (ways < 2) continue;
+    std::vector<std::vector<Seen>> all;
+    for (int how = 0; how < ways; ++how) all.push_back(Through(BuildCourtScene(s.level, stage, {scene, court::kAll, how}), At(stage), 0, 1.45, 2, 100, 126));
+    double least = 100;
+    int alike = 0;
+    for (int a = 0; a < ways; ++a) {
+      int others = 0;
+      for (int b = 0; b < ways; ++b) {
+        if (a == b) continue;
+        double off = 0;
+        for (size_t k = 0; k < all[0].size(); ++k) {
+          const Seen &p = all[static_cast<size_t>(a)][k], &q = all[static_cast<size_t>(b)][k];
+          const auto D = [](float u, float v) { return std::abs(std::sqrt(u) - std::sqrt(v)); };
+          off += p.surface != q.surface || D(p.r, q.r) + D(p.g, q.g) + D(p.b, q.b) > .22f;
+        }
+        const double share = 100 * off / static_cast<double>(all[0].size());
+        if (!court::Unlike(scene, a, b)) { alike += a < b; if (a < b) std::printf("      %s %d and %d: %.2f %%, never side by side\n", names[scene], a, b, share); continue; }
+        ++others;
+        least = std::min(least, share);
+        CHECK(share > .30, "%s: %d and %d differ in %.3f %% of the view", names[scene], a, b, share);
+      }
+      CHECK(others >= 2, "%s: %d has %d to be mixed up with", names[scene], a, others);
+    }
+    std::printf("    %-7s %d ways, %d pairs too much alike; the others differ in %.2f %% of the view at least\n", names[scene], ways, alike, least);
+  }
+}
+
 /** With its curtains drawn a window shows nothing but them, and the next time they hang another way. */
 TEST(drawn_curtains_hide_it) {
   const Sample& s = The();
   int past = 0;
   for (int stage = 0; stage < 30; ++stage) {
-    const Piece p = BuildCourtScene(s.level, stage, {-1, 0});
+    const Piece p = BuildCourtScene(s.level, stage, court::Show{});
     PieceIsSound(p, "a drawn window");
     for (const Seen& q : Through(p, At(stage), .3, 1.45, 3, 20, 24)) { const bool fine = q.surface == static_cast<int>(Surface::Drape) || q.surface == static_cast<int>(Surface::Wood) || q.surface == static_cast<int>(Surface::HoleDark); past += !fine; }
     for (int k = 0; k < kSurfaces; ++k) for (size_t v = 0; v < p.surf[k].Verts(); ++v) { const P2 q{p.surf[k].pos[v * 3], p.surf[k].pos[v * 3 + 2]}; const double z = plan::Dot(q - At(stage).at, At(stage).n); past += z < -.17 || z > .001; }
@@ -240,4 +273,4 @@ TEST(a_yard_changes_quickly) {
   CHECK(pieces > 15 && most < 80000 && slowest < 60, "%zu triangles, %.1f ms", most, slowest);
 }
 
-int main(int argc, char** argv) { return RunTests(argc, argv, "yr_level8_mesh_tests"); }
+int main(int argc, char** argv) { return RunTests(argc, argv, "yr_level13_mesh_tests"); }

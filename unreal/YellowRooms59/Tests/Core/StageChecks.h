@@ -5,6 +5,7 @@
 #include "UvChecks.h"
 
 #include "Core/YRTypes.h"
+#include "Core/YRCourt.h"
 #include "Mesh/YRStage.h"
 
 #include <algorithm>
@@ -110,7 +111,7 @@ inline void Kept(Stage& st, Stage& other, const char* where) {
   CHECK(a == b, "%s: and says the same afterwards", where);
   const yr::stage::View v = st.ViewNow(), w = other.ViewNow();
   CHECK(Length(v.eye - w.eye) < .25 && Dot(v.fore, w.fore) > .999, "%s: one stands where one stood (%.2f m)", where, Length(v.eye - w.eye));
-  CHECK(st.WayOutOpen() == other.WayOutOpen(), "%s: and the way out is as it was", where);
+  CHECK(st.WayOutOpen() == other.WayOutOpen() && st.Deed() == other.Deed(), "%s: and the way out is as it was, and what was done (%d, %d)", where, st.Deed(), other.Deed());
   std::vector<double> bad = a;
   bad.pop_back();
   CHECK(!other.Load(bad) && !other.Load({}), "%s: one that is too short is not", where);
@@ -118,6 +119,12 @@ inline void Kept(Stage& st, Stage& other, const char* where) {
   bad[bad.size() / 2] = std::nan("");
   CHECK(!other.Load(bad), "%s: nor one with a number that is none", where);
   CHECK(other.Load(a), "%s: a good one still is", where);
+}
+
+/** In which way a level was left, for Level 13 to show: one of those there are, and the one meant. */
+inline void LeftAs(const Stage& st, yr::court::Scene level, int want) {
+  const int how = st.Deed(), k = static_cast<int>(level);
+  CHECK(how >= 0 && how < yr::court::kHows[k] && how == want, "level %d: left in way %d of %d, and that is %d", k, how, yr::court::kHows[k], want);
 }
 
 /** Walks by itself: turns towards a point and goes there. True once within `near` of it. */

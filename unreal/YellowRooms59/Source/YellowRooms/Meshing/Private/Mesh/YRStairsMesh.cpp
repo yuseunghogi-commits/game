@@ -611,10 +611,11 @@ void StairsOutLight(const Level& L, int storey, glow::Field& out) {
   out.Finish();
 }
 
+namespace { const Tint kCans[kCanLooks] = {{.30f, .36f, .30f}, {.46f, .20f, .12f}, {.52f, .44f, .22f}, {.22f, .30f, .40f}, {.60f, .58f, .52f}}; }
+glow::V3 CanColour(uint32_t look) { const Tint t = kCans[look % kCanLooks]; return {t.r, t.g, t.b}; }
 Piece BuildCan(uint32_t look) {
   Piece p;
-  static const Tint all[] = {{.30f, .36f, .30f}, {.46f, .20f, .12f}, {.52f, .44f, .22f}, {.22f, .30f, .40f}, {.60f, .58f, .52f}};
-  const Tint t = all[look % 5];
+  const Tint t = kCans[look % kCanLooks];
   Base b;
   b.o = {0, -.095, 0}; // about its middle
   Writer m = W(p, Surface::Metal), g = W(p, Surface::Gloss);

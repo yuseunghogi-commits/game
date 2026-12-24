@@ -41,6 +41,9 @@ Piece BuildSeaSky();
 Piece BuildSeaBarge(const sea::Crossing& c, const Daylight& day);
 /** A ship about the foot of its keel, its bow along x. `backed`: somebody has walked into its side. */
 Piece BuildSeaShip(const sea::Ship& s, const Daylight& day);
+constexpr uint32_t kHulls = 6;
+/** The same without its light, on an even keel: its bow along +x. */
+Piece BuildHull(uint32_t look, double size);
 constexpr double kSeaEye = 200;           // m: nothing further off is seen
 
 } // namespace mesh

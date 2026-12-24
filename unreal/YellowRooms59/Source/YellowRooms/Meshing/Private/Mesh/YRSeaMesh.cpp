@@ -182,7 +182,7 @@ struct ShipLook { Tint hull, belly, house, trim; };
 ShipLook LookOf(uint32_t look) {
   static const Tint hulls[] = {{.10f, .17f, .27f}, {.34f, .09f, .07f}, {.12f, .24f, .19f}, {.55f, .55f, .50f}, {.09f, .10f, .11f}, {.20f, .33f, .38f}};
   static const Tint houses[] = {{.66f, .65f, .58f}, {.58f, .52f, .38f}, {.60f, .63f, .62f}};
-  return {hulls[look % 6], {.27f, .11f, .08f}, houses[look / 7 % 3], look / 31 % 2 ? Tint{.45f, .24f, .08f} : Tint{.60f, .60f, .55f}};
+  return {hulls[look % kHulls], {.27f, .11f, .08f}, houses[look / 7 % 3], look / 31 % 2 ? Tint{.45f, .24f, .08f} : Tint{.60f, .60f, .55f}};
 }
 
 void Ship_(Piece& p, const Ship& s) {
@@ -236,9 +236,9 @@ void Ship_(Piece& p, const Ship& s) {
       double h0, d0, l0, h1, d1, l1;
       Lines(t0, k, h0, d0, l0);
       Lines(t1, k, h1, d1, l1);
-      V3 a = HullAt(t0, 1, k), b = HullAt(t1, 1, k);
-      a.z = (a.z - .05) * side; b.z = (b.z - .05) * side;
-      in.Quad({a.x, d0, a.z}, {b.x, d1, b.z}, b, a, {0, 0, -static_cast<double>(side)});
+      V3 a = HullAt(t0, 1, k), b = HullAt(t1, 1, k), c0 = HullAt(t0, (d0 - l0) / (d0 + .55 * k - l0), k), c1 = HullAt(t1, (d1 - l1) / (d1 + .55 * k - l1), k); // at the deck the hull is narrower than at the rail
+      for (V3* q : {&a, &b, &c0, &c1}) q->z = std::max(0.0, q->z - .05) * side;
+      in.Quad({a.x, d0, c0.z}, {b.x, d1, c1.z}, b, a, {0, 0, -static_cast<double>(side)});
     }
   }
   { // the stern
@@ -1213,6 +1213,7 @@ void Afloat(Piece& p, const Daylight& day) {
 } // namespace
 Piece BuildSeaBarge(const Crossing& c, const Daylight& day) { Piece p; Barge_(p, c); Afloat(p, day); return p; }
 Piece BuildSeaShip(const Ship& s, const Daylight& day) { Piece p; Ship_(p, s); Afloat(p, day); return p; }
+Piece BuildHull(uint32_t look, double size) { Piece p; Ship s; s.size = size; s.look = look; Ship_(p, s); return p; }
 
 } // namespace mesh
 } // namespace yr

@@ -28,11 +28,11 @@ struct Finish {
   Coat floor, over;
   Tint mean;      // of the walls, for the light
 };
+const Tint kDamasks[kTones] = {{.50f, .13f, .11f}, {.15f, .32f, .23f}, {.15f, .22f, .38f}, {.66f, .46f, .19f}, {.52f, .51f, .47f}, {.31f, .20f, .27f}};
 /** The first wing's part a way lies in counts for its walls, so that no way is the same all along. */
 Finish FinishOf(const Level& L, int shape) {
   const plan::Shape& s = L.map.shapes[static_cast<size_t>(shape)];
   const int number = L.roomOf[static_cast<size_t>(shape)];
-  static const Tint cloth[kTones] = {{.50f, .13f, .11f}, {.15f, .32f, .23f}, {.15f, .22f, .38f}, {.66f, .46f, .19f}, {.52f, .51f, .47f}, {.31f, .20f, .27f}};
   static const Tint plank[] = {{1.f, .93f, .84f}, {.74f, .62f, .52f}, {1.f, 1.f, .96f}, {.86f, .70f, .58f}};
   Finish f;
   WallLook& w = f.wall;
@@ -49,7 +49,7 @@ Finish FinishOf(const Level& L, int shape) {
   const double own = Hash01(std::floor(at.x / 46), std::floor(at.z / 46), 1201);
   if (number >= 0) {
     const Room& o = L.rooms[static_cast<size_t>(number)];
-    const Tint t = cloth[o.tone % kTones];
+    const Tint t = kDamasks[o.tone % kTones];
     const double high = s.height;
     f.floor = {Surface::Parquet, plank[(o.wing + 8 + o.tone) % 4], .4f};
     switch (o.kind) {
@@ -750,6 +750,15 @@ std::vector<int> Outlook::From(P2 q, double near, double far, bool* yard) const 
   return a;
 }
 
+int WallsSeen(const Level& L, int room) {
+  if (room < 0 || room >= static_cast<int>(L.rooms.size())) return kWallsSeen - 1;
+  const Room& o = L.rooms[static_cast<size_t>(room)];
+  return o.kind == Store || o.kind == Staff || o.kind == Start || o.kind == Glass ? kWallsSeen - 1 : o.tone % kTones;
+}
+glow::V3 WallColour(int which) {
+  const Tint t = which >= 0 && which < kTones ? kDamasks[which] : Tint{.72f, .69f, .59f};
+  return {t.r, t.g, t.b};
+}
 bool MuseumWood(const Level& L, int shape) {
   if (shape < 0) return false;
   const Surface s = FinishOf(L, shape).floor.s;

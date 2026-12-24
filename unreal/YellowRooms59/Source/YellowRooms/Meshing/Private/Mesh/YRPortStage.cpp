@@ -82,6 +82,7 @@ public:
     for (size_t k = 0; k < L.cases.size(); ++k) Home(k);
     carried_ = -1;
     tag_ = false;
+    torn_ = -1;
     tone_ = 0;
     up_ = clock_ = 0;
     crossed_ = 0;
@@ -408,6 +409,7 @@ public:
       const int k = TagAt();
       if (k != -1) {
         if (k >= 0) state_[static_cast<size_t>(k)].tag = false; else { Bag& b = sorter_.bags[static_cast<size_t>(-2 - k)]; b.tag = false; if (b.own >= 0) state_[static_cast<size_t>(b.own)].tag = false; }
+        torn_ = (k >= 0 ? L.cases[static_cast<size_t>(k)].look : sorter_.bags[static_cast<size_t>(-2 - k)].look) % mesh::kBagLooks;
         tag_ = true;
         Sound("TagTear", walker_.Eye(), true, .7f, 1);
         say = "There is nothing on it. It sticks to your sleeve.";
@@ -423,6 +425,7 @@ public:
   }
   bool WayOutOpen() const override { return tag_ && sorter_.on; }
   bool PastWayOut() const override { return out_; }
+  int Deed() const override { return std::max(0, torn_); }
   void Hear(std::vector<Loop>& out) const override {
     out.clear();
     const bool above = walker_.at.y > 3;
@@ -449,7 +452,7 @@ public:
   }
 
   void Save(std::vector<double>& to) const override {
-    to = {1, walker_.at.x, walker_.at.y, walker_.at.z, walker_.yaw, walker_.lift, static_cast<double>(tone_), static_cast<double>(tag_), static_cast<double>(carried_), static_cast<double>(sorter_.on), up_, sorter_.arm, sorter_.wait, static_cast<double>(sorter_.come), static_cast<double>(crossed_), static_cast<double>(state_.size()), static_cast<double>(sorter_.bags.size())};
+    to = {1, walker_.at.x, walker_.at.y, walker_.at.z, walker_.yaw, walker_.lift, static_cast<double>(tone_), static_cast<double>(torn_ + 1), static_cast<double>(carried_), static_cast<double>(sorter_.on), up_, sorter_.arm, sorter_.wait, static_cast<double>(sorter_.come), static_cast<double>(crossed_), static_cast<double>(state_.size()), static_cast<double>(sorter_.bags.size())};
     for (const Own& c : state_) { to.push_back(static_cast<double>(static_cast<int>(c.where))); to.push_back(static_cast<double>(c.tag)); for (double x : {c.at.x, c.at.y, c.at.z, c.turn}) to.push_back(x); }
     for (const Bag& b : sorter_.bags) for (double x : {static_cast<double>(b.line), b.s, static_cast<double>(b.tag), static_cast<double>(b.look), static_cast<double>(b.own), b.aside}) to.push_back(x);
   }
@@ -490,6 +493,7 @@ public:
     carried_ = carried;
     tone_ = static_cast<int>(v[6]);
     tag_ = v[7] > .5;
+    torn_ = std::max(-1, std::min(mesh::kBagLooks, static_cast<int>(v[7])) - 1);
     sorter_.on = v[9] > .5;
     sorter_.bags = on;
     sorter_.arm = std::max(0.0, std::min(1.0, v[11]));
@@ -520,6 +524,7 @@ private:
   Sorter sorter_;
   std::vector<Own> state_;
   int carried_ = -1, tone_ = 0, crossed_ = 0;
+  int torn_ = -1; // the look of the case it was on
   bool tag_ = false, out_ = false;
   double up_ = 0, clock_ = 0;
   V3 here_{20, 20, 19};

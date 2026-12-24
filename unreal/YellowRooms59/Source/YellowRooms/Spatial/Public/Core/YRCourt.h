@@ -6,14 +6,19 @@
 // go into, and behind those rooms others, in layers. The windows further up are only looked at.
 //
 // The way out: in every yard a few windows have their curtains open, and behind them lies a piece of a level the
-// player has come through. Most show it as it was before the player came. The nearer the yard is to the right one, the
-// more of what the player did there can be seen; one window of one yard shows all of it, and leads out. Any other
-// leads out at the window across the same yard. When nobody looks, other windows are open. The pale path of each yard
-// leads to the gate that is on the way to the right one.
+// player has come through. At first all of them show it as it was before the player came. Any of them can be climbed
+// through, and leads out at the window across the same yard; once that has been done, they are not all as before any
+// more. The nearer the yard is to the right one, the more of what was done can be seen; one window of one yard shows
+// all of it, the way this player did it, and leads out. Beside it another shows all of it as somebody else would have
+// done it. When nobody looks, other windows are open. The pale path of each yard leads to the gate that is on the way
+// to the right one.
 #pragma once
 
 #include "YRPlan.h"
 #include "YRSense.h"
+
+#include <algorithm>
+#include <array>
 
 namespace yr {
 namespace court {
@@ -32,11 +37,27 @@ constexpr double kWall = 0.36, kReveal = 0.16, kRoomDeep = 3.3, kParting = 0.30,
 /** What lies behind the window of a scene. */
 constexpr double kNicheW = 2.9, kNicheDeep = 2.4, kNicheFloor = 0.45, kNicheHigh = 2.75, kStageLamp = 1.93;
 
-/** What a scene shows; and three things of each that the player did there. */
-enum class Scene : int { Tunnel, Inn, School, Mall, Street };
-constexpr int kScenes = 5, kAll = 7;
+/** What a scene shows: a piece of the level of that number; and three things of each that the player did there. */
+enum class Scene : int { Yellow, Garage, Tunnel, Inn, School, Mall, Street, Pools, Stairs, Sea, Train, Airport, Museum };
+constexpr int kScenes = 13, kAll = 7, kHowMost = 16;
+/** In so many ways it can have been done, as far as it shows: the colour of the can that was caught (5), the hull of the ship
+    at which the water turned (6), the seats of the car whose brake was pulled and which of its two handles (4 x 2), the case
+    whose tag was torn off (12), the walls of the room in the picture that made place for the canvas (6, or neither of those). */
+constexpr int kHows[kScenes] = {1, 1, 1, 1, 1, 1, 1, 1, 5, 6, 8, 12, 7};
+/** Can two ways of one scene be told apart at a glance? Only such ones are shown side by side. */
+bool Unlike(int scene, int a, int b);
+/** By level: how this player did it; below 0 when that is not known. */
+struct Deeds {
+  std::array<int, kScenes> how;
+  Deeds() { how.fill(-1); }
+};
 /** A window of the ground floor: its curtains open on a scene or, below 0, drawn. */
-struct Show { int scene = -1; int marks = 0; /* of what was done, by bits */ };
+struct Show {
+  int scene = -1;
+  int marks = 0; // of what was done, by bits
+  int how = 0;   // and in which way, below kHows
+  bool operator==(const Show& o) const { return scene == o.scene && marks == o.marks && how == o.how; }
+};
 
 struct Zone { double turn = 0; int look = 0; };
 
@@ -78,7 +99,7 @@ struct Level {
   std::vector<Opening> openings;
   std::vector<Dressing> dressing;
   int right = -1;            // the yard with the way out
-  Scene scene = Scene::Tunnel; // behind the window that is
+  Scene scene = Scene::Tunnel; // behind the window that is, for whoever did none of the later levels
   plan::Pose start;
   double walk = 0;           // m from the start to the right yard
   int rooms = 0;
@@ -93,7 +114,11 @@ struct State {
   std::vector<uint32_t> draws;   // by yard: how often its windows have changed
   std::vector<uint8_t> seen;     // by yard: a scene of it was in view since then
   std::vector<double> away;      // and for how long (s) none has been
-  /** The stage that leads out; -1 only before Begin. */
+  bool stirred = false;          // somebody has climbed through one
+  int lead = -1;                 // the scene behind the one that leads out
+  Deeds deeds;
+  int HowOf(int scene) const { return std::max(0, deeds.how[static_cast<size_t>(scene)]); }
+  /** The stage that leads out; -1 until somebody has climbed through another. */
   int Right(const Level& level) const;
 };
 
@@ -102,7 +127,9 @@ bool Build(Level& level, uint32_t seed);
 /** Stands for the finished map (as pipes::Print). */
 uint32_t Print(const Level& level);
 
-State Begin(const Level& level);
+State Begin(const Level& level, const Deeds& deeds = Deeds());
+/** Somebody climbs through a window. The first time every window of every yard changes, wherever one looks (it is dark then): true. */
+bool Stir(const Level& level, State& state);
 /** Other windows of this yard are open from now on. The one that leads out is never the same twice running. */
 void Draw(const Level& level, State& state, int yard);
 /** Is the window of this stage in view, near enough to make out what is behind it? */

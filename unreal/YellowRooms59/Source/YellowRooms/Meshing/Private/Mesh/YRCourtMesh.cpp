@@ -1,11 +1,12 @@
 #include "Mesh/YRCourtMesh.h"
 
-#include "YRFurniture.h"
+#include "YRCourtSet.h"
 
 namespace yr {
 namespace mesh {
 
 using namespace parts;
+using namespace scenes;
 using court::Bay;
 using court::Level;
 using court::Pane;
@@ -575,110 +576,6 @@ void Furnish(ChunkBuild& out, const Level& L, const plan::Prop& o) {
 
 
 // ------------------------------------------------------------------ what the windows show
-constexpr double kPull = (kSceneDeep - court::kNicheDeep + .2) / (kSceneEye * kSceneDeep + (court::kNicheDeep - .2) * kSceneDeep); // see PressScene
-constexpr double kNear = 1.42; // half as wide as a scene may be right at the window
-constexpr float kOne[4] = {1, 1, 1, 1};
-
-/** A room built at its true size in a frame of its own: x to the right, y up, z towards the window, which is at z = 0. */
-struct Set {
-  Piece t;
-  Base b;
-  Rng r;
-  Set(P2 at, P2 n, uint32_t look) : b(Hanging(at, 0, n, Hash01(look, 1, 101) * 3)), r(look) {}
-  Writer Of(Surface s, Tint c, double k = 1) { Writer w = W(t, s); Paint(w, c, k); return w; }
-  Base Left(double half, double y, double deep) const { Base q = b.On(-half, y, -deep); q.x = b.Dir(0, 0, -1); q.z = b.Dir(1, 0, 0); return q; }
-  Base Right(double half, double y, double deep) const { Base q = b.On(half, y, -deep); q.x = b.Dir(0, 0, 1); q.z = b.Dir(-1, 0, 0); return q; }
-  Base Back(double x, double y, double deep) const { return b.On(x, y, -deep); }
-  /** A flat face in pieces short enough to be pressed: `u` across from `o`, `v` away from there. */
-  void Lay(Writer w, V3 o, V3 u, V3 v, V3 n, double u0, double v0, int cols, int rows, float dark0 = 1, float dark1 = 1) {
-    const double lu = std::sqrt(Dot(u, u)), lv = std::sqrt(Dot(v, v));
-    for (int i = 0; i < cols; ++i) for (int j = 0; j < rows; ++j) {
-      const double a = static_cast<double>(i) / cols, c = static_cast<double>(i + 1) / cols, e = static_cast<double>(j) / rows, f = static_cast<double>(j + 1) / rows;
-      const float k0 = dark0 + (dark1 - dark0) * static_cast<float>(e), k1 = dark0 + (dark1 - dark0) * static_cast<float>(f);
-      Face(w, {Add(Add(o, u, a), v, e), Add(Add(o, u, c), v, e), Add(Add(o, u, c), v, f), Add(Add(o, u, a), v, f)}, n, {u0 + lu * a, v0 + lv * e, u0 + lu * c, v0 + lv * e, u0 + lu * c, v0 + lv * f, u0 + lu * a, v0 + lv * f}, {k0, k0, k1, k1});
-    }
-  }
-  /** A stretch of all three walls from y0 to y1. */
-  void Walls(Surface s, Tint c, double half, double deep, double y0, double y1, float alpha = 1) {
-    Writer w = Of(s, c);
-    w.a = alpha;
-    const V3 up = b.Dir(0, y1 - y0, 0), along = b.Dir(0, 0, -deep);
-    const int n = static_cast<int>(std::ceil(deep / .8));
-    const float k0 = y0 < .01 ? .72f : 1;
-    // v = -height, as everywhere
-    const auto One = [&](V3 o, V3 u, V3 nn, double u0, int cols) {
-      const double lu = std::sqrt(Dot(u, u));
-      for (int i = 0; i < cols; ++i) {
-        const double a = static_cast<double>(i) / cols, e = static_cast<double>(i + 1) / cols;
-        Face(w, {Add(o, u, a), Add(o, u, e), Add(Add(o, u, e), up), Add(Add(o, u, a), up)}, nn, {u0 + lu * a, -y0, u0 + lu * e, -y0, u0 + lu * e, -y1, u0 + lu * a, -y1}, {k0, k0, 1, 1});
-      }
-    };
-    One(b.At(-half, y0, 0), along, b.x, b.off, n);
-    One(b.At(half, y0, 0), along, b.Dir(-1, 0, 0), b.off + 1.3, n);
-    One(b.At(-half, y0, -deep), b.Dir(2 * half, 0, 0), b.z, b.off + deep, 3);
-  }
-  void Flats(const Coat& under, const Coat& over, double half, double deep, double high) {
-    Writer f = Of(under.s, under.t), c = Of(over.s, over.t);
-    f.a = under.a;
-    c.a = over.a;
-    const int n = static_cast<int>(std::ceil(deep / .8));
-    Lay(f, b.At(-half, 0, 0), b.Dir(2 * half, 0, 0), b.Dir(0, 0, -deep), {0, 1, 0}, b.off, b.off, 3, n, 1, .8f);
-    Lay(c, b.At(-half, high, 0), b.Dir(2 * half, 0, 0), b.Dir(0, 0, -deep), {0, -1, 0}, b.off, b.off, 3, n, 1, .85f);
-  }
-  /** A board along the foot of all three walls, or higher up. */
-  void Run(Surface s, Tint c, double half, double deep, double y0, double y1, double out) {
-    Writer w = Of(s, c);
-    const int n = static_cast<int>(std::ceil(deep));
-    for (int k = 0; k < n; ++k) {
-      const double a = -deep * k / n, e = -deep * (k + 1) / n;
-      Bar(w, Left(half, 0, 0), -a, y0, -.002, -e, y1, out, false, 1 | 2 | 16);
-      Bar(w, Right(half, 0, 0), e, y0, -.002, a, y1, out, false, 1 | 2 | 16);
-    }
-    Bar(w, Back(0, 0, deep), -half + out, y0, -.002, half - out, y1, out, false, 1 | 2 | 16);
-  }
-  void Black(const Base& q, double x0, double y0, double x1, double y1, double z) {
-    Writer d = Of(Surface::HoleDark, {1, 1, 1});
-    Face(d, {q.At(x0, y0, z), q.At(x1, y0, z), q.At(x1, y1, z), q.At(x0, y1, z)}, q.z, {x0, -y0, x1, -y0, x1, -y1, x0, -y1}, kOne);
-  }
-  /** Something that glows: the solid cell of the keypad's sheet. */
-  void Glow(const Base& q, double half, double high, Tint c, double k) {
-    Writer g = Of(Surface::KeyGlow, c, k);
-    Cell(g, q.o, q.Dir(half, 0, 0), q.Dir(0, -high, 0), q.z, kMarkSolid, kMarkCols, kMarkRows, .3, .3);
-  }
-  /** Pressed into the niche behind its window, and handed over. */
-  void Into(Piece& out) {
-    for (int k = 0; k < kSurfaces; ++k) {
-      Buffer& from = t.surf[static_cast<size_t>(k)];
-      if (from.Empty()) continue;
-      for (size_t v = 0; v < from.Verts(); ++v) {
-        float* at = &from.pos[v * 3];
-        float* nn = &from.nrm[v * 3];
-        const V3 l = Sub({at[0], at[1], at[2]}, b.o);
-        double x = Dot(l, b.x), y = l.y, d = -Dot(l, b.z);
-        const double g = 1 / (1 + kPull * d), q = 1 - kPull * kSceneEye;
-        const double nx = Dot({nn[0], nn[1], nn[2]}, b.x) / g, ny = nn[1] / g, nd = (-Dot({nn[0], nn[1], nn[2]}, b.z) + kPull * g * g * (x * nx + (y - kSceneEyeHigh) * ny)) / (q * g * g);
-        PressScene(x, y, d);
-        const V3 w = b.At(x, y, -d), m = Norm(b.Dir(nx, ny, -nd));
-        at[0] = static_cast<float>(w.x); at[1] = static_cast<float>(w.y); at[2] = static_cast<float>(w.z);
-        nn[0] = static_cast<float>(m.x); nn[1] = static_cast<float>(m.y); nn[2] = static_cast<float>(m.z);
-      }
-      Buffer& to = out.surf[static_cast<size_t>(k)];
-      const uint32_t base = static_cast<uint32_t>(to.Verts());
-      to.pos.insert(to.pos.end(), from.pos.begin(), from.pos.end());
-      to.nrm.insert(to.nrm.end(), from.nrm.begin(), from.nrm.end());
-      to.uv0.insert(to.uv0.end(), from.uv0.begin(), from.uv0.end());
-      to.uv1.insert(to.uv1.end(), from.uv1.begin(), from.uv1.end());
-      to.col.insert(to.col.end(), from.col.begin(), from.col.end());
-      for (uint32_t i : from.idx) to.idx.push_back(base + i);
-    }
-  }
-};
-/** Where the light of a stage hangs in its room. */
-constexpr double kLampDeep = 1.98, kLampHigh = 2.24;
-
-/** A leaf hinged at (x, deep) and opened towards the window by `angle`; `way` 1: from there to the right. */
-Base Hinged(const Set& s, double x, double deep, double angle, double way) { Base q = s.Back(x, 0, deep).Turned(way * -angle); q.z = Norm(Cross(q.x, q.y)); if (way < 0) q.x = q.Dir(-1, 0, 0), q.z = q.Dir(0, 0, -1); return q; }
-
 void TunnelScene(Set& s, int marks) {
   constexpr double half = 1.30, high = 2.50, deep = 4.7, band = 1.18;
   const Tint low{.19f, .29f, .22f}, top{.70f, .68f, .56f};
@@ -1076,6 +973,14 @@ Piece BuildCourtScene(const Level& L, int stage, const court::Show& show) {
     case Scene::School: SchoolScene(s, show.marks); break;
     case Scene::Mall: MallScene(s, show.marks); break;
     case Scene::Street: StreetScene(s, show.marks); break;
+    case Scene::Yellow: YellowScene(s, show.marks); break;
+    case Scene::Garage: GarageScene(s, show.marks); break;
+    case Scene::Pools: PoolsScene(s, show.marks); break;
+    case Scene::Stairs: StairsScene(s, show.marks, show.how); break;
+    case Scene::Sea: SeaScene(s, show.marks, show.how); break;
+    case Scene::Train: TrainScene(s, show.marks, show.how); break;
+    case Scene::Airport: AirportScene(s, show.marks, show.how); break;
+    case Scene::Museum: MuseumScene(s, show.marks, show.how); break;
   }
   s.Into(out);
   return out;

@@ -23,6 +23,7 @@
 #include "YRSaveGame.h"
 #include "YRSeamCorridor.h"
 #include "YRSettings.h"
+#include "Core/YRCourt.h"
 #include "Core/YRLightField.h"
 #include "Core/YRLighting.h"
 #include "Core/YRPassage.h"
@@ -78,6 +79,7 @@ void UYRWorldSubsystem::Begin()
 	UWorld* W = GetWorld();
 	const UYRSettings& Cfg = UYRSettings::Get();
 	Seed = Cfg.Seed;
+	Deeds.Init(-1, yr::court::kScenes);
 	AYRRegionActor::bUseLumenProxies = Cfg.bUseLumen; // the hidden cube proxies only feed Lumen
 	SetupPostProcess();
 	TickFn.Owner = this;
@@ -917,6 +919,8 @@ void UYRWorldSubsystem::TickExit(APawn* Pawn, float DeltaSeconds)
 		Map = NextMap.Get();
 		NextMap = TFuture<FYRMapPtr>();
 	}
+	const int32 Left = bSeam ? 0 : bPad ? 1 : bFirst ? -1 : PlaceKind + 2; // the number of the level left; 0.5 has no window
+	if (Deeds.IsValidIndex(Left)) Deeds[Left] = Place ? Place->Deed() : 0;
 	if (Map) EnterPlan(NextKind, Map, Seed, nullptr);
 	else EnterRegions(bFirst ? yr::Level1() : yr::Level0());
 	if (AYRPlayerController* YRPC = Cast<AYRPlayerController>(PC)) YRPC->Say(TEXT("You got out of ") + From, 6.0);
@@ -950,6 +954,7 @@ bool UYRWorldSubsystem::SaveToSlot(const FString& Slot)
 	if (!S) return false;
 	S->Seed = Seed;
 	S->Level = UTF8_TO_TCHAR(Level.id.c_str());
+	S->Deeds = Deeds;
 	if (Place) Place->Save(*S);
 	else S->WorldBlob = UTF8_TO_TCHAR(World.Serialize().c_str());
 	if (APawn* P = Player()) { S->PlayerLocation = P->GetActorLocation(); S->PlayerRotation = P->GetControlRotation(); }
@@ -960,16 +965,19 @@ bool UYRWorldSubsystem::LoadFromSlot(const FString& Slot)
 {
 	UYRSaveGame* S = Cast<UYRSaveGame>(UGameplayStatics::LoadGameFromSlot(Slot, 0));
 	if (!S) return false;
+	const auto Recall = [this, S]() { if (S->Deeds.Num() == yr::court::kScenes) Deeds = S->Deeds; else Deeds.Init(-1, yr::court::kScenes); };
 	for (int32 Kind = 0; Kind < YRPlanKinds().Num(); ++Kind)
 	{
 		if (S->Level != YRPlanKinds()[Kind].Id) continue;
 		const FYRMapPtr Map = Place && PlaceKind == Kind && Seed == static_cast<int32>(S->Seed) ? Place->GetHeld() : YRPlanKinds()[Kind].LayOut(static_cast<uint32>(S->Seed));
 		if (!Map) return false;
+		Recall();
 		EnterPlan(Kind, Map, static_cast<int32>(S->Seed), S);
 		return true;
 	}
 	yr::World Loaded;
 	if (!Loaded.Deserialize(TCHAR_TO_UTF8(*S->WorldBlob))) return false;
+	Recall();
 	if (!yr::HasSeam(Loaded)) yr::ChooseSeam(Loaded, 0); // Level 0 saved before it had a way out
 	EnterWorld(MoveTemp(Loaded), static_cast<int32>(S->Seed), S->PlayerLocation, S->PlayerRotation);
 	return true;
@@ -1035,6 +1043,7 @@ void UYRWorldSubsystem::EnterPlan(int32 Kind, const FYRMapPtr& Map, int32 NextSe
 	Level.layout = What.Layout;
 	UYRPlanLevel* Next = NewObject<UYRPlanLevel>(this, What.Class());
 	Next->Take(Map);
+	Next->Remember(Deeds);
 	const bool bAsSaved = Saved && Next->Restore(*Saved);
 	if (Saved && !bAsSaved) UE_LOG(LogYRWorld, Warning, TEXT("The save was made on another layout of %s: starting at its beginning"), What.Name);
 	Place = Next;

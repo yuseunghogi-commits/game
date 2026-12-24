@@ -240,6 +240,7 @@ public:
   }
   bool WayOutOpen() const override { return tide_ >= 0; }
   bool PastWayOut() const override { return out_; }
+  int Deed() const override { for (size_t k = 0; k < seen_.size(); ++k) if (seen_[k] > 1) return static_cast<int>(L.ships[k].look % mesh::kHulls); return 0; }
   void Hear(std::vector<Loop>& out) const override {
     out.clear();
     const P2 here{walker_.at.x, walker_.at.z};
@@ -283,7 +284,7 @@ public:
     Restart();
     tide_ = v[6];
     water_ = tide_ < 0 ? kEbb : kEbb + (kFlood - kEbb) * Ease(tide_ / kTideFor);
-    for (size_t k = 0; k < seen_.size(); ++k) seen_[k] = v[8 + k] > .5;
+    for (size_t k = 0; k < seen_.size(); ++k) seen_[k] = v[8 + k] > 1.5 ? 2 : v[8 + k] > .5;
     for (int k = 0; k < 2; ++k)
       for (size_t i = 0; i < counts[k]; ++i) {
         const double* q = &v[starts[k] + 4 * i];
@@ -305,7 +306,7 @@ private:
   foot::Walker walker_;
   P2 laps_;                       // how often round, either way
   double tide_ = -1, water_ = kEbb, clock_ = 0;
-  std::vector<uint8_t> seen_, good_;
+  std::vector<uint8_t> seen_ /* by ship; 2: the one at which the water turned */, good_;
   std::vector<int> barges_, floats_;
   std::array<int, kChunks> detail_{};
   std::array<bool, kChunks> wet_{}, printed_{};
@@ -412,14 +413,16 @@ private:
     const P2 here{walker_.at.x, walker_.at.z};
     size_t others = 0;
     bool right = false;
+    size_t last = L.ships.size();
     for (size_t k = 0; k < L.ships.size(); ++k) {
       if (L.ships[k].floats) continue;
-      if (!seen_[k] && Apart(L.ships[k].at, here) < kNearShip) seen_[k] = 1;
+      if (!seen_[k] && Apart(L.ships[k].at, here) < kNearShip) { seen_[k] = 1; last = k; }
       if (!seen_[k]) continue;
       if (static_cast<int>(k) == L.trails[0].ship) right = true; else ++others;
     }
     if (!right && others < kShipsEnough) return;
     tide_ = 0;
+    if (last < seen_.size()) seen_[last] = 2;
     const V3 e = Eye();
     Sound("HornFar", {e.x + 120, 20, e.z - 90}, true, .85f, 1);
   }

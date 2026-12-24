@@ -194,7 +194,8 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 	{
 		Room = Sound(TEXT("S_YRCourtLoop"));
 		// and what is heard at the windows: the places behind them
-		for (const TCHAR* Name : {TEXT("S_YRCourtClimb"), TEXT("S_YRCourtRail"), TEXT("S_YRPipeLoop"), TEXT("S_YRInnLoop"), TEXT("S_YRSchoolLoop"), TEXT("S_YRMallLoop"), TEXT("S_YRNightLoop")}) Named.Add(Name, Sound(Name));
+		for (const TCHAR* Name : {TEXT("S_YRCourtClimb"), TEXT("S_YRCourtRail"), TEXT("S_YRHumLoop"), TEXT("S_YRGarageLoop"), TEXT("S_YRPipeLoop"), TEXT("S_YRInnLoop"), TEXT("S_YRSchoolLoop"), TEXT("S_YRMallLoop"), TEXT("S_YRNightLoop"), TEXT("S_YRPoolLoop"),
+			TEXT("S_YRStairLoop"), TEXT("S_YRSeaLoop"), TEXT("S_YRTrainLoop"), TEXT("S_YRAirportLoop"), TEXT("S_YRMuseumLoop")}) Named.Add(Name, Sound(Name));
 	}
 	if (Layout == yr::Layout::Stairs)
 		for (const TCHAR* Name : {TEXT("S_YRHumLoop"), TEXT("S_YRStairLoop"), TEXT("S_YRCanFallLoop"), TEXT("S_YRWindLoop"), TEXT("S_YRStairStep"), TEXT("S_YRCanTake"), TEXT("S_YRCanLetGo"), TEXT("S_YRCanDown"),

@@ -1,4 +1,4 @@
-# Status: UE 5.9, Levels 0 to 11, 0.5 and 13
+# Status: UE 5.9, Levels 0 to 13 and 0.5
 
 **Verified here** means built and run in this environment (Linux, g++ 13 / clang 18, no Unreal, no GPU).
 **Seen in UE** means seen on the user's PC in UE 5.9 (their screenshots and build output).
@@ -46,8 +46,8 @@
 | Level 11: showing it, bags on the belts, shutters, sounds, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 12: museum, pictures that lead into their rooms, the canvas, walking, light, meshes, painted pictures, sounds, way out | **verified here**, played through by the tests (see "Level 12" below); not seen yet |
 | Level 12: showing it, the picture one carries, pictures that change, sounds, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
-| Level 13: map, windows, scenes behind them, way out, meshes, collision, textures, sounds | **verified here** (see "Level 13" below); not seen yet |
-| Level 13: streaming, windows that change, climbing in, what is heard at them, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
+| Level 13: map, windows, the thirteen scenes behind them, what they tell of the player's own way, way out, meshes, collision, textures, sounds | **verified here** (see "Level 13" below); not seen yet |
+| Level 13: streaming, windows that change, climbing in, handing on what was done in Levels 8 to 12, what is heard at them, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 0.5: map, moving with any face as the floor, door in pieces, light, meshes, collision, textures, sounds | **verified here** (see "Level 0.5" below); not seen yet |
 | Level 0.5: streaming, camera, mist, input, pieces setting solid, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Way out of Level 0: a corridor whose carpet turns blue | place, shape, collision and save **verified here**; its lamps, the lighter step and the fade checked only against stand-ins; not seen yet |
@@ -63,7 +63,7 @@ See `Docs/test-results.log`.
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
 | `yr_mesh_tests` (Level 0) | 15 | 29,097 | 0 |
 | `yr_level_tests` (Level 0) | 8 | 455 | 0 |
-| `yr_level05_tests` (Level 0.5 and the corridor to it) | 19 | 6,336,914 | 0 |
+| `yr_level05_tests` (Level 0.5 and the corridor to it) | 19 | 6,335,443 | 0 |
 | `yr_level05_mesh_tests` (Level 0.5) | 9 | 28,059 | 0 |
 | `yr_level1_tests` (Level 1) | 12 | 80,549 | 0 |
 | `yr_level1_mesh_tests` (Level 1) | 20 | 152,579 | 0 |
@@ -79,15 +79,17 @@ See `Docs/test-results.log`.
 | `yr_level6_mesh_tests` (Level 6) | 17 | 952,395 | 0 |
 | `yr_level7_tests` (Level 7) | 19 | 534 | 0 |
 | `yr_level7_mesh_tests` (Level 7) | 15 | 2,337 | 0 |
-| `yr_level8_tests` (Level 8: everything) | 10 | 1,039 | 0 |
-| `yr_level9_tests` (Level 9: everything) | 9 | 1,607 | 0 |
-| `yr_level10_tests` (Level 10: everything) | 10 | 17,361 | 0 |
-| `yr_level11_tests` (Level 11: everything) | 14 | 21,917 | 0 |
-| `yr_level12_tests` (Level 12: everything) | 13 | 8,204 | 0 |
-| `yr_level13_tests` (Level 13) | 18 | 10,842 | 0 |
-| `yr_level13_mesh_tests` (Level 13) | 15 | 10,626 | 0 |
+| `yr_level8_tests` (Level 8: everything) | 10 | 1,041 | 0 |
+| `yr_level9_tests` (Level 9: everything) | 9 | 1,609 | 0 |
+| `yr_level10_tests` (Level 10: everything) | 10 | 17,363 | 0 |
+| `yr_level11_tests` (Level 11: everything) | 14 | 21,919 | 0 |
+| `yr_level12_tests` (Level 12: everything) | 13 | 8,206 | 0 |
+| `yr_level13_tests` (Level 13) | 20 | 44,604 | 0 |
+| `yr_level13_mesh_tests` (Level 13) | 16 | 16,889 | 0 |
 | `yr_asset_tests` | 19 | 3,048 | 0 |
 
+- The full run is 410 tests with 14,620,636 checks. Two that measure time (a chunk of Levels 3 and 4) failed in it, at 15.6 and 22.2 ms instead of at most 15,
+  while pictures were being drawn on the same machine; repeated by themselves they take 5.6 and 6.7 ms and pass. The table has the repeated ones.
 - One check of Level 13 measures time. It counted the time gone by and failed twice (4.04 ms instead of at most 3) while pictures were being drawn on the
   same machine; it now counts the time the program itself worked (0.02 ms).
 - All suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
@@ -923,44 +925,60 @@ windows that all look alike are a common sight in the genre; this one's name, pl
 
 ### The map: tested here
 
-- 360 x 300 m: 5,732 rooms and corridors on 86,561 m2, 30 yards of together 13,743 m2, each facing another way, 6,794 doorways,
-  12 folded passages, 2,647 lamps, 14,574 things.
-- 748 stretches of wall with four windows each, one above the other. On the ground floor 419 have their curtains drawn, 116 are
-  open on a room one can see into (and go into, by its door), 149 can have a scene behind them, 64 are gates.
-- Every doorway can be passed. 98.65 % of the floor can be walked to; the rest lies behind the windows with scenes. 6 more seeds build as well.
-- From the start to the right yard it is 313 m. At most 32 lamps are wanted at once (budget 40).
+- 360 x 300 m: 5,966 rooms and corridors on 86,769 m2, 30 yards of together 12,632 m2, each facing another way, 6,522 doorways,
+  14 folded passages, 2,647 lamps, 14,574 things.
+- 712 stretches of wall with four windows each, one above the other. On the ground floor 399 have their curtains drawn, 105 are
+  open on a room one can see into (and go into, by its door), 144 can have a scene behind them, 64 are gates.
+- Every doorway can be passed. 98.52 % of the floor can be walked to; the rest lies behind the windows with scenes. 6 more seeds build as well.
+- From the start to the right yard it is 387 m. At most 31 lamps are wanted at once (budget 40).
+
+### The rules
+
+- Behind the open windows lie pieces of the thirteen levels before this one, 0 to 12. At first every one of them is as it was before
+  the player came: the canvas empty, the picture crooked, the sea away. However often the windows change by themselves, that stays so.
+- One can climb in at any window whose curtains are open, and comes out at the window on the other side of the same yard.
+- **The one large change:** the first time somebody climbs through, it is dark for a moment, all curtain rings there are run on their
+  rails, and from then on the windows show what has been done. Three things can be seen in each place: in the inn, for one, the
+  picture hangs straight, the lever is down and the barred door stands open.
+- When the windows of a yard have been seen and then been out of sight for 0.7 s, other ones are open.
 
 ### The way out (this gives the answer away)
 
-- In every yard a few windows have their curtains open. Behind each lies a piece of Level 2, 3, 4, 5 or 6. Most show it as it was
-  before the player came. Of what the player did there three things can be seen: in the inn, for one, the picture hangs straight,
-  the lever is down and the barred door stands open.
-- 12 yards show none of these things (363 m from the right one, on average), 10 one at a time (248 m), 7 two (126 m). One window
-  of one yard shows all three: that is the way out. Beside it another shows the same place with one thing missing.
+- 12 yards show none of the three things (406 m from the right one, on average), 10 one at a time (257 m), 7 two (144 m). One window of
+  one yard shows a place with all three as **this** player left it: that is the way out. It is never the same window twice running.
+- Beside it another shows the same place, also with all three things done, but by somebody else: another can hangs on the rail, another
+  ship floats, the chairs of the train are another colour, another case was opened, another picture stands against the wall.
+- What counts is what the player really did in Levels 8 to 12: the colour of the can that caught (5), the ship at which the tide turned (6),
+  the car and the side of the brake (8), the case the tag came off (12), the wall the canvas was hung on (7). The place behind the right
+  window is one of these. Whoever starts in Level 13 without having played them gets one of the thirteen, and no second one like it.
+- Two ways that look much the same from outside never hang side by side (`court::Unlike`): a greenish can and a bluish one, a teal seat and a blue one.
 - The pale path of each yard leads to the gate that is on the way to the right one.
-- A wrong window lets one in too, but one comes out at the window on the other side of the same yard.
-- When the scenes of a yard have been seen and then been out of sight for 0.7 s, other windows are open, and curtain rings are
-  heard. The right one is never the same twice running.
 - It leads back to Level 0: there is no level after it. (Built as Level 8 and moved to the end when the stairs took that number.)
 
 ### Shapes and collision: tested here
 
 - 9.0 million triangles over the whole map, at most 53,584 in one chunk, at most 530 collision boxes in one.
-- A chunk takes 3.5 ms to build at the median, 9 ms at most; the windows of a yard 2.5 ms at most (this container's CPU).
-- What a window shows is a room built at its true size, 4.4 to 4.8 m deep, and then pressed into 2.4 m so that from 2 m before the
+- A chunk takes 6.6 ms to build at the median, 14 ms at most; the windows of a yard 6.4 ms at most (this container's CPU).
+- What a window shows is a room built at its true size, 4.4 to 6.5 m deep (the sea much more), and then pressed into 2.4 m so that from 2 m before the
   window it looks as deep as it is. From the side it looks a little shallower. It has no gaps from any side one can look in from.
-- Each of the three things changes at least 0.12 % of what is seen through the window from 2 m straight before it: some 28 by 28
-  points on a screen of 1920 x 1080, for the smallest, the school's clock. From one side some of them are hidden.
+- Thirteen scenes of 540 to 4,940 triangles. Each of the three things changes at least 0.12 % of what is seen through the window from 2 m straight
+  before it (some 28 by 28 points on a screen of 1920 x 1080, for the smallest) and at least 0.20 % of the window from 5 m. From one side some of
+  them are hidden.
+- The ways in which Levels 8 to 12 can have been left differ in at least 0.34 % of what is seen from 2 m, except the pairs that never hang side by side.
+- The levels' own whole-way tests check what each of them says was done (`Stage::Deed`), and that a save keeps it.
 - Nobody can walk through a window. Climbing is a fade, not a movement.
 
 ### The game layer: not compiled
 
 First to look at: whether scenes stand in their windows as soon as a yard comes into view, whether they look like rooms, the
-curtains with a light behind them (`MI_YRDrape`), windows changing behind one's back and never in sight, climbing in at a wrong
+curtains with a light behind them (`MI_YRDrape`), windows changing behind one's back and never in sight, all of them changing at the first climb, climbing in at a wrong
 one (dark, then the other side of the yard, looking into it) and at the right one. `yr_setup.run()` has to be run once more
-after building. In-engine test: `YellowRooms.Court.Windows`. Pictures: `Docs/preview/level13-views.jpg` (the small path tracer, not Unreal).
+after building. In-engine test: `YellowRooms.Court.Windows`. Pictures: `Docs/preview/level13-views.jpg`, and every window before and after in
+`Docs/preview/level13-windows.jpg` (the small path tracer, not Unreal).
 
-What is behind the windows is the same for everyone: it does not look up what this player really did in those levels.
+What was done is handed on by `UYRWorldSubsystem` (`Deeds`, one number a level, written when a level is left, kept in the save) to
+`UYRCourtLevel::Remember`. To check on the PC: leave Level 8 with a red can, go on to 13, climb through any window, and look for a red one.
+A save made in Level 13 before this change does not fit any more and starts at its beginning.
 Sight reaches 75 m here, so that the far side of a yard is always there. Nobody has measured what that costs on an integrated GPU.
 
 ## The detail pass (Levels 2 to 8)
@@ -1070,7 +1088,7 @@ the look.
 
 1. Build `YellowRoomsEditor` (README). Keep the complete error list if it fails.
 2. Run `import yr_setup; yr_setup.run()`. Check the Output Log for `[yr_setup] done`.
-3. Run `Automation RunTests YellowRooms`. Expected: all 15 tests pass, from
+3. Run `Automation RunTests YellowRooms`. Expected: all 16 tests pass, from
    `Region.RebuildLifecycle` to `Core.Conversion`, one or more for each level.
 4. Play:
    - you start standing on carpet, facing an opening;

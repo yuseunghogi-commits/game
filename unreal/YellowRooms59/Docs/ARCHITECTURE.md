@@ -226,10 +226,14 @@ yr::stage::Stage a level that runs by itself: stairs (Level 8), the sea (Level 9
 - **Nothing changes** in Level 7. Which way the ripples run (`pools::At`) is worked out from the map and laid into the water's
   corners; the material moves them. `pools::At` is also what decides how loud the lapping is.
 - **What changes** in Level 13 is which windows are open and on what (`court::State`; `court::Watch` changes a yard once nobody has
-  looked for a moment). No chunk is built again: what the windows of a yard show is one mesh of its own (`BuildCourtScenes`), made
-  when the yard comes near and when its windows change. A lamp behind drawn curtains has no current (`LampPower`).
+  looked for a moment, `court::Stir` all of them at the first climb). No chunk is built again: what the windows of a yard show is one
+  mesh of its own (`BuildCourtScenes`), made when the yard comes near and when its windows change. A lamp behind drawn curtains has no
+  current (`LampPower`).
 - **Climbing** (Level 13): `UYRPlanLevel::TakesElsewhere` lets a level say where the player stands from this frame on; the subsystem asks it
   where it also looks for folded passages, before anything looks round.
+- **What was done is told on**: `Stage::Deed` says in which way a level was left (Levels 8 to 12: one small number, `court::kHows` of them);
+  the subsystem writes it down when the level is left (`Deeds`), a save keeps it, and `UYRPlanLevel::Remember` gives it to the next level.
+  Only Level 13 uses it: `court::Begin(level, deeds)`.
 - **Rooms behind windows** (Level 13) are built at their true size and then pressed flat towards the window (`PressScene`): points move along
   the line to an eye 2 m before it, so from there nothing moves.
 - **Levels that run by themselves** (`yr::stage::Stage`, Level 8 on): the level moves the player (`foot::Walker`), knows its rule and names what

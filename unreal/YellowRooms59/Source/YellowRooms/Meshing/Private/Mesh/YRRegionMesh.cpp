@@ -443,7 +443,7 @@ bool Used(Surface s, Layout layout) {
       case Surface::Terrazzo: case Surface::Panels: case Surface::Display: case Surface::Poster: case Surface::Paving: case Surface::Mosaic: case Surface::Paper: return true;
       default: return false;
     }
-  if (s >= Surface::Mud) return false;
+  if (s >= Surface::Mud && !(layout == Layout::Court && (s == Surface::Slab || s == Surface::Damask))) return false;
   if (s == Surface::PileCarpet) return layout == Layout::Partitions;
   if (s == Surface::HoleDark) return true;
   if (s == Surface::Paper) return layout != Layout::Partitions && layout != Layout::Bays;
@@ -484,7 +484,10 @@ bool Used(Surface s, Layout layout) {
         case Surface::PeelPaint: case Surface::PipeWrap: case Surface::RustMetal: case Surface::WarmTube: case Surface::BellPaper: case Surface::WovenCarpet: case Surface::Panelling: case Surface::Parquet:
         case Surface::Picture: case Surface::Wood: case Surface::Plaster: case Surface::Tile: case Surface::Cloth: case Surface::Gloss: case Surface::ShadeGlass: case Surface::FloorTile:
         case Surface::Louvre: case Surface::WindowGlass: case Surface::Terrazzo: case Surface::Panels: case Surface::Moss: case Surface::SignBox: case Surface::Siding: case Surface::Shingle:
-        case Surface::Paving: case Surface::Lawn: case Surface::Hedge: case Surface::Panes: return true;
+        case Surface::Paving: case Surface::Lawn: case Surface::Hedge: case Surface::Panes:
+        // and what is only behind its windows
+        case Surface::HoleDark: case Surface::Wallpaper: case Surface::Baseboard: case Surface::Carpet: case Surface::CeilingTile: case Surface::CeilingGrid: case Surface::TrofferLens:
+        case Surface::Ground: case Surface::CarTrim: case Surface::Slab: case Surface::Damask: return true;
         default: return s >= Surface::MossBed && s <= Surface::Drape;
       }
     default: break;

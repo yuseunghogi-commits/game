@@ -98,6 +98,7 @@ public:
 	virtual FRotator StartRotation() const override;
 	virtual FString AimHint(const FVector& Eye, const FVector& Look) const override;
 	virtual void Use(const FVector& Eye, const FVector& Look) override;
+	virtual int32 Deed() const override { return Stage ? Stage->Deed() : 0; }
 	virtual bool IsWayOutOpen() const override;
 	virtual bool IsPastWayOut(const FVector& Where) const override;
 	virtual void Save(UYRSaveGame& Into) const override;

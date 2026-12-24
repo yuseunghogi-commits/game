@@ -23,6 +23,8 @@ public:
 	UPROPERTY() TArray<double> Pictures;
 	/** Levels 8 to 12: what the stage keeps, in its own order. */
 	UPROPERTY() TArray<double> Kept;
+	/** By level, 0 to 12: in which way the player left it (Stage::Deed), -1 for one never left. The windows of Level 13 show it. */
+	UPROPERTY() TArray<int32> Deeds;
 	UPROPERTY() FVector PlayerLocation = FVector::ZeroVector;
 	UPROPERTY() FRotator PlayerRotation = FRotator::ZeroRotator;
 };

@@ -428,6 +428,7 @@ TEST(the_whole_way) {
     Kept(*p.st, *twin, "on the belt below");
     p.Until([&] { return p.st->PastWayOut(); }, 200);
     CHECK(p.st->PastWayOut() && p.g.Heard("ReaderGood") >= 1, "seed %u: out (%s, %.1f %.1f)", seed, p.st->Doing().c_str(), p.At().x, p.At().z);
+    LeftAs(*p.st, yr::court::Scene::Airport, p.l.cases[tag].look % mesh::kBagLooks);
     CHECK(most < 220, "at most %zu parts on the way", most);
     std::printf("    seed %u: %.0f s in all, at most %zu parts at once\n", seed, p.g.spent, most);
     p.st->Restart();

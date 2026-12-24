@@ -322,6 +322,7 @@ public:
   }
   bool WayOutOpen() const override { return there_; }
   bool PastWayOut() const override { return out_; }
+  int Deed() const override { return pulled_ < 0 ? 0 : mesh::SeatsOf(L, pulled_ / 2) * 2 + pulled_ % 2; }
   void Hear(std::vector<Loop>& out) const override {
     out.clear();
     const float up = dark_ > 0 && !there_ ? .6f : 1.f;

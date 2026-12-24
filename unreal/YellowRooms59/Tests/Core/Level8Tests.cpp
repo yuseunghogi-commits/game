@@ -319,6 +319,7 @@ TEST(the_ring_is_broken) {
     Meshes(*p.st, Layout::Stairs, 0, 1, 90000);
     p.g.Go(out.x, out.z, .2, 14);
     CHECK(p.st->PastWayOut(), "seed %u: and out at the door (%s)", seed, p.st->Doing().c_str());
+    LeftAs(*p.st, yr::court::Scene::Stairs, static_cast<int>(p.l.cans[1].look % mesh::kCanLooks));
     p.st->Restart();
     CHECK(!p.st->WayOutOpen() && !p.st->PastWayOut(), "begun again it is whole again");
   }

@@ -555,11 +555,15 @@ bool FYRCourtWindowsTest::RunTest(const FString& Parameters)
 	const FYRMapPtr Made = UYRCourtLevel::LayOut(20190513);
 	if (!TestTrue(TEXT("Level 13 is laid out"), Made.IsValid())) return false;
 	const yr::court::Level& Court = UYRCourtLevel::In(Made);
-	yr::court::State Now = yr::court::Begin(Court), Back;
+	yr::court::Deeds Done;
+	for (int32 K = 0; K < yr::court::kScenes; ++K) Done.how[static_cast<size_t>(K)] = yr::court::kHows[K] - 1;
+	yr::court::State Now = yr::court::Begin(Court, Done), Back;
+	TestTrue(TEXT("a save made before anything has stirred fits"), UYRCourtLevel::Unpack(Court, UYRCourtLevel::Pack(Now), Back) && !Back.stirred && Back.Right(Court) < 0);
+	TestTrue(TEXT("the first climb stirs them"), yr::court::Stir(Court, Now));
 	for (int32 K = 0; K < 3; ++K) for (int32 Yard = 0; Yard < static_cast<int32>(Court.yards.size()); ++Yard) yr::court::Draw(Court, Now, Yard);
 	const TArray<int32> Kept = UYRCourtLevel::Pack(Now);
 	TestTrue(TEXT("a save fits"), UYRCourtLevel::Unpack(Court, Kept, Back));
-	TestTrue(TEXT("and says the same"), UYRCourtLevel::Pack(Back) == Kept && Back.Right(Court) == Now.Right(Court));
+	TestTrue(TEXT("and says the same"), UYRCourtLevel::Pack(Back) == Kept && Back.Right(Court) == Now.Right(Court) && Back.lead == Now.lead);
 	TArray<int32> Cut = Kept;
 	Cut.Pop();
 	TestFalse(TEXT("one of another map does not"), UYRCourtLevel::Unpack(Court, Cut, Back));

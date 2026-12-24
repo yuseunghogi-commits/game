@@ -1,5 +1,6 @@
-// Level 13, Bryony Court (Core/YRCourt.h), in the game: yards of windows. A few stand open on places the player has come
-// through; one can climb into those. All but one of them lead out at the window across the same yard.
+// Level 13, Bryony Court (Core/YRCourt.h), in the game: yards of windows. Some stand open on the places the player has come
+// through, as they were before; one can climb into those and comes out at the window across the same yard. From the first
+// time on, one of them in the right yard shows its place as the player left it, and that one leads out.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -16,6 +17,7 @@ public:
 	static const yr::court::Level& In(const FYRMapPtr& Made) { return static_cast<const TYRMap<yr::court::Level>&>(*Made).Level; }
 
 	virtual void Take(const FYRMapPtr& InMap) override;
+	virtual void Remember(const TArray<int32>& Deeds) override;
 	virtual bool Restore(const UYRSaveGame& From) override;
 	virtual void Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAudioComponent* InHum, USoundAttenuation* InRange) override;
 	virtual void Close() override;
@@ -48,6 +50,8 @@ private:
 	/** Close to an open window the place behind it can be heard. */
 	void Listen(const yr::Camera2D& Cam, float DeltaSeconds);
 	bool IsUpAt(int32 Yard) const;
+	/** The windows of these yards show something else from now on. */
+	void Changed(const std::vector<int>& Yards, yr::plan::P2 Here);
 	void Fade(float From, float To, float Seconds, bool bHold) const;
 
 	const yr::court::Level* Court = nullptr; // in what the base holds

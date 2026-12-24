@@ -23,14 +23,20 @@ namespace
 	yr::court::V3 Core(const FVector& V, double Scale) { return {V.X / Scale, V.Z / Scale, V.Y / Scale}; }
 	const TCHAR* VoiceName(int32 Scene)
 	{
-		switch (static_cast<yr::court::Scene>(Scene))
-		{
-		case yr::court::Scene::Tunnel: return TEXT("S_YRPipeLoop");
-		case yr::court::Scene::Inn: return TEXT("S_YRInnLoop");
-		case yr::court::Scene::School: return TEXT("S_YRSchoolLoop");
-		case yr::court::Scene::Mall: return TEXT("S_YRMallLoop");
-		default: return TEXT("S_YRNightLoop");
-		}
+		static const TCHAR* Loops[yr::court::kScenes] = {TEXT("S_YRHumLoop"), TEXT("S_YRGarageLoop"), TEXT("S_YRPipeLoop"), TEXT("S_YRInnLoop"), TEXT("S_YRSchoolLoop"), TEXT("S_YRMallLoop"),
+			TEXT("S_YRNightLoop"), TEXT("S_YRPoolLoop"), TEXT("S_YRStairLoop"), TEXT("S_YRSeaLoop"), TEXT("S_YRTrainLoop"), TEXT("S_YRAirportLoop"), TEXT("S_YRMuseumLoop")};
+		return Loops[FMath::Clamp(Scene, 0, yr::court::kScenes - 1)];
+	}
+	/** What a window shows, as one number for a save, and how many there are. */
+	constexpr int32 kShows = (yr::court::kScenes + 1) * (yr::court::kAll + 1) * yr::court::kHowMost;
+	int32 NumberOf(const yr::court::Show& S) { return ((S.scene + 1) * (yr::court::kAll + 1) + S.marks) * yr::court::kHowMost + S.how; }
+	yr::court::Show ShowOf(int32 V)
+	{
+		yr::court::Show S;
+		S.how = V % yr::court::kHowMost;
+		S.marks = V / yr::court::kHowMost % (yr::court::kAll + 1);
+		S.scene = V / yr::court::kHowMost / (yr::court::kAll + 1) - 1;
+		return S;
 	}
 }
 
@@ -69,27 +75,44 @@ void UYRCourtLevel::Take(const FYRMapPtr& InMap)
 	Climbing = -1;
 }
 
+void UYRCourtLevel::Remember(const TArray<int32>& Deeds)
+{
+	yr::court::Deeds Done;
+	for (int32 K = 0; K < FMath::Min(Deeds.Num(), yr::court::kScenes); ++K) Done.how[static_cast<size_t>(K)] = Deeds[K];
+	State = yr::court::Begin(*Court, Done);
+}
+
 TArray<int32> UYRCourtLevel::Pack(const yr::court::State& Now)
 {
-	// what each window shows, then how often each yard has changed
+	// what the player had done before, whether anything has stirred, what each window shows, how often each yard has changed
 	TArray<int32> Out;
-	for (const yr::court::Show& S : Now.shows) Out.Add((S.scene + 1) * (yr::court::kAll + 1) + S.marks);
+	for (int How : Now.deeds.how) Out.Add(How);
+	Out.Add(Now.stirred ? 1 : 0);
+	for (const yr::court::Show& S : Now.shows) Out.Add(NumberOf(S));
 	for (uint32_t N : Now.draws) Out.Add(static_cast<int32>(N));
 	return Out;
 }
 
 bool UYRCourtLevel::Unpack(const yr::court::Level& Level, const TArray<int32>& From, yr::court::State& Out)
 {
-	yr::court::State Back = yr::court::Begin(Level);
-	if (From.Num() != static_cast<int32>(Back.shows.size() + Back.draws.size())) return false;
-	for (size_t S = 0; S < Back.shows.size(); ++S)
+	constexpr int32 kBefore = yr::court::kScenes + 1;
+	yr::court::Deeds Done;
+	if (From.Num() < kBefore) return false;
+	for (int32 K = 0; K < yr::court::kScenes; ++K) Done.how[static_cast<size_t>(K)] = From[K];
+	yr::court::State Back = yr::court::Begin(Level, Done);
+	const int32 Windows = static_cast<int32>(Back.shows.size()), Yards = static_cast<int32>(Back.draws.size());
+	if (From.Num() != kBefore + Windows + Yards) return false;
+	Back.stirred = From[yr::court::kScenes] != 0;
+	for (int32 S = 0; S < Windows; ++S)
 	{
-		const int32 V = From[static_cast<int32>(S)];
-		if (V < 0 || V >= (yr::court::kScenes + 1) * (yr::court::kAll + 1)) return false;
-		Back.shows[S] = yr::court::Show{V / (yr::court::kAll + 1) - 1, V % (yr::court::kAll + 1)};
+		const int32 V = From[kBefore + S];
+		if (V < 0 || V >= kShows) return false;
+		const yr::court::Show Seen = ShowOf(V);
+		if (Seen.scene >= 0 && Seen.how >= yr::court::kHows[Seen.scene]) return false;
+		Back.shows[static_cast<size_t>(S)] = Seen;
 	}
-	for (size_t Y = 0; Y < Back.draws.size(); ++Y) Back.draws[Y] = static_cast<uint32_t>(From[static_cast<int32>(Back.shows.size() + Y)]);
-	if (Back.Right(Level) < 0) return false; // there must be a way out
+	for (int32 Y = 0; Y < Yards; ++Y) Back.draws[static_cast<size_t>(Y)] = static_cast<uint32_t>(From[kBefore + Windows + Y]);
+	if (Back.stirred && Back.Right(Level) < 0) return false; // there must be a way out
 	Out = Back;
 	return true;
 }
@@ -109,9 +132,9 @@ void UYRCourtLevel::Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAud
 {
 	Super::Open(InRig, InLibrary, InHum, InRange);
 	NextNoise = Time + 40.0;
-	const yr::court::Bay& Right = Court->bays[static_cast<size_t>(Court->stages[static_cast<size_t>(State.Right(*Court))])];
-	UE_LOG(LogYRCourt, Log, TEXT("The way out is at (%.0f, %.0f) for now, in a yard %.0f m of walking away; %d yards, %d windows with something behind them, %d rooms"),
-		Right.at.x * YRConv::M, Right.at.z * YRConv::M, Court->walk, static_cast<int32>(Court->yards.size()), static_cast<int32>(Court->stages.size()), Court->rooms);
+	const yr::plan::P2 Yard = Court->yards[static_cast<size_t>(Court->right)].at;
+	UE_LOG(LogYRCourt, Log, TEXT("The way out is in the yard at (%.0f, %.0f), %.0f m of walking away, behind it the place of Level %d; %d yards, %d windows with something behind them, %d rooms"),
+		Yard.x * YRConv::M, Yard.z * YRConv::M, Court->walk, State.lead, static_cast<int32>(Court->yards.size()), static_cast<int32>(Court->stages.size()), Court->rooms);
 }
 
 void UYRCourtLevel::Close()
@@ -133,21 +156,25 @@ void UYRCourtLevel::Fade(float From, float To, float Seconds, bool bHold) const
 	if (APlayerCameraManager* Eyes = UGameplayStatics::GetPlayerCameraManager(this, 0)) Eyes->StartCameraFade(From, To, Seconds, FLinearColor::Black, false, bHold);
 }
 
+void UYRCourtLevel::Changed(const std::vector<int>& Yards, yr::plan::P2 Here)
+{
+	for (int Yard : Yards)
+	{
+		Stale.Add(Yard);
+		const yr::plan::P2 At = Court->yards[static_cast<size_t>(Yard)].at;
+		if (yr::plan::Length(At - Here) < 30.0)
+			if (USoundBase* Rings = Library->Find(TEXT("S_YRCourtRail"))) UGameplayStatics::PlaySoundAtLocation(this, Rings, YRConv::ToUE(At.x, At.z, 1.5), 0.5f, FMath::FRandRange(0.92f, 1.08f), 0.f, Range);
+	}
+	if (!Yards.empty()) PowerChanged(); // other windows are lit now
+}
+
 void UYRCourtLevel::Tick(APawn* Pawn, const yr::Camera2D& Cam, float DeltaSeconds)
 {
 	Super::Tick(Pawn, Cam, DeltaSeconds);
 	if (Climbing >= 0) Climbed += DeltaSeconds;
 	else if (!bOut)
 	{
-		const std::vector<int> Changed = yr::court::Watch(*Court, State, Cam, DeltaSeconds);
-		for (int Yard : Changed)
-		{
-			Stale.Add(Yard);
-			const yr::plan::P2 At = Court->yards[static_cast<size_t>(Yard)].at;
-			if (yr::plan::Length(At - yr::plan::P2{Cam.x, Cam.z}) < 30.0)
-				if (USoundBase* Rings = Library->Find(TEXT("S_YRCourtRail"))) UGameplayStatics::PlaySoundAtLocation(this, Rings, YRConv::ToUE(At.x, At.z, 1.5), 0.5f, FMath::FRandRange(0.92f, 1.08f), 0.f, Range);
-		}
-		if (!Changed.empty()) PowerChanged(); // other windows are lit now
+		Changed(yr::court::Watch(*Court, State, Cam, DeltaSeconds), yr::plan::P2{Cam.x, Cam.z});
 	}
 	PoseWindows(Cam);
 	Listen(Cam, DeltaSeconds);
@@ -272,6 +299,12 @@ bool UYRCourtLevel::TakesElsewhere(yr::plan::Pose& To)
 {
 	if (Climbing < 0 || Climbed < kDarkSeconds) return false;
 	To = yr::court::Across(*Court, Climbing);
+	if (yr::court::Stir(*Court, State)) // the first time: all the curtains there are run on their rails while it is dark
+	{
+		std::vector<int> Every;
+		for (int Yard = 0; Yard < static_cast<int>(Court->yards.size()); ++Yard) Every.push_back(Yard);
+		Changed(Every, yr::plan::P2{To.x, To.z});
+	}
 	Climbing = -1;
 	Fade(1.f, 0.f, static_cast<float>(kOpenSeconds), false);
 	return true;
@@ -280,9 +313,9 @@ bool UYRCourtLevel::TakesElsewhere(yr::plan::Pose& To)
 FString UYRCourtLevel::DebugText() const
 {
 	const int32 Right = State.Right(*Court);
-	const yr::court::Bay& B = Court->bays[static_cast<size_t>(Court->stages[static_cast<size_t>(Right)])];
+	const yr::plan::P2 At = Right >= 0 ? Court->bays[static_cast<size_t>(Court->stages[static_cast<size_t>(Right)])].at : Court->yards[static_cast<size_t>(Court->right)].at;
 	int32 OpenNow = 0;
 	for (const yr::court::Show& S : State.shows) OpenNow += S.scene >= 0;
-	return FString::Printf(TEXT("level13 seed %u | the way out (%.0f, %.0f) for now | %d windows open of %d | yards shown %d\n"), Court->seed,
-		B.at.x * YRConv::M, B.at.z * YRConv::M, OpenNow, static_cast<int32>(State.shows.size()), Windows.Num()) + Super::DebugText();
+	return FString::Printf(TEXT("level13 seed %u | the way out (%.0f, %.0f) %s, Level %d behind it | %d windows open of %d | yards shown %d\n"), Court->seed,
+		At.x * YRConv::M, At.z * YRConv::M, Right >= 0 ? TEXT("for now") : TEXT("once one has climbed"), State.lead, OpenNow, static_cast<int32>(State.shows.size()), Windows.Num()) + Super::DebugText();
 }

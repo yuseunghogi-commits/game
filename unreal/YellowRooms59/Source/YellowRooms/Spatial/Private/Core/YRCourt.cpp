@@ -318,7 +318,7 @@ struct Builder {
     for (size_t k = 0; k < L.yards.size(); ++k) if (L.yards[k].stages.size() >= 6 && L.yards[k].gates.size() >= 2) order.push_back(static_cast<int>(k));
     if (order.empty()) return false;
     L.right = order[static_cast<size_t>(r.Int(static_cast<int>(std::min<size_t>(order.size(), 6))))];
-    L.scene = static_cast<Scene>(r.Int(kScenes));
+    L.scene = static_cast<Scene>(static_cast<int>(Scene::Tunnel) + r.Int(5));
     gone = K.Walk(MiddleOf(L.right), can, 700);
     std::vector<std::pair<double, int>> far;
     for (size_t k = 0; k < L.yards.size(); ++k) {
@@ -750,20 +750,49 @@ uint32_t Print(const Level& level) {
 }
 
 // ------------------------------------------------------------------ which windows are open
+bool Unlike(int scene, int a, int b) {
+  if (a == b) return false;
+  if (scene == static_cast<int>(Scene::Stairs)) return a + b != 3 || a * b != 0;                // a greenish can and a bluish one
+  if (scene == static_cast<int>(Scene::Train)) return a % 2 != b % 2 || std::abs(a - b) != 4;     // seats of much the same shade, and the same side
+  return true;
+}
+
 int State::Right(const Level& level) const {
-  if (level.right < 0) return -1;
-  for (int s : level.yards[static_cast<size_t>(level.right)].stages) if (static_cast<size_t>(s) < shows.size() && shows[static_cast<size_t>(s)].marks == kAll) return s;
+  if (level.right < 0 || !stirred) return -1;
+  const Show want{lead, kAll, HowOf(lead)};
+  for (int s : level.yards[static_cast<size_t>(level.right)].stages) if (static_cast<size_t>(s) < shows.size() && shows[static_cast<size_t>(s)] == want) return s;
   return -1;
 }
 
-State Begin(const Level& level) {
+State Begin(const Level& level, const Deeds& deeds) {
   State s;
   s.shows.resize(level.stages.size());
   s.draws.assign(level.yards.size(), 0);
   s.seen.assign(level.yards.size(), 0);
   s.away.assign(level.yards.size(), 0);
+  s.deeds = deeds;
+  // behind the right window lies a place that can have been left in more than one way, if the player has been to any
+  std::vector<int> can;
+  for (int k = 0; k < kScenes; ++k) {
+    int& how = s.deeds.how[static_cast<size_t>(k)];
+    how = how < 0 ? -1 : how % kHows[k];
+    if (how >= 0 && kHows[k] > 1) can.push_back(k);
+  }
+  Rng r(Hash(level.seed, static_cast<uint32_t>(can.size()), 819));
+  s.lead = can.empty() ? static_cast<int>(level.scene) : can[static_cast<size_t>(r.Int(static_cast<int>(can.size())))];
   for (int k = 0; k < static_cast<int>(level.yards.size()); ++k) Draw(level, s, k);
   return s;
+}
+
+bool Stir(const Level& level, State& state) {
+  if (state.stirred) return false;
+  state.stirred = true;
+  for (size_t k = 0; k < level.yards.size(); ++k) {
+    Draw(level, state, static_cast<int>(k));
+    state.seen[k] = 0;
+    state.away[k] = 0;
+  }
+  return true;
 }
 
 void Draw(const Level& level, State& state, int yard) {
@@ -778,18 +807,31 @@ void Draw(const Level& level, State& state, int yard) {
   const size_t open = std::min(n, std::max<size_t>(3, n * 6 / 10));
   for (int k = 0; k < kScenes; ++k) scenes.push_back(k);
   for (size_t k = scenes.size(); k > 1; --k) std::swap(scenes[k - 1], scenes[static_cast<size_t>(r.Int(static_cast<int>(k)))]);
+  if (yard == level.right) { // the scene that counts comes first, and three times over
+    std::swap(*std::find(scenes.begin(), scenes.end(), state.lead), scenes[0]);
+    scenes.insert(scenes.begin(), 2, state.lead);
+  }
   for (size_t k = 0; k < n; ++k) {
     Show& s = state.shows[static_cast<size_t>(order[k])];
     s = Show{};
     if (k >= open) continue;
     s.scene = scenes[k % scenes.size()];
+    s.how = state.HowOf(s.scene);
     const int bit = r.Int(3), few = r.Int(3);
+    if (!state.stirred) continue; // as it was before anybody came
     if (y.most == 1) s.marks = k == 0 || few == 0 ? 1 << bit : 0;
-    else if (y.most >= 2) s.marks = k < 2 || few == 0 ? kAll & ~(1 << bit) : few == 1 ? 1 << bit : 0;
+    else if (y.most >= 2) s.marks = k < 3 || few == 0 ? kAll & ~(1 << bit) : few == 1 ? 1 << bit : 0;
   }
-  if (yard != level.right) return;
-  state.shows[static_cast<size_t>(order[0])] = {static_cast<int>(level.scene), kAll};
-  if (open > 1) state.shows[static_cast<size_t>(order[1])].scene = static_cast<int>(level.scene); // and beside it one that is nearly the same
+  if (yard != level.right || !state.stirred) return;
+  Show& own = state.shows[static_cast<size_t>(order[0])];
+  own.marks = kAll;
+  const int ways = kHows[state.lead];
+  if (ways < 2 || state.deeds.how[static_cast<size_t>(state.lead)] < 0 || open < 2) return; // beside it only one with something missing
+  Show& other = state.shows[static_cast<size_t>(order[1])];
+  other.marks = kAll; // the same, done by somebody else
+  std::vector<int> can;
+  for (int k = 0; k < ways; ++k) if (Unlike(state.lead, own.how, k)) can.push_back(k);
+  other.how = can[static_cast<size_t>(r.Int(static_cast<int>(can.size())))];
 }
 
 bool InView(const Level& level, int stage, const Camera2D& cam) {

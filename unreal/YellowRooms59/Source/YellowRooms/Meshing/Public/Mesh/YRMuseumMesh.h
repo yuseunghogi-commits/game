@@ -58,6 +58,10 @@ private:
   Painter(const Painter&) = delete;
   Painter& operator=(const Painter&) = delete;
 };
+/** Which walls a room has, for whoever remembers it: one of the tones or, last, none of them; and their colour. */
+constexpr int kWallsSeen = museum::kTones + 1;
+int WallsSeen(const museum::Level& level, int room);
+glow::V3 WallColour(int which);
 /** The frame of a picture and its back, with nothing painted on it, as Painter::Face; 5: the canvas. */
 constexpr int kFrames = 6;
 Piece BuildFrame(int frame);

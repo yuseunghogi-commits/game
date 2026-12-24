@@ -46,8 +46,8 @@ prototype (`src/yellowrooms/`) are unchanged.
 >
 > **Level 12** (a museum of 350 x 350 m whose pictures show its own rooms, some of which have no door), likewise. Level 11's way out leads there.
 >
-> **Level 13**, Bryony Court (some 360 x 300 m of small rooms behind the windows of thirty indoor courtyards), likewise. It is the last one:
-> its way out leads back to Level 0.
+> **Level 13**, Bryony Court (some 360 x 300 m of small rooms behind the windows of thirty indoor courtyards), likewise. Level 12's way out leads
+> there. Its windows show the thirteen levels before it, and what the player did in them. It is the last one: its way out leads back to Level 0.
 
 ## Layout
 

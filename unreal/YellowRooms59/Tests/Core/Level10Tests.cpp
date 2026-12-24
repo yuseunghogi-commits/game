@@ -284,6 +284,7 @@ TEST(from_the_train_to_the_airport) {
     });
     const V3 e = p.st->ViewNow().eye;
     CHECK(p.st->PastWayOut(), "seed %u: at the airport (%.0f %.1f %.0f after %d legs, %d times stuck)", seed, e.x, e.y, e.z, legs, stuck);
+    LeftAs(*p.st, yr::court::Scene::Train, mesh::SeatsOf(p.l, 3) * 2 + p.st->Deed() % 2); // from the fourth car
     CHECK(most < 220 && slowest < 3, "at most %zu parts on the way", most);
     std::printf("    seed %u: %.0f s in all, at most %zu parts at once\n", seed, p.g.spent, most);
     p.st->Restart();

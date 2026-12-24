@@ -460,6 +460,9 @@ TEST(the_whole_way) {
     to(l.bend, .5);
     to(l.end, .5);
     CHECK(p.st->PastWayOut() && stuck < 14, "seed %u: out (%s, %d times stuck)", seed, p.st->Doing().c_str(), stuck);
+    int hung = mesh::kWallsSeen - 1;
+    for (size_t k = 0; k < l.pictures.size(); ++k) if (static_cast<int>(k) != l.Canvas() && l.pictures[k].home == glass) hung = mesh::WallsSeen(l, l.pictures[k].view.room);
+    LeftAs(*p.st, yr::court::Scene::Museum, hung);
     CHECK(most < 130, "at most %zu parts on the way", most);
     std::printf("    seed %u: %.0f s in all, knowing the way; at most %zu parts at once, %d times stuck\n", seed, p.g.spent, most, stuck);
     p.st->Restart();

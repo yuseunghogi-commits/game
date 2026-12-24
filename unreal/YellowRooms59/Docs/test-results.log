@@ -1,88 +1,88 @@
 # Yellow Rooms UE 5.9 - standalone test results (2026-12-24, g++ 13, Release)
 
 == yr_core_tests
-[  OK  ] determinism_fixed_seed (930 ms)
-[  OK  ] stepped_generation_matches_run (369 ms)
+[  OK  ] determinism_fixed_seed (751 ms)
+[  OK  ] stepped_generation_matches_run (322 ms)
     archetypes=8 walls=864 fixtures=714 pillars=13 archWalls=1 holes=1 passages=9
-[  OK  ] starting_layout_is_valid (313 ms)
-[  OK  ] collision_matches_solids (307 ms)
-[  OK  ] every_archetype_generates_valid (678 ms)
-[  OK  ] passage_frames_and_identical_interiors (300 ms)
+[  OK  ] starting_layout_is_valid (217 ms)
+[  OK  ] collision_matches_solids (311 ms)
+[  OK  ] every_archetype_generates_valid (472 ms)
+[  OK  ] passage_frames_and_identical_interiors (296 ms)
 [  OK  ] topology_operations_keep_a_permutation (9 ms)
-[  OK  ] seam_crossing_carries_pose (301 ms)
-[  OK  ] rotation_alone_never_qualifies (2207 ms)
+[  OK  ] seam_crossing_carries_pose (240 ms)
+[  OK  ] rotation_alone_never_qualifies (1323 ms)
     occlusions after a sidestep: 3
-[  OK  ] occlusion_is_counted_when_view_is_blocked (302 ms)
-[  OK  ] eligibility_rules (306 ms)
-[  OK  ] overlapping_phenomena_combine (305 ms)
-    20 min: commits=518 aborts=19 phenomena=69 teleports=0 blocked=579 stuckFrames=0  cpu 5685 ms (0.079 ms/frame)
+[  OK  ] occlusion_is_counted_when_view_is_blocked (297 ms)
+[  OK  ] eligibility_rules (205 ms)
+[  OK  ] overlapping_phenomena_combine (227 ms)
+    20 min: commits=518 aborts=19 phenomena=69 teleports=0 blocked=579 stuckFrames=0  cpu 5922 ms (0.082 ms/frame)
     t=1200.0 region=18 zone=904 jobs=1 pending=0 commits=518 aborts=19 fired=69 topo=v22
-[  OK  ] long_exploration_stays_coherent (5988 ms)
-[  OK  ] transient_reverts_after_zone_exit_and_large_waits (534 ms)
-[  OK  ] conditional_persistence_follows_its_link (291 ms)
-[  OK  ] save_and_reload (808 ms)
+[  OK  ] long_exploration_stays_coherent (6124 ms)
+[  OK  ] transient_reverts_after_zone_exit_and_large_waits (519 ms)
+[  OK  ] conditional_persistence_follows_its_link (214 ms)
+[  OK  ] save_and_reload (561 ms)
     active=1 visible=4 preload=22 dormant=37
-[  OK  ] streaming_residency (311 ms)
-    world build 315.4 ms; 4-region tx 36.28 ms in 40 steps (worst step 3.05 ms) [CPU, this container]
-[  OK  ] generation_and_world_build_timing (352 ms)
+[  OK  ] streaming_residency (294 ms)
+    world build 298.9 ms; 4-region tx 34.30 ms in 40 steps (worst step 2.93 ms) [CPU, this container]
+[  OK  ] generation_and_world_build_timing (333 ms)
     120 poses, 2520 wall hits, 0 hits whose owner was not visible
-[  OK  ] seen_walls_mark_their_owner_visible (282 ms)
+[  OK  ] seen_walls_mark_their_owner_visible (276 ms)
     14 simulated min: commits=297, aborts for a changed neighbour=8, commits leaving a defect=0
-[  OK  ] jobs_never_commit_against_changed_neighbours (4152 ms)
+[  OK  ] jobs_never_commit_against_changed_neighbours (3278 ms)
     wall at 2 m (0.15 thick): leak-free radius 2.10 m
 [  OK  ] line_of_sight_and_leak_free_radius_basics (0 ms)
-    273 troffers: mean leak-free radius 1.55 m, 0 at the full 7 m; worst overshoot 0.000 m; 0.062 ms per radius [CPU] (check 150 ms)
-[  OK  ] light_reach_never_crosses_a_wall (371 ms)
+    273 troffers: mean leak-free radius 1.55 m, 0 at the full 7 m; worst overshoot 0.000 m; 0.040 ms per radius [CPU] (check 103 ms)
+[  OK  ] light_reach_never_crosses_a_wall (310 ms)
     16665 solid boundary samples: 16665 drawn only by a neighbour's line (needs the stand-in), 0 uncovered
-[  OK  ] region_edges_are_complete_without_their_owner (1102 ms)
+[  OK  ] region_edges_are_complete_without_their_owner (1024 ms)
     25 points: 636 lights on (36 unshadowed, 36 of them cut short), 0 leaking, 0 moved on a repeat pass
-[  OK  ] light_pool_never_leaks (279 ms)
+[  OK  ] light_pool_never_leaks (245 ms)
 
 24 tests, 3892 checks, 0 failed
 
 == yr_mesh_tests
-[  OK  ] buffers_consistent_all_regions (298 ms)
+[  OK  ] buffers_consistent_all_regions (340 ms)
     167148 triangles in the starting world
-[  OK  ] winding_core_and_engine_frame (249 ms)
+[  OK  ] winding_core_and_engine_frame (285 ms)
 [  OK  ] engine_frame_mapping (0 ms)
-[  OK  ] determinism (665 ms)
-[  OK  ] collision_matches_core_solids (343 ms)
-[  OK  ] floor_walkable_holes_lidded (339 ms)
+[  OK  ] determinism (948 ms)
+[  OK  ] collision_matches_core_solids (288 ms)
+[  OK  ] floor_walkable_holes_lidded (358 ms)
     15 arches checked
-[  OK  ] arches_passable_spandrels_solid (1127 ms)
+[  OK  ] arches_passable_spandrels_solid (1635 ms)
     181 stand-in boxes compared
-[  OK  ] edge_standins_match_owner (354 ms)
-[  OK  ] shell_closes_map (299 ms)
+[  OK  ] edge_standins_match_owner (346 ms)
+[  OK  ] shell_closes_map (295 ms)
     759 troffers
-[  OK  ] troffers_lenses_and_grid (345 ms)
-[  OK  ] lens_brightness_update (302 ms)
-[  OK  ] ceiling_grid_continuous_across_seams (244 ms)
-[  OK  ] moving_wall_is_separate (302 ms)
+[  OK  ] troffers_lenses_and_grid (330 ms)
+[  OK  ] lens_brightness_update (296 ms)
+[  OK  ] ceiling_grid_continuous_across_seams (346 ms)
+[  OK  ] moving_wall_is_separate (296 ms)
     worst region 3208 triangles, mean 2603
-    building all 64 regions: 18.6 ms (0.29 ms per region, this CPU)
-[  OK  ] world_triangle_budget (713 ms)
+    building all 64 regions: 26.7 ms (0.42 ms per region, this CPU)
+[  OK  ] world_triangle_budget (1010 ms)
     8 rebuilt regions checked (8 commits)
-[  OK  ] meshes_follow_reconstruction (892 ms)
+[  OK  ] meshes_follow_reconstruction (763 ms)
 
 15 tests, 29097 checks, 0 failed
 
 == yr_level_tests
     33.7 m of interior wall per office region, 82% of room outlines are wall, 83% of rooms at least 70% walled, 119 wall pieces under 1 m
-[  OK  ] planned_walls_are_kept (929 ms)
+[  OK  ] planned_walls_are_kept (1156 ms)
     512 rebuilds: 0 failed, 1.041 attempts each
-[  OK  ] regions_generate_without_retries (4242 ms)
+[  OK  ] regions_generate_without_retries (4245 ms)
     1328 rooms, 0 without a troffer; 284 corridors, 0 without
-[  OK  ] every_room_has_a_troffer (859 ms)
+[  OK  ] every_room_has_a_troffer (916 ms)
     seed 20190513: halls 5 at the start, at most 5; pillar zones 4, at most 4; 248 commits, 13 made a variation
     seed 5: halls 5 at the start, at most 5; pillar zones 4, at most 4; 207 commits, 19 made a variation
-[  OK  ] variations_stay_rare_while_the_level_changes (4874 ms)
+[  OK  ] variations_stay_rare_while_the_level_changes (5966 ms)
 [  OK  ] holes_can_be_left_again (0 ms)
     39 commits, 93% of 759 troffers kept at each, 8997 compared, 0 out of date
-[  OK  ] light_field_stays_right_while_the_level_changes (3167 ms)
+[  OK  ] light_field_stays_right_while_the_level_changes (3948 ms)
     379 troffers, 379 with floor light; of 688398 cells behind walls 0 get some (strongest 0.0000 of full), 61370 did before
-[  OK  ] floor_light_stays_on_its_own_side_of_walls (1095 ms)
+[  OK  ] floor_light_stays_on_its_own_side_of_walls (1028 ms)
     40 poses: 18.6 troffers light the view, 161.6 within 30 m do not, 0 wrongly left out
-[  OK  ] no_light_is_left_out_that_the_player_can_see (381 ms)
+[  OK  ] no_light_is_left_out_that_the_player_can_see (377 ms)
 
 8 tests, 455 checks, 0 failed
 
@@ -383,13 +383,13 @@
     seed 7: 32 leaps, 1013 m, 6.2 minutes for who knows the way; the way out is 305 m off in a straight line
 [  OK] the_way_can_be_travelled
 [  OK] sheets_drift_to_the_way_out
-    11.4 s on four threads for 1053151 places; 3071588 lumens; on average 25 cd/m2 on wallpaper, 13 in blue passages, 21 outside; 0 of 121762 surfaces almost dark
+    9.7 s on four threads for 1053151 places; 3071588 lumens; on average 25 cd/m2 on wallpaper, 13 in blue passages, 21 outside; 0 of 121762 surfaces almost dark
 [  OK] light_everywhere
-    0.70 s
+    0.43 s
 [  OK] the_same_every_time
 [  OK] other_seeds
 
-19 tests, 6336914 checks, 0 failed
+19 tests, 6335443 checks, 0 failed
 
 == yr_level10_tests
 [  OK] it_always_slides_as_far
@@ -415,7 +415,7 @@
     78 meshes: 1326277 triangles, the largest 72675, the brightest spot 1798
 [  OK] shapes_with_their_light
 
-10 tests, 17361 checks, 0 failed
+10 tests, 17363 checks, 0 failed
 
 == yr_level11_tests
     seed 20190513: 10.8 km of passages, 167904 m2, 30 gates, 15 stairs, rooms: 128 lounges, 206 shops, 47 offices, 170 stores, 49 washrooms; 349 m to the desks, 58 cases
@@ -448,7 +448,7 @@
     68 meshes: 616190 triangles, the largest 57322, the brightest spot 4191
 [  OK] shapes_with_their_light
 
-14 tests, 21917 checks, 0 failed
+14 tests, 21919 checks, 0 failed
 
 == yr_level12_tests
     seed 20190513: 7.3 km of passages, 436 rooms of 35892 m2 together: 130 galleries, 133 cabinets, 17 halls, 18 long, 6 round, 20 with sculpture, 10 with cases, 14 shut; 412 hooks, 118 pictures, 23 murals; 265 m to the glass
@@ -489,7 +489,7 @@
     16 pictures: 0 with nothing to see, 0 in the dark
 [  OK] a_painted_room_looks_as_the_room_does
 
-13 tests, 8204 checks, 0 failed
+13 tests, 8206 checks, 0 failed
 
 == yr_level13_mesh_tests
     8955238 triangles, at most 53584 and 530 collision boxes in a chunk
@@ -501,24 +501,43 @@
 [  OK] folded_passages_alike_inside
     at most 31 lamps wanted at once; 2 of 300 places want more than there are
 [  OK] light_pool_covers_the_view
-    a chunk takes 7.34 ms at the median, 21.11 ms at most
+    a chunk takes 6.61 ms at the median, 13.59 ms at most
 [  OK] a_chunk_is_quick
 [  OK] nobody_gets_through_a_window
 [  OK] scenes_look_as_deep_as_they_are
-    590 to 2476 triangles each
+    540 to 4940 triangles each
 [  OK] scenes_are_sound_and_stay_in_their_niche
 [  OK] scenes_have_no_gaps
+    yellow  11.33% 26.14% 0.33% | 10.94% 18.40% 0.29% || 23.96% 41.13% 0.60% | 20.73% 26.29% 0.48% ||
+    garage  0.19% 4.86% 0.18% | 0.17% 4.57% 0.18% || 0.56% 10.10% 0.26% | 0.22% 4.21% 0.13% ||
     tunnel  0.83% 5.40% 0.44% | 0.83% 5.38% 0.44% || 1.21% 11.36% 0.95% | 0.89% 6.16% 0.57% ||
-    inn     0.37% 0.21% 5.99% | 0.36% 0.00% 5.70% || 0.73% 0.47% 12.18% | 0.74% 0.00% 7.17% ||
-    school  0.13% 7.75% 8.66% | 0.14% 7.38% 3.79% || 0.27% 15.42% 16.35% | 0.21% 16.53% 0.48% ||
-    mall    8.53% 0.29% 0.21% | 5.46% 0.29% 0.00% || 16.76% 0.57% 0.37% | 7.42% 0.67% 0.00% ||
+    inn     0.37% 0.21% 5.99% | 0.36% 0.00% 5.70% || 0.73% 0.48% 12.18% | 0.74% 0.00% 7.62% ||
+    school  0.13% 7.75% 8.66% | 0.14% 7.38% 3.79% || 0.27% 15.42% 16.78% | 0.21% 16.53% 0.48% ||
+    mall    8.53% 0.29% 0.21% | 5.46% 0.29% 0.00% || 17.00% 0.59% 0.37% | 7.19% 0.67% 0.00% ||
     street  0.33% 7.86% 11.97% | 0.33% 4.11% 12.19% || 0.50% 15.74% 14.60% | 0.51% 1.71% 24.98% ||
+    pools   5.67% 0.44% 0.43% | 6.57% 0.43% 0.41% || 6.49% 0.35% 0.44% | 8.24% 0.30% 0.30% ||
+    stairs  0.70% 0.29% 5.75% | 0.75% 0.59% 0.00% || 0.98% 0.49% 0.63% | 0.99% 0.94% 0.00% ||
+    sea     0.39% 73.24% 0.75% | 0.37% 64.89% 0.00% || 0.40% 107.92% 0.65% | 0.24% 110.94% 0.00% ||
+    train   0.13% 64.40% 3.40% | 0.15% 67.52% 4.86% || 0.44% 66.07% 1.56% | 0.54% 69.44% 10.73% ||
+    airport 2.17% 3.56% 1.59% | 2.13% 3.75% 1.59% || 4.56% 6.65% 3.11% | 4.21% 6.68% 2.89% ||
+    museum  6.81% 13.32% 0.81% | 6.80% 7.74% 0.99% || 14.44% 22.27% 1.36% | 13.01% 13.01% 1.71% ||
 [  OK] what_was_done_can_be_seen
+      stairs 0 and 3: 0.01 %, never side by side
+    stairs  5 ways, 1 pairs too much alike; the others differ in 0.34 % of the view at least
+    sea     6 ways, 0 pairs too much alike; the others differ in 0.68 % of the view at least
+      train 0 and 4: 0.00 %, never side by side
+      train 1 and 5: 0.00 %, never side by side
+      train 2 and 6: 0.00 %, never side by side
+      train 3 and 7: 0.00 %, never side by side
+    train   8 ways, 4 pairs too much alike; the others differ in 2.21 % of the view at least
+    airport 12 ways, 0 pairs too much alike; the others differ in 1.74 % of the view at least
+    museum  7 ways, 0 pairs too much alike; the others differ in 0.98 % of the view at least
+[  OK] in_which_way_can_be_seen
 [  OK] drawn_curtains_hide_it
-    30 yards, at most 9982 triangles and 6.0 ms
+    30 yards, at most 16490 triangles and 6.4 ms
 [  OK] a_yard_changes_quickly
 
-15 tests, 10626 checks, 0 failed
+16 tests, 16889 checks, 0 failed
 
 == yr_level13_tests
 [  OK] floors_covered_once
@@ -537,140 +556,143 @@
 [  OK] doorways_join_two_rooms
 [  OK] things_stand_clear
 [  OK] paths_lead_to_the_right_yard
-    seed 20190513: 12 yards show nothing (406 m to walk), 10 one thing (257 m), 7 two (144 m); as a rule 0.00, 0.53, 1.62 and in the right one 1.43 a window
-    seed 7: 12 yards show nothing (318 m to walk), 10 one thing (197 m), 7 two (127 m); as a rule 0.00, 0.57, 1.67 and in the right one 1.00 a window
+[  OK] at_first_all_is_as_it_was
+    seed 20190513: 12 yards show nothing (406 m to walk), 10 one thing (257 m), 7 two (144 m); as a rule 0.00, 0.56, 2.00 and in the right one 1.29 a window
+    seed 7: 12 yards show nothing (318 m to walk), 10 one thing (197 m), 7 two (127 m); as a rule 0.00, 0.53, 1.74 and in the right one 2.00 a window
+    places that led out: 728
 [  OK] what_the_windows_show
+[  OK] ways_that_can_be_told_apart
     seed 20190513: a look at all windows about takes 0.02 ms at most
-    seed 7: a look at all windows about takes 0.01 ms at most
+    seed 7: a look at all windows about takes 0.02 ms at most
 [  OK] they_change_when_nobody_looks
 [  OK] climbing_through
 [  OK] the_start_shows_the_rule
-    at most 29 lamps light what is in view, 6.5 as a rule; one lamp 0.40 ms, a look 0.58 ms at most; 4 of 13200 places in view miss a lamp
+    at most 29 lamps light what is in view, 6.5 as a rule; one lamp 5.68 ms, a look 4.48 ms at most; 4 of 13200 places in view miss a lamp
 [  OK] what_lamps_light
-    2.44 s
+    5.11 s
 [  OK] the_same_every_time
 [  OK] other_seeds
 [  OK] more_seeds
 
-18 tests, 10842 checks, 0 failed
+20 tests, 44604 checks, 0 failed
 
 == yr_level1_mesh_tests
     seed 20190513: 405986 triangles, at most 16333 in a region
     seed 7: 283431 triangles, at most 15333 in a region
     seed 4242: 330527 triangles, at most 13599 in a region
     rebuilt: 308478 triangles, at most 18290 in a region
-[  OK  ] buffers_and_surfaces (1424 ms)
-[  OK  ] floor_and_slab_closed (1003 ms)
-[  OK  ] collision_matches_the_building (997 ms)
+[  OK  ] buffers_and_surfaces (2907 ms)
+[  OK  ] floor_and_slab_closed (2412 ms)
+[  OK  ] collision_matches_the_building (2382 ms)
     seed 20190513: 47 openings between areas
     seed 7: 44 openings between areas
     seed 4242: 36 openings between areas
     rebuilt: 42 openings between areas
-[  OK  ] heads_close_every_wall_line (1006 ms)
-[  OK  ] nothing_in_the_way_is_a_ghost (1040 ms)
+[  OK  ] heads_close_every_wall_line (2022 ms)
+[  OK  ] nothing_in_the_way_is_a_ghost (2425 ms)
     178 stand-in buffers compared
-[  OK  ] edge_standins_match_owner (1027 ms)
-[  OK  ] shell_closes_map (1025 ms)
-[  OK  ] tubes_and_lenses (1010 ms)
+[  OK  ] edge_standins_match_owner (2329 ms)
+[  OK  ] shell_closes_map (2091 ms)
+[  OK  ] tubes_and_lenses (2094 ms)
     16 passages, 9 turned round, 972 vertices inside each
-[  OK  ] passages_alike_inside (1044 ms)
+[  OK  ] passages_alike_inside (2084 ms)
     472 columns read, 27 with a wrong number, e.g. L6
-[  OK  ] column_numbers (1022 ms)
-[  OK  ] the_way_out_swings (1019 ms)
+[  OK  ] column_numbers (2098 ms)
+[  OK  ] the_way_out_swings (2503 ms)
     288 pads read
-[  OK  ] the_keypad (1019 ms)
+[  OK  ] the_keypad (2365 ms)
     117 cars of 5 kinds, 37 different to look at, at most 3392 triangles each
-[  OK  ] cars_stand_where_they_should (1108 ms)
+[  OK  ] cars_stand_where_they_should (2131 ms)
     15 areas: 13 tones of wall, 15 of floor, 42 regions with blockwork, 633 stains, at least 6 kinds of them in an area
-[  OK  ] halls_do_not_look_alike (990 ms)
-    0.47 ms on average, 1.33 ms for 1 in 20, 1.93 ms at most
-[  OK  ] building_is_quick (1101 ms)
-[  OK  ] the_way_out_opens (999 ms)
+[  OK  ] halls_do_not_look_alike (2188 ms)
+    1.01 ms on average, 5.00 ms for 1 in 20, 6.02 ms at most
+[  OK  ] building_is_quick (2272 ms)
+[  OK  ] the_way_out_opens (2152 ms)
     109 locked doors
-[  OK  ] fake_doors_and_pipes_in_place (1011 ms)
+[  OK  ] fake_doors_and_pipes_in_place (2212 ms)
     86 tubes, 86 with floor light; of 313792 cells behind walls 0 get some (strongest 0.0000 of full), 13107 did before
-[  OK  ] floor_light_stays_on_its_own_side_of_walls (1793 ms)
-    86 lit tubes, at most 16 light what is in view; reach 0.87 ms, look 1.56 ms at most
-[  OK  ] light_pool_covers_the_view (1244 ms)
-    a region takes 0.47 ms on average, 1.84 ms at most
-[  OK  ] deterministic_and_quick (1134 ms)
+[  OK  ] floor_light_stays_on_its_own_side_of_walls (3659 ms)
+    86 lit tubes, at most 16 light what is in view; reach 4.90 ms, look 5.85 ms at most
+[  OK  ] light_pool_covers_the_view (2528 ms)
+    a region takes 0.82 ms on average, 7.14 ms at most
+[  OK  ] deterministic_and_quick (3261 ms)
 
 20 tests, 152579 checks, 0 failed
 
 == yr_level1_tests
     300 plans, 19% storage on average
-[  OK  ] the_plan_covers_the_building (9 ms)
+[  OK  ] the_plan_covers_the_building (16 ms)
     40 worlds, 3.2 passages and 76 cars each (at least 50); at most 0.5% of the floor is shut in behind crates and cars
-[  OK  ] start_worlds_are_whole (5623 ms)
-    600 rebuilds, 1.01 attempts each, the slowest 5.0 ms
-[  OK  ] rebuilds_never_fail_or_cut_off (1743 ms)
+[  OK  ] start_worlds_are_whole (13760 ms)
+    600 rebuilds, 1.01 attempts each, the slowest 13.5 ms
+[  OK  ] rebuilds_never_fail_or_cut_off (4754 ms)
     seed 20190513: 371 commits, 390 regions rebuilt, 0 in view, at most 8 not as built, 17 with other walls at the end, 9 kinds of phenomena; 22 places reached, 2 seams crossed
-[  OK  ] the_structure_stays_while_the_level_changes (6294 ms)
+[  OK  ] the_structure_stays_while_the_level_changes (15242 ms)
     seed 5: 368 commits, 384 regions rebuilt, 0 in view, at most 6 not as built, 19 with other walls at the end, 9 kinds of phenomena; 16 places reached, 7 seams crossed
-[  OK  ] another_building_changes_as_safely (6676 ms)
+[  OK  ] another_building_changes_as_safely (15051 ms)
     240 commits, at most 3 of 72 regions not as built, back to normal 9 times
-[  OK  ] what_varies_stays_rare (3107 ms)
+[  OK  ] what_varies_stays_rare (7149 ms)
     8 crossings, 4 of them turn the player round
-[  OK  ] passages_lead_elsewhere (146 ms)
+[  OK  ] passages_lead_elsewhere (378 ms)
     97 places in 8 buildings, 15 of them in the game's own; 43 of 956 columns numbered wrong
-[  OK  ] the_way_out_can_be_worked_out (1120 ms)
-[  OK  ] the_lock (339 ms)
+[  OK  ] the_way_out_can_be_worked_out (2734 ms)
+[  OK  ] the_lock (683 ms)
     style 0: burns 72% of the time, goes out every 4.2 s, dark for at most 0.7 s
     style 1: burns 49% of the time, goes out every 2.6 s, dark for at most 0.8 s
     style 2: burns 32% of the time, goes out every 4.0 s, dark for at most 2.5 s
     style 3: burns 85% of the time, goes out every 7.6 s, dark for at most 0.5 s
     at most 3 flashes in any second
     61 tubes that work, all of them unsteady; 35 neighbours compared
-[  OK  ] tubes_go_off_and_on (636 ms)
-[  OK  ] saves_keep_the_level (506 ms)
-[  OK  ] same_seed_same_building (567 ms)
+[  OK  ] tubes_go_off_and_on (1282 ms)
+[  OK  ] saves_keep_the_level (941 ms)
+[  OK  ] same_seed_same_building (1095 ms)
 
 12 tests, 80549 checks, 0 failed
 
 == yr_level2_mesh_tests
     10961228 triangles, at most 38848 and 134 collision boxes in a chunk
-[  OK  ] buffers_and_surfaces (3790 ms)
-[  OK  ] floors_ceilings_and_walls_closed (3012 ms)
-[  OK  ] collision_where_the_walls_are (3043 ms)
-[  OK  ] nothing_in_the_way_is_a_ghost (4295 ms)
-[  OK  ] lamps_and_lenses (2820 ms)
-[  OK  ] folded_passages_alike_inside (2841 ms)
-[  OK  ] the_iron_door (2821 ms)
+[  OK  ] buffers_and_surfaces (6387 ms)
+[  OK  ] floors_ceilings_and_walls_closed (5049 ms)
+[  OK  ] collision_where_the_walls_are (5355 ms)
+[  OK  ] nothing_in_the_way_is_a_ghost (6348 ms)
+[  OK  ] lamps_and_lenses (2974 ms)
+[  OK  ] folded_passages_alike_inside (3032 ms)
+[  OK  ] the_iron_door (2922 ms)
     at most 13 lamps wanted at once; 0 of 300 places want more than there are
-[  OK  ] light_pool_covers_the_view (3377 ms)
-    a chunk takes 2.97 ms at the median, 7.64 ms at most
-[  OK  ] a_chunk_is_quick (2805 ms)
+[  OK  ] light_pool_covers_the_view (3384 ms)
+    a chunk takes 2.93 ms at the median, 7.19 ms at most
+[  OK  ] a_chunk_is_quick (2828 ms)
 
 9 tests, 121450 checks, 0 failed
 
 == yr_level2_tests
 [  OK  ] cutting_loses_nothing (12 ms)
-[  OK  ] floors_covered_once (3259 ms)
-[  OK  ] walls_where_floor_ends (3681 ms)
+[  OK  ] floors_covered_once (3390 ms)
+[  OK  ] walls_where_floor_ends (3739 ms)
     seed 20190513: 90251 m2 of floor, 340 rooms, 4054 lamps, 2891 machines and stores, walls at 74 angles
     seed 7: 89041 m2 of floor, 340 rooms, 4400 lamps, 2943 machines and stores, walls at 65 angles
     seed 4242: 88623 m2 of floor, 340 rooms, 4284 lamps, 2751 machines and stores, walls at 73 angles
-[  OK  ] the_map_is_large_and_varied (3266 ms)
+[  OK  ] the_map_is_large_and_varied (3148 ms)
     seed 20190513: 99.96 % of the floor a person fits on can be walked to, 99.90 % without the folded passages
     seed 7: 99.95 % of the floor a person fits on can be walked to, 99.93 % without the folded passages
     seed 4242: 99.96 % of the floor a person fits on can be walked to, 99.96 % without the folded passages
-[  OK  ] it_can_be_walked (4498 ms)
-[  OK  ] folded_passages (2971 ms)
+[  OK  ] it_can_be_walked (4526 ms)
+[  OK  ] folded_passages (2991 ms)
     seed 20190513: the door is 24 m from the start, its lamp 103 m from the door along 272 m of wire; other lamps darken 2 to 8
     seed 7: the door is 23 m from the start, its lamp 98 m from the door along 177 m of wire; other lamps darken 2 to 8
     seed 4242: the door is 26 m from the start, its lamp 84 m from the door along 227 m of wire; other lamps darken 2 to 8
-[  OK  ] circuits_and_the_way_out (3097 ms)
-[  OK  ] wires (2951 ms)
-[  OK  ] lamps_in_reach (3108 ms)
+[  OK  ] circuits_and_the_way_out (2941 ms)
+[  OK  ] wires (2944 ms)
+[  OK  ] lamps_in_reach (3165 ms)
     seed 20190513: at most 8 chunks at once, worked out in 0.1 ms
-    seed 7: at most 9 chunks at once, worked out in 0.1 ms
-    seed 4242: at most 8 chunks at once, worked out in 0.1 ms
-[  OK  ] chunks_hold_everything (2966 ms)
-    at most 15 lamps light what is in view; one lamp 0.55 ms, a look 0.40 ms at most; 0 of 15000 places in view miss a lamp
-[  OK  ] what_lamps_light (3385 ms)
-    3.86 s
-[  OK  ] the_same_every_time (3867 ms)
-[  OK  ] other_seeds (3769 ms)
+    seed 7: at most 9 chunks at once, worked out in 0.0 ms
+    seed 4242: at most 8 chunks at once, worked out in 0.0 ms
+[  OK  ] chunks_hold_everything (2992 ms)
+    at most 15 lamps light what is in view; one lamp 0.89 ms, a look 2.99 ms at most; 0 of 15000 places in view miss a lamp
+[  OK  ] what_lamps_light (3430 ms)
+    3.91 s
+[  OK  ] the_same_every_time (3914 ms)
+[  OK  ] other_seeds (3805 ms)
 
 13 tests, 126750 checks, 0 failed
 
@@ -685,7 +707,7 @@
 [  OK] folded_passages_alike_inside
     at most 52 lamps wanted at once; 5 of 300 places want more than there are
 [  OK] light_pool_covers_the_view
-    a chunk takes 5.63 ms at the median, 17.95 ms at most
+    a chunk takes 5.57 ms at the median, 22.06 ms at most
 [  OK] a_chunk_is_quick
 [  OK] furniture_keeps_to_its_place
     5545 numbers
@@ -700,9 +722,9 @@
 [  OK] walls_where_floor_ends
 [  OK] folded_passages
     seed 20190513: at most 9 chunks at once, worked out in 0.1 ms
-    seed 7: at most 10 chunks at once, worked out in 0.1 ms
+    seed 7: at most 10 chunks at once, worked out in 8.1 ms
 [  OK] chunks_hold_everything
-    at most 23 lamps light what is in view, 6.5 as a rule; one lamp 0.88 ms, a look 0.55 ms at most; 1 of 13200 places in view miss a lamp
+    at most 23 lamps light what is in view, 6.5 as a rule; one lamp 12.09 ms, a look 12.40 ms at most; 1 of 13200 places in view miss a lamp
 [  OK] what_lamps_light
     seed 20190513: 129650 m2 of floor, 5477 rooms (3586 guest, 631 bath, 1418 staff, 309 odd, 14 lounges, 5 dining, 5 ball), 6682 doorways, 5932 numbered doors, 10410 pictures, 8307 lamps, 25188 things, walls at 58 angles
     seed 7: 129900 m2 of floor, 5391 rooms (3325 guest, 574 bath, 1609 staff, 270 odd, 14 lounges, 5 dining, 5 ball), 6514 doorways, 6548 numbered doors, 10529 pictures, 8295 lamps, 25061 things, walls at 61 angles
@@ -719,7 +741,7 @@
     seed 20190513: the door is 35 m from the start, the lever 120 m from the door on foot
     seed 7: the door is 36 m from the start, the lever 170 m from the door on foot
 [  OK] the_way_out
-    2.95 s
+    7.53 s
 [  OK] the_same_every_time
 [  OK] other_seeds
 [  OK] more_seeds
@@ -736,7 +758,7 @@
 [  OK] folded_passages_alike_inside
     at most 20 lamps wanted at once; 0 of 300 places want more than there are
 [  OK] light_pool_covers_the_view
-    a chunk takes 6.76 ms at the median, 21.66 ms at most
+    a chunk takes 6.73 ms at the median, 22.04 ms at most
 [  OK] a_chunk_is_quick
 [  OK] furniture_keeps_to_its_place
 [  OK] windows_lie_in_their_walls
@@ -754,10 +776,10 @@
 [  OK] floors_covered_once
 [  OK] walls_where_floor_ends
 [  OK] folded_passages
-    seed 20190513: at most 9 chunks at once, worked out in 0.2 ms
-    seed 7: at most 11 chunks at once, worked out in 0.1 ms
+    seed 20190513: at most 9 chunks at once, worked out in 4.1 ms
+    seed 7: at most 11 chunks at once, worked out in 4.1 ms
 [  OK] chunks_hold_everything
-    at most 18 lamps light what is in view, 4.5 as a rule; one lamp 0.45 ms, a look 0.81 ms at most; 1 of 13200 places in view miss a lamp
+    at most 18 lamps light what is in view, 4.5 as a rule; one lamp 0.37 ms, a look 0.49 ms at most; 1 of 13200 places in view miss a lamp
 [  OK] what_lamps_light
     seed 20190513: 128397 m2 of floor, 3280 rooms (2346 classrooms, 583 stores, 313 odd, 50 staff rooms, 13 yards), 4067 doorways, 2939 shut doors, 2531 rows of windows, 2602 blackboards, 973 timetables, 2220 dials, 4138 lamps, 20911 things, walls at 64 angles
     seed 7: 128063 m2 of floor, 3299 rooms (2297 classrooms, 653 stores, 315 odd, 47 staff rooms, 13 yards), 4058 doorways, 3215 shut doors, 2515 rows of windows, 2540 blackboards, 932 timetables, 2176 dials, 4237 lamps, 20193 things, walls at 57 angles
@@ -780,7 +802,7 @@
     seed 20190513: the door is 11 m from the start, the clock 158 m from the door on foot, the next staff room 98 m from the start
     seed 7: the door is 21 m from the start, the clock 181 m from the door on foot, the next staff room 31 m from the start
 [  OK] the_way_out
-    2.08 s
+    2.10 s
 [  OK] the_same_every_time
 [  OK] other_seeds
 [  OK] more_seeds
@@ -789,16 +811,16 @@
 
 == yr_level5_mesh_tests
     9574331 triangles, at most 84534 and 447 collision boxes in a chunk
-    a chunk takes 3.70 ms at the median, 13.57 ms at most
+    a chunk takes 3.61 ms at the median, 14.88 ms at most
 [  OK] new_
     9294757 triangles, at most 77656 and 447 collision boxes in a chunk
-    a chunk takes 3.49 ms at the median, 12.15 ms at most
+    a chunk takes 3.41 ms at the median, 13.42 ms at most
 [  OK] worn
     8112821 triangles, at most 67695 and 447 collision boxes in a chunk
-    a chunk takes 5.18 ms at the median, 18.84 ms at most
+    a chunk takes 3.86 ms at the median, 16.23 ms at most
 [  OK] left_behind
     7723576 triangles, at most 62589 and 447 collision boxes in a chunk
-    a chunk takes 4.16 ms at the median, 14.34 ms at most
+    a chunk takes 4.35 ms at the median, 15.69 ms at most
 [  OK] in_ruins
 [  OK] each_level_has_its_own
     at most 31 lamps wanted at once; 1 of 300 places want more than there are
@@ -839,9 +861,9 @@
 [  OK] furniture_stands_clear
 [  OK] on_the_walls
 [  OK] windows_above
-    at most 36 lamps light what is in view, 7.1 as a rule; one lamp 0.50 ms, a look 1.21 ms at most; 4 of 13200 places in view miss a lamp
+    at most 36 lamps light what is in view, 7.1 as a rule; one lamp 0.14 ms, a look 0.50 ms at most; 4 of 13200 places in view miss a lamp
 [  OK] what_lamps_light
-    at most 10 lamps light what is in view, 2.0 as a rule; one lamp 0.10 ms, a look 0.93 ms at most; 0 of 13200 places in view miss a lamp
+    at most 10 lamps light what is in view, 2.0 as a rule; one lamp 0.13 ms, a look 0.51 ms at most; 0 of 13200 places in view miss a lamp
 [  OK] what_the_day_lights
     seed 20190513: light 3448, 2829, 996, 1361; failing 0, 493, 1032, 0 of 6014
     of 253 places on the ways 7, 12, 86, 47 are far from any light
@@ -859,7 +881,7 @@
     seed 7: line 1 is 192 m long
 [  OK] the_lines
 [  OK] the_way_out
-    3.60 s
+    3.39 s
 [  OK] the_same_every_time
 [  OK] other_seeds
 [  OK] more_seeds
@@ -874,7 +896,7 @@
 [  OK] nothing_in_the_way_is_a_ghost
 [  OK] lamps_and_lenses
 [  OK] folds_alike_inside
-    a chunk takes 1.99 ms at the median, 12.41 ms at most
+    a chunk takes 1.90 ms at the median, 11.80 ms at most
 [  OK] a_chunk_is_quick
     at most 28 lamps wanted at once; 1 of 300 places want more than there are
 [  OK] light_pool_covers_the_view
@@ -906,7 +928,7 @@
 [  OK] walls_where_floor_ends
 [  OK] folded_passages
     seed 20190513: at most 30 chunks at once, worked out in 1.4 ms
-    seed 7: at most 35 chunks at once, worked out in 0.5 ms
+    seed 7: at most 35 chunks at once, worked out in 0.6 ms
 [  OK] chunks_hold_everything
     seed 20190513: 281 streets (21.1 km), 704 houses that stand alone (276 with rooms, 30 in pairs, 164 garages), 26 grown together from 309, 365 of two storeys, 3459 rooms, 5530 doorways and gaps, 9788 windows, 3565 lengths of fence, 386 street lamps burn and 239 do not, 23522 things, walk 331 m
     seed 7: 296 streets (22.2 km), 679 houses that stand alone (266 with rooms, 30 in pairs, 192 garages), 26 grown together from 272, 355 of two storeys, 3229 rooms, 5120 doorways and gaps, 9800 windows, 3507 lengths of fence, 420 street lamps burn and 227 do not, 22538 things, walk 338 m
@@ -937,9 +959,9 @@
 [  OK] the_letter_boxes
 [  OK] the_front_doors
 [  OK] the_way_out
-    at most 21 lamps light what is in view, 5.9 as a rule; one lamp 0.26 ms, a look 0.91 ms at most; 0 of 13200 places in view miss a lamp
+    at most 21 lamps light what is in view, 5.9 as a rule; one lamp 0.09 ms, a look 0.59 ms at most; 0 of 13200 places in view miss a lamp
 [  OK] what_lamps_light
-    4.18 s
+    4.15 s
 [  OK] the_same_every_time
 [  OK] other_seeds
 [  OK] more_seeds
@@ -956,7 +978,7 @@
 [  OK] folded_passages_alike_inside
     at most 15 lamps wanted at once; 0 of 300 places want more than there are
 [  OK] light_pool_covers_the_view
-    a chunk takes 5.90 ms at the median, 51.07 ms at most
+    a chunk takes 5.43 ms at the median, 47.96 ms at most
 [  OK] a_chunk_is_quick
     73676 places stood on, 18156 of them on steps; 1 within a hand of an edge that is not where the map has it
 [  OK] one_stands_where_the_map_says
@@ -981,7 +1003,7 @@
 [  OK] floors_covered_once
 [  OK] walls_where_floor_ends
 [  OK] folded_passages
-    seed 20190513: at most 8 chunks at once, worked out in 0.4 ms
+    seed 20190513: at most 8 chunks at once, worked out in 0.1 ms
     seed 7: at most 9 chunks at once, worked out in 0.1 ms
 [  OK] chunks_hold_everything
     seed 20190513: 4656 halls on 194949 m2, 6171 doorways (3458 arched, 841 wide), 2244 rows of windows, 2668 columns, 1530 flights of steps, 27 round passages, 10 folds, 8464 things, 72 % under water, walk 222 m
@@ -1005,9 +1027,9 @@
 [  OK] ripples_can_be_read
 [  OK] the_start_shows_the_rule
 [  OK] the_way_out
-    at most 11 lamps light what is in view, 3.3 as a rule; one lamp 0.39 ms, a look 0.86 ms at most; 0 of 13200 places in view miss a lamp
+    at most 11 lamps light what is in view, 3.3 as a rule; one lamp 0.76 ms, a look 0.76 ms at most; 0 of 13200 places in view miss a lamp
 [  OK] what_lamps_light
-    6.40 s
+    5.66 s
 [  OK] the_same_every_time
 [  OK] other_seeds
 [  OK] more_seeds
@@ -1033,7 +1055,7 @@
     48 meshes: 647559 triangles, the largest 73122, the brightest spot 12287
 [  OK] shapes_with_their_light
 
-10 tests, 1039 checks, 0 failed
+10 tests, 1041 checks, 0 failed
 
 == yr_level9_tests
     seed 20190512: 56 islands, 43 barges, 30 bridges, 18 dams, 18 ships (8 in the channels), 9 trails, 274 things, 24 % of it channels; the right trail has 1080 prints
@@ -1059,7 +1081,7 @@
     68 meshes: 537963 triangles, the largest 20188, the brightest spot 72
 [  OK] shapes_with_their_light
 
-9 tests, 1607 checks, 0 failed
+9 tests, 1609 checks, 0 failed
 
 == core sync
 spatial core (except the files changed on purpose, listed in this script) and core tests are identical to the 5.4 baseline

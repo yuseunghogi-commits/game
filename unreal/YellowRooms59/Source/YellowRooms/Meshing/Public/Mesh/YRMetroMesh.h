@@ -32,6 +32,10 @@ Piece BuildStraps(int lean);          // a row of five, leaning so many degrees 
 constexpr double kStrapHigh = 1.93, kStrapOut = .62;
 Piece BuildLeaf(bool second);         // half a door, its middle at x = 0
 Piece BuildHandle();
+/** Which of kSeatCloths a car's seats have. */
+constexpr int kSeatCloths = 4;
+int SeatsOf(const metro::Level& level, int car);
+glow::V3 SeatCloth(int which);
 Piece BuildReady();
 
 } // namespace mesh

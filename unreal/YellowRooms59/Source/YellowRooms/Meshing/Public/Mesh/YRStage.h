@@ -94,6 +94,8 @@ public:
   virtual void Use() {}
   virtual bool WayOutOpen() const { return false; }
   virtual bool PastWayOut() const { return false; }
+  /** In which way it was done, for Level 13 to show it again (court::kHows). */
+  virtual int Deed() const { return 0; }
   virtual void Hear(std::vector<Loop>& out) const { out.clear(); }
   std::vector<Cue> cues; // since it was last emptied
   std::string say;       // to be read once at the bottom of the screen; emptied by whoever shows it

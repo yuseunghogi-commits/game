@@ -267,6 +267,11 @@ public:
   }
   bool WayOutOpen() const override { return hung_.painted && hung_.canvas.room == kYardRoom; }
   bool PastWayOut() const override { return out_; }
+  int Deed() const override { // what hung where the canvas hangs now
+    const int at = hung_.HookOf(L.Canvas());
+    for (const museum::Picture& p : L.pictures) if (at >= 0 && p.home == at && &p != &L.pictures[static_cast<size_t>(L.Canvas())]) return mesh::WallsSeen(L, p.view.room);
+    return mesh::kWallsSeen - 1;
+  }
   void Hear(std::vector<Loop>& out) const override {
     out.clear();
     const P2 q = Flat(walker_.at);

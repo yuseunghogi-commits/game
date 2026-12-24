@@ -70,17 +70,20 @@ const Tint kCream{.80f, .78f, .68f}, kLid{.86f, .85f, .79f}, kSteel{.52f, .53f, 
 constexpr double kSill = .98, kHead = 1.80; // the windows
 constexpr double kStripAt[4][2] = {{.9, 3.5}, {3.8, 6.35}, {6.65, 9.2}, {9.5, 12.1}};
 
+const Tint kCloths[kSeatCloths] = {{.13f, .30f, .30f}, {.34f, .13f, .11f}, {.18f, .22f, .34f}, {.30f, .25f, .12f}};
 struct Coach { Tint cloth, body, band; int left = 0; bool deadLamp = false; };
+int ClothOf(const Level& L, int car) {
+  Rng all(Hash(L.seed, 7, 1202));
+  const int own = all.Int(kSeatCloths), other = (own + 1 + all.Int(kSeatCloths - 1)) % kSeatCloths;
+  return car % 5 == 3 ? other : own; // a car from another train
+}
 Coach CoachOf(const Level& L, int car) {
   Rng r(Hash(L.seed, static_cast<uint32_t>(car), 1201));
-  Rng all(Hash(L.seed, 7, 1202));
-  static const Tint cloths[] = {{.13f, .30f, .30f}, {.34f, .13f, .11f}, {.18f, .22f, .34f}, {.30f, .25f, .12f}};
   static const Tint bands[] = {{.12f, .32f, .30f}, {.42f, .10f, .08f}, {.12f, .20f, .38f}, {.50f, .33f, .08f}};
-  const int own = all.Int(4), other = (own + 1 + all.Int(3)) % 4;
   Coach c;
-  c.cloth = cloths[car % 5 == 3 ? other : own]; // a car from another train
+  c.cloth = kCloths[ClothOf(L, car)];
   c.body = {.70f, .69f, .62f};
-  c.band = bands[own];
+  c.band = bands[ClothOf(L, 0)];
   c.left = car;
   c.deadLamp = r.Chance(.4);
   return c;
@@ -786,6 +789,8 @@ Piece BuildLeaf(bool second) {
   return p;
 }
 
+int SeatsOf(const Level& L, int car) { return ClothOf(L, car); }
+glow::V3 SeatCloth(int which) { const Tint t = kCloths[which % kSeatCloths]; return {t.r, t.g, t.b}; }
 Piece BuildHandle() {
   Piece p;
   Base b; // it hangs down from where it turns

@@ -256,6 +256,7 @@ public:
   }
   bool WayOutOpen() const override { return broken_; }
   bool PastWayOut() const override { return out_; }
+  int Deed() const override { for (size_t k = 0; k < cans_.size(); ++k) if (cans_[k].caught) return static_cast<int>(L.cans[k].look % mesh::kCanLooks); return 0; }
   void Hear(std::vector<Loop>& out) const override {
     out.clear();
     double near = 1e9;

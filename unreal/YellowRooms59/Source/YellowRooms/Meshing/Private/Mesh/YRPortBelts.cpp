@@ -418,10 +418,11 @@ Piece BuildBag(int look, bool tag) {
     Soft(c, b, -m.half, 0, -m.thick, m.half, m.high, m.thick, m.kind ? .035 : .06);
     if (m.kind == 0) for (int e = 0; e < 5; ++e) { const double x = -m.half + .07 + e * (2 * m.half - .14) / 4; for (double z : {-1.0, 1.0}) Bar(c, b, x - .012, .07, z < 0 ? -m.thick - .007 : m.thick - .001, x + .012, m.high - .07, z < 0 ? -m.thick + .001 : m.thick + .007, true, 0); }
     else { for (double x : {-m.half * .6, m.half * .6}) Bar(d, b, x - .016, .01, -m.thick - .004, x + .016, m.high + .004, m.thick + .004, true, 0); Soft(d, b, -m.half * .75, m.high * .12, m.thick - .01, m.half * .75, m.high * .5, m.thick + .03, .02); }
-    Bar(k, b, -m.half - .003, .03, -.006, m.half + .003, m.high + .003, .006, true, 4);
+    Bar(k, b, -m.half - .003, .03, -.006, m.half + .003, m.high + .003, .006, true, 0);
     for (double x : {-m.half + .05, m.half - .05}) for (double z : {-m.thick + .04, m.thick - .04}) Ball(k, q.At(x, .028, z), .028, 8, 5);
     for (double x : {-.075, .075}) Tube(s, b.At(x, m.high - .02, -m.thick + .03), b.At(x, m.high + .06, -m.thick + .03), .007, .007, 6);
     Tube(k, b.At(-.085, m.high + .06, -m.thick + .03), b.At(.085, m.high + .06, -m.thick + .03), .013, .013, 8);
+    for (double x : {-.085, .085}) Ball(k, b.At(x, m.high + .06, -m.thick + .03), .0135, 8, 5);
     for (double x : {-.09, .09}) Tube(d, b.At(x, m.high - .004, .03), b.At(x * .8, m.high + .03, .03), .009, .009, 6);
     Tube(d, b.At(-.072, m.high + .03, .03), b.At(.072, m.high + .03, .03), .012, .012, 7);
     hold = b.At(.02, m.high + .03, .03);
