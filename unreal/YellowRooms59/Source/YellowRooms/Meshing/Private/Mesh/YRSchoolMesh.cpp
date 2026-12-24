@@ -972,6 +972,7 @@ ChunkBuild BuildSchoolChunk(const Level& L, int chunk, int minutes) {
     Bird(out.main, b.On(0, 3.045, 0), .22);
     tag.To(-1);
   }
+  Settle(out.main);
   return out;
 }
 
@@ -1013,6 +1014,7 @@ DoorLeaf BuildSchoolDoor(const Level& L, int leaf) {
   Tube(g, b.At(h, 1.02, z), b.At(h, 1.02, z + .045), .008, .008, 6);
   Tube(g, b.At(h, 1.16, z), b.At(h, 1.16, z + .045), .008, .008, 6);
   Tube(g, b.At(h, 1.01, z + .045), b.At(h, 1.17, z + .045), .010, .010, 6);
+  Settle(out.piece);
   return out;
 }
 
@@ -1087,6 +1089,7 @@ Piece BuildSchoolClock(const Level& L, double shown) {
     Bar(g, sign.Roll(-kPi / 2), k ? -.006 : -.014, k ? -.10 : -.06, .001, k ? .006 : .014, k ? .10 : .06, .008, true, 16);
     (void)hub;
   }
+  Settle(out);
   return out;
 }
 

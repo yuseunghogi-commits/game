@@ -181,6 +181,7 @@ struct Maker {
       for (double y : {top, top + .45}) { for (double z : {-v + .04, v - .05}) Bar(m, b, -u + .04, y, z, u - .04, y + .01, z + .01, false, 0); for (double x : {-u + .04, u - .05}) Bar(m, b, x, y, -v + .04, x + .01, y + .01, v - .04, false, 0); }
       Writer c = Of(Surface::Cloth, {.36f, .08f, .08f});
       Bar(c, b, -u + .08, top, -v + .08, u - .08, top + .03, v - .08, false, 4);
+      Panes_(top, top + .46, true, true, .045);
       break;
     }
     default: Lathe(w, q, {{.10, 0}, {.10, .02}, {.05, .06}, {.05, .10}}, 16); break; // only its foot is left
@@ -244,12 +245,21 @@ struct Maker {
     for (double x : {-u, u - t}) for (double z : {-v, v - t}) Bar(m, b, x, y0, z, x + t, y1, z + t, true, 0);
     for (double y : {y0, y1 - t}) { for (double z : {-v, v - t}) Bar(m, b, -u, y, z, u, y + t, z + t, false, 0); for (double x : {-u, u - t}) Bar(m, b, x, y, -v, x + t, y + t, v, false, 0); }
   }
+  /** The panes of it: all round but for a back of wood, and on top unless there is a lid. */
+  void Panes_(double y0, double y1, bool lid, bool back, double in = .006) {
+    const auto side = [&](V3 at, V3 x, V3 z, double half) { Base q = b; q.o = at; q.x = x; q.z = z; Glazing(p, q, -half, 0, half, y1 - y0, 0); };
+    side(b.At(0, y0, -v + in), b.Dir(-1, 0, 0), b.Dir(0, 0, -1), u - in);
+    if (back) side(b.At(0, y0, v - in), b.Dir(1, 0, 0), b.Dir(0, 0, 1), u - in);
+    for (double e : {-1.0, 1.0}) side(b.At(e * (u - in), y0, 0), b.Dir(0, 0, e), b.Dir(e, 0, 0), v - in);
+    if (lid) { Base q = b; q.o = b.At(0, y1 - in, 0); q.y = b.Dir(0, 0, -1); q.z = b.Dir(0, 1, 0); Glazing(p, q, -u + in, -v + in, u - in, v - in, 0); }
+  }
   void TableCase_() {
     Writer w = Of(Surface::Wood, kOak), m = Of(Surface::Gloss, kBrass), c = Of(Surface::Cloth, r.Chance(.5) ? Tint{.24f, .07f, .07f} : Tint{.10f, .17f, .15f});
     for (double x : {-u + .07, u - .07}) for (double z : {-v + .07, v - .07}) Lathe(w, b.On(x, 0, z), {{.024, 0}, {.034, .04}, {.022, .10}, {.030, .4}, {.040, .62}, {.040, .70}}, 10);
     Bar(w, b, -u, .68, -v, u, .80, v, false, 0);
     Bar(c, b, -u + .02, .80, -v + .02, u - .02, .805, v - .02, false, 4);
     Frame_(m, .80, o.h);
+    Panes_(.806, o.h, true, true);
     What(b.On(0, .805, 0), o.w - .14, o.d - .14);
   }
   void TallCase_() {
@@ -259,6 +269,7 @@ struct Maker {
     Bar(w, b, -u - .02, o.h - .14, -v - .02, u + .02, o.h, v, false, 0);
     Bar(w, b, -u, .50, v - .03, u, o.h - .14, v, true, 0);
     Frame_(m, .50, o.h - .14);
+    Panes_(.50, o.h - .14, false, false);
     for (int k = 0; k < 3; ++k) { const double y = .52 + k * (o.h - .72) / 3; Writer s = Of(Surface::Wood, kOak, .8); if (k) Bar(s, b, -u + .012, y - .018, -v + .03, u - .012, y, v - .03, false, 0); if (r.Chance(.85)) What(b.On(0, y, 0), o.w - .12, o.d - .16); }
   }
   void Easel_() {
@@ -578,6 +589,7 @@ void PaneWall(ChunkBuild& out, const Level& L, plan::Side s, double high, bool i
   const int n = std::max(1, static_cast<int>(std::lround(l / 1.5)));
   for (int k = 0; k <= n; ++k) { const double x = -l / 2 + l * k / n, e = k % 3 ? .028 : .055; Bar(w, b, std::max(-l / 2, x - e), sill, -.08, std::min(l / 2, x + e), head - .09, .03, true, 4 | 8); }
   for (double y : {1.0, 2.7}) Bar(w, b, -l / 2, y - .022, -.06, l / 2, y + .022, .01, false, 1 | 2);
+  Glazing(p, b, -l / 2, sill, l / 2, head - .09, -.025, false); // the other side of it is another wall's
 }
 
 /** Where one came out: the belt goes no farther. */
@@ -717,7 +729,7 @@ ChunkBuild BuildMuseumChunk(const Level& L, int chunk) {
       if (mid.x < c.x0 || mid.x >= c.x1 || mid.z < c.z0 || mid.z >= c.z1 || !on(t0) || !on(t1)) continue;
       const int s = m.FloorAt(mid);
       if (s < 0 || m.ChunkOf(s) != chunk) continue;
-      const double y = .006 + .0006 * static_cast<double>(k % 7);
+      const double y = .006 + .0006 * w.lies;
       const auto lay = [&](Writer& z, double v0, double v1, double up) { const P2 c4[4] = {w.a + e * t0 + a * v0, w.a + e * t1 + a * v0, w.a + e * t1 + a * v1, w.a + e * t0 + a * v1}; const V3 v[4] = {{c4[0].x, up, c4[0].z}, {c4[1].x, up, c4[1].z}, {c4[2].x, up, c4[2].z}, {c4[3].x, up, c4[3].z}}; Face(z, v, {0, 1, 0}, {t0, v0, t1, v0, t1, v1, t0, v1}, {1, 1, 1, 1}); };
       lay(q, -half, half, y);
       for (double v : {-half + .05, half - .09}) lay(g, v, v + .04, y + .0003);
@@ -768,21 +780,23 @@ bool MuseumWood(const Level& L, int shape) {
 // ---------------------------------------------------------------------------------------------------- light
 
 void MuseumLight(const Level& L, glow::Field& out) {
-  constexpr double kCandela = 330;
+  constexpr double kCandela = 500;
   const glow::V3 warm{1.0, .86, .64}, bare{1.0, .90, .72}, day{.80, .92, 1.0};
   const plan::Plan& m = L.map;
   out.sky = day * 34.0;
   std::vector<Finish> of(m.shapes.size());
   for (size_t k = 0; k < m.shapes.size(); ++k) if (!m.shapes[k].solid) of[k] = FinishOf(L, static_cast<int>(k));
   const auto mean = [](Tint t) { return glow::V3{t.r * .62 + .03, t.g * .60 + .03, t.b * .55 + .03}; };
-  for (const plan::Side& w : m.sides) {
+  const glow::Walls walls(m);
+  for (size_t side = 0; side < m.sides.size(); ++side) {
+    const plan::Side& w = m.sides[side];
     const plan::Shape& o = m.shapes[static_cast<size_t>(w.shape)];
     const glow::V3 t = mean(of[static_cast<size_t>(w.shape)].mean);
-    const plan::Poly wall{w.a, w.b, w.b - w.n * .1, w.a - w.n * .1};
+    const plan::Poly wall = walls.Of(side);
     if (Glazed(L, w)) {
       const double head = HighOf(Glass) - .45, l = plan::Length(w.b - w.a);
-      out.Add(wall, 0, .12, t);
-      out.Add(wall, head, o.height, t);
+      out.Add(wall, -.1, .12, t);
+      out.Add(wall, head, o.height + .1, t);
       if (o.kind != Glass || l < .5) continue;
       const int n = std::max(1, static_cast<int>(std::lround(l / 3.2)));
       for (int k = 0; k < n; ++k) { // the day that comes in
@@ -790,6 +804,7 @@ void MuseumLight(const Level& L, glow::Field& out) {
         glow::Source z;
         z.at = {q.x, 2.3, q.z};
         z.along = {e.x, 0, e.z};
+        z.over = {0, std::min(2.1, head - 2.4), 0};
         z.power = day * (170 * l / n / 3.2);
         z.face = {w.n.x, 0, w.n.z};
         z.round = .1;
@@ -798,7 +813,7 @@ void MuseumLight(const Level& L, glow::Field& out) {
       }
       continue;
     }
-    out.Add(wall, w.y0, w.y1, t);
+    out.Add(wall, w.y0 > 0 ? w.y0 : -.1, w.y1 + .1, t);
   }
   const auto flat = [](const Coat& c) {
     const glow::V3 t = c.s == Surface::Parquet ? glow::V3{.42, .27, .14} : c.s == Surface::MossBed ? glow::V3{.18, .20, .06} : c.s == Surface::Timber || c.s == Surface::Wood ? glow::V3{.36, .28, .19} : c.s == Surface::ConcreteFloor ? glow::V3{.26, .25, .23} : glow::V3{.6, .58, .53};
@@ -812,14 +827,27 @@ void MuseumLight(const Level& L, glow::Field& out) {
   for (const plan::Prop& o : m.props) {
     const bool open = o.kind == Easel || o.kind == Steps || o.kind == Tree || o.kind == museum::Dolly || o.kind == Chair || o.kind == PlanBoard;
     if (open) continue;
-    const double thin = o.kind == Statue ? .30 : o.kind == Pedestal ? .40 : .44;
-    out.Add({o.x, o.z, o.turn, o.w * thin, o.d * thin, 0, o.h * (o.kind == Pedestal ? .64 : o.kind == TableCase ? .74 : .94)}, o.kind == Statue ? glow::V3{.5, .48, .43} : glow::V3{.20, .14, .09});
+    const glow::V3 wood{.20, .14, .09};
+    const auto box = [&](double w, double d, double y0, double y1, glow::V3 t, double back = 0) { out.Add({o.x - std::sin(o.turn) * back, o.z + std::cos(o.turn) * back, o.turn, w / 2, d / 2, y0, y1}, t, true); };
+    if (o.kind == Statue) { // the block it stands on, and the inside of what stands on it: a box round that would shade its own folds
+      const double foot = o.h > 2.8 ? .75 : .42, k = (o.h - foot) / 1.9;
+      box(o.w * .86, o.d * .86, 0, foot - .02, {.40, .38, .34});
+      box(.24 * k, .20 * k, foot, foot + 1.0 * k, {.5, .48, .43}); box(.17 * k, .13 * k, foot + 1.0 * k, foot + 1.7 * k, {.5, .48, .43});
+      continue;
+    }
+    if (o.kind == TallCase) { box(o.w * .92, o.d * .92, 0, .48, wood); box(o.w * .96, o.d * .96, o.h - .13, o.h - .01, wood); box(o.w, .02, .5, o.h - .14, wood, o.d / 2 - .012); continue; }
+    if (o.kind == TableCase) { box(o.w * .94, o.d * .94, .69, .79, wood); continue; }
+    const bool round = o.kind == Urn || o.kind == museum::Column || (o.kind == Settee && o.w > 2 && o.d > 2);
+    const double thin = round ? .34 : o.kind == Pedestal ? .40 : .44;
+    const double legs = o.kind == Settee && !round ? .4 : o.kind == PaintTable || o.kind == metro::Table ? .84 : o.kind == metro::Bench ? .7 : 0; // light goes by under it
+    out.Add({o.x, o.z, o.turn, o.w * thin, o.d * thin, o.h * legs, o.h * (o.kind == Pedestal ? .64 : round && o.kind != museum::Column ? .44 : .94)}, wood, true);
   }
   for (const plan::Lamp& l : m.lamps) {
     if (l.power <= 0) continue;
     glow::Source q;
     q.at = {l.x, l.y - (l.style == 1 ? .1 : .16), l.z};
     if (l.style == 1) q.along = {std::cos(l.turn) * .8, 0, std::sin(l.turn) * .8};
+    q.wide = l.style == 3 ? .08 : .16;
     q.power = (l.style == 2 ? bare : l.style == 1 ? glow::V3{1.0, .92, .76} : warm) * (kCandela * l.power * (l.style == 3 ? .5 : 1));
     q.round = l.style == 1 ? .2 : .6;
     if (l.style == 3) q.face = {};
@@ -843,6 +871,7 @@ void MuseumLight(const Level& L, glow::Field& out) {
     const P2 at = L.yard.At(u, v);
     q.at = {at.x, HighOf(Yard) + .5, at.z};
     q.power = day * 1500.0;
+    q.wide = 2;
     q.round = .35;
     q.reach = 24;
     out.lamps.push_back(q);

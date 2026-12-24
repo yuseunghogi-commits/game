@@ -45,6 +45,7 @@ static bool Soft(int kind) { return kind == static_cast<int>(pools::Thing::Tube)
 TEST(buffers_and_surfaces) {
   BuffersAndSurfaces(The().built, yr::Layout::Pools, {Surface::PoolTile, Surface::Mosaic, Surface::Ripple, Surface::WindowGlass, Surface::Gloss, Surface::Plaster, Surface::Cloth, Surface::Wood, Surface::Louvre, Surface::ShadeGlass}, 44000, 1500);
 }
+TEST(nothing_lies_twice) { NothingLiesTwice(The().built); }
 TEST(floors_ceilings_and_walls_closed) { Closed(The().built, Glass, 0, nullptr, Foot); }
 TEST(collision_where_the_walls_are) { CollisionWhereTheWallsAre(The().built); }
 TEST(nothing_in_the_way_is_a_ghost) {

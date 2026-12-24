@@ -820,6 +820,7 @@ ChunkBuild BuildPoolsChunk(const Level& L, int chunk) {
     }
     tag.To(-1);
   }
+  Settle(out.main);
   return out;
 }
 

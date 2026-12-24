@@ -289,8 +289,14 @@ struct Maker {
           const double e = book ? 0 : foot;
           Face(g, c, q.z, {a, e + (book ? .3 : 0), a + x1 - x0, e + (book ? .3 : 0), a + x1 - x0, e + (book ? .3 : 0) - h, a, e + (book ? .3 : 0) - h}, {1, 1, 1, 1});
         }
-        Writer d = Of(Surface::HoleDark, {1, 1, 1});
-        Bar(d, b, x0, y, -v + .07, x1, y + std::min(high, .28), v - .07, false, 4 | 16 | 32);
+        static const Tint sorts[] = {{.50f, .42f, .32f}, {.42f, .10f, .08f}, {.10f, .20f, .32f}, {.58f, .55f, .46f}, {.14f, .26f, .14f}, {.50f, .36f, .10f}, {.62f, .60f, .56f}};
+        for (double x = x0; x < x1 - .01;) { // what is behind the fronts: seen from above, and from the ends
+          double to = x + r.Range(.12, .34);
+          if (to > x1 - .08) to = x1;
+          Writer d = Of(Surface::Gloss, sorts[r.Int(7)]);
+          Bar(d, b, x, y, -v + .07, to, y + std::min(high, .28) * r.Range(.93, 1), v - .07, false, 4 | 16 | 32);
+          x = to;
+        }
       } else for (double x = -u + .1; x < u - .4;) {
         if (r.Chance(.45)) { x += r.Range(.3, .7); continue; }
         const double w = r.Range(.35, .6), h = r.Range(.18, .38);
@@ -437,6 +443,7 @@ void Pane(ChunkBuild& out, const plan::Side& s, double high, bool blind) {
   const int n = std::max(1, static_cast<int>(std::lround(l / 2.4)));
   for (int k = 0; k <= n; ++k) { const double x = -l / 2 + l * k / n; Bar(m, b, std::max(-l / 2, x - .035), sill + .05, -.10, std::min(l / 2, x + .035), head - .05, .06, true, 4 | 8); }
   if (high > 5) for (double y = 2.5; y < head - .6; y += 2.1) Bar(m, b, -l / 2, y - .03, -.08, l / 2, y + .03, .04, false, 1 | 2);
+  if (!blind) Glazing(p, b, -l / 2, sill + .05, l / 2, head - .05, -.03, false);
   if (blind) { Writer w = Of(p, Surface::WindowGlass, {1.f, 1.f, .99f}); Bar(w, b, -l / 2, sill, -.14, l / 2, head, -.12, false, 1 | 2 | 4 | 8 | 16); }
 }
 
@@ -529,22 +536,24 @@ Piece BuildPortStairs(const Level& L, int index) {
 // ---------------------------------------------------------------------------------------------------- light
 
 void PortLight(const Level& L, int tone, glow::Field& out) {
-  constexpr double kCandela = 640, kDay = 330;
+  constexpr double kCandela = 500, kDay = 270;
   const glow::V3 white{1.0, .995, .95}, cold{.88, .98, 1.0}, sky = SkyOf(tone);
   out.sky = sky * 46.0;
   for (int s = 0; s < 2; ++s) {
     const plan::Plan& m = L.storeys[s].map;
     const double up = s * kUp;
-    for (const plan::Side& w : m.sides) {
+    const glow::Walls walls(m, [&](const plan::Side& w) { return !port::Open(L, s, w); });
+    for (size_t side = 0; side < m.sides.size(); ++side) {
+      const plan::Side& w = m.sides[side];
       if (port::Open(L, s, w)) continue;
       const plan::Shape& o = m.shapes[static_cast<size_t>(w.shape)];
       const Finish f = FinishOf(L, s, o.kind, Mid(o));
       const glow::V3 t{(f.low.r * 2 + f.top.r) * .28, (f.low.g * 2 + f.top.g) * .28, (f.low.b * 2 + f.top.b) * .28};
-      const plan::Poly wall{w.a, w.b, w.b - w.n * .1, w.a - w.n * .1};
+      const plan::Poly wall = walls.Of(side, Glazed(L, s, w) ? .075 : 0); // the frame of a window stands back from the line of the wall
       if (Glazed(L, s, w)) {
         const double head = o.height - .55, l = plan::Length(w.b - w.a);
-        out.Add(wall, up, up + .34, t);
-        out.Add(wall, up + head, up + o.height, t);
+        out.Add(wall, up - .1, up + .34, t);
+        out.Add(wall, up + head, up + o.height + .1, t);
         const glow::V3 in = s ? sky : glow::V3{1.0, 1.0, .99};
         if (!s) { out.Add(wall, up + .34, up + head, {.8, .8, .8}); out.blocks.back().shine = in * 52.0; }
         const int n = std::max(1, static_cast<int>(std::lround(l / 4.2)));
@@ -555,6 +564,7 @@ void PortLight(const Level& L, int tone, glow::Field& out) {
           z.at = {q.x, up + (.34 + head) / 2, q.z};
           const P2 e = plan::Unit(w.b - w.a) * std::min(1.4, l / n * .35);
           z.along = {e.x, 0, e.z};
+          z.over = {0, (head - .34) * .42, 0};
           z.power = in * (kDay * each);
           z.face = {w.n.x, 0, w.n.z};
           z.round = .12;
@@ -563,7 +573,7 @@ void PortLight(const Level& L, int tone, glow::Field& out) {
         }
         continue;
       }
-      out.Add(wall, up + w.y0, up + w.y1, t);
+      out.Add(wall, up + (w.y0 > 0 ? w.y0 : -.1), up + w.y1 + .1, t);
     }
     for (size_t k = 0; k < m.shapes.size(); ++k) {
       const plan::Shape& o = m.shapes[k];
@@ -571,7 +581,7 @@ void PortLight(const Level& L, int tone, glow::Field& out) {
       const Finish f = FinishOf(L, s, o.kind, Mid(o));
       for (const plan::Poly& q : m.Showing(static_cast<int>(k))) { out.Add(q, up + o.height, up + o.height + .1, Tone(f.lid, .85)); if (!(s && o.kind == Duct)) out.Add(q, up - .1, up, Tone(f.ground, .8)); }
     }
-    for (const plan::Prop& o : m.props) if (o.kind != metro::Rope && o.kind != Post && o.kind != port::Arch && o.kind != metro::Seats && !(o.kind == Carts && o.h > .8)) { out.Add({o.x, o.z, o.turn, o.w * .43, o.d * .43, up, up + o.h * .94}, {.42, .42, .39}); }
+    for (const plan::Prop& o : m.props) if (o.kind != metro::Rope && o.kind != Post && o.kind != port::Arch && o.kind != metro::Seats && !(o.kind == Carts && o.h > .8)) { const double legs = o.kind == LowTable || o.kind == metro::Table ? .84 : o.kind == Sofa ? .3 : 0; const double thin = o.kind == metro::Bin || (o.kind == port::Pillar && m.shapes[static_cast<size_t>(std::max(0, m.TopAt({o.x, o.z})))].kind != Sorting) ? .34 : .43; /* what is round stays round */ out.Add({o.x, o.z, o.turn, o.w * thin, o.d * thin, up + o.h * legs, up + o.h * .94}, {.42, .42, .39}, true); }
     for (const plan::Lamp& l : m.lamps) {
       if (l.power <= 0) continue;
       const int kind = m.shapes[static_cast<size_t>(m.TopAt({l.x, l.z}))].kind;

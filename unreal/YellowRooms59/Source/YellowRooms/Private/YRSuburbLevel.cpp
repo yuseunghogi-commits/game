@@ -35,6 +35,8 @@ void UYRSuburbLevel::Take(const FYRMapPtr& InMap)
 	Style.BounceFraction = L.BounceFraction;
 	Style.MinUnshadowedCm = L.MinUnshadowedRadiusCm;
 	Style.AmbientLux = L.AmbientLux;
+	Style.RealGain = L.RealGain;
+	Style.RealFill = L.RealFill;
 	Style.SightM = 56.0;
 	Style.bOpenAir = true;
 	Style.MistPerM = 0.034f;

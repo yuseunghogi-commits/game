@@ -61,6 +61,8 @@ void UYRCourtLevel::Take(const FYRMapPtr& InMap)
 	Style.BounceFraction = L.BounceFraction;
 	Style.MinUnshadowedCm = L.MinUnshadowedRadiusCm;
 	Style.AmbientLux = L.AmbientLux;
+	Style.RealGain = L.RealGain;
+	Style.RealFill = L.RealFill;
 	Style.SightM = 75.0; // across the largest yard
 	Style.HumVolume = 0.f;
 	Style.RoomVolume = 0.6f;

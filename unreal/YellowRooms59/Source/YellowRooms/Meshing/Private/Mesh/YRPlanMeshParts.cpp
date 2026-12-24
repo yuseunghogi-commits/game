@@ -86,6 +86,13 @@ void Bar(Writer& w, const Base& b, double x0, double y0, double z0, double x1, d
   if (!(hidden & 32)) face({x0, y0, z1}, {x1, y0, z1}, {x1, y1, z1}, {x0, y1, z1}, {0, 0, 1}, x0, y0, x1, y1);
 }
 
+void Glazing(Piece& p, const Base& b, double x0, double y0, double x1, double y1, double z, bool back) {
+  if (x1 - x0 < .01 || y1 - y0 < .01) return;
+  Writer w = W(p, Surface::Glass);
+  Bar(w, b, x0, y0, z + .003, x1, y1, z + .003, false, 63 & ~32);
+  if (back) Bar(w, b, x0, y0, z - .003, x1, y1, z - .003, false, 63 & ~16);
+}
+
 void Soft(Writer& w, const Base& b, double x0, double y0, double z0, double x1, double y1, double z1, double r) {
   // corner k of level l: which way it lies (sx, sz), and the points on its two sides
   struct Pt { V3 p, n; };

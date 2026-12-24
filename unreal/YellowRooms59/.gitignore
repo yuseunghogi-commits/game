@@ -5,3 +5,5 @@ DerivedDataCache/
 build/
 .vs/
 *.sln
+# made on each computer by yr_setup.run(); some GB
+/Content/YellowRooms/

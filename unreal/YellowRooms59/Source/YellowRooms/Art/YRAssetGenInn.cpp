@@ -50,7 +50,7 @@ void Sprig(double x, double y, double& on, double& line, double* flower = nullpt
 } // namespace
 
 Image BellPaper() {
-  const int S = 1024;
+  const int S = Px(1024);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S, x = u * kBellRepeat, y = v * kBellRepeat;
     constexpr double w = .15, h = .20;
@@ -69,11 +69,13 @@ Image BellPaper() {
     k += .20 * lit - .10 * line * (1 - on * .3);
     k *= 1 + .06 * (Fbm(u, v, 4, 5, 403) - .5) + .05 * Grain(u, v, S, 404);
     r = 238 * k; g = (232 + 2 * lit) * k; b = (222 - 14 * lit) * k;
+    const double seam = std::min(u, 1 - u) * 600; // mm
+    Lay(.13 * on - .09 * line + .05 * (Streak(u, v, 170, 6, 401) - .5) + .55 * (Fbm(u, v, 4, 3, 405) - .5) + .03 * Grain(u, v, S, 404) - .22 * (1 - Smooth(.2, 1.0, seam)), .62 - .14 * lit);
   });
 }
 
 Image WovenCarpet() {
-  const int S = 1024;
+  const int S = Px(1024);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
     // stitches: the drawing is only as sharp as they are
@@ -95,6 +97,7 @@ Image WovenCarpet() {
     k *= .82 + .26 * pile;
     k *= 1 + .22 * Grain(u, v, S, 411) + .10 * (Fbm(u, v, 4, 5, 412) - .5) + .08 * (Streak(u, v, 120, 3, 413) - .5);
     r = 226 * k * (1 + .06 * warm); g = 222 * k * (1 - .02 * warm); b = 214 * k * (1 - .20 * warm);
+    Lay(1.3 * pile + .5 * warm + .5 * Grain(u, v, S, 411) + 1.5 * (Fbm(u, v, 4, 5, 412) - .5), .95);
   });
 }
 
@@ -112,17 +115,19 @@ double Figure(double a, double b, int seed, double across) {
 } // namespace
 
 Image Wood() {
-  const int S = 1024;
+  const int S = Px(1024);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
     const double k = .80 * Figure(u, v, 421, 22) * (1 + .12 * (Fbm(u, v, 3, 3, 429) - .5)), red = Fbm(u, v, 5, 3, 428) - .5;
     r = 226 * k; g = (206 - 12 * red) * k; b = (184 - 16 * red) * k;
+    const double pore = Smooth(.80, .95, Streak(v, u, 420, 26, 425));
+    Lay(-.05 * pore + .05 * (Streak(v, u, 260, 4, 423) - .5) + .12 * (Fbm(u, v, 6, 3, 427) - .5), .30 + .16 * pore + .16 * (Fbm(u, v, 5, 4, 426) - .5));
   });
 }
 
 Image Panelling() {
   // two raised panels between stiles and rails; its foot is on the floor
-  const int S = 1024;
+  const int S = Px(1024);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S, w = kPanelRepeat / 2;
     const double x = u * kPanelRepeat, y = v * kPanelRepeat, cx = x - std::floor(x / w) * w;
@@ -142,12 +147,16 @@ Image Panelling() {
     k *= 1 + .10 * (Fbm(u, v, 4, 4, 451) - .5);
     k *= 1 - .25 * Smooth(kPanelRepeat - .03, kPanelRepeat, y); // scuffed and mopped along the foot
     r = 226 * k; g = 205 * k; b = 183 * k;
+    double mm = .06 * (Fbm(u, v, 9, 4, 452) - .5) + .03 * (upright ? Streak(u, v, 260, 4, 453) : Streak(v, u, 260, 4, 453));
+    if (in > 0) mm += -5.5 * Smooth(0, .003, in) + 6.5 * Smooth(.014, .046, in); // a groove, and the field that rises from it
+    else if (!upright) mm -= .35 * (1 - Smooth(.0002, .0012, std::min(std::abs(cx - x0), std::abs(cx - x1))));
+    Lay(mm, .34 + .14 * (Fbm(u, v, 5, 4, 454) - .5) + .18 * Smooth(kPanelRepeat - .10, kPanelRepeat, y));
   });
 }
 
 Image Parquet() {
   // herringbone: blocks .0625 x .25 m
-  const int S = 1024, n = 4, all = 16;
+  const int S = Px(1024), n = 4, all = 16;
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S, x = u * all, y = v * all;
     const int i = static_cast<int>(x), j = static_cast<int>(y), m = (((i - j) % (2 * n)) + 2 * n) % (2 * n);
@@ -161,21 +170,25 @@ Image Parquet() {
     k *= 1 - .55 * (1 - Smooth(.0004, .0015, edge));
     k *= 1 + .12 * (Fbm(u, v, 4, 4, 465) - .5);
     r = 228 * k; g = (182 + 8 * Hash2(bi, bj, 466)) * k; b = 136 * k;
+    const double lean = (Hash2(bi, bj, 467) - .5) * (lie / n - .5) * .45 + (Hash2(bi, bj, 468) - .5) * (off - .5) * .30; // no two lie quite alike
+    const double worn = Smooth(.46, .72, Fbm(u, v, 3, 4, 469));
+    Lay(lean - .7 * (1 - Smooth(.0002, .0013, edge)) + .05 * (Streak(c - std::floor(c), a - std::floor(a), 700, 6, 464) - .5), .27 + .20 * worn + .06 * tone);
   });
 }
 
 Image Plaster() {
-  const int S = 512;
+  const int S = Px(512);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
     double k = .90 * (1 + .07 * (Fbm(u, v, 4, 6, 471) - .5) + .05 * Grain(u, v, S, 472) + .04 * (Fbm(u, v, 40, 2, 473) - .5));
     k *= 1 - .05 * Smooth(.60, .80, Fbm(u, v, 3, 5, 474));
     r = 240 * k; g = 238 * k; b = 232 * k;
+    Lay(1.1 * (Fbm(u, v, 4, 4, 471) - .5) + .28 * (Fbm(u, v, 70, 3, 475) - .5) + .07 * Grain(u, v, S, 472), .82 + .10 * (Fbm(u, v, 5, 4, 476) - .5));
   });
 }
 
 Image Tile() {
-  const int S = 1024, n = 8;
+  const int S = Px(1024), n = 8;
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
     const int i = static_cast<int>(u * n), j = static_cast<int>(v * n);
@@ -188,16 +201,19 @@ Image Tile() {
     const double q = .62 + .24 * (Fbm(u, v, 16, 4, 486) - .5) + .2 * Grain(u, v, S, 487);
     const double t = k * (1 - grout) + q * grout;
     r = 242 * t; g = 241 * t; b = (236 - 14 * grout) * t;
+    const double lean = (Hash2(i, j, 488) - .5) * (fx - .5) * .50 + (Hash2(i, j, 489) - .5) * (fy - .5) * .50, body = Smooth(.0010, .0046, edge);
+    Lay(body * (1.3 + lean + .10 * (Fbm(u, v, 20, 2, 490) - .5)) + .20 * grout * Grain(u, v, S, 487), .10 + .06 * Hash2(i, j, 495) + .80 * grout);
   });
 }
 
 Image Cloth() {
-  const int S = 512;
+  const int S = Px(512);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
     const double weave = std::sin(2 * kPi * (u * 96 + v * 96)) * .5 + std::sin(2 * kPi * v * 192) * .5;
     double k = .84 * (1 + .10 * weave + .16 * (Streak(u, v, 190, 7, 491) - .5) + .16 * (Streak(v, u, 190, 7, 492) - .5) + .12 * (Fbm(u, v, 5, 4, 493) - .5) + .10 * Grain(u, v, S, 494));
     r = 236 * k; g = 232 * k; b = 226 * k;
+    Lay(.22 * weave + .20 * (Streak(u, v, 190, 7, 491) - .5) + .20 * (Streak(v, u, 190, 7, 492) - .5), .93);
   });
 }
 

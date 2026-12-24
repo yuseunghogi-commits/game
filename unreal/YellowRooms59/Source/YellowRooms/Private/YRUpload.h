@@ -18,6 +18,8 @@ namespace YRUpload
 		TArray<FVector2D> UV0, UV1;
 		TArray<FVector2D> UV2, UV3; // how it lies to the windows of its room (yr::mesh::Buffer::sun); empty without
 		TArray<FLinearColor> C;
+		/** Which way its pictures run, for their relief. Where the light comes with the mesh: where that comes from (yr::mesh::Buffer::way), as a share of kWayMost. */
+		TArray<FProcMeshTangent> T;
 	};
 
 	inline void Colours(const yr::mesh::Buffer& B, TArray<FLinearColor>& Out)
@@ -26,8 +28,8 @@ namespace YRUpload
 		for (int32 K = 0; K < Out.Num(); ++K) Out[K] = FLinearColor(B.col[K * 4], B.col[K * 4 + 1], B.col[K * 4 + 2], B.col[K * 4 + 3]);
 	}
 
-	/** A core-frame buffer as Unreal section arrays (centimetres, Unreal axes, winding reversed). */
-	inline void ToSection(const yr::mesh::Buffer& In, FSection& Out)
+	/** A core-frame buffer as Unreal section arrays (centimetres, Unreal axes, winding reversed). bOwnLight: its light comes with it (yr::mesh::OwnLight). */
+	inline void ToSection(const yr::mesh::Buffer& In, FSection& Out, bool bOwnLight = false)
 	{
 		yr::mesh::Buffer B = yr::mesh::EngineFrame(In);
 		yr::mesh::NearUv(B);
@@ -50,6 +52,17 @@ namespace YRUpload
 				Out.UV3[K] = FVector2D(B.sun[K * 4 + 2], B.sun[K * 4 + 3]);
 			}
 		}
+		Out.T.SetNumUninitialized(Nv);
+		if (bOwnLight)
+		{
+			const bool bWay = B.way.size() == B.Verts() * 3;
+			for (int32 K = 0; K < Nv; ++K) Out.T[K] = FProcMeshTangent(bWay ? FVector(B.way[K * 3], B.way[K * 3 + 1], B.way[K * 3 + 2]) : FVector::ZeroVector, false);
+		}
+		else
+		{
+			const std::vector<float> Along = yr::mesh::Tangents(B);
+			for (int32 K = 0; K < Nv; ++K) Out.T[K] = FProcMeshTangent(FVector(Along[K * 4], Along[K * 4 + 1], Along[K * 4 + 2]), Along[K * 4 + 3] < 0);
+		}
 		Colours(B, Out.C);
 		Out.I.SetNumUninitialized(static_cast<int32>(B.idx.size()));
 		for (int32 K = 0; K < Out.I.Num(); ++K) Out.I[K] = static_cast<int32>(B.idx[static_cast<size_t>(K)]);
@@ -59,7 +72,7 @@ namespace YRUpload
 
 	inline void ShowSection(UProceduralMeshComponent* Mesh, int32 S, const FSection& Sec, UMaterialInterface* Material)
 	{
-		Mesh->CreateMeshSection_LinearColor(S, Sec.V, Sec.I, Sec.N, Sec.UV0, Sec.UV1, Sec.UV2, Sec.UV3, Sec.C, TArray<FProcMeshTangent>(), false, false);
+		Mesh->CreateMeshSection_LinearColor(S, Sec.V, Sec.I, Sec.N, Sec.UV0, Sec.UV1, Sec.UV2, Sec.UV3, Sec.C, Sec.T, false, false);
 		Mesh->SetMaterial(S, Material);
 	}
 
@@ -72,7 +85,7 @@ namespace YRUpload
 			UMaterialInterface* Material = Library ? Library->Get(static_cast<yr::mesh::Surface>(S)) : nullptr;
 			if (B.Empty() || (!Material && static_cast<yr::mesh::Surface>(S) == yr::mesh::Surface::Stain)) { Mesh->ClearMeshSection(S); continue; }
 			FSection Sec;
-			ToSection(B, Sec);
+			ToSection(B, Sec, Library && Library->IsOwnLight());
 			ShowSection(Mesh, S, Sec, Material);
 		}
 	}

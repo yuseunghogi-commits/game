@@ -55,6 +55,7 @@ struct House {
   bool porch = false, garage = false, chimney = false;
   double garageU = 0;
   int chunk = 0;
+  int seat = 0;          // 0 to 3: parts of a grown house that touch differ in it
 };
 constexpr int kDiffers = 5; // 1 a window, 2 the chimney, 3 the rail of the porch, 4 a window that is lit, 5 the colour of the door
 
@@ -64,7 +65,7 @@ struct Window { plan::P2 at, n; double y = 1.5, w = 1.2, h = 1.2; int look = 0; 
 /** A doorway through a wall, or a gap in a fence: from the face at `a` to the face at `b`. */
 struct Opening { plan::P2 a, b, n; double w = 1, h = 2.1; int from = 0, to = 0; int house = -1; };
 /** A fence, a hedge or a garden wall, gaps still in it. */
-struct Fence { plan::P2 a, b; double thick = .12, high = 1.8; Line kind = Line::Boards; uint32_t look = 0; };
+struct Fence { plan::P2 a, b; double thick = .12, high = 1.8; Line kind = Line::Boards; uint32_t look = 0; int seat = 0; }; // `seat`: those that meet have different ones
 /** A shed: solid, with a door that stays shut. */
 struct Shed { plan::P2 at; double turn = 0, w = 3, d = 2.4, h = 2.3; uint32_t look = 0; };
 

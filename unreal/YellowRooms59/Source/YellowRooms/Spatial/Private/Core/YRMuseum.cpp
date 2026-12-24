@@ -335,6 +335,11 @@ struct Builder {
     const double way = r.Chance(.5) ? 1 : -1, turn = way * r.Range(.08, .4);
     kit::Net net(r, kWide, kLong, turn, step, wide, 6, held);
     if (!kit::Connect(K, net, mouths, 20, wide, Passage, HighOf(Passage), [&](P2 a, P2 b, double w) { L.ways.push_back({a, b, w}); })) return false;
+    for (size_t k = 0; k < L.ways.size(); ++k) for (bool again = true; again;) { // their runners, one over the other where they cross
+      again = false;
+      for (size_t i = 0; i < k && !again; ++i) again = L.ways[i].lies == L.ways[k].lies && plan::SegmentsDistance(L.ways[i].a, L.ways[i].b, L.ways[k].a, L.ways[k].b) < 1.6;
+      if (again) ++L.ways[k].lies;
+    }
     net.Rooms(.66, {{2, 2}, {2, 1}, {1, 2}, {1, 1}}, [&](const Lot& l) {
       Room o;
       o.at = l.Mid(); o.turn = l.turn;
@@ -669,7 +674,7 @@ struct Builder {
       for (int k = 0; k < n; ++k) { const P2 q = w.a + e * (l * (k + .5) / n); const int s = ShapeAt(q); if (s >= 0 && M.shapes[static_cast<size_t>(s)].kind == Passage) add(q, HighOf(Passage) - .45, 0, r.Chance(.1) ? 0 : r.Range(.75, 1.0), 0, .3); }
     }
     for (const Room& o : L.rooms) {
-      const double high = HighOf(o.kind), dim = o.dim ? .28 : 1;
+      const double high = HighOf(o.kind), dim = o.dim ? .7 : 1;
       const bool pane = o.kind == Hall || o.kind == Long || o.kind == Round || o.kind == Glass;
       const bool bare = o.kind == Store || o.kind == Staff || o.kind == Start || (L.shut.size() > 1 && o.shape == RoomOf(L.shut[1]).shape);
       const double apart = pane ? 4.6 : bare ? 4.8 : 5.4;
@@ -681,6 +686,8 @@ struct Builder {
         add(q, pane ? high - .05 : high - (bare ? .5 : 1.1), o.turn, r.Chance(pane ? .05 : .1) ? 0 : power * dim * r.Range(.88, 1.06), pane ? 1 : bare ? 2 : 0, pane ? .7 : .3);
       }
     }
+    F.LastLamps(.45, [](int k) { return k == Passage || k == Doorway || k == Yard || k == Out ? 0 : k == Hall || k == Long || k == Round || k == Glass ? HighOf(k) - .05 : HighOf(k) - (k == Store || k == Staff || k == Start ? .5 : 1.1); });
+    for (plan::Lamp& l : M.lamps) if (l.style < 0) { const int k = M.shapes[static_cast<size_t>(l.shape)].kind; l.style = k == Hall || k == Long || k == Round || k == Glass ? 1 : k == Store || k == Staff || k == Start ? 2 : 0; }
     for (double u = -L.yardU + 4; u < L.yardU - 2; u += 8) add(L.yard.At(u, -L.yardV + .45), 3.4, L.yard.turn, 1.6, 3, .2);
     add(L.gate - L.yard.V() * 4, HighOf(Out) - .45, 0, 1.0, 0, .3);
     add(L.end, HighOf(Out) - .45, 0, 1.0, 0, .3);

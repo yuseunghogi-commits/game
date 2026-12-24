@@ -17,21 +17,30 @@ namespace mesh {
 
 bool IsLens(Surface s) { return s == Surface::TubeLens || s == Surface::WarmTube || s == Surface::TrofferLens || s == Surface::ShadeGlass; }
 
-void Refine(Buffer& b, double longest, const std::function<bool(uint32_t, uint32_t)>& worth) {
-  const double most = longest * longest;
+void Refine(Buffer& b, double longest, double finest, const std::function<bool(uint32_t, uint32_t)>& worth) {
+  const double most = longest * longest, least = finest * finest, thin = 9 * least;
   const auto far = [&](uint32_t i, uint32_t j) {
     double d = 0;
     for (size_t a = 0; a < 3; ++a) { const double e = static_cast<double>(b.pos[i * 3 + a]) - static_cast<double>(b.pos[j * 3 + a]); d += e * e; }
     return d;
   };
-  for (int round = 0; round < 9; ++round) {
+  // how wide the widest face at each corner is: nobody sees where a shadow ends on a bar thinner than three fingers
+  std::vector<float> wide(worth ? b.Verts() : 0, 0.f);
+  if (worth) for (size_t t = 0; t + 2 < b.idx.size(); t += 3) {
+    const uint32_t v[3] = {b.idx[t], b.idx[t + 1], b.idx[t + 2]};
+    const auto at = [&](uint32_t k) { return drift::V3{b.pos[k * size_t{3}], b.pos[k * size_t{3} + 1], b.pos[k * size_t{3} + 2]}; };
+    const drift::V3 c = drift::Cross(at(v[1]) - at(v[0]), at(v[2]) - at(v[0]));
+    const double high = std::sqrt(drift::Dot(c, c) / std::max({far(v[0], v[1]), far(v[1], v[2]), far(v[2], v[0]), 1e-12}));
+    for (const uint32_t k : v) wide[k] = std::max(wide[k], static_cast<float>(high));
+  }
+  for (int round = 0; round < 12; ++round) {
     std::unordered_map<uint64_t, uint32_t> cut;
     std::unordered_map<uint64_t, bool> asked;
     // every other part that has this side asks about the same two ends, so they are cut alike
     const auto split = [&](uint32_t i, uint32_t j) {
       const double d = far(i, j);
-      if (d <= most) return false;
-      if (!worth || d > most * 9) return true;
+      if (d > most) return true;
+      if (!worth || d <= least * 1.0001 || (d <= thin * 1.0001 && std::max(wide[i], wide[j]) < .05f)) return false;
       const uint64_t key = (static_cast<uint64_t>(std::min(i, j)) << 32) | std::max(i, j);
       const auto known = asked.find(key);
       if (known != asked.end()) return known->second;
@@ -47,6 +56,10 @@ void Refine(Buffer& b, double longest, const std::function<bool(uint32_t, uint32
       const uint32_t at = static_cast<uint32_t>(b.Verts());
       const auto half = [&](std::vector<float>& v, size_t n) { if (v.empty()) return; for (size_t a = 0; a < n; ++a) { const float m = (v[i * n + a] + v[j * n + a]) * .5f; v.push_back(m); } };
       half(b.pos, 3); half(b.nrm, 3); half(b.uv0, 2); half(b.uv1, 2); half(b.col, 4);
+      if (worth) wide.push_back(std::max(wide[i], wide[j]));
+      float* n = &b.nrm[static_cast<size_t>(at) * 3]; // half way round a bend it would come out short
+      const float l = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+      if (l > 1e-6f) for (int a = 0; a < 3; ++a) n[a] /= l;
       cut[key] = at;
       return at;
     };
@@ -74,9 +87,28 @@ void Refine(Buffer& b, double longest, const std::function<bool(uint32_t, uint32
     b.idx.swap(next);
     if (!any) break;
   }
+  // of a wire some parts are now thinner than the numbers are fine, 500 m from the start, and might lie the wrong way round: nobody misses them
+  size_t kept = 0;
+  for (size_t t = 0; t + 2 < b.idx.size(); t += 3) {
+    const uint32_t v[3] = {b.idx[t], b.idx[t + 1], b.idx[t + 2]};
+    const auto at = [&](uint32_t k) { return drift::V3{b.pos[k * size_t{3}], b.pos[k * size_t{3} + 1], b.pos[k * size_t{3} + 2]}; };
+    const drift::V3 c = drift::Cross(at(v[1]) - at(v[0]), at(v[2]) - at(v[0]));
+    if (drift::Dot(c, c) < 4e-8 * std::max({far(v[0], v[1]), far(v[1], v[2]), far(v[2], v[0])})) continue; // a fifth of a millimetre
+    for (const uint32_t k : v) b.idx[kept++] = k;
+  }
+  b.idx.resize(kept);
+}
+
+drift::V3 WayOf(drift::V3 led, drift::V3 n, drift::V3 light) {
+  const double all = glow::Tone(light);
+  if (!(all > 1e-6)) return {};
+  drift::V3 v = (led - n * drift::Dot(led, n)) * (1 / (all * kWayMost));
+  const double l = std::sqrt(drift::Dot(v, v));
+  return l > 1 ? v * (1 / l) : v;
 }
 
 void Shine(Piece& p, const glow::Field& f, const Shining& how, glow::V3 off) {
+  Settle(p);
   glow::Probes air(f);
   using glow::V3;
   for (int s = 0; s < kSurfaces; ++s) {
@@ -84,52 +116,65 @@ void Shine(Piece& p, const glow::Field& f, const Shining& how, glow::V3 off) {
     if (b.Empty()) continue;
     if (IsLens(static_cast<Surface>(s))) {
       b.sun.resize(b.Verts() * 4);
-      for (size_t k = 0; k < b.sun.size(); ++k) b.sun[k] = k % 4 == 3 ? 1.f : static_cast<float>(how.lens);
+      for (size_t k = 0; k < b.sun.size(); ++k) b.sun[k] = k % 4 == 3 ? 0.f : static_cast<float>(how.lens);
       continue;
     }
     // many corners lie in the same place and look the same way
-    std::unordered_map<uint64_t, V3> known;
+    struct Falls { V3 light, way; double lamps = 0; };
+    std::unordered_map<uint64_t, Falls> known;
     const auto light = [&](V3 at, V3 n) {
       uint64_t key = 1469598103934665603ull;
       const auto mix = [&](double v) { key = (key ^ static_cast<uint64_t>(static_cast<int64_t>(std::floor(v)))) * 1099511628211ull; key ^= key >> 29; };
       mix(at.x * 40); mix(at.y * 40); mix(at.z * 40); mix(n.x * 5 + .5); mix(n.y * 5 + .5); mix(n.z * 5 + .5);
       const auto found = known.find(key);
       if (found != known.end()) return found->second;
-      return known[key] = f.Direct(at, n) + air.At(at, n) + how.more;
+      Falls& l = known[key];
+      l.light = air.All(at, n, how.more, &l.way, &l.lamps);
+      l.way = WayOf(l.way, n, l.light);
+      return l;
     };
     const auto place = [&](uint32_t k) { return V3{b.pos[k * 3] - off.x, b.pos[k * 3 + 1] - off.y, b.pos[k * 3 + 2] - off.z}; };
     const auto way = [&](uint32_t k) { return V3{b.nrm[k * 3], b.nrm[k * 3 + 1], b.nrm[k * 3 + 2]}; };
     // a side is cut where the light between its ends is not simply what lies between theirs
-    Refine(b, how.longest, [&](uint32_t i, uint32_t j) {
-      const V3 n = way(i), a = light(place(i), n), c = light(place(j), n), m = light((place(i) + place(j)) * .5, n);
+    Refine(b, how.longest, how.finest, [&](uint32_t i, uint32_t j) {
+      const V3 n = way(i), a = light(place(i), n).light, c = light(place(j), n).light, m = light((place(i) + place(j)) * .5, n).light;
       const auto tone = [](V3 l) { return std::max(l.x * .3 + l.y * .6 + l.z * .1, .7 * std::max(l.x, std::max(l.y, l.z))); }; // a red lamp's light must be as smooth as a white one's
       const double ta = tone(a), tc = tone(c), tm = tone(m);
-      return std::fabs(tm - (ta + tc) * .5) > .6 + .06 * std::min(ta, tc) || std::fabs(ta - tc) > 2.5 + .9 * std::min(ta, tc);
+      return std::fabs(tm - (ta + tc) * .5) > .3 + .045 * std::min(ta, tc) || std::fabs(ta - tc) > 2 + .7 * std::min(ta, tc);
     });
     b.sun.resize(b.Verts() * 4);
+    b.way.resize(b.Verts() * 3);
     for (uint32_t k = 0; k < b.Verts(); ++k) {
-      const V3 l = light(place(k), way(k));
+      const Falls& is = light(place(k), way(k));
+      const V3 l = is.light, n = way(k), w = is.way - n * drift::Dot(is.way, n); // known for a corner that looks nearly the same way: laid into this one's surface
+      for (int c = 0; c < 3; ++c) b.way[k * 3 + static_cast<size_t>(c)] = static_cast<float>(w[c]);
       float* out = &b.sun[k * 4];
       out[0] = static_cast<float>(l.x);
       out[1] = static_cast<float>(l.y);
       out[2] = static_cast<float>(l.z);
-      out[3] = 1;
+      out[3] = static_cast<float>(is.lamps);
     }
   }
 }
 
 void ShineEvenly(Piece& p, glow::V3 light, double lens) {
+  Settle(p);
   for (int s = 0; s < kSurfaces; ++s) {
     Buffer& b = p.surf[static_cast<size_t>(s)];
     if (b.Empty()) continue;
     b.sun.resize(b.Verts() * 4);
     const bool lamp = IsLens(static_cast<Surface>(s));
+    if (!lamp) b.way.resize(b.Verts() * 3);
     for (size_t k = 0; k < b.Verts(); ++k) {
-      const double way = lamp ? lens : .72 + .28 * static_cast<double>(b.nrm[k * 3 + 1]);
-      b.sun[k * 4] = static_cast<float>(lamp ? lens : light.x * way);
-      b.sun[k * 4 + 1] = static_cast<float>(lamp ? lens : light.y * way);
-      b.sun[k * 4 + 2] = static_cast<float>(lamp ? lens : light.z * way);
-      b.sun[k * 4 + 3] = 1;
+      const glow::V3 n{b.nrm[k * 3], b.nrm[k * 3 + 1], b.nrm[k * 3 + 2]};
+      const double much = .72 + .28 * n.y; // more on what looks up
+      b.sun[k * 4] = static_cast<float>(lamp ? lens : light.x * much);
+      b.sun[k * 4 + 1] = static_cast<float>(lamp ? lens : light.y * much);
+      b.sun[k * 4 + 2] = static_cast<float>(lamp ? lens : light.z * much);
+      b.sun[k * 4 + 3] = lamp ? 0.f : .5f;
+      if (lamp) continue;
+      const glow::V3 way = (glow::V3{0, 1, 0} - n * n.y) * (.28 / (much * kWayMost));
+      for (int c = 0; c < 3; ++c) b.way[k * 3 + static_cast<size_t>(c)] = static_cast<float>(way[c]);
     }
   }
 }

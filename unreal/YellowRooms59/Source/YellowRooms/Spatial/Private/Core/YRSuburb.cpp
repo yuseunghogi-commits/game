@@ -288,6 +288,7 @@ struct Builder {
           h.turn = turn + (round ? kPi : 0);
           h.look = (kin & 0xffff0000u) | (H(id * 64 + j * 8 + i, 22) & 0xffffu); // of one family
           h.grown = id;
+          h.seat = (i + 2 * j) & 3;
           h.number = 0;
           h.open = true;
           Shape(h);
@@ -1193,8 +1194,17 @@ struct Builder {
     // fences as they are left: the runs of each that are still solid
     for (Fence f : raw) {
       const P2 e = plan::Unit(f.b - f.a);
-      f.a = f.a - e * (f.thick / 2); // they were laid as much longer
-      f.b = f.b + e * (f.thick / 2);
+      const auto goes_on = [&](P2 end, P2 way) { // straight on, as the next one
+        for (const Fence& g : raw) {
+          if (std::abs(g.thick - f.thick) > .01) continue;
+          const bool a = plan::Length(g.a - end) < .01, b = plan::Length(g.b - end) < .01;
+          if (a != b && plan::Dot(plan::Unit(a ? g.b - g.a : g.a - g.b), way) > .9998) return true;
+        }
+        return false;
+      };
+      const double before = goes_on(f.a, e * -1) ? 0 : f.thick / 2, after = goes_on(f.b, e) ? 0 : f.thick / 2;
+      f.a = f.a - e * before; // they were laid as much longer
+      f.b = f.b + e * after;
       const double l = plan::Length(f.b - f.a);
       const auto Keep = [&](double t0, double t1) {
         Fence c = f;
@@ -1218,6 +1228,12 @@ struct Builder {
         else { Keep(from, hi); from = -1; }
       }
       if (from >= 0) Keep(from, l);
+    }
+    for (size_t k = 0; k < L.fences.size(); ++k) { // the lowest seat none of those it meets has
+      Fence& f = L.fences[k];
+      unsigned taken = 0;
+      for (size_t o = 0; o < k; ++o) if (plan::SegmentsDistance(f.a, f.b, L.fences[o].a, L.fences[o].b) < f.thick / 2 + L.fences[o].thick / 2 + .05) taken |= 1u << L.fences[o].seat;
+      while (f.seat < 31 && taken >> f.seat & 1) ++f.seat;
     }
     L.dressing.assign(L.map.chunks.size(), {});
     const auto Of = [&](P2 q) -> Dressing& {

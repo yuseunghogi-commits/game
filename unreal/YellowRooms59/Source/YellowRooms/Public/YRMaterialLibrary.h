@@ -38,6 +38,8 @@ public:
 	USoundBase* IronDoor() const { return IronDoorSound; }
 	/** Any other sound of the level that is loaded, by its asset name; from Level 3 on. */
 	USoundBase* Find(const TCHAR* Name) const;
+	/** The level's light comes with its meshes: the engine lights nothing in it. */
+	bool IsOwnLight() const { return bOwnLight; }
 	/** True when every surface material came from the project's own assets. */
 	bool IsComplete() const { return bComplete; }
 
@@ -92,5 +94,5 @@ private:
 	UPROPERTY() TObjectPtr<USoundBase> MagnetSound;
 	UPROPERTY() TObjectPtr<USoundBase> IronDoorSound;
 	UPROPERTY() TMap<FString, TObjectPtr<USoundBase>> Named;
-	bool bComplete = false;
+	bool bComplete = false, bOwnLight = false;
 };

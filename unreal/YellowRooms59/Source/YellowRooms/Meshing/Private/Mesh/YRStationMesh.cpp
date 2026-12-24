@@ -643,12 +643,14 @@ void MetroLight(const Level& L, glow::Field& out) {
   for (int s = 0; s < 2; ++s) {
     const plan::Plan& m = L.storeys[s].map;
     const double up = s * kUp;
-    for (const plan::Side& w : m.sides) {
+    const glow::Walls walls(m, [&](const plan::Side& w) { return !Open(L, s, w); });
+    for (size_t side = 0; side < m.sides.size(); ++side) {
+      const plan::Side& w = m.sides[side];
       if (Open(L, s, w)) continue;
       const plan::Shape& o = m.shapes[static_cast<size_t>(w.shape)];
       const Finish f = FinishOf(L, s, o.kind, Mid(o));
       const double foot = o.kind == Track || o.kind == Tunnel ? kBed : 0;
-      out.Add(plan::Poly{w.a, w.b, w.b - w.n * .1, w.a - w.n * .1}, up + (w.y0 > 0 ? w.y0 : foot), up + w.y1, {(f.low.r * 2 + f.top.r) * .27, (f.low.g * 2 + f.top.g) * .27, (f.low.b * 2 + f.top.b) * .27});
+      out.Add(walls.Of(side), up + (w.y0 > 0 ? w.y0 : foot - .1), up + w.y1 + .1, {(f.low.r * 2 + f.top.r) * .27, (f.low.g * 2 + f.top.g) * .27, (f.low.b * 2 + f.top.b) * .27});
     }
     for (size_t k = 0; k < m.shapes.size(); ++k) {
       const plan::Shape& o = m.shapes[k];
@@ -657,7 +659,11 @@ void MetroLight(const Level& L, glow::Field& out) {
       const double foot = o.kind == Track || o.kind == Tunnel ? kBed : 0;
       for (const plan::Poly& q : m.Showing(static_cast<int>(k))) { out.Add(q, up + o.height, up + o.height + .1, Tone(f.lid, .8)); out.Add(q, up + foot - .1, up + foot, Tone(f.ground, .7)); }
     }
-    for (const plan::Prop& o : m.props) if (o.kind != Rope && o.kind != Case) out.Add({o.x, o.z, o.turn, o.w * .43, o.d * .43, up, up + o.h * .94}, {.30, .29, .25});
+    for (const plan::Prop& o : m.props) if (o.kind != Rope && o.kind != Case) {
+      const double legs = o.kind == Table ? .84 : o.kind == Bench ? .6 : o.kind == Seats ? .4 : 0; // light goes by under it
+      const double thin = o.kind == Bin || (o.kind == Column && o.w > .58) ? .34 : .43; // what is round stays round
+      out.Add({o.x, o.z, o.turn, o.w * thin, o.d * thin, up + o.h * legs, up + o.h * .94}, {.30, .29, .25}, true);
+    }
     for (const plan::Lamp& l : m.lamps) {
       if (l.power <= 0) continue;
       const int kind = m.shapes[static_cast<size_t>(m.TopAt({l.x, l.z}))].kind;
@@ -682,7 +688,7 @@ void MetroLight(const Level& L, glow::Field& out) {
   }
   { // day, or something like it
     const P2 u{std::cos(L.lastTurn), std::sin(L.lastTurn)}, v = plan::Left(u);
-    for (double x : {-6.6, -2.2, 2.2, 6.6}) for (double y : {1.4, 3.8}) { const P2 q = L.airport + u * 15.7 + v * x; glow::Source s; s.at = {q.x, kUp + y, q.z}; s.power = cold * 420.0; s.face = {-u.x, 0, -u.z}; s.round = .15; s.reach = 26; out.lamps.push_back(s); }
+    for (double x : {-6.6, -2.2, 2.2, 6.6}) for (double y : {1.4, 3.8}) { const P2 q = L.airport + u * 15.7 + v * x; glow::Source s; s.at = {q.x, kUp + y, q.z}; s.power = cold * 420.0; s.wide = .9; s.face = {-u.x, 0, -u.z}; s.round = .15; s.reach = 26; out.lamps.push_back(s); }
   }
   out.Finish();
 }

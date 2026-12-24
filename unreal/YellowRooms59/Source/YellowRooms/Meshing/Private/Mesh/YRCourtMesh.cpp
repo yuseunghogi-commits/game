@@ -983,6 +983,7 @@ Piece BuildCourtScene(const Level& L, int stage, const court::Show& show) {
     case Scene::Museum: MuseumScene(s, show.marks, show.how); break;
   }
   s.Into(out);
+  Settle(out);
   return out;
 }
 Piece BuildCourtScenes(const Level& L, const court::State& state, int yard) {
@@ -1001,6 +1002,7 @@ Piece BuildCourtScenes(const Level& L, const court::State& state, int yard) {
       for (uint32_t i : from.idx) to.idx.push_back(base + i);
     }
   }
+  Settle(out);
   return out;
 }
 
@@ -1036,6 +1038,7 @@ ChunkBuild BuildCourtChunk(const Level& L, int chunk) {
   for (int k : d.openings) Casing(out.main, L, L.openings[static_cast<size_t>(k)]);
   for (int k : c.props) Furnish(out, L, L.map.props[static_cast<size_t>(k)]);
   for (int k : c.lamps) LampPiece(out, L, k);
+  Settle(out.main);
   return out;
 }
 

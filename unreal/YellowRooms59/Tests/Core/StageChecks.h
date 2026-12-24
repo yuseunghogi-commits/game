@@ -1,6 +1,7 @@
 // What holds for every level that runs by itself (yr::stage::Stage, Levels 8 to 12), whatever its rule is.
 #pragma once
 
+#include "DoubledChecks.h"
 #include "PlanChecks.h"
 #include "UvChecks.h"
 
@@ -48,6 +49,15 @@ inline std::string Wrong(const Piece& p, yr::Layout layout, size_t* tris = nullp
     if (b.sun.size() != n * 4) return name + ": without light";
     for (const std::vector<float>* f : {&b.pos, &b.nrm, &b.uv0, &b.uv1, &b.col, &b.sun}) for (float v : *f) if (!std::isfinite(v)) return name + ": a number that is none";
     for (float v : b.sun) if (v < 0 || v > 60000) return name + ": light of " + std::to_string(v);
+    // lamps and what is seen through a window glow by themselves; mud and water find their own slopes
+    const bool alone = yr::mesh::IsLens(static_cast<Surface>(s)) || s == static_cast<int>(Surface::WindowGlass) || s == static_cast<int>(Surface::Mud) || s == static_cast<int>(Surface::Sea);
+    if (!b.way.empty() || !alone) {
+      if (b.way.size() != n * 3) return name + ": without where its light comes from";
+      for (size_t k = 0; k < n; ++k) {
+        const V3 w{b.way[k * 3], b.way[k * 3 + 1], b.way[k * 3 + 2]};
+        if (!(Length(w) < 1.001) || !(std::abs(Dot(w, Nrm(b, static_cast<uint32_t>(k)))) < .02)) return name + ": its light comes from " + std::to_string(w.x) + " " + std::to_string(w.y) + " " + std::to_string(w.z);
+      }
+    }
     if (brightest) for (size_t k = 0; k < n; ++k) *brightest = std::max(*brightest, static_cast<double>(b.sun[k * 4 + 1]));
     int turned = 0;
     for (size_t t = 0; t < b.idx.size(); t += 3) {
@@ -59,6 +69,8 @@ inline std::string Wrong(const Piece& p, yr::Layout layout, size_t* tris = nullp
     if (const int bad = uvchecks::UvMoved(b)) return name + ": " + std::to_string(bad) + " faces whose picture is pulled";
     if (tris) *tris += b.Tris();
   }
+  for (const auto& o : doubled::Faces(p)) if (o.second.area > .004)
+    return std::string(yr::mesh::SurfaceName(static_cast<Surface>(o.first.first))) + " and " + yr::mesh::SurfaceName(static_cast<Surface>(o.first.second)) + ": " + std::to_string(o.second.area) + " m2 in one place, near " + std::to_string(o.second.x) + " " + std::to_string(o.second.y) + " " + std::to_string(o.second.z);
   return {};
 }
 

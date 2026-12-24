@@ -52,8 +52,7 @@ recorded in `Docs/STATUS.md` and left untouched, as required.
    `Surfaces` procedural mesh, using material `MI_YR<Surface>`.
 5. The boxes go into `UYRCollisionSet`, which holds one `UBodySetup` of `FKBoxElem`s. Analytic boxes
    need no cooking, so the region is solid in the same frame.
-6. With `bUseLumen` on (default off), the hidden Lumen proxies are filled: instanced cubes for walls, floor, ceiling and lenses (see below).
-7. The east and south stand-ins are rebuilt from the neighbours' current walls.
+6. The east and south stand-ins are rebuilt from the neighbours' current walls.
 
 ## Decisions, and why
 
@@ -66,8 +65,8 @@ recorded in `Docs/STATUS.md` and left untouched, as required.
 | Tick order | manager actor in TG_PrePhysics + prerequisites | `FYRWorldTickFunction` (TG_PrePhysics) registered by the subsystem; pawn and movement depend on it | Seams, commits and collision are settled before the player moves in the same frame. |
 | Ownership | `AYRWorldManager` actor | `UYRWorldSubsystem` (game/PIE worlds only), started by the game mode | Single owner per world, reachable from anywhere through `GetWorld()->GetSubsystem<>()`. |
 | Input | legacy axis/action mappings | Enhanced Input, actions and mapping context created in C++ | The legacy input system is deprecated; creating the actions in code means the project needs no input assets. |
-| Lighting | rect light pool, `AssignLights`, leak-free radii | same algorithm, on `AYRLightRig`, with candidates from `yr::LightField` | The Phase 2a leak rules are kept unchanged. The unshadowed floor-bounce light is an upward spot light whose cone stays inside the leak-free radius at every height (`yr::BounceFor`). The pool only holds troffers that light floor in view, and what is known about a troffer survives changes elsewhere in the level. |
-| GI for procedural meshes | Lumen on the procedural meshes | + **hidden instanced-cube proxies** with `bAffectIndirectLightingWhileHidden` | Lumen's software path needs mesh distance fields and surface cards, which procedural meshes do not have. In 5.9 the proxies did not help either, so Lumen is off by default and bounce lights plus an ambient fill replace it (see STATUS). |
+| Lighting | rect light pool, `AssignLights`, leak-free radii | same algorithm, on `AYRLightRig`, with candidates from `yr::LightField` | The Phase 2a leak rules are kept unchanged. The unshadowed floor-bounce light is an upward spot light whose cone stays inside the leak-free radius at every height (`yr::BounceFor`). The pool only holds troffers that light floor in view, and what is known about a troffer survives changes elsewhere in the level. Where the graphics card can trace rays, "Real light" below takes the place of this. |
+| GI for procedural meshes | Lumen on the procedural meshes | Lumen with **traced rays** on the same meshes where the card can; otherwise bounce lights plus an ambient fill | Lumen's software path needs mesh distance fields and surface cards, which procedural meshes do not have. Traced rays need neither. The hidden proxies tried first did not help in 5.9 and are gone. |
 | Materials | built in C++ at runtime (with fallbacks) | assets made by `yr_setup.py` from generated PNG/WAV; flat fallbacks | These are real textures with mips and compression, editable in the editor. The game still runs without them. |
 | Audio | procedural `USoundWaveProcedural` | imported WAVs (seamless 4 s hum loop, flicker buzz) | Simpler and engine-native; the generator is tested for a seamless loop point. |
 | Settings | `UPROPERTY`s on the manager actor | `UYRSettings` (`UDeveloperSettings`, `DefaultGame.ini`) | Tunable without code, and shared by every system. |
@@ -159,7 +158,7 @@ aisle down the middle, a row of two 0.8 m columns, stalls on both sides.
 - **Passages** are meshed in their own frame, texture coordinates included, so both ends look alike and a
   crossing does not show.
 - **Puddles** are in the material: a wet map tiled every 25 m, with the vertex alpha holding water back from walls and
-  ledges. They are smooth to the lights only; there are no screen or Lumen reflections.
+  ledges. With real light they mirror the hall; without it, only what is on the screen already.
 - **Light.** The same pool and the same rules, with other numbers (`Tube...` in the settings). Tubes hang 8.3 m apart,
   so each reaches 11 m, and the pool looks 40 m down the aisles. At most 16 of its 40 lights were wanted at once
   in 200 random places (`light_pool_covers_the_view`).
@@ -240,7 +239,7 @@ yr::stage::Stage a level that runs by itself: stairs (Level 8), the sea (Level 9
   should be up (`Wanted`: part, look, where, how near). `UYRStageLevel` makes those meshes on worker threads, nearest first, and hands two a frame to
   `AYRStageParts`, one procedural mesh each. Everything const in a stage may be asked from any thread and does not depend on what has happened.
 - **Light that comes with the mesh** (Level 8 on, `mesh::OwnLight`): `glow::Field` holds upright prisms and lamps, `mesh::Shine` cuts a mesh finer where
-  light is not even and writes what falls on each corner into `Buffer::sun` (UV2, UV3); `M_YROwn` multiplies it in and adds the mist. No engine lights, no shadows.
+  light is not even and writes what falls on each corner into `Buffer::sun` (UV2, UV3); `M_YROwn` multiplies it in and adds the mist. No engine lights and none of the engine's shadows; see "Levels that bring their light" below.
 - **Open sky** (Level 9): `Stage::AirNow` can say that one is out of doors; the mist then takes the colour of the sky behind it, brighter towards the sun
   (`UYRMaterialLibrary::SetAir`). `M_YROwnMud` mirrors that sky where the mud is wet, `M_YROwnSea` in moving waves.
 - **Ground that is not boxes** (Level 9): `foot::Ground::land` gives a height for any place; `Walker::steep` is the slope a foot holds on, steeper banks
@@ -263,8 +262,8 @@ yr::stage::Stage a level that runs by itself: stairs (Level 8), the sea (Level 9
   lowest floor but the catch-all; what carries the rest are `pools::Slab`s, spawned with the ground (`UYRPlanLevel::GroundBoxes`).
 - **Water** (`M_YRRipple`) looks clear but is drawn as an opaque surface: the shader bends the line of sight at the surface and paints
   the tiles it would meet on the bed 0.34 m down (`BED_CODE` in `yr_setup.py`), greener the longer the way. No translucency, no
-  second pass. What it mirrors is worked out from the row of windows of its hall and from how light the hall is, because the game
-  runs without traced reflections. The corners' UV1 hold how the tiles are turned, how light the hall is and its colour.
+  second pass. Without real light it works out what it mirrors from the row of windows of its hall and from how light the hall is;
+  with it the hall itself is mirrored (scalar `Mirror`, set by `UYRMaterialLibrary`). The corners' UV1 hold how the tiles are turned, how light the hall is and its colour.
 - **Wear and dressing** (`Meshing/Private/Mesh/YRDressing`, `YRFurniture`) are shared by Levels 2 to 8. `WallSpace` knows what already
   hangs on or stands before a wall; every level says in its own `OnTheWall` what may go there. Stains are quads of the stain
   sheet, papers and gaps in walls quads of `T_YRPapers`. Folded passages never get any: both ends must stay alike.
@@ -281,6 +280,60 @@ A further level of this kind needs: a builder that fills a `Plan` (`YRPlanKit` h
 `Meshing/` (`YRPlanMeshParts`), a subclass of `UYRPlanLevel` for what is particular to it, and a line in `YRPlanKinds()`.
 `Tests/Core/PlanChecks.h` and `PlanMeshChecks.h` hold the checks every such level has to pass.
 
+## Surfaces: relief, roughness, shade
+
+- **Drawn on the PC.** `Art/YRRelief` draws each of the 46 surfaces that repeat as three pictures: colour; relief (`_N`); and how open to the
+  light, how rough and how high each spot is (`_S`). They are 2K, or 4K where a tile is two metres or more across. Together they are
+  nearly 3 GB, too much for the repository or the ZIP, so `yr_setup.run()` has the editor draw them once (`UYRArtTools`, several cores) into
+  `Saved/YRArt` and imports them from there. `yr_setup.run(2048)` is quicker and smaller.
+- **The relief is not guessed from the picture.** The code that draws a surface knows where its joints, threads and dents are and draws those
+  as heights; the normals and the shade in the hollows are worked out from the heights.
+- **Which way relief turns** is given by the picture's own directions: `Writer` works out a tangent from the texture coordinates of each face
+  (`mesh::Tangents`), and `YRUpload.h` hands it to the engine.
+- Everything else (trim, lenses, plain colours) uses `T_YRFlat_N` and `T_YRFlat_S`, so there is one master for both.
+
+## Real light (Levels 0 to 7 and 13)
+
+`YRRealLight::Runs()` decides, once a world runs: the *Real Light* setting (where it can, always, never), `r.RayTracing` in the project and
+whether the graphics card can trace rays. The log says which it was and why (`LogYRLight`).
+
+| | It runs | It does not |
+|---|---|---|
+| Indirect light | Lumen, rays traced against the meshes, light worked out where they land | an even fill and a cone of light from the floor under each lamp |
+| Lamps | up to *Real Light Budget* (96), every one casts shadows; MegaLights where the project allows it | the pool with 24 shadowed ones, the rest kept short of the walls |
+| A lamp's strength | `...RealGain`: less for troffers, more for tubes, so that the rooms come out as bright as the user approved them | as before |
+| Reflections | Lumen, on glass and water too | what is on the screen already |
+| Glass shades | a second lamp that shines up (`FYRRealLamps::Up`) | nothing |
+
+- `AYRLightRig` has both ways behind the same calls (`FYRRealLamps`); levels only say how strong their lamps are.
+- The gains were found with the small path tracer used for the previews, by matching the brightness of the same views with and without the
+  stand-ins. They have never been seen in Unreal.
+- Nothing is needed from the player: a computer without a card that traces rays gets the stand-ins and all the surfaces above.
+
+## Levels that bring their light (0.5 and 8 to 12)
+
+Their light is worked out before one gets there (`YRDriftLight`; `YRGlow` and `mesh::Shine` on worker threads) and comes with the corners of the mesh.
+What makes it look like light:
+
+- **Where it comes from.** Beside how much light falls on a corner, `Buffer::way` (uploaded as the tangent; its length carries meaning) says which way
+  most of it comes from, and the fourth number of `Buffer::sun` how much of it comes straight from lamps. With these the material can shade the
+  relief (`LEANS_CODE`) and let lamps shine on what is smooth (`SHEEN_CODE`), without a single engine light.
+- **Edges of shadows.** `Refine` cuts a side in half where the light at its middle is not what lies between its ends, down to 0.22 m; bars
+  thinner than 0.05 m only down to 0.66 m.
+- **The light in a room** (`glow::Probes`) is worked out on a lattice of points with 42 rays each and several bounces, and a corner takes from those
+  points that can see it, and less the more it is shut in by what stands beside it (`Nook`).
+- **Walls hold light.** Every side of a wall is a slab for the light 0.1 m thick, closed in the corners (`glow::Walls`). Between and above rooms lies
+  bright nothing, so a gap shows as a white spot: `Tests/Core` looks for them.
+- **Things with gaps** (shelves, chairs) are boxes for the light too, but *loose*: light that starts inside gets out, at half its strength.
+- **Glass** (`Surface::Glass`, `M_YROwnGlass`, `M_YRGlass`) is see-through, slightly tinted, brighter at a slant, and shows the lamps before it.
+
+## Two faces in one place
+
+Where two faces lie in the same plane, a graphics card cannot decide which one is in front, and they flicker as one walks.
+`mesh::Settle` runs over every finished piece and moves the smaller of the two out by a quarter of a millimetre; what hangs on something (papers,
+pictures, signs) always comes before what it hangs on. Pieces are made apart from each other, so between neighbours each has a small offset of its
+own from its number (skirtings, kerbs, fences, houses). `nothing_lies_twice` in every level's tests measures what is left.
+
 ## Level 0.5 (`YRDrift…`), where any face can be the floor
 
 It shares the frame of the later levels (`UYRPlanLevel`: streaming, saves, start level, ways out) but not their `Plan`, which is flat.
@@ -288,7 +341,7 @@ It shares the frame of the later levels (`UYRPlanLevel`: streaming, saves, start
 - **Map** (`YRDrift`, `YRDriftKit`): solids are boxes. `Kit::Finish` cuts away every part of a face that another box covers and
   keeps the rest as `Facet`s, down to half a millimetre: what is dropped would be a slit one could see the bright mist through.
 - **Light** (`YRDriftLight`): worked out once per seed on four threads: lamps, the mist, three bounces. Stored in the mesh's UV2 and
-  UV3; the materials ending in *Adrift* add it as emission. So no engine lights are used, and `Style.bOwnLight` keeps the rig dark.
+  UV3, and where it comes from in the tangents; the materials ending in *Adrift* turn it into what one sees. So no engine lights are used, and `Style.bOwnLight` keeps the rig dark.
 - **Mist** is part of the same materials, by the true distance of each point, thinner indoors. No fog actor and no translucency.
 - **Moving** (`YRDriftWalk`): `Walker::Step(map, wish, dt)` is the whole of it, tested without Unreal. `AYRCharacter` passes on what is
   pressed (`TakeWish`), `UYRDriftLevel::PosePlayer` puts body and camera where it says. The engine's movement, the capsule's

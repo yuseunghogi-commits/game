@@ -47,6 +47,11 @@ public:
   bool LampNear(P2 q, double within) const;
   /** A hanging lamp; false where there is no room for one. */
   plan::Lamp* AddLamp(P2 q, double y, double turn, double power, double room = .3);
+  /**
+   * No room is left quite dark, for its walls let no light in from next door: where every lamp is out, the one nearest its middle
+   * still gives `power`, and where there is none one is hung. `hangs`: how high, for each kind; 0: such rooms may be dark.
+   */
+  void LastLamps(double power, const std::function<double(int)>& hangs);
   /** Where a room is best lit from: its middle or, where that has been cut away, wherever there is most room. */
   bool MiddleOf(const Room& o, P2* at);
 

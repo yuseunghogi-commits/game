@@ -35,6 +35,8 @@ void UYRSchoolLevel::Take(const FYRMapPtr& InMap)
 	Style.BounceFraction = L.BounceFraction;
 	Style.MinUnshadowedCm = L.MinUnshadowedRadiusCm;
 	Style.AmbientLux = L.AmbientLux;
+	Style.RealGain = L.RealGain;
+	Style.RealFill = L.RealFill;
 	Style.SightM = 40.0;
 	Style.HumVolume = 0.f;
 	Style.RoomVolume = 0.6f;
@@ -188,6 +190,8 @@ float UYRSchoolLevel::LampPower(int32 Lamp) const
 	const double Full = Map->lamps[static_cast<size_t>(Lamp)].power;
 	return static_cast<float>(School->dayOf[static_cast<size_t>(Lamp)] == -1 ? Full : Full * yr::school::Daylight(*School, Lamp, Sun).much);
 }
+
+bool UYRSchoolLevel::HasGlass(int32 Lamp) const { return School->dayOf[static_cast<size_t>(Lamp)] == -1; } // the others are windows, and the sky
 
 FVector2D UYRSchoolLevel::LampSize(int32 Lamp) const
 {

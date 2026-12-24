@@ -5,10 +5,13 @@ Python console):
 
     import yr_setup; yr_setup.run()
 
-It is idempotent: existing assets are updated in place. Source files come from
-Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/YellowRooms:
+It is idempotent: existing assets are updated in place. The pictures come from Content/SourceArt
+(written by Tools/AssetGen, see README). Those of walls, floors and the like are drawn here, on this
+computer, much finer than they are kept there, and each with its relief (UYRArtTools, into Saved/YRArt):
+the first run takes a while. yr_setup.run(2048) is quicker and half as fine. Creates, under /Game/YellowRooms:
 
     Textures/T_YR*         imported PNGs (sRGB except the masks: macro variation, puddles, column numbers)
+    Textures/T_YR*_N, _S   a surface's relief; how open to the light (R), how rough (G) and how high (B) it is
     Audio/S_YRHumLoop      looping ballast hum; Audio/S_YRFlicker one-shot buzz
     Audio/S_YRGarageLoop   Level 1's looping ventilation; Audio/S_YRDrip one-shot drop
     Audio/S_YRExit*        the keypad and the door of Level 1's way out
@@ -25,9 +28,9 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Audio/S_YRAirportLoop, S_YRBelt*, S_YRWalkLoop, S_YRShutterUp, S_YRReader*, S_YRCase*, S_YRFlapBrush, S_YRTagTear, S_YRCarpetStep   Level 11
     Audio/S_YRMuseumLoop, S_YRPicture*, S_YRPaintThrough, S_YRCanvasPaint, S_YRFarShift, S_YRBoardCreak   Level 12
     Audio/S_YRDrift*       Level 0.5: its air, a leap, a landing, the pieces of a picture that find their places
-    Materials/M_YRSurface  master: BaseTex * Tint * vertex colour * macro variation (UV1)
-    Materials/M_YRLens     master: lens texture, emissive scaled by vertex colour red and
-                           per-instance custom data 0 (brightness, driven at runtime)
+    Materials/M_YRSurface  master: BaseTex * Tint * vertex colour * macro variation (UV1), with the relief
+                           and roughness of NormalTex and SurfTex where UseMaps is 1
+    Materials/M_YRLens     master: lens texture, emissive scaled by vertex colour red (brightness, driven at runtime)
     Materials/M_YRConcrete master, Level 1: as M_YRSurface, plus paint worn off down to the bare
                            concrete, tones that drift over the length of the hall, and damp patches
                            and puddles where WetTex and vertex colour alpha are high
@@ -45,11 +48,12 @@ Content/SourceArt (written by Tools/AssetGen, see README). Creates, under /Game/
     Materials/M_YRLit      master, Level 5: signs and shop windows (Level 6: windows of houses, street signs; Level 13: curtains with a light behind them); vertex alpha is how brightly they are lit from inside
     Materials/M_YRPool     master, Level 7: as M_YRSunlit, with the light that moving water throws back up on it
     Materials/M_YRRipple   master, Level 7: the water; it works out itself what it mirrors
-    Materials/M_YRDrift, M_YRDriftPaper  masters, Level 0.5: unlit; the light that falls on a surface comes with the mesh
-                           (UV2, UV3), and the mist between it and the eye is worked out in the material
+    Materials/M_YRDrift, M_YRDriftPaper  masters, Level 0.5: no lamp lights them; the light that falls on a surface comes with
+                           the mesh (UV2, UV3, and in the tangent where it comes from, for the relief), and the mist between
+                           it and the eye is worked out in the material. What is smooth mirrors the room where light is real
     Materials/M_YRMist     master, Level 0.5: the mist itself, where nothing stands before it
     Materials/MI_YR<Surface>Adrift  their instances
-    Materials/M_YROwn, M_YROwnCut  masters, Levels 8 to 12: unlit as well; MI_YR<Surface>Own their instances
+    Materials/M_YROwn, M_YROwnCut  masters, Levels 8 to 12: the same; MI_YR<Surface>Own their instances
     Materials/M_YROwnMud, M_YROwnSea  masters, Level 9: mud that mirrors the sky where it is wet, and the sea
     Materials/MI_YR<Surface>Sun  their instances, one per yr::mesh::Sunlit surface
     Materials/MI_YR<Surface> one instance per yr::mesh::Surface (names must match the C++)
@@ -75,9 +79,9 @@ def log(msg):
 
 
 # ---------------------------------------------------------------------------------------- import
-def import_file(filename, dest):
+def import_file(filename, dest, folder=None):
     task = unreal.AssetImportTask()
-    task.filename = os.path.join(SRC, filename)
+    task.filename = os.path.join(folder or SRC, filename)
     task.destination_path = dest
     task.replace_existing = True
     task.automated = True
@@ -92,8 +96,44 @@ def import_file(filename, dest):
     return asset
 
 
-def import_textures():
+# what UYRArtTools::WriteSurfaceMaps draws: these have their own relief
+SURFACES = ("Wallpaper", "Carpet", "CeilingTile", "ConcreteFloor", "RoadPaint", "ConcreteWall", "ConcreteCeiling", "Metal", "Timber", "BlockWall", "CarDust",
+            "PeelPaint", "BrickWall", "PipeWrap", "RustMetal", "BellPaper", "WovenCarpet", "Panelling", "Wood", "Parquet", "Plaster", "Tile", "Cloth",
+            "FloorTile", "Louvre", "Books", "Ground", "Terrazzo", "Panels", "Moss", "Siding", "Shingle", "Asphalt", "Paving", "Lawn", "Hedge",
+            "PoolTile", "Mosaic", "PileCarpet", "Mud", "Slab", "Damask", "Oil", "MossBed", "LimeWall", "Drape")
+
+
+def draw_surfaces(most):
+    """The folder with the fine pictures and their relief, or None: then the pictures of Content/SourceArt do, without relief."""
+    tools = getattr(unreal, "YRArtTools", None)
+    if tools is None:
+        log("no YRArtTools: build the project first. Going on with the small pictures, without relief")
+        return None
+    folder = unreal.Paths.convert_relative_path_to_full(os.path.join(unreal.Paths.project_saved_dir(), "YRArt"))
+    log("drawing %d surfaces, up to %d x %d. This takes some minutes the first time ..." % (len(SURFACES), most, most))
+    there = tools.write_surface_maps(folder, most)
+    if there < len(SURFACES):
+        log("only %d of %d surfaces could be drawn in %s: going on with the small pictures, without relief" % (there, len(SURFACES), folder))
+        return None
+    return folder
+
+
+def finish_texture(t, srgb, compression, group):
+    t.set_editor_property("srgb", srgb)
+    t.set_editor_property("compression_settings", compression)
+    t.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_FROM_TEXTURE_GROUP)
+    t.set_editor_property("lod_group", group)
+    EAL.save_loaded_asset(t)
+    return t
+
+
+def import_textures(fine=None):
+    """All of them by name. `fine`: the folder draw_surfaces has filled."""
+    TC, GROUP = unreal.TextureCompressionSettings, unreal.TextureGroup
     tex = {}
+    for name, folder in [("T_YRFlat", None)] + [("T_YR" + n, fine) for n in SURFACES if fine]:
+        tex[name + "_N"] = finish_texture(import_file(name + "_N.png", ROOT + "/Textures", folder), False, TC.TC_NORMALMAP, GROUP.TEXTUREGROUP_WORLD_NORMAL_MAP)
+        tex[name + "_S"] = finish_texture(import_file(name + "_S.png", ROOT + "/Textures", folder), False, TC.TC_MASKS, GROUP.TEXTUREGROUP_WORLD)
     for name, srgb in (("T_YRWallpaper", True), ("T_YRCarpet", True), ("T_YRCeilingTile", True),
                        ("T_YRLens", True), ("T_YRMacro", False),
                        # Level 1
@@ -129,14 +169,8 @@ def import_textures():
                        ("T_YRDamask", True), ("T_YROil", True),
                        # every later level
                        ("T_YRPapers", True)):
-        t = import_file(name + ".png", ROOT + "/Textures")
-        t.set_editor_property("srgb", srgb)
-        t.set_editor_property("compression_settings",
-                              unreal.TextureCompressionSettings.TC_DEFAULT if srgb else unreal.TextureCompressionSettings.TC_MASKS)
-        t.set_editor_property("mip_gen_settings", unreal.TextureMipGenSettings.TMGS_FROM_TEXTURE_GROUP)
-        t.set_editor_property("lod_group", unreal.TextureGroup.TEXTUREGROUP_WORLD)
-        EAL.save_loaded_asset(t)
-        tex[name] = t
+        t = import_file(name + ".png", ROOT + "/Textures", fine if name[4:] in SURFACES else None)
+        tex[name] = finish_texture(t, srgb, TC.TC_DEFAULT if srgb else TC.TC_MASKS, GROUP.TEXTUREGROUP_WORLD)
     return tex
 
 
@@ -194,82 +228,114 @@ def link(a, a_out, b, b_in):
         raise RuntimeError("could not connect %s.%s -> %s.%s" % (a.get_name(), a_out, b.get_name(), b_in))
 
 
-def build_surface_master(white, macro, sun=False, ripples=None):
+# How rough a surface is: what its picture says or, without one, a number; a little more or less of it from place to place.
+ROUGH_CODE = "return clamp(lerp(Plain, Surf.g, Use) * (1.0 + (Macro - 0.5) * 0.20), 0.03, 1.0);"
+# What light does not get into, in joints and between threads, is darker than the picture alone makes it
+HOLLOW_CODE = "return 1.0 - (1.0 - Surf.r) * 0.6 * Use;"
+RELIEF_CODE = "return normalize(float3(Slope.xy * (Relief * Use), max(Slope.z, 0.05)));"
+
+
+class Feel:
+    """What a surface has besides its colour: its relief, how rough it is and how deep its hollows are."""
+
+    def __init__(self, mat, x, y, flat, uv=None):
+        self.mat, self.x, self.y = mat, x, y
+        self.normal = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, x, y, parameter_name="NormalTex", texture=flat[0],
+                           sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_NORMAL)
+        self.surf = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, x, y + 250, parameter_name="SurfTex", texture=flat[1],
+                         sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+        if uv is not None:
+            link(uv, "", self.normal, "UVs")
+            link(uv, "", self.surf, "UVs")
+        self.use = scalar(mat, x, y + 500, "UseMaps", 0.0)
+
+    def slope(self, x, y):
+        """Its relief, in its own frame."""
+        return custom(self.mat, x, y, RELIEF_CODE, (("Slope", self.normal, "RGB"), ("Use", self.use, ""), ("Relief", scalar(self.mat, self.x, self.y + 600, "Relief", 1.0), "")), 3)
+
+    def rough(self, x, y, value, macro):
+        return custom(self.mat, x, y, ROUGH_CODE, (("Plain", scalar(self.mat, self.x, self.y + 700, "Roughness", value), ""), ("Surf", self.surf, "RGB"), ("Use", self.use, ""),
+                                                   ("Macro", macro, "R")))
+
+    def hollow(self, x, y):
+        return custom(self.mat, x, y, HOLLOW_CODE, (("Surf", self.surf, "RGB"), ("Use", self.use, "")))
+
+    def finish(self, x, y, colour, macro, rough, spec):
+        """Wires all of it and the colour. Returns the colour as it comes out."""
+        out = math2(self.mat, unreal.MaterialExpressionMultiply, x, y, colour, self.hollow(x - 200, y + 100))
+        MEL.connect_material_property(out, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        MEL.connect_material_property(self.slope(x, y + 300), "", unreal.MaterialProperty.MP_NORMAL)
+        MEL.connect_material_property(self.surf, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+        MEL.connect_material_property(self.rough(x, y + 450, rough, macro), "", unreal.MaterialProperty.MP_ROUGHNESS)
+        MEL.connect_material_property(scalar(self.mat, x, y + 600, "Specular", spec), "", unreal.MaterialProperty.MP_SPECULAR)
+        return out
+
+
+def build_surface_master(white, macro, flat, sun=False, ripples=None):
+    MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract
     mat = new_material("M_YRPool" if ripples else "M_YRSunlit" if sun else "M_YRSurface")
-    mat.set_editor_property("used_with_instanced_static_meshes", True)  # Lumen proxies
-    uv0 = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1200, -200, coordinate_index=0)
-    uv1 = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1200, 200, coordinate_index=1)
     base = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -950, -250, parameter_name="BaseTex", texture=white)
-    link(uv0, "", base, "UVs")
     mac = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -950, 200, parameter_name="MacroTex", texture=macro,
                sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)  # the macro texture imports as TC_MASKS
-    link(uv1, "", mac, "UVs")
+    link(macro_uv(mat, -1200, 200), "", mac, "UVs")
     tint = expr(mat, unreal.MaterialExpressionVectorParameter, -950, -20, parameter_name="Tint",
                 default_value=unreal.LinearColor(1, 1, 1, 1))
     vcol = expr(mat, unreal.MaterialExpressionVertexColor, -950, 80)
-    amount = expr(mat, unreal.MaterialExpressionScalarParameter, -950, 420, parameter_name="MacroAmount", default_value=0.08)
-    half = expr(mat, unreal.MaterialExpressionConstant, -700, 300, r=0.5)
-    sub = expr(mat, unreal.MaterialExpressionSubtract, -550, 250)
-    link(mac, "R", sub, "A")
-    link(half, "", sub, "B")
-    two = expr(mat, unreal.MaterialExpressionMultiply, -400, 300, const_b=2.0)
-    link(sub, "", two, "A")
-    scaled = expr(mat, unreal.MaterialExpressionMultiply, -250, 330)
-    link(two, "", scaled, "A")
-    link(amount, "", scaled, "B")
-    one = expr(mat, unreal.MaterialExpressionAdd, -100, 330, const_b=1.0)
-    link(scaled, "", one, "A")
-    m1 = expr(mat, unreal.MaterialExpressionMultiply, -550, -150)
-    link(base, "RGB", m1, "A")
-    link(tint, "", m1, "B")
-    m2 = expr(mat, unreal.MaterialExpressionMultiply, -350, -100)
-    link(m1, "", m2, "A")
-    link(vcol, "", m2, "B")
-    m3 = expr(mat, unreal.MaterialExpressionMultiply, -100, -50)
-    link(m2, "", m3, "A")
-    link(one, "", m3, "B")
-    MEL.connect_material_property(m3, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    colour = math2(mat, MUL, -350, -100, math2(mat, MUL, -550, -150, base, tint, "RGB"), vcol)
+    much = math2(mat, MUL, -550, 420, scalar(mat, -750, 420, "MacroAmount", 0.08), 2.0)
+    mottle = math2(mat, ADD, -200, 330, math2(mat, MUL, -350, 330, math2(mat, SUB, -550, 250, mac, 0.5, "R"), much), 1.0)
+    out = Feel(mat, -950, 600, flat).finish(0, 0, math2(mat, MUL, -150, -50, colour, mottle), mac, 0.85, 0.35)
     if sun:
-        sunlight(mat, m3, ripples)
-    rough = expr(mat, unreal.MaterialExpressionScalarParameter, -350, 500, parameter_name="Roughness", default_value=0.85)
-    spec = expr(mat, unreal.MaterialExpressionScalarParameter, -350, 600, parameter_name="Specular", default_value=0.35)
-    MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
-    MEL.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+        sunlight(mat, out, ripples)
     MEL.recompile_material(mat)
     EAL.save_loaded_asset(mat)
     return mat
 
 
 def build_lens_master(lens_tex):
+    MUL = unreal.MaterialExpressionMultiply
     mat = new_material("M_YRLens")
-    mat.set_editor_property("used_with_instanced_static_meshes", True)
     tex = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -900, -100, parameter_name="LensTex", texture=lens_tex)
     vcol = expr(mat, unreal.MaterialExpressionVertexColor, -900, 150)
-    inst = expr(mat, unreal.MaterialExpressionPerInstanceCustomData, -900, 300, data_index=0, const_default_value=1.0)
-    nits = expr(mat, unreal.MaterialExpressionScalarParameter, -900, 450, parameter_name="Luminance", default_value=1200.0)
     tint = expr(mat, unreal.MaterialExpressionVectorParameter, -900, 0, parameter_name="Tint", default_value=unreal.LinearColor(1, 0.97, 0.9, 1))
-    a = expr(mat, unreal.MaterialExpressionMultiply, -600, -50)
-    link(tex, "RGB", a, "A")
-    link(tint, "", a, "B")
-    b = expr(mat, unreal.MaterialExpressionMultiply, -600, 200)
-    link(vcol, "R", b, "A")
-    link(inst, "", b, "B")
-    c = expr(mat, unreal.MaterialExpressionMultiply, -400, 250)
-    link(b, "", c, "A")
-    link(nits, "", c, "B")
-    e = expr(mat, unreal.MaterialExpressionMultiply, -200, 50)
-    link(a, "", e, "A")
-    link(c, "", e, "B")
-    MEL.connect_material_property(e, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    bright = math2(mat, MUL, -400, 250, vcol, scalar(mat, -900, 450, "Luminance", 1200.0), "R")
+    glow = math2(mat, MUL, -200, 50, math2(mat, MUL, -600, -50, tex, tint, "RGB"), bright)
+    MEL.connect_material_property(seldom(mat, 0, 50, glow, 0.1), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     # switched off, the diffuser is a dull opal panel
-    dull = expr(mat, unreal.MaterialExpressionMultiply, -200, -200, const_b=0.55)
-    link(tex, "RGB", dull, "A")
-    MEL.connect_material_property(dull, "", unreal.MaterialProperty.MP_BASE_COLOR)
-    rough = expr(mat, unreal.MaterialExpressionConstant, -200, 400, r=0.35)
-    MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(math2(mat, MUL, -200, -200, tex, 0.55, "RGB"), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(expr(mat, unreal.MaterialExpressionConstant, -200, 400, r=0.35), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    # the light that stands for the lamp may sit inside its glass, which must not hold it back
+    see_through_for_shadows(mat, 0, 550)
     MEL.recompile_material(mat)
     EAL.save_loaded_asset(mat)
     return mat
+
+
+def see_through_for_shadows(mat, x, y):
+    """The surface throws no shadow: neither in shadow maps nor where shadows are traced."""
+    try:
+        mat.set_editor_property("cast_ray_traced_shadows", False)
+        there = expr(mat, unreal.MaterialExpressionShadowReplace, x - 150, y)
+    except Exception as e:
+        log("the glass of lamps may throw shadows (%s)" % e)
+        return
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    mat.set_editor_property("opacity_mask_clip_value", 0.5)
+    link(expr(mat, unreal.MaterialExpressionConstant, x - 300, y, r=1.0), "", there, "Default")
+    link(expr(mat, unreal.MaterialExpressionConstant, x - 300, y + 100, r=0.0), "", there, "Shadow")
+    MEL.connect_material_property(there, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+
+
+def seldom(mat, x, y, glow, share):
+    """`glow` as the eye sees it, and `share` of it for the rays that gather light. Little where a lamp in the rig already gives off that light."""
+    switch = getattr(unreal, "MaterialExpressionRayTracingQualitySwitch", None)
+    if switch is None:
+        log("no RayTracingQualitySwitch: with real light the lamps come out a little brighter than meant")
+        return glow
+    e = expr(mat, switch, x, y)
+    link(glow, "", e, "Normal")
+    link(math2(mat, unreal.MaterialExpressionMultiply, x - 150, y + 150, glow, share), "", e, "RayTraced")
+    return e
 
 
 def macro_uv(mat, x, y, tiling=1.0):
@@ -328,7 +394,12 @@ float into = -dot(To.xy, wall);
 float t = max(P.y, 0.0) / max(into, 0.03);
 float along = P.x + dot(To.xy, float2(-wall.y, wall.x)) * t;
 float up = Y + To.z * t;
-float soft = 0.015 + 0.012 * t + 0.7 * min(0.5, max(fwidth(along), fwidth(up)));
+#if PIXELSHADER
+float pixel = max(fwidth(along), fwidth(up));
+#else
+float pixel = 0.0;
+#endif
+float soft = 0.015 + 0.012 * t + 0.7 * min(0.5, pixel);
 float place = along / 2.4 + count * 0.5;
 float x = (frac(place) - 0.5) * 2.4;
 float share = (up - 0.95) / (head - 0.95);
@@ -355,7 +426,7 @@ def custom(mat, x, y, code, inputs, size=1):
         pins.append(pin)
     e.set_editor_property("inputs", pins)
     e.set_editor_property("output_type", (unreal.CustomMaterialOutputType.CMOT_FLOAT1, unreal.CustomMaterialOutputType.CMOT_FLOAT2,
-                                          unreal.CustomMaterialOutputType.CMOT_FLOAT3)[size - 1])
+                                          unreal.CustomMaterialOutputType.CMOT_FLOAT3, unreal.CustomMaterialOutputType.CMOT_FLOAT4)[size - 1])
     e.set_editor_property("code", code)
     for name, node, out in inputs:
         link(node, out, e, name)
@@ -394,13 +465,16 @@ def sunlight(mat, base, ripples=None):
     windows = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1200, 1100, coordinate_index=3)
     normal = expr(mat, unreal.MaterialExpressionVertexNormalWS, -1200, 1200)
     to, light = sun_params(mat, -1200, 1300)
+    # low sun shows the grain of a wall; what is turned away from it as a whole gets none
+    grain = custom(mat, -950, 1200, "return dot(N, To) > 0.0 ? W : -To;", (("N", normal, ""), ("W", expr(mat, unreal.MaterialExpressionPixelNormalWS, -1200, 1150), ""),
+                                                                          ("To", masked(mat, -1050, 1300, to, "rgb"), "")), 3)
     # the height in metres. World positions are kept in two parts for large worlds; what comes out of a Frac is a plain number
     where = expr(mat, unreal.MaterialExpressionWorldPosition, -1500, 1550)
     eighth = math2(mat, ADD, -1200, 1550, math2(mat, MUL, -1300, 1550, masked(mat, -1400, 1550, where, "b"), 1.0 / 800.0), 1.0 / 16.0)
     part = expr(mat, unreal.MaterialExpressionFrac, -1100, 1550)
     link(eighth, "", part, "")
     height = math2(mat, SUB, -900, 1550, math2(mat, MUL, -1000, 1550, part, 8.0), 0.5)
-    share = custom(mat, -700, 1200, SUN_CODE, (("P", lies, ""), ("Q", windows, ""), ("Y", height, ""), ("N", normal, ""), ("To", masked(mat, -950, 1300, to, "rgb"), "")))
+    share = custom(mat, -700, 1200, SUN_CODE, (("P", lies, ""), ("Q", windows, ""), ("Y", height, ""), ("N", grain, ""), ("To", masked(mat, -950, 1300, to, "rgb"), "")))
     sun = math2(mat, MUL, -450, 1100, light, math2(mat, MUL, -550, 1250, share, 1.0 / 3.14159265))
     # in a yard there is the sky instead, half of it hidden by the walls
     open_sky = custom(mat, -700, 1450, "float code = length(Q); return (code > 0.1 && code < 0.5) ? 0.17 * (1.0 + N.z) * (0.6 + 0.4 * saturate(Y / 7.0)) : 0.0;", (("Q", windows, ""), ("N", normal, ""), ("Y", height, "")))
@@ -441,7 +515,11 @@ return clamp(1.0 + 0.55 * (length(First * 2.0 - 1.0) * bend.x + length(Second * 
 # the lanes, one dark line every 3.6 m; Shift: how far the ray went sideways under water, m. Red is lost first.
 BED_CODE = """
 float x = abs(frac(Lane + Shift.x / 3.6) - 0.5) * 3.6;
+#if PIXELSHADER
 float soft = clamp(fwidth(x), 0.004, 0.2);
+#else
+float soft = 0.05;
+#endif
 float on = 1.0 - smoothstep(0.15 - soft, 0.15 + soft, x);
 float way = Depth + sqrt(Depth * Depth + dot(Shift, Shift));
 float dark = 1.0 - 0.93 * smoothstep(0.45, 0.80, frac(Room.y + 0.01) / 0.9);
@@ -450,7 +528,7 @@ return Tile * lerp(float3(0.98, 1.0, 0.96), float3(0.10, 0.22, 0.25), 0.9 * on) 
 
 
 def build_ripple_master(ripples, tiles):
-    """Level 7's water. The game runs without reflections traced through the scene, so the surface works out what it mirrors: the row of
+    """Level 7's water. Where light is not real (Mirror 1, set by UYRMaterialLibrary) the surface works out what it mirrors: the row of
     windows of its hall, the sun in it, and for the rest an even light as bright as the hall is there (UV1). It is clear, and yet drawn
     as something solid, which costs no sorting and takes light like the floor it stands on: there is no bed under it, it works out
     where the bent ray would meet one and shows the tiles of that place."""
@@ -512,8 +590,9 @@ def build_ripple_master(ripples, tiles):
                  (("Body", body, ""), ("Sun", masked(mat, -900, 850, light, "rgb"), ""), ("Falls", falls, ""), ("Net", net, "")), 3)
     MEL.connect_material_property(body, "", unreal.MaterialProperty.MP_BASE_COLOR)
     MEL.connect_material_property(normal, "", unreal.MaterialProperty.MP_NORMAL)
-    MEL.connect_material_property(math2(mat, ADD, -300, 200, seen, lit), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    MEL.connect_material_property(scalar(mat, -300, 400, "Roughness", 0.22), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    mirror = scalar(mat, -700, 300, "Mirror", 1.0)
+    MEL.connect_material_property(math2(mat, ADD, -300, 200, math2(mat, MUL, -500, 200, seen, mirror), lit), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    MEL.connect_material_property(lerp(mat, -300, 400, 0.04, scalar(mat, -500, 400, "Roughness", 0.22), mirror), "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.connect_material_property(scalar(mat, -300, 500, "Specular", 0.25), "", unreal.MaterialProperty.MP_SPECULAR)
     MEL.recompile_material(mat)
     EAL.save_loaded_asset(mat)
@@ -547,7 +626,6 @@ def build_pane_master(haze):
     """A window: bright haze, brighter where the sun stands behind it (vertex alpha 1), or a glow of its own colour (alpha 0). A yard's sky too."""
     MUL, ADD = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd
     mat = new_material("M_YRPane")
-    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     tex = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1000, -200, parameter_name="HazeTex", texture=haze)
     vcol = expr(mat, unreal.MaterialExpressionVertexColor, -1000, 50)
     windows = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1000, 250, coordinate_index=3)
@@ -563,16 +641,31 @@ def build_pane_master(haze):
     link(tex, "RGB", seen, "B")
     link(glass, "", seen, "Alpha")
     MEL.connect_material_property(math2(mat, MUL, -50, 100, glow, seen), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    # nothing of it is lit but for what it mirrors, as glass does
+    MEL.connect_material_property(expr(mat, unreal.MaterialExpressionConstant, -50, 300, r=0.0), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(expr(mat, unreal.MaterialExpressionConstant, -50, 400, r=0.08), "", unreal.MaterialProperty.MP_ROUGHNESS)
     MEL.recompile_material(mat)
     EAL.save_loaded_asset(mat)
     return mat
 
 
-def build_concrete_master(white, macro, wet):
+# Where a floor is wet: water stands in what lies low first, between the stones of asphalt and in the scratches of a slab.
+# x: how damp it is, y: how far under water. Line: the water line of the map; Dry: vertex alpha, 0 where the mesh says it stays dry
+POOLS_CODE = """
+float level = Wet + (Dry - 1.0) * 0.15 + (0.5 - Surf.b) * 0.16 * Use - Line;
+return float2(saturate((level + 0.06) * 14.0), saturate(level * 30.0) * Puddles);
+"""
+WET_SLOPE_CODE = "return normalize(float3(Slope.xy * (1.0 - 0.96 * Pools.y), Slope.z));"
+WET_ROUGH_CODE = """
+float rough = Rough * (1.0 + (Far - 0.5) * 0.12) * (Tone < 0.999 ? 1.0 - 0.45 * Pools.x : 1.0);
+return clamp(lerp(rough, Water, Pools.y), 0.03, 1.0);
+"""
+
+
+def build_concrete_master(white, macro, wet, flat):
     MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract
     MASKS = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
     mat = new_material("M_YRConcrete")
-    mat.set_editor_property("used_with_instanced_static_meshes", True)
     uv1 = macro_uv(mat, -1500, 200)
     # UV1 counts in 4 m steps (yr::mesh::kMacroRepeat); the puddle map repeats every 25 m
     uvw = macro_uv(mat, -1500, 500, 4.0 / 25.0)
@@ -582,11 +675,9 @@ def build_concrete_master(white, macro, wet):
     link(uv1, "", mac, "UVs")
     link(uvw, "", pud, "UVs")
     vcol = expr(mat, unreal.MaterialExpressionVertexColor, -1200, 0)
-    # how far this spot is above the water line: the map, lowered where the mesh says it stays dry
-    dry = math2(mat, MUL, -900, 600, math2(mat, SUB, -1050, 620, vcol, 1.0, "A"), 0.15)
-    level = math2(mat, SUB, -600, 500, math2(mat, ADD, -750, 500, pud, dry, "R"), scalar(mat, -900, 750, "WaterLine", 0.62))
-    damp = saturate(mat, -300, 400, math2(mat, MUL, -400, 400, math2(mat, ADD, -500, 400, level, 0.06), 14.0))
-    water = math2(mat, MUL, -200, 560, saturate(mat, -300, 560, math2(mat, MUL, -400, 560, level, 30.0)), scalar(mat, -400, 700, "Puddles", 1.0))
+    feel = Feel(mat, -1200, 1300, flat)
+    pools = custom(mat, -600, 500, POOLS_CODE, (("Wet", pud, "R"), ("Dry", vcol, "A"), ("Surf", feel.surf, "RGB"), ("Use", feel.use, ""),
+                                                ("Line", scalar(mat, -900, 750, "WaterLine", 0.62), ""), ("Puddles", scalar(mat, -900, 850, "Puddles", 1.0), "")), 2)
     # the paint a surface was given (vertex colour) is worn off here and there, down to a paler, greyer tone;
     # PaintLine: how much of it is gone (0.43 a good deal, -10 none)
     worn = []
@@ -611,21 +702,24 @@ def build_concrete_master(white, macro, wet):
     link(uvb, "", far, "UVs")
     mottle = math2(mat, MUL, -400, 200, drift(mac, "MacroAmount", 0.28, 200), drift(far, "Broad", 0.26, 900))
     colour = math2(mat, MUL, -300, -50, math2(mat, MUL, -450, -100, base, paint, "RGB"), mottle)
-    darker = lerp(mat, -150, 300, 1.0, scalar(mat, -300, 250, "DampTone", 0.55), damp)
-    MEL.connect_material_property(math2(mat, MUL, 0, 0, colour, darker), "", unreal.MaterialProperty.MP_BASE_COLOR)
-    MEL.connect_material_property(lerp(mat, 0, 550, scalar(mat, -150, 650, "Roughness", 0.88), scalar(mat, -150, 750, "WaterRoughness", 0.06), water),
-                                  "", unreal.MaterialProperty.MP_ROUGHNESS)
-    MEL.connect_material_property(scalar(mat, 0, 850, "Specular", 0.28), "", unreal.MaterialProperty.MP_SPECULAR)
+    tone = scalar(mat, -300, 250, "DampTone", 0.55)
+    darker = lerp(mat, -150, 300, 1.0, tone, masked(mat, -300, 400, pools, "r"))
+    MEL.connect_material_property(math2(mat, MUL, 100, 0, math2(mat, MUL, 0, 0, colour, darker), feel.hollow(-50, 150)), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(custom(mat, 0, 1300, WET_SLOPE_CODE, (("Slope", feel.slope(-300, 1300), ""), ("Pools", pools, "")), 3), "", unreal.MaterialProperty.MP_NORMAL)
+    MEL.connect_material_property(feel.surf, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    MEL.connect_material_property(custom(mat, 0, 550, WET_ROUGH_CODE, (("Rough", feel.rough(-300, 1500, 0.88, mac), ""), ("Far", far, "R"), ("Pools", pools, ""), ("Tone", tone, ""),
+                                                                       ("Water", scalar(mat, -150, 750, "WaterRoughness", 0.03), ""))), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    # water throws back a fiftieth of what falls straight on it
+    MEL.connect_material_property(lerp(mat, 0, 850, scalar(mat, -150, 850, "Specular", 0.28), 0.25, masked(mat, -300, 950, pools, "g")), "", unreal.MaterialProperty.MP_SPECULAR)
     MEL.recompile_material(mat)
     EAL.save_loaded_asset(mat)
     return mat
 
 
 def build_mark_master(marks, concrete, macro, sun=False):
-    MUL, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionSubtract
+    MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract
     MASKS = unreal.MaterialSamplerType.SAMPLERTYPE_MASKS
     mat = new_material("M_YRMarkSun" if sun else "M_YRMark")
-    mat.set_editor_property("used_with_instanced_static_meshes", True)
     uvc = macro_uv(mat, -1300, 150, 1.68)  # the concrete at about its own size
     uvf = macro_uv(mat, -1300, 400, 3.12)
     mark = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1000, -200, parameter_name="MarkTex", texture=marks, sampler_type=MASKS)
@@ -645,8 +739,10 @@ def build_mark_master(marks, concrete, macro, sun=False):
     MEL.connect_material_property(whole, "", unreal.MaterialProperty.MP_BASE_COLOR)
     if sun:
         sunlight(mat, whole)
-    MEL.connect_material_property(scalar(mat, -300, 400, "Roughness", 0.7), "", unreal.MaterialProperty.MP_ROUGHNESS)
-    MEL.connect_material_property(scalar(mat, -300, 500, "Specular", 0.3), "", unreal.MaterialProperty.MP_SPECULAR)
+    # paint is smoother than the concrete under it
+    MEL.connect_material_property(math2(mat, ADD, -100, 400, scalar(mat, -300, 400, "Roughness", 0.6), math2(mat, MUL, -200, 550, math2(mat, SUB, -300, 550, 1.0, left), 0.3)),
+                                  "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(scalar(mat, -300, 700, "Specular", 0.3), "", unreal.MaterialProperty.MP_SPECULAR)
     MEL.recompile_material(mat)
     EAL.save_loaded_asset(mat)
     return mat
@@ -686,7 +782,7 @@ def build_glow_master(marks):
     return mat
 
 
-def build_cutout_master(name, picture, macro, grows, sun=False):
+def build_cutout_master(name, picture, macro, flat, grows, sun=False):
     """Plants, cut out by the picture's fourth channel. `grows`: moss, which vertex alpha lets come through from its cushions outwards."""
     MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract
     mat = new_material(name)
@@ -698,8 +794,7 @@ def build_cutout_master(name, picture, macro, grows, sun=False):
                sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
     link(macro_uv(mat, -1150, 350), "", mac, "UVs")
     drift = math2(mat, ADD, -450, 350, math2(mat, MUL, -600, 350, math2(mat, SUB, -750, 350, mac, 0.5, "R"), scalar(mat, -750, 500, "MacroAmount", 0.4)), 1.0)
-    colour = math2(mat, MUL, -200, 0, math2(mat, MUL, -450, 0, base, vcol, "RGB"), drift)
-    MEL.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    colour = Feel(mat, -900, 700, flat).finish(0, 0, math2(mat, MUL, -200, 0, math2(mat, MUL, -450, 0, base, vcol, "RGB"), drift), mac, 0.9, 0.2)
     if sun:
         sunlight(mat, colour)
     if grows:
@@ -707,26 +802,24 @@ def build_cutout_master(name, picture, macro, grows, sun=False):
                                       "", unreal.MaterialProperty.MP_OPACITY_MASK)
     else:
         MEL.connect_material_property(base, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
-    MEL.connect_material_property(scalar(mat, -200, 450, "Roughness", 0.9), "", unreal.MaterialProperty.MP_ROUGHNESS)
-    MEL.connect_material_property(scalar(mat, -200, 550, "Specular", 0.2), "", unreal.MaterialProperty.MP_SPECULAR)
     MEL.recompile_material(mat)
     EAL.save_loaded_asset(mat)
     return mat
 
 
-def build_lit_master(picture):
+def build_lit_master(picture, macro, flat):
     """A picture that may be lit from behind: vertex alpha times Luminance, on top of the light that falls on it."""
     MUL = unreal.MaterialExpressionMultiply
     mat = new_material("M_YRLit")
     tex = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -800, -100, parameter_name="BaseTex", texture=picture)
     vcol = expr(mat, unreal.MaterialExpressionVertexColor, -800, 150)
-    colour = math2(mat, MUL, -450, 0, tex, vcol, "RGB")
-    MEL.connect_material_property(colour, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    mac = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -800, 600, parameter_name="MacroTex", texture=macro,
+               sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    link(macro_uv(mat, -1050, 600), "", mac, "UVs")
+    colour = Feel(mat, -800, 900, flat).finish(0, 700, math2(mat, MUL, -450, 0, tex, vcol, "RGB"), mac, 0.2, 0.5)
     lit = math2(mat, MUL, -450, 250, scalar(mat, -650, 300, "Luminance", 200.0), vcol, "", "A")
     glow = expr(mat, unreal.MaterialExpressionVectorParameter, -450, 450, parameter_name="Glow", default_value=unreal.LinearColor(1, 1, 1, 1))
     MEL.connect_material_property(math2(mat, MUL, -50, 150, math2(mat, MUL, -200, 150, colour, lit), glow), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
-    MEL.connect_material_property(scalar(mat, -200, 350, "Roughness", 0.2), "", unreal.MaterialProperty.MP_ROUGHNESS)
-    MEL.connect_material_property(scalar(mat, -200, 450, "Specular", 0.5), "", unreal.MaterialProperty.MP_SPECULAR)
     MEL.recompile_material(mat)
     EAL.save_loaded_asset(mat)
     return mat
@@ -749,6 +842,82 @@ def mist_colour(mat, x, y, code):
                                           ("High", scalar(mat, x, y + 200, "EyeHigh", 0.0), ""), ("V", expr(mat, unreal.MaterialExpressionCameraVectorWS, x, y + 320), "")), 3)
 
 
+# Relief on what no lamp lights. Its frame is worked out from the pixels beside this one: P the place, T the picture's coordinates.
+# (The mesh's tangent is taken: it says where the light comes from.) For a traced ray there are none beside it, and no relief.
+STANDS_CODE = """
+float3 a = cross(Py, N), b = cross(N, Px);
+float3 u = a * Tx.x + b * Ty.x, v = a * Tx.y + b * Ty.y;
+float turn = dot(Px, a), lu = dot(u, u), lv = dot(v, v);
+if (abs(turn) < 1e-12 || lu < 1e-20 || lv < 1e-20) return N;
+u *= (turn < 0.0 ? -1.0 : 1.0) / sqrt(lu);
+v *= (turn < 0.0 ? -1.0 : 1.0) / sqrt(lv);
+return normalize(N * max(Slope.z, 0.05) + (u * Slope.x + v * Slope.y) * (Relief * Use));
+"""
+# More light on what leans towards where it comes from, less on what leans away: Way is how strongly, times yr::mesh::kWayMost
+LEANS_CODE = "return clamp(1.0 + 3.0 * dot(Way, W - N), 0.35, 1.9);"
+# What a surface throws straight on of the light that comes from lamps (Share of it all), against that light: from Way one knows
+# about where they are. What is smooth shows an image of the lamp instead, which is left to traced reflections: "Sheen" 0 there.
+SHEEN_CODE = """
+float3 l = normalize(Way * (3.0 / max(Share, 0.2)) + N), h = normalize(l + Eye);
+float nl = saturate(dot(W, l)), nv = max(abs(dot(W, Eye)), 0.02), nh = saturate(dot(W, h)), vh = saturate(dot(Eye, h));
+float a = max(Rough * Rough, 0.09), a2 = a * a, d = (nh * a2 - nh) * nh + 1.0;
+float v = 0.5 / max(0.0001, nl * (nv * (1.0 - a) + a) + nv * (nl * (1.0 - a) + a));
+float f = lerp(0.08 * Much, saturate(4.0 * Much), pow(1.0 - vh, 5.0));
+return min(a2 / (d * d) * v * f * nl / max(dot(N, l), 0.05), 8.0) * Share;
+"""
+# A clear pane, both faces of it: how much it mirrors grows the more one looks along it. x to z: what it adds itself, the grease on it
+# in the light of the room, and where nothing is traced as much as a room of that light would show; w: how much it hides
+GLASS_CODE = """
+float clear = 1.0 - saturate(Thick), film = Film * (0.4 + 1.2 * Macro);
+float f = 0.08 + 0.92 * pow(1.0 - saturate(abs(dot(N, Eye))), 5.0);
+return float4(Light * ((film * 0.5 + f * Mirror * 0.3) * clear), (1.0 - (1.0 - f) * (1.0 - film) * 0.95) * clear);
+"""
+
+
+def nearby(mat, x, y, node):
+    """How `node` changes to the next pixel across and down; nothing for a traced ray."""
+    out = []
+    for k, cls in enumerate((unreal.MaterialExpressionDDX, unreal.MaterialExpressionDDY)):
+        e = expr(mat, cls, x, y + 120 * k)
+        link(node, "", e, "")
+        out.append(e)
+    return out
+
+
+def own_surface(mat, x, y, flat, macro, body, light, thick, rough, share):
+    """For a surface whose light comes with the mesh: relief in that light, the sheen of its lamps, and what stands round it mirrored
+    where light is real. `body`: its colour; `thick`: how much of it the air hides; `share`: how much of the light comes straight from
+    lamps. Returns the light it sends out."""
+    MUL = unreal.MaterialExpressionMultiply
+    mat.set_editor_property("tangent_space_normal", False)
+    feel = Feel(mat, x, y, flat)
+    stands = expr(mat, unreal.MaterialExpressionVertexNormalWS, x, y + 900)
+    place = expr(mat, unreal.MaterialExpressionWorldPosition, x, y + 1000)
+    try:
+        place.set_editor_property("world_position_shader_offset", unreal.WorldPositionIncludedOffsets.WPT_CAMERA_RELATIVE)
+    except Exception as e:
+        log("the relief of the later levels is worked out from whole positions (%s)" % e)
+    px, py = nearby(mat, x + 200, y + 1000, place)
+    tx, ty = nearby(mat, x + 200, y + 1300, expr(mat, unreal.MaterialExpressionTextureCoordinate, x, y + 1300, coordinate_index=0))
+    leans = custom(mat, x + 450, y + 900, STANDS_CODE, (("N", stands, ""), ("Px", px, ""), ("Py", py, ""), ("Tx", tx, ""), ("Ty", ty, ""), ("Slope", feel.normal, "RGB"),
+                                                        ("Use", feel.use, ""), ("Relief", scalar(mat, x, y + 1500, "Relief", 1.0), "")), 3)
+    way = expr(mat, unreal.MaterialExpressionVertexTangentWS, x + 200, y + 1600)
+    more = custom(mat, x + 700, y + 900, LEANS_CODE, (("Way", way, ""), ("W", leans, ""), ("N", stands, "")))
+    MEL.connect_material_property(expr(mat, unreal.MaterialExpressionConstant, x + 900, y, r=0.0), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(leans, "", unreal.MaterialProperty.MP_NORMAL)
+    smooth = feel.rough(x + 700, y + 300, rough, macro)
+    MEL.connect_material_property(smooth, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    much = scalar(mat, x + 450, y + 500, "Specular", 0.35)
+    # what the air hides shines no more
+    MEL.connect_material_property(custom(mat, x + 700, y + 500, "return Much * (1.0 - saturate(Thick));", (("Much", much, ""), ("Thick", thick, ""))),
+                                  "", unreal.MaterialProperty.MP_SPECULAR)
+    MEL.connect_material_property(feel.surf, "R", unreal.MaterialProperty.MP_AMBIENT_OCCLUSION)
+    sheen = custom(mat, x + 900, y + 1100, SHEEN_CODE, (("Way", way, ""), ("N", stands, ""), ("W", leans, ""), ("Eye", expr(mat, unreal.MaterialExpressionCameraVectorWS, x + 700, y + 1250), ""),
+                                                        ("Rough", smooth, ""), ("Much", much, ""), ("Share", share, "")))
+    both = math2(mat, unreal.MaterialExpressionAdd, x + 1000, y + 700, body, sheen)
+    return math2(mat, MUL, x + 1200, y + 700, math2(mat, MUL, x + 1100, y + 700, both, light), math2(mat, MUL, x + 1100, y + 800, more, feel.hollow(x + 500, y + 750)))
+
+
 OWN_CODE = """
 float3 c = Base * Tint.rgb * lerp(V.rgb, V.rrr, Lens) * (1.0 + (Macro - 0.5) * 2.0 * Much);
 float damp = saturate((Wet + (Fine - 1.0) * 0.15 - 0.56) * 14.0) * Damp;
@@ -756,11 +925,10 @@ return c * (1.0 - 0.45 * damp);
 """
 
 
-def build_drift_master(white, cutout=None):
+def build_drift_master(white, macro, flat, cutout=None):
     """Level 0.5. All of its light is worked out before one gets there and comes with the mesh, so that the thousands of lamps cost nothing."""
     MUL = unreal.MaterialExpressionMultiply
     mat = new_material("M_YRDriftPaper" if cutout else "M_YRDrift")
-    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     if cutout:
         mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
         mat.set_editor_property("opacity_mask_clip_value", 0.3333)
@@ -769,14 +937,17 @@ def build_drift_master(white, cutout=None):
     red_green = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1200, 0, coordinate_index=2)
     blue = expr(mat, unreal.MaterialExpressionTextureCoordinate, -1200, 120, coordinate_index=3)
     light = custom(mat, -900, 50, "return float3(A.x, A.y, B.x);", (("A", red_green, ""), ("B", blue, "")), 3)
-    seen = math2(mat, MUL, -600, -100, tex, light, "RGB")
     # how much mist there is before it: none over the first MistClear metres
     way = expr(mat, unreal.MaterialExpressionDistance, -1100, 350)
     link(expr(mat, unreal.MaterialExpressionWorldPosition, -1300, 300), "", way, "A")
     link(expr(mat, unreal.MaterialExpressionCameraPositionWS, -1300, 420), "", way, "B")
     thick = custom(mat, -750, 450, "return (1.0 - exp(-Per * max(0.0, Way * 0.01 - Clear))) * B.y;",
                    (("Per", scalar(mat, -1000, 700, "MistPerM", MIST_PER_M), ""), ("Way", way, ""), ("Clear", scalar(mat, -1000, 560, "MistClear", 0.0), ""), ("B", blue, "")))
-    MEL.connect_material_property(lerp(mat, -200, 0, seen, mist_colour(mat, -1200, 900, MIST_CODE), thick), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    mac = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -900, 1300, parameter_name="MacroTex", texture=macro, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    link(macro_uv(mat, -1150, 1300), "", mac, "UVs")
+    seen = own_surface(mat, -1200, 1700, flat, mac, masked(mat, -700, -150, tex, "rgb", "RGB"), light, thick, 0.85, math2(mat, MUL, -1100, 1600, scalar(mat, -1300, 1600, "Sheen", 1.0), 0.6))
+    out = lerp(mat, -200, 0, seen, mist_colour(mat, -1200, 900, MIST_CODE), thick)
+    MEL.connect_material_property(seldom(mat, 0, 0, out, scalar(mat, -200, 250, "Mirrored", 1.0)), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     if cutout:
         MEL.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
     MEL.recompile_material(mat)
@@ -810,12 +981,13 @@ return lerp(Body * Light, Sky * (0.35 + 0.65 * open), f * rough);
 WAVE_CODE = "return normalize(float3(-((A - 0.5) * 2.0 + (B - 0.5) * 1.3) * 0.16, 1.0));"
 
 
-def build_own_master(white, macro, wet, cutout=None, bump=None, sea=False):
-    """Levels 8 to 12. Unlit as Level 0.5's, for the same reason; over it, what makes a surface look worn: tones that drift, and damp.
+def build_own_master(white, macro, wet, flat, cutout=None, bump=None, sea=False):
+    """Levels 8 to 12. No lamp lights them either, for the same reason; over it, what makes a surface look worn: tones that drift, and damp.
     With `bump` it is mud, or with `sea` open water: both mirror the sky, which is worked out, not traced."""
     MUL = unreal.MaterialExpressionMultiply
     mat = new_material("M_YROwnSea" if sea else "M_YROwnMud" if bump else "M_YROwnCut" if cutout else "M_YROwn")
-    mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
+    if bump:
+        mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_UNLIT)
     if cutout:
         mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
         mat.set_editor_property("opacity_mask_clip_value", 0.3333)
@@ -866,22 +1038,60 @@ def build_own_master(white, macro, wet, cutout=None, bump=None, sea=False):
             body = custom(mat, -1000, -100, OWN_CODE, (
                 ("Base", tex, "RGB"), ("V", vcol, ""), ("Fine", vcol, "A"), ("Macro", mac, "R"), ("Wet", damp, "R"), ("Tint", vector(mat, -1300, 650, "Tint", (1, 1, 1, 1)), ""),
                 ("Much", much, ""), ("Damp", scalar(mat, -1300, 950, "DampAmount", 0.0), ""), ("Lens", scalar(mat, -1300, 1050, "Lens", 0.0), "")), 3)
+    way = expr(mat, unreal.MaterialExpressionDistance, -1000, 700)
+    link(expr(mat, unreal.MaterialExpressionWorldPosition, -1200, 1500), "", way, "A")
+    link(expr(mat, unreal.MaterialExpressionCameraPositionWS, -1200, 1600), "", way, "B")
+    thick = custom(mat, -750, 700, "return 1.0 - exp(-Per * max(0.0, Way * 0.01 - Clear));",
+                   (("Per", scalar(mat, -1000, 850, "MistPerM", 0.024), ""), ("Way", way, ""), ("Clear", scalar(mat, -1000, 950, "MistClear", 7.0), "")))
     if bump:
         back = custom(mat, -850, -700, "float3 r = reflect(-Eye, W); return normalize(float3(r.xy, abs(r.z)));", (("Eye", eye, ""), ("W", way_up, "")), 3)
         sky = custom(mat, -650, -700, AIR_CODE, [("D", back, "")] + air, 3)
         seen = custom(mat, -450, -300, SHINE_CODE, (("Body", body, ""), ("Light", light, ""), ("Sky", sky, ""), ("W", way_up, ""), ("Eye", eye, ""), ("Film", film, ""), ("Fine",) + fine,
                                                     air[0], air[1]), 3)
     else:
-        seen = math2(mat, MUL, -600, 0, body, light)
-    way = expr(mat, unreal.MaterialExpressionDistance, -1000, 700)
-    link(expr(mat, unreal.MaterialExpressionWorldPosition, -1200, 1500), "", way, "A")
-    link(expr(mat, unreal.MaterialExpressionCameraPositionWS, -1200, 1600), "", way, "B")
-    thick = custom(mat, -750, 700, "return 1.0 - exp(-Per * max(0.0, Way * 0.01 - Clear));",
-                   (("Per", scalar(mat, -1000, 850, "MistPerM", 0.024), ""), ("Way", way, ""), ("Clear", scalar(mat, -1000, 950, "MistClear", 7.0), "")))
+        share = math2(mat, MUL, -1000, 2200, masked(mat, -1200, 2200, expr(mat, unreal.MaterialExpressionTextureCoordinate, -1400, 2200, coordinate_index=3), "g"), scalar(mat, -1200, 2350, "Sheen", 1.0))
+        seen = own_surface(mat, -1500, 2300, flat, mac, body, light, thick, 0.85, share)
     mist = custom(mat, -750, 1000, AIR_CODE, [("D", ahead, "")] + air, 3)
-    MEL.connect_material_property(math2(mat, MUL, -50, 0, lerp(mat, -200, 0, seen, mist, thick), every), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    out = math2(mat, MUL, -50, 0, lerp(mat, -200, 0, seen, mist, thick), every)
+    if not bump: # a lamp is far brighter than its glass may look here: where it is mirrored, that shows
+        out = seldom(mat, 150, 0, out, scalar(mat, -50, 250, "Mirrored", 1.0))
+    MEL.connect_material_property(out, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
     if cutout:
         MEL.connect_material_property(tex, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+    MEL.recompile_material(mat)
+    EAL.save_loaded_asset(mat)
+    return mat
+
+
+def build_own_glass_master(macro):
+    """Clear panes of the levels whose light comes with the mesh. No picture on them; what they mirror is the engine's: traced, or found on the screen."""
+    MUL = unreal.MaterialExpressionMultiply
+    mat = new_material("M_YROwnGlass")
+    mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_ALPHA_COMPOSITE)
+    for name, value in (("translucency_lighting_mode", lambda: unreal.TranslucencyLightingMode.TLM_SURFACE_PER_PIXEL_LIGHTING), ("screen_space_reflections", lambda: True)):
+        try:
+            mat.set_editor_property(name, value())
+        except Exception as e:
+            log("glass keeps the engine's default for %s (%s)" % (name, e))
+    mac = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -1000, 200, parameter_name="MacroTex", texture=macro, sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)
+    link(macro_uv(mat, -1250, 200, 3.0), "", mac, "UVs")
+    light = custom(mat, -1000, 0, "return float3(A.x, A.y, B.x) * Here * Every;", (
+        ("A", expr(mat, unreal.MaterialExpressionTextureCoordinate, -1300, -100, coordinate_index=2), ""), ("B", expr(mat, unreal.MaterialExpressionTextureCoordinate, -1300, 0, coordinate_index=3), ""),
+        ("Here", vector(mat, -1300, 400, "Here", (1, 1, 1, 1)), ""), ("Every", scalar(mat, -1300, 600, "Light", 1.0), "")), 3)
+    way = expr(mat, unreal.MaterialExpressionDistance, -1000, 700)
+    link(expr(mat, unreal.MaterialExpressionWorldPosition, -1200, 700), "", way, "A")
+    link(expr(mat, unreal.MaterialExpressionCameraPositionWS, -1200, 800), "", way, "B")
+    thick = custom(mat, -750, 700, "return 1.0 - exp(-Per * max(0.0, Way * 0.01 - Clear));",
+                   (("Per", scalar(mat, -1000, 850, "MistPerM", 0.024), ""), ("Way", way, ""), ("Clear", scalar(mat, -1000, 950, "MistClear", 7.0), "")))
+    seen = custom(mat, -450, 100, GLASS_CODE, (
+        ("N", expr(mat, unreal.MaterialExpressionVertexNormalWS, -700, -200), ""), ("Eye", expr(mat, unreal.MaterialExpressionCameraVectorWS, -700, -100), ""), ("Light", light, ""), ("Macro", mac, "R"),
+        ("Film", scalar(mat, -700, 350, "Film", 0.02), ""), ("Mirror", scalar(mat, -700, 450, "Mirror", 1.0), ""), ("Thick", thick, "")), 4)
+    MEL.connect_material_property(masked(mat, -150, 0, seen, "rgb"), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    MEL.connect_material_property(masked(mat, -150, 150, seen, "a"), "", unreal.MaterialProperty.MP_OPACITY)
+    MEL.connect_material_property(expr(mat, unreal.MaterialExpressionConstant, -150, 300, r=0.0), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(scalar(mat, -150, 400, "Roughness", 0.04), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    # one face of glass mirrors 4 % of what comes straight at it, a pane has two
+    MEL.connect_material_property(custom(mat, -150, 500, "return 1.0 - saturate(Thick);", (("Thick", thick, ""),)), "", unreal.MaterialProperty.MP_SPECULAR)
     MEL.recompile_material(mat)
     EAL.save_loaded_asset(mat)
     return mat
@@ -896,7 +1106,11 @@ def build_mist_master():
     return mat
 
 
+NUMBERS = {}  # what the instances made so far were given
+
+
 def instance(name, parent, textures=None, scalars=None, vectors=None):
+    NUMBERS[name] = scalars or {}
     path = ROOT + "/Materials/" + name
     mi = EAL.load_asset(path) if EAL.does_asset_exist(path) else TOOLS.create_asset(
         name, ROOT + "/Materials", unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew())
@@ -912,74 +1126,89 @@ def instance(name, parent, textures=None, scalars=None, vectors=None):
     return mi
 
 
-def run():
-    tex = import_textures()
+def run(most=4096):
+    """`most`: how many texels a side the pictures of surfaces two metres and more across may have; smaller ones get 2048 at most."""
+    tex = import_textures(draw_surfaces(most))
     import_sounds()
     white = EAL.load_asset(WHITE)
-    surface = build_surface_master(white, tex["T_YRMacro"])
+    dapple, flat = tex["T_YRMacro"], (tex["T_YRFlat_N"], tex["T_YRFlat_S"])
+
+    def dressed(name, parent, base, scalars=None, vectors=None):
+        """An instance with the picture `base` and all that goes with it."""
+        sheets, numbers = {"BaseTex": tex[base]}, dict(scalars or {})
+        if base + "_N" in tex:
+            sheets.update({"NormalTex": tex[base + "_N"], "SurfTex": tex[base + "_S"]})
+            numbers["UseMaps"] = 1.0
+        return instance(name, parent, sheets, numbers, vectors)
+
+    def as_lit(name, numbers):
+        """The same surface without lamps is as smooth as with them."""
+        known = NUMBERS["MI_YR" + name]
+        rough = known.get("Roughness", 0.88)
+        return dict({"Sheen": 1.0 if rough >= 0.4 else 0.0}, **dict(numbers, Roughness=rough, Specular=known.get("Specular", 0.28)))
+
+    surface = build_surface_master(white, dapple, flat)
     lens = build_lens_master(tex["T_YRLens"])
     # names: MI_YR + yr::mesh::SurfaceName()
-    instance("MI_YRWallpaper", surface, {"BaseTex": tex["T_YRWallpaper"]}, {"Roughness": 0.82, "Specular": 0.35, "MacroAmount": 0.07})
+    dressed("MI_YRWallpaper", surface, "T_YRWallpaper", {"Roughness": 0.82, "Specular": 0.35, "MacroAmount": 0.07})
     instance("MI_YRBaseboard", surface, {"BaseTex": white}, {"Roughness": 0.55, "Specular": 0.4, "MacroAmount": 0.05}, {"Tint": (0.50, 0.44, 0.32, 1)})
-    instance("MI_YRCarpet", surface, {"BaseTex": tex["T_YRCarpet"]}, {"Roughness": 0.97, "Specular": 0.2, "MacroAmount": 0.14})
-    instance("MI_YRCeilingTile", surface, {"BaseTex": tex["T_YRCeilingTile"]}, {"Roughness": 0.95, "Specular": 0.3, "MacroAmount": 0.06})
+    dressed("MI_YRCarpet", surface, "T_YRCarpet", {"Roughness": 0.97, "Specular": 0.2, "MacroAmount": 0.14})
+    dressed("MI_YRCeilingTile", surface, "T_YRCeilingTile", {"Roughness": 0.95, "Specular": 0.3, "MacroAmount": 0.06})
     instance("MI_YRCeilingGrid", surface, {"BaseTex": white}, {"Roughness": 0.45, "Specular": 0.45, "MacroAmount": 0.04}, {"Tint": (0.70, 0.67, 0.58, 1)})
     instance("MI_YRHoleDark", surface, {"BaseTex": white}, {"Roughness": 1.0, "Specular": 0.1, "MacroAmount": 0.0}, {"Tint": (0.012, 0.010, 0.008, 1)})
     instance("MI_YRTrofferHousing", surface, {"BaseTex": white}, {"Roughness": 0.42, "Specular": 0.5, "MacroAmount": 0.03}, {"Tint": (0.74, 0.72, 0.66, 1)})
     instance("MI_YRTrofferLens", lens, {"LensTex": tex["T_YRLens"]}, {"Luminance": 1200.0})
     # Level 1
-    concrete = build_concrete_master(white, tex["T_YRMacro"], tex["T_YRWet"])
-    mark = build_mark_master(tex["T_YRColumnMarks"], tex["T_YRConcreteWall"], tex["T_YRMacro"])
-    instance("MI_YRConcreteFloor", concrete, {"BaseTex": tex["T_YRConcreteFloor"]})
-    instance("MI_YRRoadPaint", concrete, {"BaseTex": tex["T_YRRoadPaint"]})
+    concrete = build_concrete_master(white, dapple, tex["T_YRWet"], flat)
+    mark = build_mark_master(tex["T_YRColumnMarks"], tex["T_YRConcreteWall"], dapple)
+    dressed("MI_YRConcreteFloor", concrete, "T_YRConcreteFloor")
+    dressed("MI_YRRoadPaint", concrete, "T_YRRoadPaint")
     # overhead a wet patch is only a stain
-    instance("MI_YRConcreteCeiling", concrete, {"BaseTex": tex["T_YRConcreteCeiling"]},
+    dressed("MI_YRConcreteCeiling", concrete, "T_YRConcreteCeiling",
              {"MacroAmount": 0.22, "Broad": 0.30, "PaintLine": -10.0, "WaterLine": 0.64, "DampTone": 0.62, "Puddles": 0.0, "Roughness": 0.92})
     # walls and columns stay dry
     for name in ("ConcreteWall", "BlockWall"):
-        instance("MI_YR" + name, concrete, {"BaseTex": tex["T_YR" + name]},
+        dressed("MI_YR" + name, concrete, "T_YR" + name,
                  {"MacroAmount": 0.20, "Broad": 0.24, "PaintLine": 0.395, "DampTone": 1.0, "Puddles": 0.0, "Roughness": 0.9, "Specular": 0.3})
     instance("MI_YRStain", build_stain_master(tex["T_YRStains"]))
     instance("MI_YRColumnMark", mark)
-    instance("MI_YRMetal", surface, {"BaseTex": tex["T_YRMetal"]}, {"Roughness": 0.5, "Specular": 0.45, "MacroAmount": 0.12})
-    instance("MI_YRTimber", surface, {"BaseTex": tex["T_YRTimber"]}, {"Roughness": 0.85, "Specular": 0.3, "MacroAmount": 0.10})
+    dressed("MI_YRMetal", surface, "T_YRMetal", {"Roughness": 0.5, "Specular": 0.45, "MacroAmount": 0.12})
+    dressed("MI_YRTimber", surface, "T_YRTimber", {"Roughness": 0.85, "Specular": 0.3, "MacroAmount": 0.10})
     instance("MI_YRTubeLens", lens, {"LensTex": white}, {"Luminance": 1300.0}, {"Tint": (0.93, 1.0, 0.95, 1)})
     # the cars, under years of dust
-    dust = {"BaseTex": tex["T_YRCarDust"]}
-    instance("MI_YRCarPaint", surface, dust, {"Roughness": 0.42, "Specular": 0.45, "MacroAmount": 0.05}, {"Tint": (1.2, 1.2, 1.2, 1)})
-    instance("MI_YRCarGlass", surface, dust, {"Roughness": 0.16, "Specular": 0.5, "MacroAmount": 0.0}, {"Tint": (1.2, 1.2, 1.2, 1)})
+    dressed("MI_YRCarPaint", surface, "T_YRCarDust", {"Roughness": 0.38, "Specular": 0.45, "MacroAmount": 0.05}, {"Tint": (1.2, 1.2, 1.2, 1)})
+    dressed("MI_YRCarGlass", surface, "T_YRCarDust", {"Roughness": 0.16, "Specular": 0.5, "MacroAmount": 0.0}, {"Tint": (1.2, 1.2, 1.2, 1)})
     instance("MI_YRCarTrim", surface, {"BaseTex": white}, {"Roughness": 0.75, "Specular": 0.3, "MacroAmount": 0.05})
     instance("MI_YRKeyGlow", build_glow_master(tex["T_YRColumnMarks"]), None, {"Luminance": 60.0})
     # Level 2: the paint of the walls comes with the mesh; where it has gone the plaster or brick shows
-    instance("MI_YRPeelPaint", concrete, {"BaseTex": tex["T_YRPeelPaint"]},
+    dressed("MI_YRPeelPaint", concrete, "T_YRPeelPaint",
              {"MacroAmount": 0.18, "Broad": 0.22, "PaintLine": 0.36, "DampTone": 1.0, "Puddles": 0.0, "Roughness": 0.62, "Specular": 0.35})
-    instance("MI_YRBrickWall", concrete, {"BaseTex": tex["T_YRBrickWall"]},
+    dressed("MI_YRBrickWall", concrete, "T_YRBrickWall",
              {"MacroAmount": 0.22, "Broad": 0.26, "PaintLine": 0.30, "DampTone": 1.0, "Puddles": 0.0, "Roughness": 0.92, "Specular": 0.25})
-    instance("MI_YRPipeWrap", surface, {"BaseTex": tex["T_YRPipeWrap"]}, {"Roughness": 0.88, "Specular": 0.3, "MacroAmount": 0.14})
-    instance("MI_YRRustMetal", surface, {"BaseTex": tex["T_YRRustMetal"]}, {"Roughness": 0.82, "Specular": 0.35, "MacroAmount": 0.14})
+    dressed("MI_YRPipeWrap", surface, "T_YRPipeWrap", {"Roughness": 0.88, "Specular": 0.3, "MacroAmount": 0.14})
+    dressed("MI_YRRustMetal", surface, "T_YRRustMetal", {"Roughness": 0.82, "Specular": 0.35, "MacroAmount": 0.14})
     instance("MI_YRWarmTube", lens, {"LensTex": white}, {"Luminance": 1300.0}, {"Tint": (1.0, 0.80, 0.46, 1)})
     # Level 3: papers, woods and cloths take their colour from the mesh. From Wood on, the later levels use them too
     for name, rough, spec, macro in (("BellPaper", 0.80, 0.30, 0.10), ("WovenCarpet", 0.96, 0.20, 0.14), ("Panelling", 0.46, 0.45, 0.08),
                                      ("Parquet", 0.38, 0.45, 0.10), ("Wood", 0.44, 0.45, 0.08), ("Plaster", 0.88, 0.30, 0.10),
                                      ("Tile", 0.24, 0.50, 0.05), ("Cloth", 0.95, 0.20, 0.06)):
-        instance("MI_YR" + name, surface, {"BaseTex": tex["T_YR" + name]}, {"Roughness": rough, "Specular": spec, "MacroAmount": macro})
-    instance("MI_YRPicture", surface, {"BaseTex": tex["T_YRPictures"]}, {"Roughness": 0.55, "Specular": 0.4, "MacroAmount": 0.05})
+        dressed("MI_YR" + name, surface, "T_YR" + name, {"Roughness": rough, "Specular": spec, "MacroAmount": macro})
+    dressed("MI_YRPicture", surface, "T_YRPictures", {"Roughness": 0.55, "Specular": 0.4, "MacroAmount": 0.05})
     instance("MI_YRGloss", surface, {"BaseTex": white}, {"Roughness": 0.28, "Specular": 0.5, "MacroAmount": 0.05})
     instance("MI_YRShadeGlass", lens, {"LensTex": white}, {"Luminance": 380.0}, {"Tint": (1.0, 0.82, 0.55, 1)})
     instance("MI_YRPlate", mark, None, {"FlakeLine": -10.0, "Roughness": 0.4}, {"LetterColour": (0.03, 0.025, 0.02, 1)})
     # Level 4: the same stock and its own, with the sun on it
-    sunlit = build_surface_master(white, tex["T_YRMacro"], sun=True)
+    sunlit = build_surface_master(white, dapple, flat, sun=True)
     for name, base, rough, spec, macro in (("Timber", "T_YRTimber", 0.80, 0.32, 0.10), ("Panelling", "T_YRPanelling", 0.50, 0.42, 0.08),
                                            ("Parquet", "T_YRParquet", 0.40, 0.45, 0.10), ("Wood", "T_YRWood", 0.50, 0.42, 0.08),
                                            ("Plaster", "T_YRPlaster", 0.88, 0.30, 0.12), ("Cloth", "T_YRCloth", 0.95, 0.20, 0.06),
                                            ("FloorTile", "T_YRFloorTile", 0.46, 0.45, 0.12), ("Louvre", "T_YRLouvre", 0.66, 0.35, 0.08),
                                            ("Books", "T_YRBooks", 0.80, 0.30, 0.10), ("Ground", "T_YRGround", 0.97, 0.20, 0.20)):
-        sheet = {"BaseTex": tex[base]}
-        instance("MI_YR%sSun" % name, sunlit, sheet, {"Roughness": rough, "Specular": spec, "MacroAmount": macro})
+        dressed("MI_YR%sSun" % name, sunlit, base, {"Roughness": rough, "Specular": spec, "MacroAmount": macro})
         if name in ("FloorTile", "Louvre", "Books", "Ground"):
-            instance("MI_YR" + name, surface, sheet, {"Roughness": rough, "Specular": spec, "MacroAmount": macro})
+            dressed("MI_YR" + name, surface, base, {"Roughness": rough, "Specular": spec, "MacroAmount": macro})
     instance("MI_YRGlossSun", sunlit, {"BaseTex": white}, {"Roughness": 0.34, "Specular": 0.5, "MacroAmount": 0.05})
-    sunmark = build_mark_master(tex["T_YRColumnMarks"], tex["T_YRConcreteWall"], tex["T_YRMacro"], sun=True)
+    sunmark = build_mark_master(tex["T_YRColumnMarks"], tex["T_YRConcreteWall"], dapple, sun=True)
     chalk = build_chalk_master(tex["T_YRChalk"])
     instance("MI_YRChalk", chalk)
     instance("MI_YRChalkSun", build_chalk_master(tex["T_YRChalk"], sun=True))
@@ -991,77 +1220,81 @@ def run():
     for name, base, rough, spec, macro in (("Terrazzo", "T_YRTerrazzo", 0.26, 0.45, 0.10), ("Panels", "T_YRPanels", 0.94, 0.30, 0.08),
                                            ("Goods", "T_YRGoods", 0.55, 0.40, 0.06), ("Poster", "T_YRPosters", 0.42, 0.40, 0.05),
                                            ("Water", "T_YRWater", 0.05, 0.55, 0.0)):
-        instance("MI_YR" + name, surface, {"BaseTex": tex[base]}, {"Roughness": rough, "Specular": spec, "MacroAmount": macro})
-    instance("MI_YRMoss", build_cutout_master("M_YRMoss", tex["T_YRMoss"], tex["T_YRMacro"], True))
-    instance("MI_YRFoliage", build_cutout_master("M_YRLeaf", tex["T_YRFoliage"], tex["T_YRMacro"], False), None, {"MacroAmount": 0.2, "Roughness": 0.6, "Specular": 0.3})
-    lit = build_lit_master(tex["T_YRSigns"])
-    instance("MI_YRSignBox", lit, {"BaseTex": tex["T_YRSigns"]}, {"Luminance": 260.0, "Roughness": 0.34})
-    instance("MI_YRDisplay", lit, {"BaseTex": tex["T_YRDisplays"]}, {"Luminance": 190.0, "Roughness": 0.12})
+        dressed("MI_YR" + name, surface, base, {"Roughness": rough, "Specular": spec, "MacroAmount": macro})
+    dressed("MI_YRMoss", build_cutout_master("M_YRMoss", tex["T_YRMoss"], dapple, flat, True), "T_YRMoss")
+    instance("MI_YRFoliage", build_cutout_master("M_YRLeaf", tex["T_YRFoliage"], dapple, flat, False), None, {"MacroAmount": 0.2, "Roughness": 0.6, "Specular": 0.3})
+    lit = build_lit_master(tex["T_YRSigns"], dapple, flat)
+    dressed("MI_YRSignBox", lit, "T_YRSigns", {"Luminance": 260.0, "Roughness": 0.34})
+    dressed("MI_YRDisplay", lit, "T_YRDisplays", {"Luminance": 190.0, "Roughness": 0.12})
     instance("MI_YRInlay", chalk, {"MarkTex": tex["T_YRInlays"]}, {"Roughness": 0.3, "Specular": 0.6})
     # Level 6: a wet night out of doors
     for name, base, rough, spec, macro, broad in (("Siding", "T_YRSiding", 0.62, 0.36, 0.08, 0.18), ("Shingle", "T_YRShingle", 0.92, 0.25, 0.06, 0.22),
                                                   ("Lawn", "T_YRLawn", 0.90, 0.20, 0.20, 0.40), ("Hedge", "T_YRHedge", 0.72, 0.25, 0.16, 0.26),
                                                   ("Asphalt", "T_YRAsphalt", 0.70, 0.36, 0.16, 0.24), ("Paving", "T_YRPaving", 0.82, 0.30, 0.10, 0.20)):
         # nothing here is painted concrete, so none of it wears off; only what is laid flat outdoors has puddles
-        flat = name in ("Asphalt", "Paving")
-        instance("MI_YR" + name, concrete, {"BaseTex": tex[base]},
+        level = name in ("Asphalt", "Paving")
+        dressed("MI_YR" + name, concrete, base,
                  {"MacroAmount": macro, "Broad": broad, "PaintLine": -10.0, "Roughness": rough, "Specular": spec,
-                  "DampTone": 0.55 if flat else 1.0, "Puddles": 1.0 if flat else 0.0})
-    instance("MI_YRCrown", build_cutout_master("M_YRCrown", tex["T_YRCrown"], tex["T_YRMacro"], False), None, {"MacroAmount": 0.15, "Roughness": 0.66, "Specular": 0.25})
-    instance("MI_YRPanes", lit, {"BaseTex": tex["T_YRPanes"]}, {"Luminance": 70.0, "Roughness": 0.10})
-    instance("MI_YRWaysign", lit, {"BaseTex": tex["T_YRWaysigns"]}, {"Luminance": 60.0, "Roughness": 0.45})
+                  "DampTone": 0.55 if level else 1.0, "Puddles": 1.0 if level else 0.0})
+    instance("MI_YRCrown", build_cutout_master("M_YRCrown", tex["T_YRCrown"], dapple, flat, False), None, {"MacroAmount": 0.15, "Roughness": 0.66, "Specular": 0.25})
+    dressed("MI_YRPanes", lit, "T_YRPanes", {"Luminance": 70.0, "Roughness": 0.10})
+    dressed("MI_YRWaysign", lit, "T_YRWaysigns", {"Luminance": 60.0, "Roughness": 0.45})
     # Level 7: glazed tiles and the water they stand in
-    pool = build_surface_master(white, tex["T_YRMacro"], sun=True, ripples=tex["T_YRWaterLight"])
+    pool = build_surface_master(white, dapple, flat, sun=True, ripples=tex["T_YRWaterLight"])
     for name in ("PoolTile", "Mosaic"):
         wet = {"Roughness": 0.20 if name == "PoolTile" else 0.24, "Specular": 0.5, "MacroAmount": 0.05}
-        instance("MI_YR" + name, surface, {"BaseTex": tex["T_YR" + name]}, wet)
-        instance("MI_YR%sSun" % name, pool, {"BaseTex": tex["T_YR" + name]}, wet)
+        dressed("MI_YR" + name, surface, "T_YR" + name, wet)
+        dressed("MI_YR%sSun" % name, pool, "T_YR" + name, wet)
     ripple = build_ripple_master(tex["T_YRWaterLight"], tex["T_YRPoolTile"])
     instance("MI_YRRipple", ripple)
     instance("MI_YRRippleSun", ripple)
     # Level 13: moss, old whitewash, and curtains, some with a light behind them
     for name, rough, spec, macro, broad in (("MossBed", 0.95, 0.20, 0.22, 0.42), ("LimeWall", 0.90, 0.28, 0.07, 0.09)):
-        instance("MI_YR" + name, concrete, {"BaseTex": tex["T_YR" + name]},
+        dressed("MI_YR" + name, concrete, "T_YR" + name,
                  {"MacroAmount": macro, "Broad": broad, "PaintLine": -10.0, "Roughness": rough, "Specular": spec, "DampTone": 1.0, "Puddles": 0.0})
-    instance("MI_YRDrape", lit, {"BaseTex": tex["T_YRDrape"]}, {"Luminance": 150.0, "Roughness": 0.92, "Specular": 0.2}, {"Glow": (1.0, 0.80, 0.50, 1)})
+    dressed("MI_YRDrape", lit, "T_YRDrape", {"Luminance": 150.0, "Roughness": 0.92, "Specular": 0.2}, {"Glow": (1.0, 0.80, 0.50, 1)})
     # Level 0.5, and the corridor in Level 0 that turns into it
-    instance("MI_YRPileCarpet", surface, {"BaseTex": tex["T_YRPileCarpet"]}, {"Roughness": 0.97, "Specular": 0.2, "MacroAmount": 0.12})
-    # Level 11's floor: only ever seen there, unlit; this one stands in for it elsewhere
-    instance("MI_YRSlab", surface, {"BaseTex": tex["T_YRSlab"]}, {"Roughness": 0.24, "Specular": 0.5, "MacroAmount": 0.05})
+    dressed("MI_YRPileCarpet", surface, "T_YRPileCarpet", {"Roughness": 0.97, "Specular": 0.2, "MacroAmount": 0.12})
+    # Level 11's floor: only ever seen there, without lamps; this one stands in for it elsewhere
+    dressed("MI_YRSlab", surface, "T_YRSlab", {"Roughness": 0.24, "Specular": 0.5, "MacroAmount": 0.05})
     # as are the silk on Level 12's walls and the paint of its pictures
-    instance("MI_YRDamask", surface, {"BaseTex": tex["T_YRDamask"]}, {"Roughness": 0.62, "Specular": 0.4, "MacroAmount": 0.06})
-    instance("MI_YROil", surface, {"BaseTex": tex["T_YROil"]}, {"Roughness": 0.42, "Specular": 0.5, "MacroAmount": 0.0})
-    drift = build_drift_master(white)
+    dressed("MI_YRDamask", surface, "T_YRDamask", {"Roughness": 0.62, "Specular": 0.4, "MacroAmount": 0.06})
+    dressed("MI_YROil", surface, "T_YROil", {"Roughness": 0.42, "Specular": 0.5, "MacroAmount": 0.0})
+    drift = build_drift_master(white, dapple, flat)
     for name, base in (("Wallpaper", "T_YRWallpaper"), ("Carpet", "T_YRCarpet"), ("CeilingTile", "T_YRCeilingTile"), ("TrofferLens", "T_YRLens"),
                        ("ConcreteWall", "T_YRConcreteWall"), ("Wood", "T_YRWood"), ("Plaster", "T_YRPlaster"), ("PileCarpet", "T_YRPileCarpet")):
-        instance("MI_YR%sAdrift" % name, drift, {"BaseTex": tex[base]})
-    instance("MI_YRPaperAdrift", build_drift_master(white, tex["T_YRPapers"]))
+        dressed("MI_YR%sAdrift" % name, drift, base, {"Roughness": 0.35, "Specular": 0.5, "Sheen": 0.0, "Mirrored": 5.0} if name == "TrofferLens" else as_lit(name, {}))
+    instance("MI_YRPaperAdrift", build_drift_master(white, dapple, flat, tex["T_YRPapers"]))
     instance("MI_YRMist", build_mist_master())
-    # Levels 8 to 12: what the light comes to is in the mesh; every surface again, unlit
-    own = build_own_master(white, tex["T_YRMacro"], tex["T_YRWet"])
+    # Levels 8 to 12: what the light comes to is in the mesh; every surface again, without lamps
+    own = build_own_master(white, dapple, tex["T_YRWet"], flat)
     for name in ("Wallpaper", "Carpet", "CeilingTile", "ConcreteFloor", "RoadPaint", "ConcreteWall", "ConcreteCeiling", "Metal", "Timber", "BlockWall", "PeelPaint", "BrickWall",
                  "PipeWrap", "RustMetal", "BellPaper", "WovenCarpet", "Panelling", "Parquet", "Wood", "Plaster", "Tile", "Cloth", "FloorTile", "Louvre", "Books", "Ground",
                  "Terrazzo", "Panels", "Goods", "Siding", "Shingle", "Lawn", "Hedge", "Asphalt", "Paving", "PoolTile", "Mosaic", "MossBed", "LimeWall", "Drape", "PileCarpet", "Slab", "Damask", "Oil"):
         rough = name in ("ConcreteFloor", "ConcreteWall", "ConcreteCeiling", "BlockWall", "PeelPaint", "BrickWall")
-        instance("MI_YR%sOwn" % name, own, {"BaseTex": tex["T_YR" + name]}, {"MacroAmount": 0.20 if rough else 0.0 if name == "Oil" else 0.08, "DampAmount": 1.0 if name in ("ConcreteFloor", "ConcreteCeiling") else 0.0})
+        dressed("MI_YR%sOwn" % name, own, "T_YR" + name, as_lit(name, {"MacroAmount": 0.20 if rough else 0.0 if name == "Oil" else 0.08, "DampAmount": 1.0 if name in ("ConcreteFloor", "ConcreteCeiling") else 0.0}))
     for name, base in (("Picture", "T_YRPictures"), ("Poster", "T_YRPosters"), ("Display", "T_YRDisplays"), ("SignBox", "T_YRSigns"), ("CarPaint", "T_YRCarDust")):
-        instance("MI_YR%sOwn" % name, own, {"BaseTex": tex[base]}, {"MacroAmount": 0.0})
+        dressed("MI_YR%sOwn" % name, own, base, as_lit(name, {"MacroAmount": 0.0}))
     for name, tint in (("Baseboard", (0.50, 0.44, 0.32, 1)), ("CeilingGrid", (0.70, 0.67, 0.58, 1)), ("HoleDark", (0.012, 0.010, 0.008, 1)), ("TrofferHousing", (0.74, 0.72, 0.66, 1)),
                        ("Gloss", (1, 1, 1, 1)), ("CarTrim", (1, 1, 1, 1)), ("WindowGlass", (1, 1, 1, 1))):
-        instance("MI_YR%sOwn" % name, own, {"BaseTex": white}, {"MacroAmount": 0.0 if name == "WindowGlass" else 0.05}, {"Tint": tint})
+        instance("MI_YR%sOwn" % name, own, {"BaseTex": white}, {"MacroAmount": 0.0, "Roughness": 0.08, "Specular": 0.5, "Sheen": 0.0} if name == "WindowGlass" else as_lit(name, {"MacroAmount": 0.05}), {"Tint": tint})
     for name, tint in (("TubeLens", (0.88, 1.0, 0.95, 1)), ("TrofferLens", (1.0, 0.97, 0.90, 1)), ("WarmTube", (1.0, 0.80, 0.52, 1)), ("ShadeGlass", (1.0, 0.80, 0.52, 1))):
-        instance("MI_YR%sOwn" % name, own, {"BaseTex": white}, {"MacroAmount": 0.0, "Lens": 1.0}, {"Tint": tint})
+        instance("MI_YR%sOwn" % name, own, {"BaseTex": white}, {"MacroAmount": 0.0, "Lens": 1.0, "Roughness": 0.35, "Specular": 0.5, "Sheen": 0.0, "Mirrored": 5.0}, {"Tint": tint})
+    # Levels 10 to 12: clear panes. They are only ever seen there, so what stands in for them elsewhere is the same
+    clear = build_own_glass_master(dapple)
+    for name in ("MI_YRGlassOwn", "MI_YRGlass"):
+        instance(name, clear)
     # Level 9: mud and water. The two are only ever seen there, so what stands in for them elsewhere is the same
-    for name, mat in (("Mud", build_own_master(white, tex["T_YRMacro"], tex["T_YRWet"], bump=tex["T_YRMudBump"])), ("Sea", build_own_master(white, tex["T_YRMacro"], tex["T_YRWet"], bump=tex["T_YRSeaBump"], sea=True))):
+    for name, mat in (("Mud", build_own_master(white, dapple, tex["T_YRWet"], flat, bump=tex["T_YRMudBump"])), ("Sea", build_own_master(white, dapple, tex["T_YRWet"], flat, bump=tex["T_YRSeaBump"], sea=True))):
         for own_name in ("MI_YR%sOwn" % name, "MI_YR" + name):
             instance(own_name, mat, {"BaseTex": tex["T_YRMud"], "BumpTex": tex["T_YRMudBump"]} if name == "Mud" else {"BumpTex": tex["T_YRSeaBump"]}, {"MacroAmount": 0.14} if name == "Mud" else {})
-    cut = build_own_master(white, tex["T_YRMacro"], tex["T_YRWet"], tex["T_YRPapers"])
+    cut = build_own_master(white, dapple, tex["T_YRWet"], flat, tex["T_YRPapers"])
     for name, base in (("Paper", "T_YRPapers"), ("Moss", "T_YRMoss"), ("Foliage", "T_YRFoliage"), ("Crown", "T_YRCrown")):
-        instance("MI_YR%sOwn" % name, cut, {"BaseTex": tex[base]})
+        dressed("MI_YR%sOwn" % name, cut, base, {"Roughness": 0.9, "Specular": 0.2})
     # all the later levels: what is printed and written, and where walls have let go of their paper
     for sun in (False, True):
         name = "Sun" if sun else ""
-        instance("MI_YRPaper" + name, build_cutout_master("M_YRPaper" + name, tex["T_YRPapers"], tex["T_YRMacro"], False, sun), None,
+        instance("MI_YRPaper" + name, build_cutout_master("M_YRPaper" + name, tex["T_YRPapers"], dapple, flat, False, sun), None,
                  {"MacroAmount": 0.08, "Roughness": 0.85, "Specular": 0.25})
     log("done: textures, sounds and materials under " + ROOT)
 

@@ -1,7 +1,7 @@
 // Owns the current level's logical world and keeps the rendered world in step with it.
 //
 //   logical (YRSpatial)         geometry (YRMeshing)          presentation (this module)
-//   yr::World, yr::Director --> yr::mesh::BuildRegion ------> AYRRegionActor (meshes, boxes, proxies)
+//   yr::World, yr::Director --> yr::mesh::BuildRegion ------> AYRRegionActor (meshes, boxes)
 //   residency, topology,        BuildEdge, BuildShell         streaming, seams, lights, audio
 //   phenomena, lighting rules                                 save/load, fall guard
 //

@@ -23,6 +23,7 @@
 #include "YRSaveGame.h"
 #include "YRSeamCorridor.h"
 #include "YRSettings.h"
+#include "YRUpload.h"
 #include "Core/YRCourt.h"
 #include "Core/YRLightField.h"
 #include "Core/YRLighting.h"
@@ -80,7 +81,6 @@ void UYRWorldSubsystem::Begin()
 	const UYRSettings& Cfg = UYRSettings::Get();
 	Seed = Cfg.Seed;
 	Deeds.Init(-1, yr::court::kScenes);
-	AYRRegionActor::bUseLumenProxies = Cfg.bUseLumen; // the hidden cube proxies only feed Lumen
 	SetupPostProcess();
 	TickFn.Owner = this;
 	TickFn.bCanEverTick = true;
@@ -140,11 +140,17 @@ void UYRWorldSubsystem::DressLevel()
 	const float RadiusCm = Place ? Place->GetStyle().RadiusCm : bHall ? Cfg.TubeRadiusCm : Cfg.LightRadiusCm;
 	if (Rig)
 	{
-		Rig->CreatePool(Place && Place->GetStyle().bOwnLight ? 0 : Cfg.LightBudget, Cfg.ShadowedLights, RadiusCm, Place ? Place->GetStyle().SourceCm : bHall ? FVector2D(120.0, 8.0) : FVector2D(110.0, 50.0));
+		FYRRealLamps Real;
+		Real.bOn = YRRealLight::Runs();
+		Real.Gain = Place ? Place->GetStyle().RealGain : bHall ? Cfg.TubeRealGain : Cfg.TrofferRealGain;
+		Real.Fill = Place ? Place->GetStyle().RealFill : bHall ? Cfg.TubeRealFill : Cfg.RealFill;
+		Real.UpCm = Place ? static_cast<float>((Place->GetStyle().DropM + Place->GetStyle().RiseM) * YRConv::M) : 0.f;
+		Rig->CreatePool(Place && Place->GetStyle().bOwnLight ? 0 : Real.bOn ? Cfg.RealLightBudget : Cfg.LightBudget, Cfg.ShadowedLights, RadiusCm,
+			Place ? Place->GetStyle().SourceCm : bHall ? FVector2D(120.0, 8.0) : FVector2D(110.0, 50.0), Real);
 		if (Place) Rig->CreateAmbient(Place->GetStyle().AmbientLux, Place->GetStyle().Ambient, true);
 		else Rig->CreateAmbient(bHall ? Cfg.TubeAmbientLux : Cfg.AmbientLux, bHall ? FLinearColor(0.93f, 1.f, 0.94f) : FLinearColor(1.f, 0.93f, 0.78f));
 	}
-	LightField = yr::LightField(RadiusCm / YRConv::M);
+	LightField = yr::LightField(FMath::Min(11.0, (Rig ? Rig->ReachCm(RadiusCm) : RadiusCm) / YRConv::M));
 	PendingReach.Reset();
 	SlotFixture.Reset();
 	// Level 0's troffers stay slightly warm on camera; Level 1's tubes are left as they are
@@ -202,28 +208,11 @@ void UYRWorldSubsystem::BuildShell()
 	M->RegisterComponent();
 	for (int32 S = 0; S < yr::mesh::kSurfaces; ++S)
 	{
-		yr::mesh::Buffer B = yr::mesh::EngineFrame(Piece.surf[static_cast<size_t>(S)]);
-		yr::mesh::NearUv(B);
+		const yr::mesh::Buffer& B = Piece.surf[static_cast<size_t>(S)];
 		if (B.Empty()) continue;
-		TArray<FVector> V, N;
-		TArray<FVector2D> UV, UV1;
-		TArray<FLinearColor> C;
-		TArray<int32> I;
-		for (size_t K = 0; K < B.Verts(); ++K)
-		{
-			V.Add(FVector(B.pos[K * 3], B.pos[K * 3 + 1], B.pos[K * 3 + 2]));
-			N.Add(FVector(B.nrm[K * 3], B.nrm[K * 3 + 1], B.nrm[K * 3 + 2]));
-			UV.Add(FVector2D(B.uv0[K * 2], B.uv0[K * 2 + 1]));
-			if (!IsHall()) continue; // Level 0's shell is plain; Level 1's carries its grime in the vertex colours
-			UV1.Add(FVector2D(B.uv1[K * 2], B.uv1[K * 2 + 1]));
-			C.Add(FLinearColor(B.col[K * 4], B.col[K * 4 + 1], B.col[K * 4 + 2], B.col[K * 4 + 3]));
-		}
-		for (uint32 X : B.idx) I.Add(static_cast<int32>(X));
-		if (UYRSettings::Get().bFlipWinding)
-			for (int32 K = 0; K + 2 < I.Num(); K += 3) Swap(I[K + 1], I[K + 2]);
-		// the same call as a region's (UV sets 2 and 3 empty, colours linear)
-		M->CreateMeshSection_LinearColor(S, V, I, N, UV, UV1, TArray<FVector2D>(), TArray<FVector2D>(), C, TArray<FProcMeshTangent>(), false, false);
-		M->SetMaterial(S, Library->Get(static_cast<yr::mesh::Surface>(S)));
+		YRUpload::FSection Sec;
+		YRUpload::ToSection(B, Sec);
+		YRUpload::ShowSection(M, S, Sec, Library->Get(static_cast<yr::mesh::Surface>(S)));
 	}
 	UYRCollisionSet* Boxes = NewObject<UYRCollisionSet>(Shell, TEXT("Collision"));
 	Boxes->SetupAttachment(Root);
@@ -243,8 +232,9 @@ void UYRWorldSubsystem::MakeDirector(uint32 DirectorSeed)
 
 void UYRWorldSubsystem::SetupPostProcess()
 {
-	// an ordinary old interior: fixed exposure (no eye-adaptation pumping), little bloom, no vignette,
-	// no fog: depth comes from the architecture and the uneven light
+	// an ordinary old interior as an ordinary camera sees it: fixed exposure (no eye-adaptation pumping), a little glow round
+	// the lamps, corners a touch darker, the faint grain of a dim room. No colour fringes, no blur, no fog: depth comes from
+	// the architecture and the uneven light
 	APostProcessVolume* V = GetWorld()->SpawnActor<APostProcessVolume>();
 	if (!V) return;
 	PostProcess = V;
@@ -255,18 +245,26 @@ void UYRWorldSubsystem::SetupPostProcess()
 	S.bOverride_AutoExposureMinBrightness = true; S.AutoExposureMinBrightness = Ev;
 	S.bOverride_AutoExposureMaxBrightness = true; S.AutoExposureMaxBrightness = Ev;
 	S.bOverride_AutoExposureBias = true; S.AutoExposureBias = 0.f;
-	S.bOverride_BloomIntensity = true; S.BloomIntensity = 0.2f;
-	S.bOverride_VignetteIntensity = true; S.VignetteIntensity = 0.f;
+	S.bOverride_BloomIntensity = true; S.BloomIntensity = 0.3f;
+	S.bOverride_VignetteIntensity = true; S.VignetteIntensity = 0.18f;
+	S.bOverride_FilmGrainIntensity = true; S.FilmGrainIntensity = 0.12f;
 	S.bOverride_SceneFringeIntensity = true; S.SceneFringeIntensity = 0.f;
 	S.bOverride_MotionBlurAmount = true; S.MotionBlurAmount = 0.f;
 	// These overrides win over the project's renderer settings, so they decide whether Lumen runs.
-	const bool bLumen = UYRSettings::Get().bUseLumen;
+	const bool bLumen = YRRealLight::Runs();
 	S.bOverride_DynamicGlobalIlluminationMethod = true;
 	S.DynamicGlobalIlluminationMethod = bLumen ? EDynamicGlobalIlluminationMethod::Lumen : EDynamicGlobalIlluminationMethod::None;
-	// no screen-space stand-in: wallpaper, carpet and tiles are too rough to show reflections
 	S.bOverride_ReflectionMethod = true;
-	S.ReflectionMethod = bLumen ? EReflectionMethod::Lumen : EReflectionMethod::None;
-	if (!bLumen)
+	S.ReflectionMethod = bLumen ? EReflectionMethod::Lumen : EReflectionMethod::ScreenSpace; // the least there is: what is on the screen already
+	if (bLumen)
+	{
+		// the lamps are small and the rooms many: more rays than Lumen usually spends
+		S.bOverride_LumenFinalGatherQuality = true;
+		S.LumenFinalGatherQuality = 2.f;
+		S.bOverride_LumenReflectionQuality = true;
+		S.LumenReflectionQuality = 2.f;
+	}
+	else
 	{
 		// screen-space AO darkens indirect light only, and there is none here: skip the pass
 		S.bOverride_AmbientOcclusionIntensity = true;
@@ -728,9 +726,11 @@ void UYRWorldSubsystem::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds
 			const yr::TrofferReach* Known = LightField.Find(C.key);
 			if (!Known) Unknown.Add(TPair<double, uint64>(D2, C.key));
 			// not worked out yet: judged by whether the troffer itself is in view
-			if (Known ? !LightField.Lights(*Known) : !LightField.Seen(F.x, F.z)) continue;
+			const bool bShows = Known ? LightField.Lights(*Known) : LightField.Seen(F.x, F.z);
+			if (!bShows && !Rig->IsReal()) continue;
 			const bool bInSight = yr::LineOfSight(World.occ, Cam.x, Cam.z, F.x, F.z);
-			C.rank = FMath::Sqrt(D2) * (bInSight ? 1.0 : 2.0);
+			// real light comes round corners from the others too, for as many as there is room for
+			C.rank = FMath::Sqrt(D2) * (bInSight ? 1.0 : 2.0) + (bShows ? 0.0 : 100.0);
 			C.leakR = Known ? Known->leakR : -1.0; // unknown for now: only a shadowed light may show it
 			Cands.Add(C);
 			Info.Add(C.key, FInfo{YRConv::ToUE(F.x, F.z, LampY), static_cast<float>(F.warmth), Bright[K], F.alongX});

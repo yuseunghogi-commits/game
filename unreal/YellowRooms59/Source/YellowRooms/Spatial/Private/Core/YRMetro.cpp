@@ -364,9 +364,10 @@ struct Builder {
       const Lot& l = o.lot;
       const bool wide = o.kind == Concourse, large = o.kind == Waiting;
       const int nv = std::max(1, static_cast<int>(std::lround(l.D() / (wide ? 5 : 4.6))));
-      const bool dark = !wide && r.Chance(large ? .3 : .38);
+      const bool dark = !wide && r.Chance(large ? .12 : .18);
       for (int j = 0; j < nv; ++j) { const double t = l.v0 + l.D() * (j + .5) / nv; row(l.At(l.u0 + .3, t), l.At(l.u1 - .3, t), wide ? 5 : 4.6, HighOf(o.kind) - .06, dark ? 0 : wide ? 1.4 : large ? .9 : .7, o.kind, wide ? .06 : .3); }
     }
+    F.LastLamps(.42, [](int k) { return k == Waiting || k == Staff || k == Store || k == Wash || k == Shop ? HighOf(k) - .06 : 0; });
   }
 };
 

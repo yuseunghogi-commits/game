@@ -6,7 +6,7 @@ using namespace parts;
 
 Image Slab() {
   // 4 x 4 slabs of 60 cm, polished: pale stone with a little cloud in it, each cut from another place
-  const int S = 1024;
+  const int S = Px(1024);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
     const int i = static_cast<int>(u * 4), j = static_cast<int>(v * 4);
@@ -21,6 +21,8 @@ Image Slab() {
     Rgb c{236, 235, 229};
     c = Mix(c, {150, 149, 143}, 1 - Smooth(.0012, .0026, e));
     r = c.r * k; g = c.g * k; b = c.b * k;
+    const double joint = 1 - Smooth(.0009, .0024, e), walked = Smooth(.52, .74, Fbm(u, v, 3, 4, 1108));
+    Lay(.36 * ((Hash2(i, j, 1109) - .5) * (u * 4 - i - .5) + (Hash2(i, j, 1110) - .5) * (v * 4 - j - .5)) - .9 * joint + .10 * (Fbm(u, v, 10, 3, 1111) - .5), .11 + .15 * walked + .55 * joint);
   });
 }
 

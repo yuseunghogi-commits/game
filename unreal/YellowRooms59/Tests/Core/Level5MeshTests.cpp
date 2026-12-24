@@ -42,6 +42,7 @@ template <int Age> static void Age_() {
   if (Age > 0) needed.push_back(Surface::Timber);
   if (Age == 2) needed.erase(std::find(needed.begin(), needed.end(), Surface::Water)); // the fountains are dry
   BuffersAndSurfaces(all, yr::Layout::Mall, needed, 90000, 500);
+  NothingLiesTwice(all);
   Closed(all, nullptr, Overhead(Age));
   CollisionWhereTheWallsAre(all, [](P2 q) { return Map().map.shapes[static_cast<size_t>(Map().map.FloorAt(q))].kind == mall::WayOut; }); // the escalator
   NothingInTheWayIsAGhost(all, [](P2, Surface s) { return s == Surface::Foliage; });

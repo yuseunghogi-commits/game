@@ -38,6 +38,7 @@ static double Glass(int side) { // m2 of windows in a wall
 TEST(buffers_and_surfaces) {
   BuffersAndSurfaces(The().built, yr::Layout::Court, {Surface::LimeWall, Surface::MossBed, Surface::Drape, Surface::Moss, Surface::Paving, Surface::Wood, Surface::Plaster, Surface::BellPaper, Surface::Tile, Surface::PeelPaint, Surface::Panelling, Surface::Parquet, Surface::WovenCarpet, Surface::FloorTile, Surface::ConcreteFloor, Surface::ShadeGlass, Surface::Cloth, Surface::Gloss}, 90000, 700);
 }
+TEST(nothing_lies_twice) { NothingLiesTwice(The().built); }
 TEST(floors_ceilings_and_walls_closed) { Closed(The().built, Glass, 0, [](int s) { return The().level.map.shapes[static_cast<size_t>(s)].kind == court::Niche ? Walled::Bare : Walled::Room; }, Foot); }
 TEST(collision_where_the_walls_are) { const auto window = [](P2 q) { const int k = KindAt(q); return k == court::Sill || k == court::Niche; }; CollisionWhereTheWallsAre(The().built, window, window); }
 TEST(nothing_in_the_way_is_a_ghost) { 

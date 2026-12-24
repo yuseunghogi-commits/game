@@ -220,8 +220,8 @@ struct WellMaker {
     const double lo = std::min(in, out), hi = std::max(in, out);
     Writer c = W(p, Surface::ConcreteFloor), m = W(p, Surface::Metal);
     c.a = .1f;
-    for (int k = 0; k <= kSteps; ++k) { // the last riser belongs to the landing
-      const double y = y0 + k * kRise, v = s * (-kGapV + k * kTread), e = v + s * kTread;
+    for (int k = 0; k <= kSteps; ++k) { // the last riser belongs to the landing, and stands just before its edge
+      const double y = y0 + k * kRise, v = s * (-kGapV + k * kTread - (k == kSteps ? .002 : 0)), e = v + s * kTread;
       if (y + kRise > Lid()) break;
       Paint(c, {.50f, .49f, .45f}, .80);
       const V3 a[4] = {f.At(lo, y, v), f.At(hi, y, v), f.At(hi, y + kRise, v), f.At(lo, y + kRise, v)};
@@ -535,6 +535,7 @@ void WellBlocks(const Level& L, int well, int storey, double up, glow::Field& ou
     s.at = G(f.At(0, up + kHigh / 2 + 2.2, kHalfV - .34));
     s.power = (l.warm ? kWarm : kCold) * (kWellCandela * l.power);
     s.face = G(f.Dir(0, -.45, -.9));
+    s.wide = .12;
     s.round = .3;
     s.reach = 11;
     out.lamps.push_back(s);
@@ -544,6 +545,7 @@ void WellBlocks(const Level& L, int well, int storey, double up, glow::Field& ou
     s.at = G(f.At(kDoorWide / 2 + .42, up + 2.42, -kHalfV + .34));
     s.power = kWarm * (kWellCandela * l.first);
     s.face = G(f.Dir(0, -.45, .9));
+    s.wide = .10;
     s.round = .3;
     s.reach = 9;
     out.lamps.push_back(s);
@@ -564,12 +566,14 @@ void StairsLight(const Level& L, glow::Field& out) {
   for (int s = 0; s < kStoreys; ++s) {
     const plan::Plan& m = L.storeys[static_cast<size_t>(s)].map;
     const double up = s * kHigh;
-    for (const plan::Side& w : m.sides) {
+    const glow::Walls walls(m);
+    for (size_t side = 0; side < m.sides.size(); ++side) {
+      const plan::Side& w = m.sides[side];
       const plan::Shape& o = m.shapes[static_cast<size_t>(w.shape)];
       if (o.kind == Landing) continue;
       const Finish f = FinishOf(L, s, o.kind, Mid(o));
       const double half = f.wall == Surface::BrickWall ? .45 : .62;
-      out.Add(plan::Poly{w.a, w.b, w.b - w.n * .1, w.a - w.n * .1}, up + w.y0, up + w.y1, {(f.low.r + f.top.r) * .5 * half, (f.low.g + f.top.g) * .5 * half, (f.low.b + f.top.b) * .5 * half});
+      out.Add(walls.Of(side), up + (w.y0 > 0 ? w.y0 : -.1), up + w.y1 + .1, {(f.low.r + f.top.r) * .5 * half, (f.low.g + f.top.g) * .5 * half, (f.low.b + f.top.b) * .5 * half});
     }
     for (size_t k = 0; k < m.shapes.size(); ++k) {
       const plan::Shape& o = m.shapes[k];
@@ -577,7 +581,7 @@ void StairsLight(const Level& L, glow::Field& out) {
       const Finish f = FinishOf(L, s, o.kind, Mid(o));
       for (const plan::Poly& q : m.Showing(static_cast<int>(k))) { out.Add(q, up + o.height, up + o.height + .1, {.30, .29, .26}); out.Add(q, up - .1, up, Tone(f.floor, .62)); }
     }
-    for (const plan::Prop& o : m.props) out.Add({o.x, o.z, o.turn, o.w * .43, o.d * .43, up, up + o.h * .94}, {.22, .21, .18});
+    for (const plan::Prop& o : m.props) out.Add({o.x, o.z, o.turn, o.w * .43, o.d * .43, up, up + o.h * .94}, {.22, .21, .18}, true);
     for (const plan::Lamp& l : m.lamps) {
       if (l.power <= 0) continue;
       glow::Source q;
@@ -607,7 +611,7 @@ void StairsOutLight(const Level& L, int storey, glow::Field& out) {
   box(kHalfU, m - .6, kHalfU + .2, m + .6, 2.1, kHigh, {.4, .4, .34});
   box(-kHalfU, -kHalfV, kHalfU, kHalfV, -.3, 0, {.36, .35, .32});
   const Frame f(w.at.x, w.at.z, w.turn);
-  for (double y : {.6, 1.5}) { glow::Source s; s.at = G(f.At(kHalfU + l - .1, y, m)); s.power = glow::V3{.80, .93, 1.0} * 5200.0; s.face = G(f.Dir(-1, 0, 0)); s.round = .2; s.reach = 14; out.lamps.push_back(s); }
+  for (double y : {.6, 1.5}) { glow::Source s; s.at = G(f.At(kHalfU + l - .1, y, m)); s.power = glow::V3{.80, .93, 1.0} * 5200.0; s.face = G(f.Dir(-1, 0, 0)); s.wide = .4; s.round = .2; s.reach = 14; out.lamps.push_back(s); }
   out.Finish();
 }
 

@@ -142,7 +142,7 @@ void AYRStageParts::Move(int32 Mover, int32 PieceNumber, const yr::mesh::Piece* 
 			}
 			if (!Material) continue;
 			YRUpload::FSection Sec;
-			YRUpload::ToSection(B, Sec);
+			YRUpload::ToSection(B, Sec, true);
 			YRUpload::ShowSection(C, S, Sec, Material);
 		}
 		M.Piece = PieceNumber;

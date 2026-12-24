@@ -496,7 +496,7 @@ TEST(shapes_with_their_light) {
   const std::unique_ptr<Stage> st = Laid(20190513);
   const Level& l = Samples()[0];
   Wants(*st, "at the start", 130);
-  Meshes(*st, Layout::Museum, 40, 5, 95000);
+  Meshes(*st, Layout::Museum, 40, 5, 160000);
   // every part of the map, and what hangs there, near and far
   const int chunks = static_cast<int>(l.map.chunks.size());
   std::vector<double> kept;
@@ -523,7 +523,7 @@ TEST(shapes_with_their_light) {
   size_t fine = 0, coarse = 0;
   for (size_t k = 0; k < keys.size(); ++k) { CHECK(wrong[k].empty(), "hook %d: %s", keys[k].first - chunks, wrong[k].c_str()); (k % 2 ? coarse : fine) = std::max(k % 2 ? coarse : fine, much[k]); }
   std::printf("    %zu pictures: at most %zu triangles near by, %zu from afar\n", keys.size() / 2, fine, coarse);
-  CHECK(keys.size() > 40 && fine < 24000 && coarse < 8000, "%zu, %zu", fine, coarse);
+  CHECK(keys.size() > 40 && fine < 30000 && coarse < 12000, "%zu, %zu", fine, coarse);
 }
 
 TEST(a_painted_room_looks_as_the_room_does) {

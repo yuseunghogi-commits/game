@@ -35,25 +35,26 @@ void Tint(Writer& w, const Rect& r) {
   w.r = v + warm; w.g = v; w.bl = v - warm;
 }
 
-/** A straight solid (wall or pier) full height, its baseboard, and its collision box. */
-void SolidBlock(Piece& p, const Rect& r, bool tinted = true) {
+/** A straight solid (wall or pier) full height, its baseboard, and its collision box; `out`: how much fuller it stands. */
+void SolidBlock(Piece& p, const Rect& of, bool tinted = true, double out = 0) {
+  const Rect r{of.x0 - out, of.z0 - out, of.x1 + out, of.z1 + out};
   Writer wall = W(p, Surface::Wallpaper);
-  if (tinted) Tint(wall, r);
+  if (tinted) Tint(wall, of);
   wall.BoxFaces(r.x0, 0, r.z0, r.x1, kCeil, r.z1, false, false);
   Writer base = W(p, Surface::Baseboard);
   base.BoxFaces(r.x0 - kBaseT, 0, r.z0 - kBaseT, r.x1 + kBaseT, kBaseH, r.z1 + kBaseT, true, false);
-  Collide(p, r, 0, kCeil);
+  Collide(p, of, 0, kCeil);
 }
 
-void WallPiece(Piece& p, const Wall& w) { SolidBlock(p, RectOf(WallSolid(w, -1))); }
+void WallPiece(Piece& p, const Wall& w, double out) { SolidBlock(p, RectOf(WallSolid(w, -1)), true, out); }
 
 /** An arch wall: piers as blocks; above each opening two spandrel faces and a curved soffit. */
-void ArchPiece(Piece& p, const ArchWall& a) {
+void ArchPiece(Piece& p, const ArchWall& a, double out) {
   std::vector<Rect> piers;
   BlockRects(ArchSolid(a, -1), piers);
   for (const Rect& r : piers)
-    if (r.W() > 1e-3 && r.D() > 1e-3) SolidBlock(p, r);
-  const double h = a.t / 2;
+    if (r.W() > 1e-3 && r.D() > 1e-3) SolidBlock(p, r, true, out);
+  const double h = a.t / 2 + out;
   auto At = [&](double s, double off, double y) { return a.alongX ? V3{s, y, a.at + off} : V3{a.at + off, y, s}; };
   const V3 nPlus = a.alongX ? V3{0, 0, 1} : V3{1, 0, 0};
   Writer wall = W(p, Surface::Wallpaper);
@@ -240,7 +241,7 @@ void HolePiece(Piece& p, const Rect& h) {
 
 } // namespace
 
-void Buffer::Clear() { pos.clear(); nrm.clear(); uv0.clear(); uv1.clear(); col.clear(); sun.clear(); idx.clear(); }
+void Buffer::Clear() { pos.clear(); nrm.clear(); uv0.clear(); uv1.clear(); col.clear(); sun.clear(); way.clear(); idx.clear(); }
 
 bool Piece::Empty() const {
   for (const Buffer& b : surf) if (!b.Empty()) return false;
@@ -324,6 +325,7 @@ const char* SurfaceName(Surface s) {
     case Surface::Slab: return "Slab";
     case Surface::Damask: return "Damask";
     case Surface::Oil: return "Oil";
+    case Surface::Glass: return "Glass";
     case Surface::Mud: return "Mud";
     case Surface::Sea: return "Sea";
     default: return "?";
@@ -332,7 +334,7 @@ const char* SurfaceName(Surface s) {
 
 double RepeatMetres(Surface s) {
   switch (s) {
-    case Surface::Wallpaper: return 1.0; // Tools/AssetGen: 1024 px per repeat
+    case Surface::Wallpaper: return 1.0; // Art/YRAssetGen.cpp: 1024 px per repeat
     case Surface::Carpet: return 0.8;
     case Surface::CeilingTile: return kTile;
     case Surface::ConcreteFloor: case Surface::RoadPaint: return 2.0;
@@ -399,6 +401,7 @@ double SheetMetres(int cell) {
 }
 
 bool Used(Surface s, Layout layout) {
+  if (s == Surface::Glass) return layout == Layout::Metro || layout == Layout::Port || layout == Layout::Museum;
   if (layout == Layout::Drift)
     switch (s) {
       case Surface::Wallpaper: case Surface::Carpet: case Surface::CeilingTile: case Surface::TrofferLens: case Surface::ConcreteWall:
@@ -513,11 +516,12 @@ RegionBuild BuildRegion(const World& w, int region) {
   const RegionContent& c = reg.content;
   out.movingWall = reg.hasMotion ? reg.motion.wall : -1;
 
+  const double own = OwnSkin(reg);
   for (int k = 0; k < static_cast<int>(c.walls.size()); ++k)
-    WallPiece(k == out.movingWall ? out.moving : out.main, c.walls[static_cast<size_t>(k)]);
+    WallPiece(k == out.movingWall ? out.moving : out.main, c.walls[static_cast<size_t>(k)], own);
   for (const Passage& ps : c.passages)
-    for (const Wall& wl : PassageWalls(ps)) WallPiece(out.main, wl);
-  for (const ArchWall& a : c.archWalls) ArchPiece(out.main, a);
+    for (const Wall& wl : PassageWalls(ps)) WallPiece(out.main, wl, own);
+  for (const ArchWall& a : c.archWalls) ArchPiece(out.main, a, own);
   for (const Pillar& pl : c.pillars) PillarPiece(out.main, pl);
 
   // floor: the carpet runs on across region seams (world-aligned UVs everywhere)
@@ -541,13 +545,17 @@ RegionBuild BuildRegion(const World& w, int region) {
   std::vector<float> bright;
   for (const Fixture& f : all) bright.push_back(f.off ? 0.f : static_cast<float>(std::min(1.0, f.intensity)));
   SetLensBrightness(out.main.surf[static_cast<int>(Surface::TrofferLens)], out.lenses, bright);
+  Settle(out.main);
   return out;
 }
 
 Piece BuildEdge(const World& w, int region, int side) {
   if (LevelOf(w).layout == Layout::Bays) return BuildBayEdge(w, region, side);
   Piece p;
-  for (const Wall& wl : EdgeWalls(w, region, side)) WallPiece(p, wl);
+  const int owner = EdgeOwner(w, region, side);
+  if (owner < 0) return p;
+  for (const Wall& wl : EdgeWalls(w, region, side)) WallPiece(p, wl, OwnSkin(w.Region(owner)));
+  Settle(p);
   return p;
 }
 
@@ -570,6 +578,7 @@ Piece BuildShell(const World& w) {
     }
     SolidBlock(p, r, false);
   }
+  Settle(p);
   return p;
 }
 
@@ -647,6 +656,7 @@ SeamBuild BuildSeam(const World& w) {
   mist.Quad(P(near, -wide, -wide), P(near, -lo, -wide), P(near, -lo, wide), P(near, -wide, wide), to);
   mist.Quad(P(near, lo, -wide), P(near, wide, -wide), P(near, wide, wide), P(near, lo, wide), to);
   mist.Quad(P(near, -lo, hi), P(near, lo, hi), P(near, lo, wide), P(near, -lo, wide), to);
+  Settle(m);
   return out;
 }
 
@@ -665,8 +675,51 @@ Buffer EngineFrame(const Buffer& b) {
     o.pos[k] = b.pos[k] * cm; o.pos[k + 1] = b.pos[k + 2] * cm; o.pos[k + 2] = b.pos[k + 1] * cm;
     o.nrm[k] = b.nrm[k]; o.nrm[k + 1] = b.nrm[k + 2]; o.nrm[k + 2] = b.nrm[k + 1];
   }
+  for (size_t k = 0; k + 2 < o.way.size(); k += 3) std::swap(o.way[k + 1], o.way[k + 2]);
   for (size_t t = 0; t + 2 < o.idx.size(); t += 3) std::swap(o.idx[t + 1], o.idx[t + 2]);
   return o;
+}
+
+std::vector<float> Tangents(const Buffer& b) {
+  const size_t n = b.Verts();
+  std::vector<double> u(n * 3, 0.0), v(n * 3, 0.0);
+  for (size_t t = 0; t + 2 < b.idx.size(); t += 3) {
+    const size_t i = b.idx[t], j = b.idx[t + 1], k = b.idx[t + 2];
+    double e[3], f[3];
+    for (size_t c = 0; c < 3; ++c) { e[c] = static_cast<double>(b.pos[j * 3 + c]) - b.pos[i * 3 + c]; f[c] = static_cast<double>(b.pos[k * 3 + c]) - b.pos[i * 3 + c]; }
+    const double u1 = static_cast<double>(b.uv0[j * 2]) - b.uv0[i * 2], v1 = static_cast<double>(b.uv0[j * 2 + 1]) - b.uv0[i * 2 + 1];
+    const double u2 = static_cast<double>(b.uv0[k * 2]) - b.uv0[i * 2], v2 = static_cast<double>(b.uv0[k * 2 + 1]) - b.uv0[i * 2 + 1];
+    const double turn = u1 * v2 - u2 * v1;
+    if (std::fabs(turn) < 1e-14) continue; // a single point of the picture drawn out: no direction in it
+    const double s = turn > 0 ? 1 : -1; // not divided by it: large triangles count for more
+    for (size_t c = 0; c < 3; ++c) {
+      const double du = (e[c] * v2 - f[c] * v1) * s, dv = (f[c] * u1 - e[c] * u2) * s;
+      for (const size_t q : {i, j, k}) { u[q * 3 + c] += du; v[q * 3 + c] += dv; }
+    }
+  }
+  std::vector<float> out(n * 4);
+  for (size_t k = 0; k < n; ++k) {
+    const double m[3] = {b.nrm[k * 3], b.nrm[k * 3 + 1], b.nrm[k * 3 + 2]};
+    double t[3] = {u[k * 3], u[k * 3 + 1], u[k * 3 + 2]};
+    const auto square = [&] {
+      const double off = t[0] * m[0] + t[1] * m[1] + t[2] * m[2];
+      for (size_t c = 0; c < 3; ++c) t[c] -= m[c] * off;
+      return std::sqrt(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]);
+    };
+    const double whole = std::sqrt(t[0] * t[0] + t[1] * t[1] + t[2] * t[2]);
+    double l = square();
+    if (!(l > 1e-6 * whole) || whole <= 0) { // nothing to go by: any direction in the surface
+      const bool upright = std::fabs(m[2]) > .9;
+      t[0] = upright ? 1 : 0; t[1] = 0; t[2] = upright ? 0 : 1;
+      l = square();
+    }
+    if (l <= 0) l = 1;
+    for (size_t c = 0; c < 3; ++c) out[k * 4 + c] = static_cast<float>(t[c] / l);
+    const double* w = &v[k * 3];
+    const double side = (m[1] * t[2] - m[2] * t[1]) * w[0] + (m[2] * t[0] - m[0] * t[2]) * w[1] + (m[0] * t[1] - m[1] * t[0]) * w[2];
+    out[k * 4 + 3] = side < 0 ? -1.f : 1.f;
+  }
+  return out;
 }
 
 void NearUv(Buffer& b) {
@@ -700,7 +753,7 @@ void CutUv(Buffer& b) {
   // each corner once for every length it is used in
   std::map<std::array<int64_t, 3>, uint32_t> own;
   std::vector<uint8_t> used(b.Verts(), 0);
-  const bool lit = b.sun.size() == b.Verts() * 4;
+  const bool lit = b.sun.size() == b.Verts() * 4, led = b.way.size() == b.Verts() * 3;
   for (size_t t = 0; t + 2 < b.idx.size(); t += 3) {
     int64_t in[2];
     for (size_t c = 0; c < 2; ++c) in[c] = static_cast<int64_t>(std::floor((b.uv0[b.idx[t] * 2 + c] + b.uv0[b.idx[t + 1] * 2 + c] + b.uv0[b.idx[t + 2] * 2 + c]) / 3 / kLength));
@@ -709,7 +762,7 @@ void CutUv(Buffer& b) {
       const auto made = own.insert({{static_cast<int64_t>(v), in[0], in[1]}, v});
       if (made.second && used[v]) {
         made.first->second = static_cast<uint32_t>(b.Verts());
-        for (size_t c = 0; c < 3; ++c) { b.pos.push_back(b.pos[v * 3 + c]); b.nrm.push_back(b.nrm[v * 3 + c]); }
+        for (size_t c = 0; c < 3; ++c) { b.pos.push_back(b.pos[v * 3 + c]); b.nrm.push_back(b.nrm[v * 3 + c]); if (led) b.way.push_back(b.way[v * 3 + c]); }
         for (size_t c = 0; c < 2; ++c) { b.uv0.push_back(b.uv0[v * 2 + c]); b.uv1.push_back(b.uv1[v * 2 + c]); }
         for (size_t c = 0; c < 4; ++c) { b.col.push_back(b.col[v * 4 + c]); if (lit) b.sun.push_back(b.sun[v * 4 + c]); }
       }

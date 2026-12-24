@@ -153,7 +153,7 @@ TEST(the_brake) {
   Wants(*p.st, "standing in the tunnel", 160);
   p.g.Wait(4);
   CHECK(p.g.Heard("TrainDoors") >= 1 && p.st->AirNow().light > .95, "then there is some light again, and the doors are open");
-  Meshes(*p.st, Layout::Metro, 0, 1, 100000);
+  Meshes(*p.st, Layout::Metro, 0, 1, 230000);
   for (int door = 0; door < 2; ++door) {
     const double x = DoorAt(4 + door);
     p.st->Stand({x, 0, 0}, kPi, 0);
@@ -315,7 +315,7 @@ TEST(nowhere_can_one_fall_out) {
 TEST(shapes_with_their_light) {
   const std::unique_ptr<Stage> st = Laid(20190512);
   Wants(*st, "at the start", 220);
-  Meshes(*st, Layout::Metro, 70, 5, 100000);
+  Meshes(*st, Layout::Metro, 70, 5, 230000);
   for (int part : {0, 6, kCars + 1, kCars + 9}) { const std::string bad = Wrong(st->Part(part, mesh::kDim), Layout::Metro); CHECK(bad.empty(), "part %d by emergency light: %s", part, bad.c_str()); }
   const mesh::Piece a = st->Part(4, 0), b = st->Part(4, 0);
   bool same = true;

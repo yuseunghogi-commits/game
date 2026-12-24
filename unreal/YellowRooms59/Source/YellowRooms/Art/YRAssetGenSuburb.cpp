@@ -22,7 +22,7 @@ const char* StreetName(int k) { return kStreets[(k % 16 + 16) % 16]; }
 
 Image Siding() {
   // eight boards, one lapped over the next; pale, for the colour of the house
-  const int S = 1024;
+  const int S = Px(1024);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S, row = v * 8;
     const int j = static_cast<int>(row);
@@ -41,12 +41,13 @@ Image Siding() {
     const double bare = Smooth(.765, .800, Fbm(u, v, 34, 4, 817) + .06 * f); // paint that has come off
     c = Mix(c, {168, 158, 142}, .6 * bare);
     r = c.r * k; g = c.g * k; b = c.b * k;
+    Lay(9 * f * (1 - Smooth(.985, 1, f)) + .35 * (Streak(u, v, 7, 260, 811 + static_cast<uint32_t>(j)) - .5) + .10 * Grain(u, v, S, 813) - 1.2 * (1 - Smooth(.4, 1.6, d)) * (f < .97) - .25 * bare, .62 + .25 * bare);
   });
 }
 
 Image Shingle() {
   // eight courses of four; v runs down the roof
-  const int S = 1024;
+  const int S = Px(1024);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S, row = v * 8;
     const int j = static_cast<int>(row);
@@ -60,11 +61,12 @@ Image Shingle() {
     k *= 1 - .35 * Smooth(.965, .995, f);
     const Rgb c = Mix({236, 226, 216}, {202, 210, 184}, .7 * Smooth(.55, .8, Fbm(u, v, 7, 5, 826)) * Smooth(.4, 1, f)); // moss at the edges
     r = c.r * k; g = c.g * k; b = c.b * k;
+    Lay(4.5 * f * (1 - Smooth(.985, 1, f)) + 1.0 * (part - .5) + 1.1 * Grain(u, v, S, 824) - 3 * (1 - Smooth(1.0, 3.0, slot)) * Smooth(.06, .16, f), .96);
   });
 }
 
 Image Asphalt() {
-  const int S = 1024;
+  const int S = Px(1024);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
     double k = .40 + .10 * (Fbm(u, v, 5, 6, 831) - .5) + .30 * Grain(u, v, S, 832);
@@ -75,12 +77,14 @@ Image Asphalt() {
     k *= 1 - .22 * seal * Smooth(.50, .56, Fbm(u, v, 3, 3, 839));
     const Rgb c{248, 246, 240};
     r = c.r * k; g = c.g * k; b = c.b * k;
+    const double split = open * Smooth(.45, .55, Fbm(u, v, 4, 3, 838)), tar = seal * Smooth(.50, .56, Fbm(u, v, 3, 3, 839));
+    Lay(5 * (Fbm(u, v, 4, 3, 840) - .5) + (1 - tar) * (1.4 * Specks(u, v, 210, .30, .42, 833) - 1.4 * Specks(u, v, 150, .35, .40, 835) + 1.0 * Grain(u, v, S, 832)) + 1.0 * tar - 5 * split, .93 - .40 * tar);
   });
 }
 
 Image Paving() {
   // two by two slabs, with what grows between them
-  const int S = 1024;
+  const int S = Px(1024);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
     const int i = static_cast<int>(u * 2), j = static_cast<int>(v * 2);
@@ -95,15 +99,17 @@ Image Paving() {
     c = Mix(c, grows, joint);
     k = k * (1 - joint) + joint * (.50 + .9 * Grain(u, v, S, 849) + .35 * (Fbm(u, v, 70, 2, 850) - .5));
     r = c.r * k; g = c.g * k; b = c.b * k;
+    const double broken = i == 1 && j == 0 ? 1 - Smooth(.001, .005, std::abs((x - .5) * .8 + (y - .5) * .5 + .12 * (Fbm(u, v, 6, 5, 846) - .5))) : 0;
+    Lay((1 - joint) * (7 + 2.4 * ((Hash2(i, j, 851) - .5) * (x - .5) + (Hash2(i, j, 852) - .5) * (y - .5)) + 1.4 * (Fbm(u, v, 12, 5, 853) - .5) + .30 * Grain(u, v, S, 844) - 1.2 * Specks(u, v, 80, .25, .35, 845)) - 3 * broken + joint * 3.5 * Fbm(u, v, 70, 2, 850), .90);
   });
 }
 
 Image Lawn() {
   // three layers of blades from above, each in the shade of the next
-  const int S = 1024;
+  const int S = Px(1024);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S, field = Fbm(u, v, 5, 5, 861);
-    double k = .22 + .5 * Grain(u, v, S, 862);
+    double k = .22 + .5 * Grain(u, v, S, 862), high = 0;
     Rgb c{170, 150, 104};
     for (int l = 0; l < 3; ++l) {
       const int n = 62 + 16 * l;
@@ -117,20 +123,22 @@ Image Lawn() {
       const Rgb blade = tone < .20 + .35 * Smooth(.5, .72, field) ? Rgb{214, 194, 128} : Mix({150, 178, 92}, {186, 200, 116}, tone);
       const double q = (.48 + .21 * l) * (.82 + .30 * tone) * (1 + .22 * along) * (1 - .22 * best);
       const double in = 1 - Smooth(.72, 1, best);
+      high = high * (1 - in) + in * (5 * (l + 1) + 3 * along + 2.2 * (1 - best * best));
       c = Mix(c, blade, in);
       k = k * (1 - in) + q * in;
     }
     k *= .86 + .34 * field;
     r = c.r * k; g = c.g * k; b = c.b * k;
+    Lay(.45 * high, .82);
   });
 }
 
 Image Hedge() {
   // small leaves, dark between them
-  const int S = 1024;
+  const int S = Px(1024);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
-    double k = .13 + .10 * Fbm(u, v, 20, 3, 891);
+    double k = .13 + .10 * Fbm(u, v, 20, 3, 891), high = -4;
     Rgb c{150, 168, 96};
     for (int l = 0; l < 4; ++l) {
       const int n = 34 + 5 * l;
@@ -144,11 +152,13 @@ Image Hedge() {
       if (best >= 1) { k *= .80; continue; }
       const Rgb leaf = tone < .06 ? Rgb{206, 172, 96} : Mix({146, 172, 92}, {188, 202, 122}, tone);
       const double q = (.30 + .165 * l) * (.80 + .36 * tone) * (side < 0 ? .86 : 1.06) + .10 * (1 - Smooth(.015, .05, rib)), in = 1 - Smooth(.80, 1, best);
+      high = high * (1 - in) + in * (5 * l + 26 * side * (tone - .5) + 3 * rib);
       c = Mix(c, leaf, in);
       k = k * (1 - in) + q * in;
     }
     k *= .84 + .32 * Fbm(u, v, 5, 4, 950);
     r = c.r * k; g = c.g * k; b = c.b * k;
+    Lay(.6 * high, .62);
   });
 }
 

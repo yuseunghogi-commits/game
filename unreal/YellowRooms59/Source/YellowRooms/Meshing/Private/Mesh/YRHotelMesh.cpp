@@ -603,6 +603,7 @@ ChunkBuild BuildHotelChunk(const Level& L, int chunk, const hotel::Keeper& keepe
   for (int k : d.openings) Casing(out.main, L, L.openings[static_cast<size_t>(k)]);
   for (int k : d.shuts) ShutDoor(out.main, L, L.shuts[static_cast<size_t>(k)]);
   for (int k : d.pictures) PicturePiece(out.main, L.pictures[static_cast<size_t>(k)], k, keeper.Untidy(hotel::PictureThing(k)));
+  Settle(out.main);
   return out;
 }
 
@@ -635,6 +636,7 @@ DoorLeaf BuildHotelDoor(const Level& L) {
   const double x = d.w - .20, y = 1.28;
   Bar(g, b, x - .022, y - .05, .024, x + .022, y - .026, .088, false, 0);
   Bar(g, b, x - .022, y - .05, .076, x + .022, y + .02, .088, false, 0);
+  Settle(out.piece);
   return out;
 }
 
@@ -665,6 +667,7 @@ Piece BuildHotelBolt(const Level& L, double drawn) {
   const V3 eye = bar.At(.055, 0, .030);
   Tube(g, eye, b.At(d.w / 2 + .15, 2.30, .115), .0022, .0022, 4);
   Tube(g, b.At(d.w / 2 + .15, 2.30, .115), b.At(d.w / 2 + .15, 2.402, .115), .0022, .0022, 4);
+  Settle(out);
   return out;
 }
 
@@ -703,6 +706,7 @@ Piece BuildHotelLever(const Level& L, double over, int waiting) {
   // the wires that go off into the wall
   Paint(g, {.20f, .16f, .10f});
   for (double x : {-.30, .30}) Tube(g, b.At(x, 1.67, .008), b.At(x, L.map.HeightAt(P2{L.lever.x, L.lever.z} + L.lever.n * .1), .008), .004, .004, 5);
+  Settle(out);
   return out;
 }
 

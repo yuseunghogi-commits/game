@@ -9,6 +9,10 @@
 #include <functional>
 #include <utility>
 
+// Windows headers, which the editor brings along, define these two as nothing
+#undef near
+#undef far
+
 namespace yrart {
 namespace parts {
 
@@ -64,17 +68,33 @@ inline double Smooth(double a, double b, double x) {
 
 inline uint8_t To8(double v) { return static_cast<uint8_t>(std::min(255.0, std::max(0.0, v))); }
 
+/**
+ * What a texel is besides its colour: how far it stands out of the surface (mm) and how rough it is. A surface says so with
+ * Lay() while it works out the colour, from the same joints, threads and grains, so that the two can never come apart.
+ */
+struct Lie { double mm = 0, rough = -1; };
+inline Lie& Here() { static thread_local Lie l; return l; }
+inline void Lay(double mm, double rough) { Here() = {mm, std::min(1.0, std::max(.04, rough))}; }
+
+/** Side of a tile in texels: `usual`, or what DrawSurface asked for (0: the usual). */
+inline int& Side() { static thread_local int side = 0; return side; }
+inline int Px(int usual) { return Side() > 0 ? Side() : usual; }
+
 inline Image Make(int w, int h, bool linear, const std::function<void(int, int, double&, double&, double&)>& fn) {
   Image img;
   img.w = w; img.h = h; img.channels = 3; img.linear = linear;
   img.px.resize(static_cast<size_t>(w) * h * 3);
+  Here() = Lie();
+  if (Side() > 0) { img.mm.resize(static_cast<size_t>(w) * h); img.rough.resize(static_cast<size_t>(w) * h); }
   for (int y = 0; y < h; ++y)
     for (int x = 0; x < w; ++x) {
       double r = 0, g = 0, b = 0;
       fn(x, y, r, g, b);
       uint8_t* p = &img.px[(static_cast<size_t>(y) * w + x) * 3];
       p[0] = To8(r); p[1] = To8(g); p[2] = To8(b);
+      if (!img.mm.empty()) { const size_t i = static_cast<size_t>(y) * w + x; img.mm[i] = static_cast<float>(Here().mm); img.rough[i] = static_cast<float>(Here().rough); }
     }
+  if (Here().rough < 0) { img.mm.clear(); img.rough.clear(); } // it said nothing of itself
   return img;
 }
 

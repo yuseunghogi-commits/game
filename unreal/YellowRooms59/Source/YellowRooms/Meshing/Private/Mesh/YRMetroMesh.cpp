@@ -173,6 +173,7 @@ Piece BuildCar(const Level& L, int car, int look) {
       Bar(black, o, h.x0 - .03, h.y0 - .03, std::min(s * a, s * (a - .012)), h.x1 + .03, h.y0, std::max(s * a, s * (a - .012)), false, 0);
       Bar(black, o, h.x0 - .03, h.y1, std::min(s * a, s * (a - .012)), h.x1 + .03, h.y1 + .03, std::max(s * a, s * (a - .012)), false, 0);
       for (double x : {h.x0 - .03, h.x1}) Bar(black, o, x, h.y0, std::min(s * a, s * (a - .012)), x + .03, h.y1, std::max(s * a, s * (a - .012)), true, 4 | 8);
+      Glazing(p, o, h.x0, h.y0, h.x1, h.y1, s * (a + .06));
       if (h.x1 - h.x0 > 1) Bar(steel, o, h.x0, h.y1 - .22, s * (a + .06) - .008, h.x1, h.y1 - .20, s * (a + .06) + .008, false, 0); // the part of it that tilts
     }
     // the doors that stay shut: a joint down the middle, a step at the edges
@@ -362,7 +363,7 @@ Piece BuildPasser(const Level& L, int kind) {
     Pane(band, o, s * b, s, out, l - out, .62, .86, holes);
     Pane(skin, o, s * b, s, out, l - out, .86, kRoof - .32, holes);
     Pane(cream, o, s * a, -s, out, l - out, 0, kCarHigh, holes);
-    for (const Hole& h : holes) Reveal(black, o, h, s > 0 ? a : -b, s > 0 ? b : -a);
+    for (const Hole& h : holes) { Reveal(black, o, h, s > 0 ? a : -b, s > 0 ? b : -a); Glazing(p, o, h.x0, h.y0, h.x1, h.y1, s * (a + .06)); }
     for (double e : {-1.0, 1.0}) for (double t : {-kDoorHalf, 0.0, kDoorHalf}) Bar(black, o, m + e * kDoorAt + t - .012, 0, std::min(s * b, s * (b + .004)), m + e * kDoorAt + t + .012, kDoorTop, std::max(s * b, s * (b + .004)), true, 4 | 8);
     Bar(cl, o, kEndDeep, .30, std::min(s * a, s * (a - kSeatDeep)), l - kEndDeep, kSeatHigh, std::max(s * a, s * (a - kSeatDeep)), false, 4);
     Bar(cl, o, kEndDeep, kSeatHigh, std::min(s * a, s * (a - .1)), l - kEndDeep, .92, std::max(s * a, s * (a - .1)), false, 4);
@@ -372,8 +373,8 @@ Piece BuildPasser(const Level& L, int kind) {
   Writer t = W(p, Surface::TubeLens);
   for (int k = 0; k < 4; ++k) for (double z : {-kStrapOut, kStrapOut}) Bar(t, o, kStripAt[k][0], kCarHigh - .045, z - .085, kStripAt[k][1], kCarHigh - .03, z + .085, false, 8);
   for (double e : {out, l - out}) { const double n = e < m ? 1 : -1; const V3 q[4] = {{e, 0, -a}, {e, 0, a}, {e, kCarHigh, a}, {e, kCarHigh, -a}}; Face(cream, q, {n, 0, 0}, {0, 0, 2, 0, 2, 2, 0, 2}, {1, 1, 1, 1}); const V3 r[4] = {{e, -.22, -b}, {e, -.22, b}, {e, kRoof - .1, b}, {e, kRoof - .1, -b}}; Face(skin, r, {-n, 0, 0}, {0, 0, 2, 0, 2, 2, 0, 2}, {.6f, .6f, .6f, .6f}); }
-  Bar(black, o, 0, -.1, -b + .12, out, kRoof - .2, b - .12, false, 1);
-  Bar(black, o, l - out, -.1, -b + .12, l, kRoof - .2, b - .12, false, 2);
+  Bar(black, o, 0, -.1, -b + .12, out, kRoof - .2, b - .12, false, 1 | 2);
+  Bar(black, o, l - out, -.1, -b + .12, l, kRoof - .2, b - .12, false, 1 | 2);
   Bar(top, o, out, kRoof - .32, -b + .06, l - out, kRoof - .08, b - .06, false, 4);
   Bar(dark, o, .5, -.8, -1.1, l - .5, -.22, 1.1, false, 8);
   // within it is bright, outside there is what the platform's lamps give
@@ -774,11 +775,12 @@ Piece BuildLeaf(bool second) {
   Piece p;
   Base b;
   constexpr double h = kDoorHalf / 2, z0 = -.028, z1 = .028;
-  const Hole win{-.23, .23, kSill, kHead};
+  const Hole win{-.23, .23, kSill + .003, kHead - .003}; // (open, it stands behind the window beside it)
   Writer in = Of(p, Surface::Gloss, kCream), out = Of(p, Surface::CarPaint, {.70f, .69f, .62f}), rub = Of(p, Surface::CarTrim, {.06f, .06f, .06f}), st = Of(p, Surface::Metal, kSteel);
   Pane(in, b, z0, -1, -h, h, .01, kDoorTop - .01, {win});
   Pane(out, b, z1, 1, -h, h, .01, kDoorTop - .01, {win});
   Reveal(rub, b, win, z0, z1);
+  Glazing(p, b, win.x0, win.y0, win.x1, win.y1, 0);
   for (const auto& e : {std::make_pair(-1.0, 1), std::make_pair(1.0, 2)}) { // its edges: rubber where the two meet
     const bool meet = (e.first > 0) != second;
     const V3 q[4] = {b.At(e.first * h, .01, z0), b.At(e.first * h, .01, z1), b.At(e.first * h, kDoorTop - .01, z1), b.At(e.first * h, kDoorTop - .01, z0)};
@@ -812,7 +814,7 @@ Piece BuildReady() {
 void Glow(Piece& p, double light) {
   Buffer& b = p.surf[static_cast<size_t>(Surface::WindowGlass)];
   b.sun.resize(b.Verts() * 4);
-  for (size_t k = 0; k < b.sun.size(); ++k) b.sun[k] = k % 4 == 3 ? 1.f : static_cast<float>(light);
+  for (size_t k = 0; k < b.sun.size(); ++k) b.sun[k] = k % 4 == 3 ? 0.f : static_cast<float>(light);
 }
 
 } // namespace mesh

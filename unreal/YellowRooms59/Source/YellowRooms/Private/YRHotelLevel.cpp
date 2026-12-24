@@ -36,6 +36,9 @@ void UYRHotelLevel::Take(const FYRMapPtr& InMap)
 	Style.BounceFraction = L.BounceFraction;
 	Style.MinUnshadowedCm = L.MinUnshadowedRadiusCm;
 	Style.AmbientLux = L.AmbientLux;
+	Style.RealGain = L.RealGain;
+	Style.RealFill = L.RealFill;
+	Style.RiseM = 0.16; // above the brass that holds the glass
 	Style.SightM = 40.0;
 	Style.HumVolume = 0.f; // bulbs do not hum
 	Style.RoomVolume = 0.55f;

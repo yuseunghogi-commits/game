@@ -17,7 +17,7 @@ double Leaf(double x, double y, double l, double w) {
 Image Damask() {
   // silk with a large pattern in the weave: two stems that cross, with leaves, and between them an open flower in the shape
   // of a window. What shines and what does not is all there is of it, so that it takes the colour it is given
-  const int S = 1024;
+  const int S = Px(1024);
   constexpr double w = kDamaskRepeat / 2, h = kDamaskRepeat / 2;
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
@@ -53,13 +53,14 @@ Image Damask() {
     double k = .745 + .165 * on + .050 * (thread - .5);
     k *= 1 + .10 * (Streak(u, v, 170, 5, 1201) - .5) + .07 * (Streak(v, u, 170, 5, 1202) - .5) + .07 * (Fbm(u, v, 3, 5, 1203) - .5) + .05 * Grain(u, v, S, 1204);
     r = 252 * k; g = 249 * k; b = 243 * k;
+    Lay(.14 * on + .06 * thread + .5 * (Fbm(u, v, 3, 3, 1205) - .5) + .04 * Grain(u, v, S, 1204), .64 - .20 * on);
   });
 }
 
 Image Oil() {
   // paint that has been brushed on and has dried: ridges of bristles, laid this way and that, over a coarse weave; and the
   // finest cracks. Nearly white: what is painted comes with the mesh
-  const int S = 1024;
+  const int S = Px(1024);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
     double best = -1, ridge = .5;
@@ -84,6 +85,7 @@ Image Oil() {
     k *= 1 - .10 * (1 - Smooth(.0, .006, crack)) * Smooth(.50, .62, Fbm(u, v, 5, 3, 1220));
     k *= 1 + .025 * Grain(u, v, S, 1221);
     r = 246 * k; g = 244 * k; b = 239 * k;
+    Lay(.42 * ridge + .10 * weave + .20 * best - .14 * (1 - Smooth(.0, .006, crack)) * Smooth(.50, .62, Fbm(u, v, 5, 3, 1220)), .34 + .12 * (1 - ridge));
   });
 }
 

@@ -16,6 +16,7 @@ struct Image {
   int w = 0, h = 0, channels = 3; // 8-bit, sRGB unless `linear`
   bool linear = false;
   std::vector<uint8_t> px;
+  std::vector<float> mm, rough; // of a surface drawn for its relief (YRRelief.h): height and roughness, else empty
   uint8_t At(int x, int y, int c) const { return px[(static_cast<size_t>(y) * w + x) * channels + c]; }
 };
 
@@ -282,7 +283,6 @@ Image Papers();          // 2048 x 1024 px, with a fourth channel (cover): 8 x 4
 
 std::vector<uint8_t> EncodePng(const Image& img);
 std::vector<uint8_t> EncodeWav(const Sound& s);
-bool WriteFile(const std::string& path, const std::vector<uint8_t>& bytes);
 
 /** Decoder for exactly what EncodePng writes (stored deflate), with CRC and Adler checks. */
 bool DecodeOwnPng(const std::vector<uint8_t>& bytes, Image& out);

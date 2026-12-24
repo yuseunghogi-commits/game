@@ -118,6 +118,8 @@ enum class Surface : uint8_t {
   // Level 12
   Damask,         // cloth on a wall with a large pattern of our own, tinted
   Oil,            // brushed paint: what is painted comes with the mesh
+  // Levels 10 to 12
+  Glass,          // clear panes: one sees through them, and a little of what is in front of them in them. Each side is a face of its own
   Count
 };
 constexpr int kSurfaces = static_cast<int>(Surface::Count);
@@ -145,7 +147,10 @@ struct Buffer {
   std::vector<float> uv0;  // uv (detail texture)
   std::vector<float> uv1;  // uv (large-scale variation)
   std::vector<float> col;  // rgba
-  std::vector<float> sun;  // empty, or four a vertex: how it lies to the windows of its room (SunCode)
+  std::vector<float> sun;  // empty, or four a vertex: how it lies to the windows of its room (SunCode). In levels that bring
+                           // their own light, that light: red, green, blue, and how much of it comes straight from a lamp
+                           // or the sun, 0 to 1 (in Level 0.5: how much mist lies before it)
+  std::vector<float> way;  // empty, or three a vertex, with the light in `sun`: where it comes from (kWayMost)
   std::vector<uint32_t> idx;
   size_t Verts() const { return pos.size() / 3; }
   size_t Tris() const { return idx.size() / 3; }
@@ -273,6 +278,21 @@ double LampHeight(const World& w, int region);
 /** Set the lens vertex colours from per-fixture brightness (0..1, one per AllFixtures entry). */
 void SetLensBrightness(Buffer& lens, const std::vector<LensRef>& refs, const std::vector<float>& brightness);
 
+/**
+ * Where the light of a surface comes from, for its relief: along the surface, not out of it, and so long that a slope of
+ * it (its normal n, a little off the surface's own) gets 1 + way . n times as much as the surface does. Kept as a share of kWayMost.
+ */
+constexpr double kWayMost = 3;
+/**
+ * Which way the pictures on a surface run, from its UV0: four numbers a vertex, the direction in which u grows, square to
+ * the normal, and 1, or -1 where v grows against normal x that (a picture turned over). Relief is drawn along these.
+ */
+std::vector<float> Tangents(const Buffer& b);
+/**
+ * Sets faces that lie in the same place and look the same way a quarter of a millimetre apart, the smaller before the
+ * larger, so that they do not flicker (YRSettle.cpp). For finished pieces, before their light is worked out. How many it moved.
+ */
+int Settle(Piece& p);
 /** Convert a buffer to Unreal's frame: centimetres, (x, z, y) -> (X, Y, Z), winding reversed. */
 Buffer EngineFrame(const Buffer& b);
 /**

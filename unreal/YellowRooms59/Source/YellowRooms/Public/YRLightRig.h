@@ -2,10 +2,13 @@
 // troffers that matter most (yr::AssignLights): only a shadow-casting light may reach past a wall;
 // an unshadowed one is cut to its troffer's leak-free radius. Every other troffer is lit by its
 // emissive lens and the ambient fill alone.
+// With real light (YRRealLight.h) every one of them casts shadows and reaches further, the bounce
+// companions are not needed, and those of lamps with a glass shade light upwards instead.
 #pragma once
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "YRRealLight.h"
 #include "YRLightRig.generated.h"
 
 class URectLightComponent;
@@ -18,15 +21,19 @@ class YELLOWROOMS_API AYRLightRig : public AActor
 	GENERATED_BODY()
 public:
 	AYRLightRig();
-	/** Create `Count` lights, the first `Shadowed` of them casting shadows; SourceCm: a lamp's length and width. Call once. */
-	void CreatePool(int32 Count, int32 Shadowed, float RadiusCm, const FVector2D& SourceCm);
+	/** Create `Count` lights, the first `Shadowed` of them casting shadows (all, with real light); SourceCm: a lamp's length and width. Call once, before anything else. */
+	void CreatePool(int32 Count, int32 Shadowed, float RadiusCm, const FVector2D& SourceCm, const FYRRealLamps& InReal = FYRRealLamps());
 	int32 Num() const { return Lights.Num(); }
 	int32 NumShadowed() const { return ShadowedCount; }
+	bool IsReal() const { return Real.bOn; }
+	/** How far lamps reach that were asked to reach this far. */
+	float ReachCm(float RadiusCm) const { return Real.bOn ? RadiusCm * Real.Reach : RadiusCm; }
 	/**
 	 * Place light `K` on a lamp (centre, cm; TurnDeg: the way its length runs, from +X towards +Y), or switch it off when `bOn` is false.
 	 * bSideways: it is a window; it shines along TurnDeg instead of down, its length lies along the wall and its width stands up.
+	 * bGlass: it has a shade of glass and lights the ceiling as well; only with real light, else the bounce companion does.
 	 */
-	void SetLight(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, float TurnDeg, bool bSideways = false);
+	void SetLight(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, float TurnDeg, bool bSideways = false, bool bGlass = false);
 	/**
 	 * Even fill from unshadowed directional lights (created once; Lux 0 creates none): two where every wall
 	 * runs along an axis, three where walls stand at any angle.
@@ -64,5 +71,7 @@ private:
 	/** Light `K` and its companion at full brightness, and how much of that shows. */
 	struct FSlot { bool bLight = false, bBounce = false; float Lumens = 0.f, Candela = 0.f, Share = 1.f; };
 	TArray<FSlot> Slots;
+	FYRRealLamps Real;
 	void Apply(int32 K);
+	void PlaceUpward(int32 K, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour);
 };

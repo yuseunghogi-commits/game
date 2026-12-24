@@ -28,6 +28,8 @@ struct Fan {
 };
 
 struct Place { V3 p; int dir; Look look; float shade; };
+double Toned(V3 l) { return l.x * .3 + l.y * .6 + l.z * .1; } // how bright it looks
+constexpr double kLow = .12; // light that only just grazes a surface would bring out more relief than there is
 
 uint64_t Key(V3 p, int dir, double cell) {
   const auto q = [&](double v) { return static_cast<uint64_t>(static_cast<int64_t>(std::floor(v / cell)) + 4096) & 0x1fff; };
@@ -67,6 +69,7 @@ void Reserve(Map& m) {
       n += static_cast<size_t>(f.nu) * f.nv;
     }
   m.light.assign(n, V3{0, 0, 0});
+  m.led.assign(n, V3{0, 0, 0});
 }
 
 V3 LightOn(const Map& m, const Facet& f, double a, double b) {
@@ -104,7 +107,7 @@ void BakeLight(Map& m, const ForEach& given) {
   Tree lamps;
   lamps.Build(reach);
 
-  std::vector<V3> direct(n), all(n), next(n);
+  std::vector<V3> direct(n), all(n), next(n), led(n);
   std::vector<uint32_t> hits(n * kRays);
   constexpr uint32_t kSky = 0xffffffffu, kNone = 0xfffffffeu;
   // cells of space, for finding the light where a ray ends
@@ -149,6 +152,7 @@ void BakeLight(Map& m, const ForEach& given) {
           if (fade <= 0) continue;
           const double g = l.lumens / (kPi * kPi) * c * e / r2 * fade / ways;
           sum = sum + V3{1.0, 0.93, 0.78} * g;
+          led[i] = led[i] + t * (Toned({1.0, 0.93, 0.78}) * g / (r * std::max(c, kLow)));
         }
         return true;
       });
@@ -159,7 +163,13 @@ void BakeLight(Map& m, const ForEach& given) {
         double at = 0;
         const int s = m.Ray(q.p, d, kFar, &at);
         uint32_t& hit = hits[i * kRays + static_cast<size_t>(k)];
-        if (s < 0) { hit = kSky; sky = sky + Glow(d, q.p.y); continue; }
+        if (s < 0) {
+          hit = kSky;
+          const V3 g = Glow(d, q.p.y);
+          sky = sky + g;
+          led[i] = led[i] + d * (Toned(g) / (kRays * std::max(Dot(d, normal), kLow)));
+          continue;
+        }
         // light from far off comes through mist
         const V3 p = q.p + d * at;
         const Box3& b = m.solids[static_cast<size_t>(s)].b;
@@ -194,7 +204,15 @@ void BakeLight(Map& m, const ForEach& given) {
     each(batches, [&](int batch) {
       for (size_t i = static_cast<size_t>(batch) * kBatch; i < std::min(n, static_cast<size_t>(batch + 1) * kBatch); ++i) {
         V3 sum;
-        for (int k = 0; k < kRays; ++k) { const uint32_t h = hits[i * kRays + static_cast<size_t>(k)]; if (h < kNone) sum = sum + cell[h]; }
+        for (int k = 0; k < kRays; ++k) {
+          const uint32_t h = hits[i * kRays + static_cast<size_t>(k)];
+          if (h >= kNone) continue;
+          sum = sum + cell[h];
+          if (bounce < kBounces - 1) continue;
+          const int dir = places[i].dir;
+          const V3 d = fan.dir[dir][k];
+          led[i] = led[i] + d * (Toned(cell[h]) / (kRays * std::max(Dot(d, DirOf(dir)), kLow)));
+        }
         next[i] = direct[i] + sum * (1.0 / kRays);
       }
     });
@@ -205,15 +223,17 @@ void BakeLight(Map& m, const ForEach& given) {
     const Facet& f = *facets[static_cast<size_t>(k)];
     for (int j = 0; j < f.nv; ++j)
       for (int i = 0; i < f.nu; ++i) {
-        V3 sum; double w = 0;
+        V3 sum, way; double w = 0;
         for (int y = -1; y <= 1; ++y) for (int x = -1; x <= 1; ++x) {
           const int a = i + x, b = j + y;
           if (a < 0 || b < 0 || a >= f.nu || b >= f.nv) continue;
           const double q = (x ? 1 : 2) * (y ? 1 : 2);
           sum = sum + all[f.light + static_cast<size_t>(b) * f.nu + static_cast<size_t>(a)] * q; w += q;
+          way = way + led[f.light + static_cast<size_t>(b) * f.nu + static_cast<size_t>(a)] * q;
         }
         const size_t at = f.light + static_cast<size_t>(j) * f.nu + static_cast<size_t>(i);
         m.light[at] = all[at] * 0.35 + sum * (0.65 / w);
+        m.led[at] = led[at] * 0.35 + way * (0.65 / w);
       }
   });
 }

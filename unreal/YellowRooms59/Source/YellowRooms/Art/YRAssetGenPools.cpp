@@ -57,25 +57,30 @@ Sound Ending(std::vector<double> v, int rate, double level) {
 
 Image PoolTile() {
   // glazed and without a flaw, one like the other: twelve by twelve
-  const int S = 1024, n = 12;
+  const int S = Px(1024), n = 12;
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = (px + .5) / S, v = (py + .5) / S;
     const Square q(u, v, n, kPoolTileRepeat, .0016, .0032);
     const double k = .945 + .030 * Hash2(q.i, q.j, 901) + .035 * (Fbm(u, v, 24, 2, 902) - .5) + .050 * q.edge;
     const double joint = .60 + .10 * (Fbm(u, v, 20, 3, 903) - .5) + .10 * Grain(u, v, S, 904), t = k * q.on + joint * (1 - q.on);
     r = 246 * t; g = 245 * t; b = (242 - 12 * (1 - q.on)) * t;
+    // each was pressed into its bed by hand: what it mirrors is a little beside what its neighbour mirrors
+    const double fx = u * n - q.i, fy = v * n - q.j, m = kPoolTileRepeat / n, d = std::min(std::min(fx, 1 - fx), std::min(fy, 1 - fy)) * m;
+    Lay(Smooth(.0011, .0045, d) * (1.2 + .42 * ((Hash2(q.i, q.j, 905) - .5) * (fx - .5) + (Hash2(q.i, q.j, 906) - .5) * (fy - .5)) + .06 * (Fbm(u, v, 30, 2, 907) - .5)) + .2 * (1 - q.on) * Grain(u, v, S, 904), .08 + .05 * Hash2(q.i, q.j, 908) + .78 * (1 - q.on));
   });
 }
 
 Image Mosaic() {
   // little ones, twenty-four by twenty-four, of more than one firing
-  const int S = 1024, n = 24;
+  const int S = Px(1024), n = 24;
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = (px + .5) / S, v = (py + .5) / S;
     const Square q(u, v, n, kMosaicRepeat, .0011, .0020);
     const double fire = Hash2(q.i, q.j, 911), k = .84 + .13 * fire + .04 * (Fbm(u, v, 48, 2, 912) - .5) + .06 * q.edge;
     const double joint = .66 + .08 * (Fbm(u, v, 24, 3, 913) - .5) + .08 * Grain(u, v, S, 914), t = k * q.on + joint * (1 - q.on), warm = (Hash2(q.i, q.j, 915) - .5) * q.on;
     r = (243 + 9 * warm) * t; g = 243 * t; b = (243 - 10 * warm) * t;
+    const double fx = u * n - q.i, fy = v * n - q.j, m = kMosaicRepeat / n, d = std::min(std::min(fx, 1 - fx), std::min(fy, 1 - fy)) * m;
+    Lay(Smooth(.0008, .0030, d) * (.9 + .30 * ((Hash2(q.i, q.j, 916) - .5) * (fx - .5) + (Hash2(q.i, q.j, 917) - .5) * (fy - .5)) + .20 * (Hash2(q.i, q.j, 918) - .5)) + .15 * (1 - q.on) * Grain(u, v, S, 914), .14 + .08 * fire + .68 * (1 - q.on));
   });
 }
 

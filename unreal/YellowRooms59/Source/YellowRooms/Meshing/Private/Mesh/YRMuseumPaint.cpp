@@ -334,7 +334,7 @@ struct Painter::Inner {
     if (o.hook >= 0) { const auto it = other.find(o.hook); return it == other.end() ? Light{3, 3, 3} : it->second->At(c.c.r, c.c.g); }
     if (o.glows) return {c.c.r * kMuseumLens, c.c.g * kMuseumLens, c.c.b * kMuseumLens};
     const glow::V3 p{c.p.x + c.n.x * .004, c.p.y + c.n.y * .004, c.p.z + c.n.z * .004}, n{c.n.x, c.n.y, c.n.z};
-    const Light l = field.Direct(p, n) + air.At(p, n) + kMuseumMore;
+    const Light l = air.All(p, n, kMuseumMore);
     return {l.x * c.c.r, l.y * c.c.g, l.z * c.c.b};
   }
   std::shared_ptr<const Small> Tiny(const View& v, const Size& z) const {
@@ -447,7 +447,8 @@ struct Painter::Inner {
       Light l = Colour(g, s, static_cast<int>(q.x), static_cast<int>(q.z), air, other) * (1 + .11 * (Noise(x * 34, y * 90, 75) - .5) + .07 * (Noise(x * 9, y * 9, 76) - .5));
       l = {l.x / kOil.x, l.y / kOil.y, l.z / kOil.z};
       paint.Push(b.At(-s.half + 2 * s.half * i / w, s.high - (s.high - s.low) * j / h, 0), b.z, x, y);
-      out.sun.insert(out.sun.end(), {static_cast<float>(l.x), static_cast<float>(l.y), static_cast<float>(l.z), 1.f});
+      out.sun.insert(out.sun.end(), {static_cast<float>(l.x), static_cast<float>(l.y), static_cast<float>(l.z), 0.f});
+      out.way.insert(out.way.end(), {static_cast<float>(b.y.x * .3), static_cast<float>(b.y.y * .3), static_cast<float>(b.y.z * .3)}); // the lamp over it brings out its brush strokes
       return static_cast<uint32_t>(k);
     };
     std::vector<uint32_t> ring;

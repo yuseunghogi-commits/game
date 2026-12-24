@@ -5,6 +5,7 @@
 #include "Core/YRDirector.h"
 #include "Core/YRGeom.h"
 #include "Mesh/YRRegionMesh.h"
+#include "DoubledChecks.h"
 #include "UvChecks.h"
 
 #include <chrono>
@@ -105,6 +106,48 @@ TEST(winding_core_and_engine_frame) {
   std::printf("    %zu triangles in the starting world\n", tris);
   CHECK(badCore == 0, "%d triangles face away from their normal (core frame)", badCore);
   CHECK(badEngine == 0, "%d triangles face away from their normal (engine frame)", badEngine);
+}
+
+/** Nothing lies in the place of something else, in a region or where two of them meet: it would flicker. */
+TEST(nothing_lies_twice) {
+  const World& w = Base();
+  std::vector<RegionBuild> built;
+  for (int r = 0; r < kRN * kRN; ++r) built.push_back(BuildRegion(w, r));
+  const std::string bad = doubled::InSquares(kRN, kRN * kRN, [&](int k) { return &built[static_cast<size_t>(k)].main; });
+  CHECK(bad.empty(), "%s", bad.c_str());
+}
+/** Of two faces in one place the smaller comes out by a quarter of a millimetre, and nothing else moves; doing it again changes nothing. */
+TEST(settle_sets_faces_apart) {
+  const auto face = [](Piece& p, Surface s, double x0, double x1, double y, double up) {
+    Buffer& b = p.surf[static_cast<size_t>(s)];
+    const uint32_t at = static_cast<uint32_t>(b.Verts());
+    for (int k = 0; k < 4; ++k) {
+      const double x = k == 0 || k == 3 ? x0 : x1, z = k < 2 ? x0 : x1;
+      for (double v : {x, y, z}) b.pos.push_back(static_cast<float>(v));
+      for (double v : {0., up, 0.}) b.nrm.push_back(static_cast<float>(v));
+      for (int c = 0; c < 2; ++c) { b.uv0.push_back(0); b.uv1.push_back(0); }
+      for (int c = 0; c < 4; ++c) b.col.push_back(1);
+    }
+    for (uint32_t k : up > 0 ? std::vector<uint32_t>{0, 2, 1, 0, 3, 2} : std::vector<uint32_t>{0, 1, 2, 0, 2, 3}) b.idx.push_back(at + k);
+  };
+  Piece p;
+  face(p, Surface::Carpet, 0, 4, 1, 1);      // a floor
+  face(p, Surface::Timber, 1, 2, 1, 1);      // a board let into it
+  face(p, Surface::Metal, 2.5, 3, 1, -1);    // seen from below: another side
+  face(p, Surface::Plaster, 5, 6, 1, 1);     // beside it
+  face(p, Surface::Stain, 3.2, 3.8, 1, 1);   // a stain comes out as well
+  CHECK(doubled::Area(p) > .9, "the board lies in the floor: %.3f m2", doubled::Area(p));
+  const Piece was = p;
+  Settle(p);
+  CHECK(doubled::Area(p) == 0, "still %.3f m2", doubled::Area(p));
+  for (int s = 0; s < kSurfaces; ++s) for (size_t k = 0; k < p.surf[static_cast<size_t>(s)].pos.size(); ++k) {
+    const float a = was.surf[static_cast<size_t>(s)].pos[k], b = p.surf[static_cast<size_t>(s)].pos[k];
+    if ((s == static_cast<int>(Surface::Timber) || s == static_cast<int>(Surface::Stain)) && k % 3 == 1) CHECK(std::abs(b - a - .00025f) < 2e-6f, "%s comes out by %.6f", SurfaceName(static_cast<Surface>(s)), static_cast<double>(b - a));
+    else CHECK(a == b, "%s moved", SurfaceName(static_cast<Surface>(s)));
+  }
+  const Piece once = p;
+  Settle(p);
+  for (int s = 0; s < kSurfaces; ++s) CHECK(once.surf[static_cast<size_t>(s)].pos == p.surf[static_cast<size_t>(s)].pos, "%s moves again", SurfaceName(static_cast<Surface>(s)));
 }
 
 TEST(engine_frame_mapping) {

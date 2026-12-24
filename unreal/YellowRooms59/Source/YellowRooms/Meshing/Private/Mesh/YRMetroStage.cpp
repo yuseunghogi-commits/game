@@ -148,14 +148,14 @@ public:
       glow::Field f;
       mesh::CarLight(L, part, look, f);
       how.more = look ? glow::V3{.35, .28, .22} : glow::V3{1.6, 1.6, 1.5};
-      how.longest = .5;
+      how.longest = 1.5; how.finest = .16;
       mesh::Shine(p, f, how);
     } else if (part < kCars + bores_) {
       p = mesh::BuildBore(L, part - kCars);
       glow::Field f;
       mesh::BoreLight(L, part - kCars, look, f);
       how.more = {.10, .10, .09};
-      how.longest = 1.1;
+      how.longest = 3.3; how.finest = .4;
       mesh::Shine(p, f, how);
     } else if (part < kCars + bores_ + chunks_[0] + chunks_[1]) {
       int k = part - kCars - bores_;

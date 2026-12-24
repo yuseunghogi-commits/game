@@ -14,7 +14,7 @@ Both are unchanged by this work.
 | Core tests (24 tests, 3,897 checks), including the Phase 2a regressions | Byte-identical copy as `Tests/Core/CoreTests.cpp` |
 | Coordinate conversion `YRConvert.h` | Copied |
 | Save game (`UYRSaveGame`: seed, world blob, pose) | Copied; save format unchanged |
-| The browser prototype's original texture patterns | Ported into `Tools/AssetGen`, unchanged in design |
+| The browser prototype's original texture patterns | Ported into `Source/YellowRooms/Art`, unchanged in design |
 
 ## Adapted (same algorithm, new home)
 
@@ -23,7 +23,7 @@ Both are unchanged by this work.
 | Wall, arch, pillar, floor and hole geometry | inside `AYRRegionActor::Build` (Unreal types) | `Source/YellowRooms/Meshing` (plain C++, tested) |
 | Streaming, seams, events, light pool, fall guard, save/load | `AYRWorldManager` actor | `UYRWorldSubsystem` + `FYRWorldTickFunction` |
 | Boundary stand-ins | built from `EdgeWalls` inside the actor | `yr::mesh::BuildEdge` (tested equal to the owner's boxes) |
-| Light flicker and sag | instance custom data on a cube ISM | lens vertex colour (red channel) + proxy custom data |
+| Light flicker and sag | instance custom data on a cube ISM | lens vertex colour (red channel) |
 
 ## Redesigned for UE 5.9
 
@@ -35,7 +35,7 @@ Both are unchanged by this work.
 | Enhanced Input built in code | legacy input is deprecated |
 | `UDeveloperSettings` | central tunables |
 | Imported texture and sound assets via `yr_setup.py` | proper mips and compression; editable |
-| Hidden Lumen proxies | procedural meshes lack distance fields and cards (to verify in 5.9) |
+| Real light with traced rays, and stand-ins for it (`YRRealLight`) | procedural meshes lack distance fields and cards, so Lumen can only see them by traced rays |
 
 ## Dropped for this milestone
 
@@ -50,4 +50,4 @@ Both are unchanged by this work.
 - Pillars count as occluders for light leaks, so pillar halls can be slightly darker than
   intended.
 - The core's leak-free radius near walls averages about 2.2 m. Where the shadowed lights run out,
-  the light there comes from the emissive lenses and Lumen alone.
+  the light there comes from the emissive lenses and the even fill alone. (Not with real light: there every lamp casts shadows.)

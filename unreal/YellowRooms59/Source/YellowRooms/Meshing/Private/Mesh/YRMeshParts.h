@@ -29,6 +29,12 @@ inline double Hash01(double a, double b, uint32_t salt) {
   return (h & 0xFFFFFF) / 16777216.0;
 }
 
+/**
+ * Walls of neighbouring regions run into each other where they meet. Each region's stand a hair fuller than those of the
+ * regions beside it, so that no two faces fall into one place and flicker.
+ */
+inline double OwnSkin(const RegionState& r) { return .0008 * ((r.i & 1) + 2 * (r.j & 1)); }
+
 /** Appends geometry to one buffer: world-aligned UVs, one colour per call site. */
 struct Writer {
   Buffer& b;
@@ -43,8 +49,10 @@ struct Writer {
     else if (std::abs(n.x) > std::abs(n.z)) { u = p.z; v = -p.y; }
     else { u = p.x; v = -p.y; }
   }
-  /** One vertex: texture coordinates in metres, `k` darkens its colour. */
+  /** One vertex: texture coordinates in metres, `k` darkens its colour. The normal may be given a little too long or short. */
   void Push(V3 p, V3 n, double u, double v, float k = 1) {
+    const double l = Dot(n, n);
+    if (std::abs(l - 1) > 1e-7 && l > 1e-12) { const double by = 1 / std::sqrt(l); n = {n.x * by, n.y * by, n.z * by}; }
     b.pos.insert(b.pos.end(), {static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z)});
     b.nrm.insert(b.nrm.end(), {static_cast<float>(n.x), static_cast<float>(n.y), static_cast<float>(n.z)});
     b.uv0.insert(b.uv0.end(), {static_cast<float>(u / repeat), static_cast<float>(v / repeat)});

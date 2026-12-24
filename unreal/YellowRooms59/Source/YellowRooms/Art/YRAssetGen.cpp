@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <functional>
 
 namespace yrart {
@@ -13,18 +12,20 @@ using namespace parts;
 // ------------------------------------------------------------------ textures
 Image Wallpaper() {
   // the prototype's 0.5 m tile, twice in each direction per 1.0 m texture
-  const int S = 1024, bands = 12;
-  const double bw = static_cast<double>(S) / bands;
+  const int S = Px(1024), bands = 12;
+  constexpr double kT = 1024; // the drawing is in 1024ths, whatever the size
+  const double bw = kT / bands;
   const double base[3] = {200, 186, 136};
-  return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
-    const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
+  return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
+    const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S, x = u * kT, y = v * kT;
     const int band = static_cast<int>(x / bw);
+    double raised = 0;
     const double bx = std::fmod(x, bw) / bw;
     double k = band % 2 == 0 ? 1.0 : 0.975;
     const double edge = std::min(bx, 1 - bx) * bw;
     k *= 1 - 0.05 * (1 - Smooth(0.6, 2.2, edge));
     if (band % 2 == 0) {
-      const double rep = S / 24.0; // ~4 cm per motif
+      const double rep = kT / 24; // ~4 cm per motif
       const double cy = std::fmod(y + (band % 4 == 0 ? 0 : rep / 2), rep) / rep - 0.5;
       const double cx = bx - 0.5;
       const double halfH = 0.36, t = std::abs(cy) / halfH;
@@ -33,6 +34,7 @@ Image Wallpaper() {
         const double dd = std::abs(cx) - wv;
         const double outline = 1 - Smooth(0.0, 0.035, std::abs(dd));
         k *= 1 - 0.045 * outline - 0.015 * (dd < 0 ? 1 : 0);
+        raised = 1 - Smooth(-0.03, 0.02, dd);
       }
       const double dy = std::abs(std::abs(cy) - 0.5) * rep, dx = std::abs(cx) * bw;
       k *= 1 - 0.05 * (1 - Smooth(1.2, 2.6, std::hypot(dx, dy)));
@@ -46,12 +48,16 @@ Image Wallpaper() {
     k *= 1 + 0.05 * fib + 0.05 * blot;
     const double warm = 1 + 0.03 * blot;
     r = base[0] * k * warm; g = base[1] * k; b = base[2] * k * (2 - warm);
+    // paper on old plaster: its print stands a little proud, what lies under it shows, and each length meets the next in a seam
+    const double seam = std::min(u, 1 - u) * 1000; // mm
+    Lay(.07 * raised + .55 * (Fbm(u, v, 5, 3, 13) - .5) + .16 * (Fbm(u, v, 22, 3, 14) - .5) + .035 * fib + .03 * Grain(u, v, S, 15) - .22 * (1 - Smooth(.2, 1.1, seam)) + .12 * (1 - Smooth(1, 9, seam)),
+        .66 - .07 * raised + .14 * blot);
   });
 }
 
 Image Carpet() {
   // the prototype's loop pile (64 x 80 loops per 0.4 m), at 0.8 m per texture
-  const int S = 1024, rows = 128, cols = 160;
+  const int S = Px(1024), rows = 128, cols = 160;
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
     const double ry = v * rows;
@@ -67,34 +73,44 @@ Image Carpet() {
     const double k = (0.62 + 0.48 * loop) * fleck * (1 + 0.22 * fiber + 0.12 * mottle);
     const double grey = h > 0.5 && h < 0.56 ? 1 : 0;
     r = (138 - grey * 10) * k; g = (120 - grey * 4) * k; b = (88 + grey * 6) * k;
+    Lay(1.5 * loop + .5 * (h - .5) + .5 * fiber + 1.6 * mottle, .94 - .05 * loop);
   });
 }
 
 Image CeilingTile() {
-  const int S = 512;
+  const int S = Px(512), f = S / 512; // the drawing is in 512ths
   std::vector<float> fis(static_cast<size_t>(S) * S, 0.f);
   uint64_t seed = 7;
   auto Rnd = [&]() { seed = (seed * 16807) % 2147483647; return static_cast<double>(seed) / 2147483647.0; };
   for (int n = 0; n < 700; ++n) {
-    double x = Rnd() * S, y = Rnd() * S, a = Rnd() * kPi * 2;
+    double x = Rnd() * 512, y = Rnd() * 512, a = Rnd() * kPi * 2;
     const double len = 4 + Rnd() * 12;
     for (int s = 0; s < len; ++s) {
       a += (Rnd() - 0.5) * 0.9;
+      const double x0 = x, y0 = y;
       x += std::cos(a); y += std::sin(a);
-      const int xi = ((static_cast<int>(std::lround(x)) % S) + S) % S, yi = ((static_cast<int>(std::lround(y)) % S) + S) % S;
-      float& f = fis[static_cast<size_t>(yi) * S + xi];
-      f = std::max(f, static_cast<float>(0.5 + Rnd() * 0.5));
+      const float deep = static_cast<float>(0.5 + Rnd() * 0.5);
+      for (int q = 1; q <= f; ++q) {
+        const int cx = static_cast<int>(std::lround((x0 + (x - x0) * q / f) * f)), cy = static_cast<int>(std::lround((y0 + (y - y0) * q / f) * f)), wide = f / 2;
+        for (int j = -wide; j <= wide; ++j) for (int i = -wide; i <= wide; ++i) {
+          if (i * i + j * j > wide * wide) continue;
+          float& t = fis[static_cast<size_t>(((cy + j) % S + S) % S) * S + ((cx + i) % S + S) % S];
+          t = std::max(t, deep);
+        }
+      }
     }
   }
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
-    const double e = std::min(std::min(x, S - 1 - x), std::min(y, S - 1 - y));
-    double k = 1 - 0.16 * fis[static_cast<size_t>(y) * S + x];
-    k *= Hash2(x, y, 5) < 0.012 ? 0.75 : 1;
+    const double e = static_cast<double>(std::min(std::min(x, S - 1 - x), std::min(y, S - 1 - y))) / f, open = fis[static_cast<size_t>(y) * S + x];
+    double k = 1 - 0.16 * open;
+    const bool hole = Hash2(x / f, y / f, 5) < 0.012 && (f == 1 || std::hypot(x % f + .5 - f / 2.0, y % f + .5 - f / 2.0) < f / 2.0);
+    k *= hole ? 0.75 : 1;
     k *= 1 + 0.05 * (Fbm(u, v, 32, 3, 31) - 0.5);
     // the panel's bevelled edge, just inside the tee (the tee itself is geometry)
     k *= 0.86 + 0.14 * Smooth(0, 9, e);
     r = 218 * k; g = 208 * k; b = 178 * k;
+    Lay(-.9 * open - .9 * hole + .35 * (Fbm(u, v, 48, 3, 32) - .5) + .10 * Grain(u, v, S, 33) - 1.8 * (1 - Smooth(0, 9, e)), .92);
   });
 }
 
@@ -124,11 +140,13 @@ Image Macro() {
 namespace {
 
 /** Trowelled concrete, worn matt: the tone of one point of the floor. */
-double FloorTone(double u, double v) {
-  const double soft = Fbm(u, v, 4, 6, 51) - 0.5, fine = Grain(u, v, 1024, 52);
+double FloorTone(double u, double v, int size) {
+  const double soft = Fbm(u, v, 4, 6, 51) - 0.5, fine = Grain(u, v, size, 52), pit = Specks(u, v, 110, 0.10, 0.34, 53);
   double k = 1 + 0.24 * soft + 0.26 * fine;
-  k *= 1 - 0.28 * Specks(u, v, 110, 0.10, 0.34, 53);
+  k *= 1 - 0.28 * pit;
   k *= 1 + 0.16 * Specks(u, v, 150, 0.12, 0.40, 57);
+  const double shut = Smooth(.42, .66, Fbm(u, v, 5, 4, 54)); // where the trowel closed it, it still has a dull shine
+  Lay(1.6 * soft + .30 * (Fbm(u, v, 40, 3, 55) - .5) + (.16 - .10 * shut) * fine - 1.1 * pit, .84 - .22 * shut + .3 * soft);
   return k;
 }
 
@@ -204,51 +222,56 @@ private:
 } // namespace
 
 Image ConcreteFloor() {
-  const int S = 1024;
+  const int S = Px(1024);
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
-    const double k = FloorTone(static_cast<double>(x) / S, static_cast<double>(y) / S);
+    const double k = FloorTone(static_cast<double>(x) / S, static_cast<double>(y) / S, S);
     r = 137 * k; g = 135 * k; b = 130 * k;
   });
 }
 
 Image RoadPaint() {
-  const int S = 1024;
+  const int S = Px(1024);
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
-    const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S, k = FloorTone(u, v);
+    const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S, k = FloorTone(u, v, S);
     // worn through where tyres and feet went, and speckled everywhere
     const double wear = 0.62 * Fbm(u, v, 10, 4, 71) + 0.38 * Fbm(u, v, 90, 2, 72);
     const double paint = 0.86 * Smooth(0.40, 0.50, wear);
     r = 137 * k * (1 - paint) + 186 * (0.75 + 0.25 * k) * paint;
     g = 135 * k * (1 - paint) + 184 * (0.75 + 0.25 * k) * paint;
     b = 130 * k * (1 - paint) + 174 * (0.75 + 0.25 * k) * paint;
+    Lay(Here().mm * (1 - .4 * paint) + .35 * paint, Here().rough * (1 - paint) + .55 * paint);
   });
 }
 
 Image ConcreteWall() {
   // two form panels, 1.2 x 2.4 m, with the marks of their ties
-  const int S = 1024;
+  const int S = Px(1024);
   const double metre = kConcreteRepeat;
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
     const int panel = u < 0.5 ? 0 : 1;
-    double k = (panel ? 0.985 : 1.015) * (1 + 0.18 * (Fbm(u, v, 5, 6, 81) - 0.5) + 0.18 * Grain(u, v, S, 82));
+    const double soft = Fbm(u, v, 5, 6, 81) - 0.5, fine = Grain(u, v, S, 82), hole = Specks(u, v, 130, 0.05, 0.30, 85);
+    double k = (panel ? 0.985 : 1.015) * (1 + 0.18 * soft + 0.18 * fine);
     // water has run down it for years
     const double run = 0.45 * Streak(u, v, 9, 1, 83) + 0.25 * Streak(u, v, 64, 2, 84) + 0.30 * Fbm(u, v, 4, 4, 86);
     k *= 1 - 0.12 * Smooth(0.50, 0.78, run);
-    k *= 1 - 0.22 * Specks(u, v, 130, 0.05, 0.30, 85); // blowholes
+    k *= 1 - 0.22 * hole; // blowholes
     const double du = std::min(std::fmod(u, 0.5), 0.5 - std::fmod(u, 0.5)) * metre, dv = std::min(v, 1 - v) * metre;
     k *= 1 - 0.20 * (1 - Smooth(0.003, 0.008, std::min(du, dv))) - 0.03 * (1 - Smooth(0.01, 0.06, std::min(du, dv)));
+    double tie = 0;
     for (double tu : {0.125, 0.375, 0.625, 0.875})
       for (double tv : {0.18, 0.50, 0.82}) {
         const double m = std::hypot(u - tu, v - tv) * metre;
         k *= 1 - 0.34 * (1 - Smooth(0.011, 0.016, m)) - 0.05 * (1 - Smooth(0.016, 0.035, m));
+        tie = std::max(tie, 1 - Smooth(0.008, 0.015, m));
       }
     r = 171 * k; g = 169 * k; b = 164 * k;
+    Lay((panel ? -.4 : .4) + 2.2 * (Fbm(u, v, 3, 3, 87) - .5) + .8 * soft + .16 * fine - 1.6 * hole - 7 * tie - 1.8 * (1 - Smooth(.0015, .005, std::min(du, dv))), .80 + .25 * soft + .06 * fine);
   });
 }
 
 Image ConcreteCeiling() {
-  const int S = 512, boards = 4;
+  const int S = Px(512), boards = 4;
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
     const int board = static_cast<int>(u * boards);
@@ -257,6 +280,7 @@ Image ConcreteCeiling() {
     k *= 1 + 0.14 * (Fbm(u, v, 5, 4, 93) - 0.5) + 0.10 * (Fbm(u, v, 96, 2, 94) - 0.5);
     k *= 1 - 0.11 * (1 - Smooth(0.003, 0.009, edge));
     r = 166 * k; g = 164 * k; b = 158 * k;
+    Lay(1.4 * (Hash2(board, 0, 95) - .5) + .55 * (Streak(u, v, 160, 6, 92) - .5) + 1.0 * (Fbm(u, v, 5, 4, 93) - .5) + .12 * Grain(u, v, S, 96) - 1.3 * Specks(u, v, 90, .05, .3, 97) + 1.2 * (1 - Smooth(.0, .004, edge)), .88);
   });
 }
 
@@ -283,17 +307,19 @@ Image ColumnMarks() {
 
 Image Metal() {
   // painted long ago, dull, with the first rust showing through
-  const int S = 256;
+  const int S = Px(256);
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
     const double k = 1 + 0.14 * (Fbm(u, v, 6, 4, 101) - 0.5) + 0.08 * (Fbm(u, v, 64, 2, 102) - 0.5);
     const double rust = 0.6 * Smooth(0.69, 0.80, Fbm(u, v, 9, 4, 103));
     r = 176 * k * (1 - rust) + 132 * k * rust; g = 178 * k * (1 - rust) + 104 * k * rust; b = 175 * k * (1 - rust) + 78 * k * rust;
+    const double off = Smooth(.69, .80, Fbm(u, v, 9, 4, 103));
+    Lay(.10 * (Fbm(u, v, 90, 2, 104) - .5) + .25 * (Fbm(u, v, 6, 4, 101) - .5) - .12 * off + .5 * off * (Fbm(u, v, 60, 3, 105) - .5), .42 + .20 * (Fbm(u, v, 7, 4, 106) - .5) + .45 * off);
   });
 }
 
 Image Timber() {
-  const int S = 512, boards = 8;
+  const int S = Px(512), boards = 8;
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
     const int board = static_cast<int>(v * boards);
@@ -304,6 +330,7 @@ Image Timber() {
     k *= 1 - 0.40 * Specks(u, v, 16, 0.05, 0.26, 115); // knots
     k *= 0.42 + 0.58 * Smooth(0.0015, 0.0060, edge);
     r = 166 * k; g = 143 * k; b = 112 * k;
+    Lay(1.0 * (Hash2(board, 2, 116) - .5) + .9 * (Streak(u, v, 5, 220, 112) - .5) + .45 * (Streak(u, v, 14, 110, 113) - .5) + .35 * (Streak(u, v, 9, 460, 117) - .5) + .4 * Specks(u, v, 16, .05, .26, 115) - 5 * (1 - Smooth(.0010, .0045, edge)), .80);
   });
 }
 
@@ -316,7 +343,7 @@ Image Wet() {
 
 Image BlockWall() {
   // hollow blocks, 0.4 x 0.2 m, in running bond, under many coats of paint
-  const int S = 1024, across = 4, courses = 8;
+  const int S = Px(1024), across = 4, courses = 8;
   const double metre = kBlockRepeat;
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
@@ -330,13 +357,14 @@ Image BlockWall() {
     k *= 1 - 0.30 * (1 - Smooth(0.004, 0.0075, joint)) - 0.05 * (1 - Smooth(0.008, 0.02, joint));
     if (f < 0.5) k *= 1 + 0.05 * (1 - Smooth(0.0065, 0.011, dv)); // light catches the upper edges
     r = 186 * k; g = 184 * k; b = 178 * k;
+    Lay(.9 * (Hash2(col, row, 135) - .5) + .7 * (Fbm(u, v, 40, 4, 136) - .5) + .18 * Grain(u, v, S, 133) - 1.5 * Specks(u, v, 200, .16, .36, 134) - 3.2 * (1 - Smooth(.0028, .0080, joint)), .60 + .10 * (Fbm(u, v, 6, 5, 132) - .5));
   });
 }
 
 Image PeelPaint() {
   // Many coats of gloss on plaster. Where damp got behind it the paint has gone, in scales with a lifted,
   // shadowed edge; around those it is crazed.
-  const int S = 1024;
+  const int S = Px(1024);
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
     auto Gone = [&](double p, double q) { return 0.40 * Fbm(p, q, 7, 3, 141) + 0.60 * Fbm(p, q, 30, 3, 142); };
@@ -362,12 +390,14 @@ Image PeelPaint() {
     const double t = (1 - bare) * k + bare * plaster * (1 - 0.35 * shade);
     r = 206 * t; g = (204 - 6 * bare) * t; b = (196 - 18 * bare) * t;
     if (shade > 0) { r *= 1 - 0.45 * shade; g *= 1 - 0.45 * shade; b *= 1 - 0.45 * shade; }
+    Lay((1 - bare) * (.9 + 1.3 * lip - .7 * crack + .10 * (Fbm(u, v, 90, 2, 151) - .5)) + bare * (.5 * (Fbm(u, v, 60, 3, 152) - .5) + .25 * Grain(u, v, S, 150)) + 1.6 * (Fbm(u, v, 6, 3, 153) - .5),
+        (1 - bare) * (.34 + .16 * (Fbm(u, v, 9, 4, 154) - .5) + .25 * crack) + bare * .92);
   });
 }
 
 Image BrickWall() {
   // 0.24 x 0.075 m in stretcher bond, the joints struck back and sooty
-  const int S = 1024, across = 5, courses = 16;
+  const int S = Px(1024), across = 5, courses = 16;
   const double metre = kBrickRepeat;
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
@@ -386,12 +416,14 @@ Image BrickWall() {
     const double br = (131 + 30 * hue) * k, bg = (98 + 12 * hue) * k, bb = (84 + 8 * hue) * k;
     r = brick * br + (1 - brick) * 104 * m; g = brick * bg + (1 - brick) * 98 * m; b = brick * bb + (1 - brick) * 88 * m;
     r += (176 - r) * lime; g += (172 - g) * lime; b += (162 - b) * lime;
+    const double body = Smooth(.0030, .0085, joint), lean = (Hash2(col, line, 161) - .5) * (e - .5) + (Hash2(col, line, 162) - .5) * (f - .5);
+    Lay(body * (6 + 1.6 * (tone - .5) + 2.2 * lean + 1.6 * (Fbm(u, v, 30, 4, 163) - .5) + .30 * Grain(u, v, S, 156) - 2.0 * Specks(u, v, 150, .10, .40, 157)) + (1 - body) * (1.2 * (Fbm(u, v, 60, 3, 164) - .5) + .5 * Grain(u, v, S, 159)), .90 - .06 * brick * hue);
   });
 }
 
 Image PipeWrap() {
   // canvas wound round the pipe and painted over: u along the pipe, the turns 0.1 m wide
-  const int S = 512, turns = 8;
+  const int S = Px(512), turns = 8;
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
     const double t = u * turns + v + 0.10 * (Fbm(u, v, 6, 3, 161) - 0.5), e = t - std::floor(t);
@@ -401,11 +433,12 @@ Image PipeWrap() {
     const double dirt = Smooth(0.52, 0.80, Fbm(u, v, 5, 5, 164));
     k *= 1 - 0.34 * dirt;
     r = 208 * k; g = (204 - 8 * dirt) * k; b = (192 - 22 * dirt) * k;
+    Lay(1.3 * e * Smooth(0, .03, e) + .16 * weave + 1.1 * (Fbm(u, v, 14, 3, 165) - .5) + .10 * Grain(u, v, S, 163), .62 + .22 * dirt);
   });
 }
 
 Image RustMetal() {
-  const int S = 512;
+  const int S = Px(512);
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
     const double old = Smooth(0.36, 0.62, 0.6 * Fbm(u, v, 5, 5, 171) + 0.4 * Fbm(u, v, 30, 3, 172)), fresh = Smooth(0.60, 0.76, Fbm(u, v, 12, 5, 173));
@@ -413,6 +446,7 @@ Image RustMetal() {
     // dark mill skin, brown rust, and orange where it still runs
     r = ((1 - old) * 88 + old * 122) * k; g = ((1 - old) * 78 + old * 84) * k; b = ((1 - old) * 70 + old * 58) * k;
     r += (164 * k - r) * 0.7 * fresh; g += (101 * k - g) * 0.7 * fresh; b += (54 * k - b) * 0.7 * fresh;
+    Lay(.5 * old * (Fbm(u, v, 40, 3, 174) - .3) + .7 * fresh * Fbm(u, v, 26, 4, 176) + .16 * old * Grain(u, v, S, 175) + .3 * (Fbm(u, v, 5, 3, 177) - .5), .46 + .38 * old + .12 * fresh);
   });
 }
 
@@ -467,12 +501,13 @@ Image Stains() {
 
 Image CarDust() {
   // over the paint of the cars: settled dust, dried drops, the marks of a sleeve
-  const int S = 512;
+  const int S = Px(512);
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
     double k = 1 + 0.16 * (Fbm(u, v, 4, 5, 191) - 0.5) + 0.12 * Grain(u, v, S, 192);
     k *= 1 - 0.06 * Specks(u, v, 46, 0.16, 0.45, 193) - 0.07 * Smooth(0.55, 0.85, Streak(u, v, 40, 3, 194));
     r = 232 * k; g = 229 * k; b = 222 * k;
+    Lay(.02 * Grain(u, v, S, 192), .46 + .5 * (Fbm(u, v, 4, 5, 191) - .5) + .10 * Smooth(.55, .85, Streak(u, v, 40, 3, 194)));
   });
 }
 
@@ -862,13 +897,6 @@ std::vector<uint8_t> EncodeWav(const Sound& s) {
   Put32le(o, data);
   for (int16_t v : s.samples) Put16le(o, static_cast<uint16_t>(v));
   return o;
-}
-
-bool WriteFile(const std::string& path, const std::vector<uint8_t>& bytes) {
-  FILE* f = std::fopen(path.c_str(), "wb");
-  if (!f) return false;
-  const bool ok = std::fwrite(bytes.data(), 1, bytes.size(), f) == bytes.size();
-  return std::fclose(f) == 0 && ok;
 }
 
 } // namespace yrart

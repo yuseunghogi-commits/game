@@ -112,8 +112,9 @@ Image Foliage() {
 
 Image Moss() {
   // cushions; the fourth channel says where it grows first
-  const int S = 1024;
+  const int S = Px(1024);
   Sheet s(S, S, {0, 0, 0}, 1);
+  std::vector<float> mm(static_cast<size_t>(S) * S);
   for (int py = 0; py < S; ++py) for (int px = 0; px < S; ++px) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
     double dome = 0;
@@ -131,13 +132,16 @@ Image Moss() {
     float* p = &s.px[(static_cast<size_t>(py) * S + px) * 4];
     p[0] = static_cast<float>(c.r * k * 1.25); p[1] = static_cast<float>(c.g * k * 1.25); p[2] = static_cast<float>(c.b * k * 1.2);
     p[3] = static_cast<float>(std::min(1.0, std::max(0.0, .16 + .42 * dome + 1.1 * (field - .5) + .5 * (tuft - .5) + .22)));
+    mm[static_cast<size_t>(py) * S + px] = static_cast<float>(9 * dome + 5 * (tuft - .5) + 4 * grain);
   }
-  return s.Done(4);
+  Image i = s.Done(4);
+  if (Side() > 0) { i.rough.assign(mm.size(), .97f); i.mm.swap(mm); }
+  return i;
 }
 
 Image Terrazzo() {
   // chips in pale cement, cast in squares of 60 cm between thin strips of brass
-  const int S = 1024;
+  const int S = Px(1024);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
     double k = .90 * (1 + .10 * (Fbm(u, v, 4, 5, 741) - .5) + .10 * Grain(u, v, S, 742));
@@ -160,14 +164,16 @@ Image Terrazzo() {
     }
     const double fu = std::abs(u * 2 - std::round(u * 2)) * .6, fv = std::abs(v * 2 - std::round(v * 2)) * .6, strip = 1 - Smooth(.0012, .0022, std::min(fu, fv)); // m to the nearest strip
     c = Mix(c, {150, 128, 88}, strip);
-    k *= 1 - .10 * Smooth(.50, .72, Fbm(u, v, 3, 5, 747)); // feet
+    const double feet = Smooth(.50, .72, Fbm(u, v, 3, 5, 747));
+    k *= 1 - .10 * feet;
     r = c.r * k; g = c.g * k; b = c.b * k;
+    Lay(.30 * (Fbm(u, v, 4, 3, 748) - .5) + .02 * Grain(u, v, S, 742) + .06 * strip - .35 * Specks(u, v, 120, .03, .3, 749), .16 + .20 * feet + .10 * strip + .06 * Grain(u, v, S, 750));
   });
 }
 
 Image Panels() {
   // 2 x 2 panels of the ceiling in their white grid
-  const int S = 1024;
+  const int S = Px(1024);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
     const int i = static_cast<int>(u * 2), j = static_cast<int>(v * 2);
@@ -180,6 +186,8 @@ Image Panels() {
     k *= 1 - .22 * (1 - Smooth(.012, .022, d)); // the shade beside the rail
     if (d < .012) k = .95 - .22 * Smooth(.0095, .012, d);
     r = 236 * k; g = 233 * k; b = 224 * k;
+    const double rail = 1 - Smooth(.0110, .0128, d);
+    Lay(rail * 5 + (1 - rail) * (.35 * (Fbm(u, v, 60, 3, 757) - .5) + .12 * Grain(u, v, S, 753) - 1.1 * Specks(u, v, 128, .42, .30, 754) - 1.1 * Smooth(.735, .80, Fbm(u + .013 * Fbm(u, v, 40, 2, 755), v, 44, 3, 756))), .92 - .47 * rail);
   });
 }
 

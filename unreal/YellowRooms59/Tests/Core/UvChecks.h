@@ -9,6 +9,19 @@ namespace uvchecks {
 
 /** A number as a 16 bit float keeps it. */
 inline double Half(double v) { if (std::abs(v) < 6.1e-5) return 0; int e; std::frexp(v, &e); const double step = std::ldexp(1.0, e - 11); return std::nearbyint(v / step) * step; }
+/** Corners whose tangent (yr::mesh::Tangents) is not a direction in the surface, and faces whose picture it turns round. */
+inline int Crooked(const yr::mesh::Buffer& b) {
+  const std::vector<float> t = yr::mesh::Tangents(b);
+  int bad = t.size() != b.Verts() * 4;
+  if (bad) return bad;
+  const auto At = [](const std::vector<float>& f, size_t k, size_t c) { return static_cast<double>(f[k + c]); };
+  for (size_t k = 0; k < b.Verts(); ++k) {
+    double l = 0, d = 0;
+    for (size_t c = 0; c < 3; ++c) { l += At(t, k * 4, c) * At(t, k * 4, c); d += At(t, k * 4, c) * At(b.nrm, k * 3, c); }
+    bad += !(std::abs(l - 1) < 1e-4) || !(std::abs(d) < 1e-3) || std::abs(t[k * 4 + 3]) != 1.f;
+  }
+  return bad;
+}
 /**
  * Texture coordinates brought near (NearUv): every triangle moved as one, by whole repeats; and kept as 16 bit
  * floats no edge of it is pulled by more than a hundredth of the texture (or of its own length).
@@ -27,7 +40,7 @@ inline int UvMoved(const yr::mesh::Buffer& was) {
     }
     bad += !ok;
   }
-  return bad;
+  return bad + Crooked(was);
 }
 
 } // namespace uvchecks

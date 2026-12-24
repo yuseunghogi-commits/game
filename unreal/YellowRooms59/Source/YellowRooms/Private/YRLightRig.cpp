@@ -11,10 +11,11 @@ AYRLightRig::AYRLightRig()
 	RootComponent->SetMobility(EComponentMobility::Movable);
 }
 
-void AYRLightRig::CreatePool(int32 Count, int32 Shadowed, float RadiusCm, const FVector2D& SourceCm)
+void AYRLightRig::CreatePool(int32 Count, int32 Shadowed, float RadiusCm, const FVector2D& SourceCm, const FYRRealLamps& InReal)
 {
 	if (Lights.Num()) return;
-	ShadowedCount = FMath::Clamp(Shadowed, 0, Count);
+	Real = InReal;
+	ShadowedCount = Real.bOn ? Count : FMath::Clamp(Shadowed, 0, Count);
 	for (int32 K = 0; K < Count; ++K)
 	{
 		// created once for the whole session; reassigned, never destroyed
@@ -40,8 +41,8 @@ void AYRLightRig::CreatePool(int32 Count, int32 Shadowed, float RadiusCm, const 
 		B->SetMobility(EComponentMobility::Movable);
 		B->SetIntensityUnits(ELightUnits::Candelas);
 		B->SetAttenuationRadius(RadiusCm);
-		B->SetCastShadows(false);
-		B->SetSpecularScale(0.f);
+		B->SetCastShadows(Real.bOn);
+		if (!Real.bOn) B->SetSpecularScale(0.f);
 		B->SetVisibility(false);
 		B->RegisterComponent();
 		Bounce.Add(B);
@@ -68,12 +69,15 @@ void AYRLightRig::SetShare(int32 K, float Share)
 	Apply(K);
 }
 
-void AYRLightRig::SetLight(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, float TurnDeg, bool bSideways)
+void AYRLightRig::SetLight(int32 K, bool bOn, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour, float TurnDeg, bool bSideways, bool bGlass)
 {
 	if (!Lights.IsValidIndex(K)) return;
 	URectLightComponent* L = Lights[K];
+	RadiusCm = ReachCm(RadiusCm);
+	if (Real.bOn) Lumens *= Real.Gain;
 	Slots[K].bLight = bOn;
 	Slots[K].Lumens = Lumens;
+	if (Real.bOn) PlaceUpward(K, Where, RadiusCm, bOn && bGlass ? Lumens * Real.Up : 0.f, Colour);
 	if (!bOn) { Apply(K); return; }
 	// a rect light emits along its +X: pitch -90 points it down. Its width (the long side) lies along
 	// local Y, which yaw 0 leaves on world Y (a quarter turn on from +X).
@@ -81,6 +85,20 @@ void AYRLightRig::SetLight(int32 K, bool bOn, const FVector& Where, float Radius
 	L->SetAttenuationRadius(RadiusCm);
 	L->SetLightColor(Colour);
 	Apply(K);
+}
+
+void AYRLightRig::PlaceUpward(int32 K, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour)
+{
+	// as wide as a spot light gets, and falling off to its edge about as the square of the cosine: 1.5 / pi candela a lumen
+	Slots[K].Candela = static_cast<float>(Lumens * 1.5 / UE_DOUBLE_PI * RectLightGain);
+	Slots[K].bBounce = Slots[K].Candela > 0.f;
+	if (!Slots[K].bBounce) return;
+	USpotLightComponent* L = Bounce[K];
+	L->SetWorldLocationAndRotation(Where + FVector(0.0, 0.0, Real.UpCm), FRotator(90.f, 0.f, 0.f));
+	if (L->OuterConeAngle != 80.f) { L->InnerConeAngle = 1.f; L->OuterConeAngle = 80.f; L->MarkRenderStateDirty(); }
+	L->SetSourceRadius(FMath::Max(6.f, 0.4f * Lights[K]->SourceWidth)); // as wide as the lamp: its own metal hides little of it
+	L->SetAttenuationRadius(RadiusCm);
+	L->SetLightColor(Colour);
 }
 
 void AYRLightRig::SetSource(int32 K, const FVector2D& SourceCm)
@@ -94,7 +112,7 @@ void AYRLightRig::SetSource(int32 K, const FVector2D& SourceCm)
 
 void AYRLightRig::SetBounce(int32 K, bool bOn, const FVector& Where, float InnerDeg, float OuterDeg, float RadiusCm, float Candela, const FLinearColor& Colour)
 {
-	if (!Bounce.IsValidIndex(K)) return;
+	if (!Bounce.IsValidIndex(K) || Real.bOn) return;
 	USpotLightComponent* L = Bounce[K];
 	Slots[K].bBounce = bOn && Candela > 0.f;
 	Slots[K].Candela = Candela;
@@ -113,6 +131,7 @@ void AYRLightRig::SetBounce(int32 K, bool bOn, const FVector& Where, float Inner
 
 void AYRLightRig::CreateAmbient(float Lux, const FLinearColor& Colour, bool bAnyAngle)
 {
+	if (Real.bOn) Lux *= Real.Fill;
 	if (Ambient.Num() || Lux <= 0.f) return;
 	// A directional light shines along its +X. Vert and Side are the parts of Lux that fall on
 	// floor/ceiling and across.
@@ -146,6 +165,7 @@ void AYRLightRig::CreateAmbient(float Lux, const FLinearColor& Colour, bool bAny
 
 void AYRLightRig::SetAmbient(float Lux, const FLinearColor& Colour)
 {
+	if (Real.bOn) Lux *= Real.Fill;
 	for (int32 K = 0; K < Ambient.Num(); ++K)
 	{
 		if (!Ambient[K]) continue;

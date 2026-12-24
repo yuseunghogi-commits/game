@@ -708,6 +708,7 @@ ChunkBuild BuildPipeChunk(const Level& L, int chunk, const pipes::Fuses& fuses) 
     const int mark = cells[r.Int(8)];
     Mark(out.main, mark, {q.x, 0, q.z}, {a, 0, b}, {-b, 0, a}, {0, 1, 0}, r.Range(.5, 1));
   }
+  Settle(out.main);
   return out;
 }
 
@@ -734,6 +735,7 @@ IronLeaf BuildIronLeaf(const Level& L) {
   Paint(m, {.42f, .41f, .38f});
   Tube(m, at.At(-.09, .92, d.w - .2), at.At(-.09, 1.22, d.w - .2), .011, .011, 8);
   for (double y : {.94, 1.20}) Tube(m, at.At(-.036, y, d.w - .2), at.At(-.09, y, d.w - .2), .009, .009, 6);
+  Settle(out.piece);
   return out;
 }
 
@@ -759,6 +761,7 @@ Piece BuildIronLock(const Level& L, bool live) {
   float* uv = &g.b.uv0[(g.b.Verts() - 4) * 2];
   const double cu = kMarkSolid % kMarkCols, cv = kMarkSolid / kMarkCols, us[4] = {cu + .3, cu + .7, cu + .7, cu + .3}, vs[4] = {cv + .7, cv + .7, cv + .3, cv + .3};
   for (int i = 0; i < 4; ++i) { uv[i * 2] = static_cast<float>(us[i] / kMarkCols); uv[i * 2 + 1] = static_cast<float>(vs[i] / kMarkRows); }
+  Settle(out);
   return out;
 }
 

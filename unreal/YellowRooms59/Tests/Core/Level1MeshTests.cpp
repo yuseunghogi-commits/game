@@ -9,6 +9,7 @@
 #include "Core/YRLighting.h"
 #include "Core/YRPassage.h"
 #include "Mesh/YRRegionMesh.h"
+#include "DoubledChecks.h"
 #include "UvChecks.h"
 
 #include <algorithm>
@@ -142,6 +143,14 @@ TEST(buffers_and_surfaces) {
   for (int s = 0; s < kSurfaces; ++s) if (Used(static_cast<Surface>(s), Layout::Bays) || Used(static_cast<Surface>(s), Layout::Partitions)) CHECK((Used(static_cast<Surface>(s), Layout::Bays) != Used(static_cast<Surface>(s), Layout::Partitions)) == (static_cast<Surface>(s) != Surface::HoleDark), "%s", SurfaceName(static_cast<Surface>(s)));
 }
 
+/** Nothing lies in the place of something else, in a region or where two of them meet: it would flicker. */
+TEST(nothing_lies_twice) {
+  for (const Sample& s : Samples()) {
+    const std::string bad = doubled::InSquares(s.w.grid.cols, s.w.grid.Count(), [&](int k) { return &s.built[static_cast<size_t>(k)].main; });
+    CHECK(bad.empty(), "%s: %s", s.name.c_str(), bad.c_str());
+  }
+}
+
 TEST(floor_and_slab_closed) {
   for (const Sample& q : Samples())
     for (const RegionBuild& b : q.built) {
@@ -262,10 +271,10 @@ static std::multiset<Key> Verts(const Buffer& b) {
   }
   return out;
 }
-/** A stand-in is drawn in the owner's place: it must be a part of the owner's own mesh, to the bit. */
+/** A stand-in is drawn in the owner's place: it must be a part of the owner's own mesh, to the bit or to the hair Settle moves things by. */
 TEST(edge_standins_match_owner) {
   const Sample& q = Samples()[3];
-  int checked = 0, differ = 0, open = 0;
+  int checked = 0, differ = 0, open = 0, far = 0;
   for (int r = 0; r < q.w.grid.Count(); ++r)
     for (int side = 0; side < 2; ++side) {
       const int owner = EdgeOwner(q.w, r, side);
@@ -276,7 +285,13 @@ TEST(edge_standins_match_owner) {
         if (e.surf[s].Empty()) continue;
         const std::multiset<Key> mine = Verts(e.surf[s]), theirs = Verts(o.main.surf[s]);
         ++checked;
-        differ += !std::includes(theirs.begin(), theirs.end(), mine.begin(), mine.end());
+        std::vector<Key> other;
+        std::set_difference(mine.begin(), mine.end(), theirs.begin(), theirs.end(), std::back_inserter(other));
+        for (const Key& k : other) { // set apart from something that only the owner has there: the same, a hair further out
+          bool near = false;
+          for (const Key& t : theirs) near = near || (std::equal(k.begin() + 3, k.end(), t.begin() + 3) && std::abs(k[0] - t[0]) + std::abs(k[1] - t[1]) + std::abs(k[2] - t[2]) < .0011f);
+          far += !near;
+        }
       }
       for (const Box& k : e.collision) {
         bool found = false;
@@ -291,7 +306,7 @@ TEST(edge_standins_match_owner) {
     }
   std::printf("    %d stand-in buffers compared\n", checked);
   CHECK(open == 0, "%d samples above the openings are missing from a stand-in", open);
-  CHECK(checked > 60 && differ == 0, "%d of %d stand-ins differ from the owner's", differ, checked);
+  CHECK(checked > 60 && differ == 0 && far == 0, "%d walls of %d stand-ins, and %d corners of them, differ from the owner's", differ, checked, far);
 }
 
 TEST(shell_closes_map) {
@@ -476,8 +491,8 @@ TEST(the_keypad) {
             bad += !Consistent(f) || BadWinding(f) || BadWinding(EngineFrame(f)) || !(f.Empty() || Used(static_cast<Surface>(s), Layout::Bays));
             for (size_t v = 0; v < f.Verts(); ++v) {
               const double out = (f.pos[v * 3] - e.x) * e.nx, up = f.pos[v * 3 + 1], off = std::abs(f.pos[v * 3 + 2] - pz);
-              const bool cable = off < 0.01 && up >= exitpad::kPadHigh - 1e-6;
-              astray += out < -1e-5 || out > 0.05 || off > 0.1 || (!cable && (up < exitpad::kPadLow - 0.01 || up > exitpad::kPadHigh + 0.01));
+              const bool cable = off < 0.011 && up >= exitpad::kPadHigh - 1e-3; // (a hair to spare: Settle)
+              astray += out < -3e-4 || out > 0.05 || off > 0.1 || (!cable && (up < exitpad::kPadLow - 0.01 || up > exitpad::kPadHigh + 0.01));
             }
           }
           bad += !p.collision.empty();

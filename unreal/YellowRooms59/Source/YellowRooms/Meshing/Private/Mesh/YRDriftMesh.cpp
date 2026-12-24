@@ -2,6 +2,7 @@
 
 #include "Core/YRDriftLight.h"
 #include "Core/YRDriftWalk.h"
+#include "Mesh/YRStage.h"
 
 #include <algorithm>
 #include <cmath>
@@ -37,13 +38,14 @@ double Apart(V3 p, V3 q) { // how much two lights differ, in what can be told ap
   return most;
 }
 
-void Put(Buffer& b, V3 p, V3 n, double u, double v, double mu, double mv, V3 light, float mist) {
+void Put(Buffer& b, V3 p, V3 n, double u, double v, double mu, double mv, V3 light, float mist, V3 way = {}) {
   b.pos.insert(b.pos.end(), {static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z)});
   b.nrm.insert(b.nrm.end(), {static_cast<float>(n.x), static_cast<float>(n.y), static_cast<float>(n.z)});
   b.uv0.insert(b.uv0.end(), {static_cast<float>(u), static_cast<float>(v)});
   b.uv1.insert(b.uv1.end(), {static_cast<float>(mu), static_cast<float>(mv)});
   b.col.insert(b.col.end(), {1.f, 1.f, 1.f, 1.f});
   b.sun.insert(b.sun.end(), {static_cast<float>(light.x), static_cast<float>(light.y), static_cast<float>(light.z), mist});
+  b.way.insert(b.way.end(), {static_cast<float>(way.x), static_cast<float>(way.y), static_cast<float>(way.z)});
 }
 /** The quad over vertices i, j, k, l (round it either way), seen from where `n` points. */
 void Quad(Buffer& b, uint32_t i, uint32_t j, uint32_t k, uint32_t l, V3 n) {
@@ -74,6 +76,8 @@ void Draw(Piece& out, const Map& m, const Facet& now, const Facet& lit) {
 
   const int nu = lit.nu, nv = lit.nv;
   const auto L = [&](int i, int j) { return m.light[lit.light + static_cast<size_t>(j) * lit.nu + static_cast<size_t>(i)]; };
+  // a shard that has moved is lit as it was, and leans as it does now: the two only differ by size
+  const auto Way = [&](int i, int j) { const size_t at = lit.light + static_cast<size_t>(j) * lit.nu + static_cast<size_t>(i); return at < m.led.size() ? WayOf(m.led[at], n, m.light[at]) : V3{}; };
   std::vector<char> cols(static_cast<size_t>(nu)), rows(static_cast<size_t>(nv));
   cols.front() = cols.back() = rows.front() = rows.back() = 1;
   const V3 al = Albedo(now.look) * static_cast<double>(now.shade);
@@ -123,7 +127,7 @@ void Draw(Piece& out, const Map& m, const Facet& now, const Facet& lit) {
       // a shard's pattern belongs to the shard: it does not run over it as it moves
       const V3 q = lit.At(x / su, y / sv);
       const double u = Dot(q, tu), v = -Dot(q, tv);
-      Put(b, p, n, u / rep, v / rep, u / kMacroRepeat, v / kMacroRepeat, Tone(Seen(L(i, j))), 1);
+      Put(b, p, n, u / rep, v / rep, u / kMacroRepeat, v / kMacroRepeat, Tone(Seen(L(i, j))), 1, Way(i, j));
     }
   }
   for (uint32_t j = 0; j + 1 < high; ++j)
@@ -194,6 +198,7 @@ DriftCells CellsOf(const Map& m) {
 Piece BuildDriftCell(const Map& m, const DriftCells& cells, int cell) {
   Piece out;
   for (int i : cells.facets[static_cast<size_t>(cell)]) Draw(out, m, m.facets[static_cast<size_t>(i)], m.facets[static_cast<size_t>(i)]);
+  Settle(out);
   return out;
 }
 
@@ -209,6 +214,7 @@ Piece BuildDriftPicture(const Map& m, int picture) {
     now.w *= q; now.h *= q;
     Draw(out, m, now, m.shardFacets[i]);
   }
+  Settle(out);
   return out;
 }
 

@@ -1,4 +1,4 @@
-# Yellow Rooms — Unreal Engine 5.9 (Levels 0 to 8 and 0.5)
+# Yellow Rooms — Unreal Engine 5.9 (Levels 0 to 13 and 0.5)
 
 Yellow Rooms is an original liminal-space game, inspired by the general mood of "Backrooms" Level 0.
 It is not a reconstruction of any existing work. This folder holds the UE 5.9-native game layer:
@@ -60,7 +60,7 @@ YellowRooms59/
       Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh and YRCarMesh (Level 1), YRPipeMesh (Level 2), YRHotelMesh (Level 3), YRSchoolMesh (Level 4), YRMallMesh (Level 5), YRSuburbMesh (Level 6), YRPoolsMesh (Level 7), YRStairsMesh (Level 8), YRSeaMesh (Level 9), YRMetroMesh and YRStationMesh (Level 10), YRPortMesh and YRPortBelts (Level 11), YRMuseumMesh and YRMuseumPaint (Level 12), YRCourtMesh (Level 13), YRDriftMesh (Level 0.5); YRPlanMeshParts, YRFurniture and YRDressing (wear, papers, what hangs on walls) are shared by the later ones
       Public/, Private/           the Unreal game layer (new, UE 5.9)
   Tests/Core/                     standalone CMake build: core tests (24, unchanged), mesher and level tests of every level, asset tests
-  Tools/AssetGen/                 generator of the textures (PNG) and sounds (WAV), C++17
+  Source/YellowRooms/Art/         generator of the textures (PNG) and sounds (WAV), C++17; Tools/AssetGen is it as a program
   Tools/check_compilers.sh        checks that g++ and clang lay out the same maps from the same seeds
   Tools/check_core_sync.sh        checks the rest of Spatial/ is still identical to the 5.4 baseline
   Content/SourceArt/              generated textures and sounds (inputs of the editor import)
@@ -107,7 +107,9 @@ Project Settings → Game → **Yellow Rooms** → World → **Start Level** = *
    import yr_setup; yr_setup.run()
    ```
 
-   This creates `/Game/YellowRooms/{Textures,Audio,Materials}`. Without this step the game still
+   This creates `/Game/YellowRooms/{Textures,Audio,Materials}`. The first run takes a while: it draws the walls, floors and
+   other surfaces at up to 4K, each with its relief, into `Saved/YRArt` (nearly 3 GB), and then imports them.
+   `yr_setup.run(2048)` is quicker and needs less room. Without this step the game still
    runs, with flat stand-in materials and no sound. The F3 overlay then says
    `STAND-IN MATERIALS`.
 6. Press **Play** (Selected Viewport or Standalone Game).
@@ -131,6 +133,13 @@ calls that were most likely to have changed by 5.9.
 | F5 / F9 | quick save / quick load |
 
 In Level 0.5, C or Ctrl switches to treading carefully and back: slower, lower, and never over an edge. Jumping is disabled in all other levels.
+
+## What the graphics card decides
+
+With a card that can trace rays (DirectX 12, shader model 6), light is followed from surface to surface, every lamp casts shadows, and
+glass, water and wet floors mirror the room. Without one the game says so in the log (`LogYRLight`) and uses stand-ins for that light; all surfaces
+keep their relief, and Levels 0.5 and 8 to 12, whose light comes with the level, look nearly the same either way. Nothing has to be set.
+The project now asks for ray tracing, so the editor compiles its shaders again the first time it is opened, which takes long.
 
 ## Tests without Unreal
 
@@ -165,7 +174,8 @@ You can also run them from Session Frontend → Automation, filtered to `YellowR
 
 Project Settings → Game → **Yellow Rooms** (stored in `Config/DefaultGame.ini`) holds:
 - start level, seed and generation budget;
-- light pool size and shadowed share;
+- real light (*Real Light*: where the graphics card can trace rays, always, never) and how many lamps it may use;
+- light pool size and shadowed share, for computers without it;
 - troffer lumens and fixed exposure, and the light values of the later levels;
 - eye height, movement speeds and mouse sensitivity;
 - the winding flip (see `Docs/STATUS.md`).

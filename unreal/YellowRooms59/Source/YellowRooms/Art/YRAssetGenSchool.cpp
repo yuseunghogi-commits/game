@@ -8,7 +8,7 @@ using namespace parts;
 
 Image FloorTile() {
   // cement tiles, 20 cm: four of them make a ring of eight petals, a small lozenge sits in the middle of each
-  const int S = 1024, n = 4;
+  const int S = Px(1024), n = 4;
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
     const int i = static_cast<int>(u * n), j = static_cast<int>(v * n);
@@ -38,12 +38,14 @@ Image FloorTile() {
     if (Hash2(i, j, 606) < .14) { const double t = Hash2(i, j, 607) * 3; k *= 1 - .5 * (1 - Smooth(.0004, .0012, std::abs((fx - .5) * std::cos(t) + (fy - .5) * std::sin(t) + .09 * (Fbm(u, v, 24, 3, 608) - .5)) * m)); }
     k = k * (1 - grout) + .34 * grout;
     r = 226 * k * (1 + .10 * warm); g = 218 * k * (1 - .03 * warm); b = 198 * k * (1 - .20 * warm);
+    const double lean = (Hash2(i, j, 609) - .5) * (fx - .5) * .7 + (Hash2(i, j, 610) - .5) * (fy - .5) * .7;
+    Lay((1 - grout) * (.9 + lean - .25 * worn) + .12 * Grain(u, v, S, 604) - .5 * Specks(u, v, 90, .10, .35, 605), .60 - .24 * worn + .30 * grout);
   });
 }
 
 Image Louvre() {
   // ten slats, each leaning outwards: light on its upper edge, shade under the one above
-  const int S = 512, n = 10;
+  const int S = Px(512), n = 10;
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
     const int j = static_cast<int>(v * n);
@@ -54,12 +56,13 @@ Image Louvre() {
     const double chip = Smooth(.70, .76, Fbm(u, v, 14, 3, 615)) * Smooth(.70, .84, f) * (1 - Smooth(.90, .96, f)); // paint gone along the edge
     k *= 1 - .34 * chip;
     r = 226 * k * (1 + .02 * chip); g = (225 - 14 * chip) * k; b = (220 - 34 * chip) * k;
+    Lay(9 * Smooth(.02, .12, f) * (.35 + .65 * f) * (1 - Smooth(.93, .995, f)) + .12 * (Streak(v, u, 190, 4, 612) - .5) - .2 * chip, .48 + .35 * chip);
   });
 }
 
 Image Books() {
   // four rows of spines, 0.3 m high, their feet at the lower edge of each row
-  const int S = 1024, rows = 4, per = 40;
+  const int S = Px(1024), rows = 4, per = 40;
   static const Rgb cover[] = {{116, 44, 38}, {52, 72, 92}, {62, 80, 58}, {142, 106, 60}, {84, 58, 44}, {150, 138, 112}, {70, 52, 74}, {42, 46, 50}, {128, 78, 48}};
   // where each book begins, in 40ths of the row and a bit
   double at[rows][per + 1];
@@ -71,7 +74,7 @@ Image Books() {
     while (i + 1 < per && at[j][i + 1] <= u) ++i;
     const double wide = (at[j][i + 1] - at[j][i]) * kBooksRepeat, x = (u - at[j][i]) * kBooksRepeat, y = (1 - (v * rows - j)) * .3; // y up from the shelf
     const double high = .185 + .085 * Hash2(i, j, 622), side = std::min(x, wide - x);
-    if (y > high || side < .0009) { r = 26; g = 22; b = 18; return; }
+    if (y > high || side < .0009) { r = 26; g = 22; b = 18; Lay(-6, .95); return; }
     Rgb c = cover[static_cast<int>(Hash2(i, j, 623) * 9) % 9];
     const double turn = 2 * x / wide - 1;
     double k = (.72 + .5 * Hash2(i, j, 624)) * (1 - .42 * turn * turn * turn * turn - .10 * turn);
@@ -85,11 +88,12 @@ Image Books() {
     if (h > .35 && h < .75 && t > .55 && t < .74 && side > .003) mark = std::max(mark, .75 * (Streak(u * 7 - std::floor(u * 7), v, 60, 170, 628) > .45 ? 1 : .35));
     c = Mix(c, gold, .8 * mark * (.6 + .4 * Fbm(u, v, 50, 2, 629)));
     r = c.r * k; g = c.g * k; b = c.b * k;
+    Lay(6 * Hash2(i, j, 630) - 260 * wide * .5 * (1 - std::sqrt(std::max(0.0, 1 - .9 * turn * turn))) + .15 * Grain(u, v, S, 626), .72 - .30 * mark);
   });
 }
 
 Image Ground() {
-  const int S = 1024;
+  const int S = Px(1024);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
     double k = .62 * (1 + .40 * (Fbm(u, v, 4, 7, 631) - .5) + .26 * Grain(u, v, S, 632));
@@ -98,6 +102,7 @@ Image Ground() {
     // small stones
     for (int l = 0; l < 2; ++l) { const int n = l ? 70 : 28; const double s = Specks(u, v, n, l ? .22 : .10, l ? .34 : .28, 634 + static_cast<uint32_t>(l) * 5); if (s > 0) { const double f = v * n - std::floor(v * n); c = Mix(c, {190, 184, 172}, .8 * s); k *= 1 + .5 * s * (.55 - f); } }
     // fallen leaves, one to a cell at most, and a few blades of grass
+    double leafy = 0;
     constexpr int n = 9;
     for (int dj = -1; dj <= 1; ++dj) for (int di = -1; di <= 1; ++di) {
       const int i = static_cast<int>(std::floor(u * n)) + di, j = static_cast<int>(std::floor(v * n)) + dj, a = (i + n) % n, d = (j + n) % n;
@@ -109,8 +114,10 @@ Image Ground() {
       static const Rgb leaf[] = {{170, 104, 48}, {148, 84, 42}, {186, 142, 66}, {118, 84, 54}};
       c = Mix(c, leaf[static_cast<int>(Hash2(a, d, 646) * 4) % 4], in);
       k = k * (1 - in) + in * (.74 + .10 * (Fbm(u, v, 60, 2, 647) - .5) - .22 * (1 - Smooth(.004, .014, std::abs(y))));
+      leafy = std::max(leafy, in * (2.4 + 26 * std::abs(y)));
     }
     r = c.r * k; g = c.g * k; b = c.b * k;
+    Lay(14 * (Fbm(u, v, 4, 7, 631) - .5) + 1.2 * Grain(u, v, S, 632) + 3.0 * Specks(u, v, 28, .10, .28, 634) + 1.6 * Specks(u, v, 70, .22, .34, 639) + leafy, .95 - .10 * std::min(1.0, leafy));
   });
 }
 

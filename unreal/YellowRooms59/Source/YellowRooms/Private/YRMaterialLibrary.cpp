@@ -3,6 +3,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
 #include "Sound/SoundBase.h"
+#include "YRRealLight.h"
 #include "YRSettings.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogYRMaterials, Log, All);
@@ -91,6 +92,7 @@ namespace
 		case Surface::Slab: return FLinearColor(0.74f, 0.73f, 0.69f);
 		case Surface::Damask: return FLinearColor(0.57f, 0.56f, 0.53f);
 		case Surface::Oil: return FLinearColor(0.75f, 0.735f, 0.70f);
+		case Surface::Glass: return FLinearColor(0.6f, 0.66f, 0.63f);
 		default: return FLinearColor::Gray;
 		}
 	}
@@ -109,6 +111,7 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 	MistMaterial = nullptr;
 	const bool bAdrift = Layout == yr::Layout::Drift;
 	const bool bOwn = yr::mesh::OwnLight(Layout);
+	bOwnLight = bOwn || bAdrift;
 	OwnFrom.SetNum(yr::mesh::kSurfaces);
 	const bool bSun = Layout == yr::Layout::School || Layout == yr::Layout::Pools;
 	Surfaces.SetNum(yr::mesh::kSurfaces);
@@ -126,7 +129,7 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 		{
 			bComplete = false;
 			// these only darken, or are cut out of, what is behind them: no opaque stand-in
-			if (S == yr::mesh::Surface::Stain || S == yr::mesh::Surface::Moss || S == yr::mesh::Surface::Foliage || S == yr::mesh::Surface::Crown || S == yr::mesh::Surface::Inlay || S == yr::mesh::Surface::Paper) continue;
+			if (S == yr::mesh::Surface::Stain || S == yr::mesh::Surface::Glass || S == yr::mesh::Surface::Moss || S == yr::mesh::Surface::Foliage || S == yr::mesh::Surface::Crown || S == yr::mesh::Surface::Inlay || S == yr::mesh::Surface::Paper) continue;
 			if (!Basic) Basic = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
 			if (Basic)
 			{
@@ -138,6 +141,7 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 		else if (bLit || bAdrift)
 		{
 			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, this);
+			if (S == yr::mesh::Surface::Ripple) D->SetScalarParameterValue(TEXT("Mirror"), YRRealLight::Runs() ? 0.f : 1.f); // else it works out itself what it mirrors
 			(bLit ? Sunlit : Adrift).Add(D);
 			M = D;
 		}
@@ -271,6 +275,7 @@ UMaterialInstanceDynamic* UYRMaterialLibrary::NewOwn(yr::mesh::Surface S)
 	const int32 K = static_cast<int32>(S);
 	if (!OwnFrom.IsValidIndex(K) || !OwnFrom[K]) return nullptr;
 	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(OwnFrom[K], this);
+	if (S == yr::mesh::Surface::Glass) M->SetScalarParameterValue(TEXT("Mirror"), YRRealLight::Runs() ? 0.f : 1.f); // else it works out itself how bright what it mirrors is
 	Breathe(M);
 	Own.Add(M);
 	return M;

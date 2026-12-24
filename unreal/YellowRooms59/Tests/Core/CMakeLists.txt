@@ -26,6 +26,8 @@
 #   ./build/core/yr_level12_tests # Level 12: the museum, its pictures that are doors, and the canvas
 #   ./build/core/yr_level13_tests # Level 13: the courts' layout, their windows and the way out
 #   ./build/core/yr_level13_mesh_tests # Level 13: meshes and collision
+#   ./build/core/yr_asset_tests # the pictures and sounds
+#   ./build/core/yr_relief_tests # the surfaces in full: relief and shine, and what the meshes bring for them
 cmake_minimum_required(VERSION 3.16)
 project(YRCoreTests CXX)
 set(CMAKE_CXX_STANDARD 17)
@@ -105,15 +107,18 @@ foreach(t yr_core yr_mesh yr_core_tests yr_mesh_tests yr_level_tests yr_level05_
 endforeach()
 
 # source-art generator (textures and sounds) and its tests
-set(ART ${CMAKE_CURRENT_SOURCE_DIR}/../../Tools/AssetGen)
-file(GLOB ART_SRC ${ART}/YRAssetGen*.cpp)
+set(ART ${CMAKE_CURRENT_SOURCE_DIR}/../../Source/YellowRooms/Art)
+file(GLOB ART_SRC ${ART}/*.cpp)
 add_library(yr_art STATIC ${ART_SRC})
 target_include_directories(yr_art PUBLIC ${ART})
-add_executable(yr_assetgen ${ART}/Main.cpp)
+add_executable(yr_assetgen ${CMAKE_CURRENT_SOURCE_DIR}/../../Tools/AssetGen/Main.cpp)
 target_link_libraries(yr_assetgen PRIVATE yr_art)
 add_executable(yr_asset_tests ${CMAKE_CURRENT_SOURCE_DIR}/AssetTests.cpp)
 target_link_libraries(yr_asset_tests PRIVATE yr_art yr_mesh)
-foreach(t yr_art yr_assetgen yr_asset_tests)
+add_executable(yr_relief_tests ${CMAKE_CURRENT_SOURCE_DIR}/ReliefTests.cpp)
+target_link_libraries(yr_relief_tests PRIVATE yr_art yr_mesh)
+target_compile_definitions(yr_relief_tests PRIVATE YR_PROJECT="${CMAKE_CURRENT_SOURCE_DIR}/../..")
+foreach(t yr_art yr_assetgen yr_asset_tests yr_relief_tests)
   if(NOT MSVC)
     target_compile_options(${t} PRIVATE -Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti)
   endif()

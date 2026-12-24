@@ -26,14 +26,23 @@ enum class EYRStartLevel : uint8
 	Level0_5 UMETA(DisplayName = "Level 0.5") // last, as in YRPlanKinds
 };
 
+/** Light that is followed from surface to surface with traced rays, or stand-ins for it (YRRealLight.h). */
+UENUM()
+enum class EYRRealLight : uint8
+{
+	Auto UMETA(DisplayName = "Where the graphics card can"),
+	Always UMETA(DisplayName = "Always"),
+	Never UMETA(DisplayName = "Never")
+};
+
 /** How the lamps of one of the later levels light it. What each value does is told at Level 2's. */
 USTRUCT()
 struct FYRPlanLighting
 {
 	GENERATED_BODY()
 	FYRPlanLighting() = default;
-	FYRPlanLighting(float InLumens, float InAmbient, float InBounce, float InRadius = 900.f, float InMin = 200.f)
-		: Lumens(InLumens), AmbientLux(InAmbient), BounceFraction(InBounce), RadiusCm(InRadius), MinUnshadowedRadiusCm(InMin) {}
+	FYRPlanLighting(float InLumens, float InAmbient, float InBounce, float InRadius = 900.f, float InMin = 200.f, float InRealGain = 1.f, float InRealFill = 0.35f)
+		: Lumens(InLumens), AmbientLux(InAmbient), BounceFraction(InBounce), RadiusCm(InRadius), MinUnshadowedRadiusCm(InMin), RealGain(InRealGain), RealFill(InRealFill) {}
 
 	/** Luminous flux of a full-brightness lamp (lm). */
 	UPROPERTY(EditAnywhere, Category = "Lighting") float Lumens = 3200.f;
@@ -45,6 +54,9 @@ struct FYRPlanLighting
 	UPROPERTY(EditAnywhere, Category = "Lighting", meta = (ClampMin = "300", ClampMax = "1600")) float RadiusCm = 900.f;
 	/** An unshadowed light cut shorter than this is not used (cm). */
 	UPROPERTY(EditAnywhere, Category = "Lighting") float MinUnshadowedRadiusCm = 200.f;
+	/** With real light: a lamp's flux against Lumens, and the even light against AmbientLux. */
+	UPROPERTY(EditAnywhere, Category = "Lighting") float RealGain = 1.f;
+	UPROPERTY(EditAnywhere, Category = "Lighting") float RealFill = 0.35f;
 };
 
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "Yellow Rooms"))
@@ -70,11 +82,16 @@ public:
 	/** Of those, how many cast shadows; only a shadowed light may reach past a wall. */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "0", ClampMax = "128")) int32 ShadowedLights = 24;
 	/**
-	 * Lumen global illumination and reflections. Off: in UE 5.9 it gave the procedural meshes no
-	 * indirect light (BounceFraction and AmbientLux stand in for it) but still ran every frame.
-	 * Off also skips the hidden Lumen proxies, reflections and ambient occlusion. Next Play.
+	 * Real light (YRRealLight.h): Lumen with traced rays, shadows from every lamp, reflections. It needs a graphics card that
+	 * can trace rays (and "Support Hardware Ray Tracing", which Config/DefaultEngine.ini turns on). Elsewhere, and with Never,
+	 * BounceFraction and AmbientLux stand in for it, and only ShadowedLights of the lamps cast shadows. The log says which. Next Play.
 	 */
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting") bool bUseLumen = false;
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting") EYRRealLight RealLight = EYRRealLight::Auto;
+	/** Lamps that give light at once when light is real; all of them cast shadows (instead of LightBudget and ShadowedLights). */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "8", ClampMax = "256")) int32 RealLightBudget = 96;
+	/** With real light: a troffer's flux against TrofferLumens, and the even light against AmbientLux. Set in the offline preview. */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting") float TrofferRealGain = 0.43f;
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting") float RealFill = 0.35f;
 	/** Attenuation radius of a pool light (cm), at most 700. Shorter is cheaper: every pixel within it is shaded. */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "300", ClampMax = "700")) float LightRadiusCm = 600.f;
 	/** An unshadowed light cut shorter than this would not reach the floor and is not used (cm). */
@@ -88,14 +105,13 @@ public:
 	/**
 	 * Light the carpet sends back up, as a fraction of the troffer's flux. Each pool light gets a
 	 * companion: an unshadowed spot light under the troffer facing up, standing in for the floor
-	 * bounce. Its cone never reaches past a wall (yr::BounceFor). It lights the ceiling whether or not Lumen sees the procedural meshes (in the first
-	 * UE 5.9 run it did not, and the ceiling was black). 0 turns the companions off.
+	 * bounce. Its cone never reaches past a wall (yr::BounceFor). Without it the ceiling is black. Not used with real light. 0 turns the companions off.
 	 */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "0", ClampMax = "1")) float BounceFraction = 0.3f;
 	/**
 	 * Even light everywhere (lux), so ceilings in narrow corridors and rooms beyond the light pool stay
 	 * readable instead of black. Two unshadowed directional lights (one from above, one from below, on opposite
-	 * diagonals) stand in for indirect light. Two full-screen passes, no shadows. 0 turns it off.
+	 * diagonals) stand in for indirect light; with real light only RealFill of it is left. No shadows. 0 turns it off.
 	 * It also reaches the unlit section, where it keeps the architecture readable.
 	 */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting", meta = (ClampMin = "0", ClampMax = "100")) float AmbientLux = 40.f;
@@ -119,6 +135,10 @@ public:
 	/** Even light everywhere (lux; see AmbientLux). Decides how much can be made out away from the tubes; 0 is black. */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)", meta = (ClampMin = "0", ClampMax = "400")) float TubeAmbientLux = 32.f;
 
+	/** With real light: a tube's flux against TubeLumens, and the even light against TubeAmbientLux. */
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)") float TubeRealGain = 1.65f;
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)") float TubeRealFill = 0.4f;
+
 	// Level 2: short tubes under low ceilings in tunnels that turn every which way (set in the offline preview too).
 	/** Luminous flux of a full-brightness tube (lm). */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 2)") float PipeLumens = 3200.f;
@@ -132,7 +152,7 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 2)") float PipeMinUnshadowedRadiusCm = 200.f;
 
 	/** Level 3: small warm lamps on the walls and clusters of them in the halls (set in the offline preview). */
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 3)") FYRPlanLighting InnLight = FYRPlanLighting(4000.f, 80.f, 0.4f);
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 3)") FYRPlanLighting InnLight = FYRPlanLighting(4000.f, 80.f, 0.4f, 900.f, 200.f, 0.9f);
 	/** Level 4: globes in the corridors, and every window a lamp of its own: the sun and the sky come in by it (set in the offline preview). */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 4)") FYRPlanLighting SchoolLight = FYRPlanLighting(4000.f, 80.f, 0.4f);
 	/** Level 5: panels in the ceiling, and in its last age the sky through the torn roof (set in the offline preview). */
@@ -142,7 +162,7 @@ public:
 	/** Level 7: windows on one side, a few round lamps, and halls with neither (set in the offline preview). */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 7)") FYRPlanLighting PoolLight = FYRPlanLighting(6500.f, 56.f, 0.4f, 1200.f);
 	/** Level 13: a dim, even light in the yards, bulbs in the rooms, and what comes out of the windows (set in the offline preview). */
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 13)") FYRPlanLighting CourtLight = FYRPlanLighting(3000.f, 125.f, 0.3f, 1100.f);
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 13)") FYRPlanLighting CourtLight = FYRPlanLighting(3000.f, 125.f, 0.3f, 1100.f, 200.f, 1.1f, 0.6f);
 
 	/** Eye height above the floor, standing and crouched (cm). Next Play. */
 	UPROPERTY(Config, EditAnywhere, Category = "Player", meta = (ClampMin = "110", ClampMax = "175")) float EyeHeightCm = 145.f;

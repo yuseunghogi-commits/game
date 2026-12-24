@@ -7,9 +7,7 @@
 //   - Edge[2]:  stand-ins for the east/south boundary walls that the neighbours own, shown only
 //               while that neighbour is not built (no gaps in long views, no double walls);
 //   - Door:     the leaf of Level 1's way out in the region that has it; it turns on its hinge;
-//   - collision: box sets (UYRCollisionSet) from the core's solids: immediate, no cooking;
-//   - Lumen proxies: hidden instanced cubes standing in for walls, floor, ceiling and lenses in the
-//               global illumination (procedural meshes have no distance fields / surface cards).
+//   - collision: box sets (UYRCollisionSet) from the core's solids: immediate, no cooking.
 //
 // Lifecycle: every component is a default subobject created once with a fixed name; a rebuild
 // replaces section data and boxes in place. Nothing is created or destroyed at runtime, so there
@@ -23,7 +21,6 @@
 #include "YRRegionActor.generated.h"
 
 class UProceduralMeshComponent;
-class UInstancedStaticMeshComponent;
 class UYRCollisionSet;
 class UYRMaterialLibrary;
 
@@ -38,7 +35,7 @@ public:
 	void Build(const yr::World& World, int32 Region, UYRMaterialLibrary* Library);
 	/** Offset the moving wall to the core's current progress. */
 	void UpdateMotion(const yr::RegionState& Reg);
-	/** Lens brightness per fixture (AllFixtures order), 0..1; updates vertex colours and proxies. */
+	/** Lens brightness per fixture (AllFixtures order), 0..1; updates vertex colours. */
 	void SetFixtureBrightness(const TArray<float>& Brightness);
 
 	/** Lens brightness of a fixture as it was last shown; 0 before that. */
@@ -48,7 +45,7 @@ public:
 	void SwingDoor(double Open);
 	void ShowPad(const yr::World& World, const yr::mesh::PadLook& Look);
 
-	/** Return to the pool: drop the Lumen proxies and collision so a hidden actor costs nothing. */
+	/** Return to the pool: drop the collision so a hidden actor costs nothing. */
 	void Park();
 
 	/** Rebuild the stand-in of side 0 (east) or 1 (south) if its owner's walls changed. */
@@ -64,13 +61,9 @@ public:
 	/** Components this actor owns (fixed: the same after every rebuild). */
 	int32 NumOwnedComponents() const;
 
-	/** Hidden instanced cubes that let Lumen see the region (follows UYRSettings::bUseLumen). */
-	static bool bUseLumenProxies;
-
 private:
 	void ShowDoor(const yr::World& World);
 	void Upload(UProceduralMeshComponent* Mesh, const yr::mesh::Piece& Piece, UYRMaterialLibrary* Library, bool bKeepLens);
-	void BuildProxies(const yr::World& World, const yr::mesh::RegionBuild& B, UYRMaterialLibrary* Library);
 
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USceneComponent> Root;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> Surfaces;
@@ -84,10 +77,6 @@ private:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UYRCollisionSet> EdgeEastCollision;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UYRCollisionSet> EdgeSouthCollision;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UYRCollisionSet> DoorCollision;
-	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> ProxyWalls;
-	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> ProxyFloor;
-	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> ProxyCeiling;
-	UPROPERTY(VisibleAnywhere) TObjectPtr<UInstancedStaticMeshComponent> ProxyLenses;
 	UPROPERTY() TObjectPtr<UYRMaterialLibrary> Lib;
 
 	UProceduralMeshComponent* EdgeMesh(int32 Side) const { return Side == 0 ? EdgeEast.Get() : EdgeSouth.Get(); }

@@ -70,7 +70,7 @@ void Pour(Writer& w, const Rect& r) {
   w.r = v; w.g = v; w.bl = v * static_cast<float>(0.985 + 0.015 * Hash01(r.z0, r.x0, 11u));
 }
 
-Rect Thick(const Wall& w) { return RectOf(WallSolid(w, -1)); }
+Rect Thick(const Wall& w, double out = 0) { return Grow(RectOf(WallSolid(w, -1)), out); }
 
 // ------------------------------------------------------------------ finishes
 struct Tint { float r, g, b; };
@@ -160,9 +160,9 @@ void WallMarks(Piece& p, double x0, double z0, double x1, double z1, double y1, 
 }
 
 /** A wall on the line between two regions, each side in the finish of the part it faces. */
-void WallPiece(Piece& p, const World& w, const Wall& wl, int before, int after) {
-  const Rect r = Thick(wl);
-  Collide(p, r, 0, kHeight);
+void WallPiece(Piece& p, const World& w, const Wall& wl, int before, int after, double out) {
+  const Rect r = Thick(wl, out);
+  Collide(p, Thick(wl), 0, kHeight);
   const Finish &a = FinishOf(w, before < 0 ? after : before), &b = FinishOf(w, after < 0 ? before : after);
   const float v = PourOf(r);
   if (wl.Horizontal()) {
@@ -191,8 +191,8 @@ void ConcreteSolid(Piece& p, const Rect& r, bool pour = true, const Passage* fra
 }
 
 /** The wall over an opening, and a steel frame around a door. `a`, `b`: the finishes before and after the line. */
-void HeadPiece(Piece& p, const Wall& gap, double head, const Finish* a, const Finish* b, const Passage* frame = nullptr) {
-  const Rect r = Thick(gap);
+void HeadPiece(Piece& p, const Wall& gap, double head, const Finish* a, const Finish* b, double skin = 0, const Passage* frame = nullptr) {
+  const Rect r = Thick(gap, skin);
   Writer w = W(p, a ? b->wall : Surface::ConcreteWall);
   w.frame = frame;
   if (!a) Sides(w, r, head, kHeight);
@@ -206,7 +206,7 @@ void HeadPiece(Piece& p, const Wall& gap, double head, const Finish* a, const Fi
   }
   w.r = w.g = w.bl = 0.8f;
   w.Down(r.x0, r.z0, r.x1, r.z1, head);
-  Collide(p, r, head, kHeight);
+  Collide(p, Thick(gap), head, kHeight);
   if (frame || gap.Length() > 2) return;
   Writer m = W(p, Surface::Metal);
   m.r = 0.50f; m.g = 0.54f; m.bl = 0.53f;
@@ -741,7 +741,7 @@ void LinePiece(Piece& p, const World& w, int region, int side) {
   const std::vector<Wall> gaps = Openings(w, region, side);
   if (gaps.empty()) return;
   const Finish &a = FinishOf(w, side == 0 ? w.Neighbour(region, -1, 0) : w.Neighbour(region, 0, -1)), &b = FinishOf(w, region);
-  for (const Wall& g : gaps) HeadPiece(p, g, HeadOf(g), &a, &b);
+  for (const Wall& g : gaps) HeadPiece(p, g, HeadOf(g), &a, &b, OwnSkin(w.Region(region)));
 }
 
 } // namespace
@@ -764,6 +764,7 @@ ExitLeaf BuildExitLeaf(const World& w) {
   const auto fitting = [&](double a, double b, double y0, double y1, double d0, double d1) { d.Box(std::min(a * e.nx, b * e.nx), std::max(a * e.nx, b * e.nx), y0, y1, d0, d1, true); };
   fitting(0.36, 0.43, 0.96, 1.14, 0.012, 0.022);  // lock plate
   fitting(0.31, 0.43, 1.05, 1.075, 0.022, 0.06);  // lever
+  Settle(out.piece);
   return out;
 }
 
@@ -814,6 +815,7 @@ Piece BuildExitPad(const World& w, const PadLook& look) {
     if (key == kClearKey) lit(1.0f, 0.42f, 0.25f, k); else if (key == kEnterKey) lit(0.45f, 1.0f, 0.55f, k); else lit(0.86f, 0.95f, 0.86f, k);
     sign(key == kClearKey ? kMarkCross : key == kEnterKey ? kMarkEnter : key, a, y, 0.0145, face + 0.0004);
   }
+  Settle(out);
   return out;
 }
 
@@ -830,7 +832,7 @@ RegionBuild BuildBayRegion(const World& w, int region) {
 
   for (int k = 0; k < static_cast<int>(c.walls.size()); ++k) {
     const Wall& wl = c.walls[static_cast<size_t>(k)];
-    WallPiece(k == out.movingWall ? out.moving : p, w, wl, wl.Horizontal() ? w.Neighbour(region, 0, -1) : w.Neighbour(region, -1, 0), region);
+    WallPiece(k == out.movingWall ? out.moving : p, w, wl, wl.Horizontal() ? w.Neighbour(region, 0, -1) : w.Neighbour(region, -1, 0), region, OwnSkin(reg));
   }
   for (int side = 0; side < 2; ++side) LinePiece(p, w, region, side);
 
@@ -862,7 +864,7 @@ RegionBuild BuildBayRegion(const World& w, int region) {
     Mouths(ps, m);
     for (const Mouth& q : m) {
       const double h = (kLaneP - kWallT) / 2;
-      HeadPiece(p, std::abs(q.dx) > 0.5 ? Wall{q.x, q.z - h, q.x, q.z + h} : Wall{q.x - h, q.z, q.x + h, q.z}, kMouthH, nullptr, nullptr, &ps);
+      HeadPiece(p, std::abs(q.dx) > 0.5 ? Wall{q.x, q.z - h, q.x, q.z + h} : Wall{q.x - h, q.z, q.x + h, q.z}, kMouthH, nullptr, nullptr, 0, &ps);
     }
   }
   Beams(p, R, solid, fin.slab);
@@ -886,6 +888,7 @@ RegionBuild BuildBayRegion(const World& w, int region) {
     bright.push_back(f.off ? 0.f : static_cast<float>(std::min(1.0, f.intensity * share)));
   }
   SetLensBrightness(p.surf[static_cast<size_t>(Surface::TubeLens)], out.lenses, bright);
+  Settle(p);
   return out;
 }
 
@@ -893,8 +896,9 @@ Piece BuildBayEdge(const World& w, int region, int side) {
   Piece p;
   const int owner = EdgeOwner(w, region, side);
   if (owner < 0) return p;
-  for (const Wall& wl : EdgeWalls(w, region, side)) WallPiece(p, w, wl, region, owner);
+  for (const Wall& wl : EdgeWalls(w, region, side)) WallPiece(p, w, wl, region, owner, OwnSkin(w.Region(owner)));
   LinePiece(p, w, owner, side);
+  Settle(p);
   return p;
 }
 
@@ -914,6 +918,7 @@ Piece BuildBayShell(const World& w) {
     if (r.j == 0) side(r.rect.x0, -kHalf + in, r.rect.x1, -kHalf + in, {0, 0, 1}, 7);
     if (r.j == w.grid.rows - 1) side(r.rect.x0, kHalf - in, r.rect.x1, kHalf - in, {0, 0, -1}, 8);
   }
+  Settle(p);
   return p;
 }
 

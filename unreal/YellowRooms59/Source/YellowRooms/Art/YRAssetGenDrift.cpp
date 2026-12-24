@@ -6,7 +6,7 @@ using namespace parts;
 
 Image PileCarpet() {
   // cut pile seen from above: tufts in rows, trodden this way and that. Pale and without a colour of its own
-  const int S = 1024;
+  const int S = Px(1024);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
     const int n = 208; // tufts across: 3.8 mm each
@@ -28,6 +28,7 @@ Image PileCarpet() {
     k *= 1 + .07 * (trodden - .5) + .035 * (Smooth(.36, .64, lie) - .5) + .62 * Grain(u, v, S, 1108);
     if (Hash2(static_cast<int>(u * 512), static_cast<int>(v * 512), 1109) < .0016) k *= 1.22; // lint
     r = 246 * k; g = 246 * k; b = 247 * k;
+    Lay(2.2 * edge + .7 * threads + .8 * (tone - .5) + 1.6 * (lie - .5), .96);
   });
 }
 

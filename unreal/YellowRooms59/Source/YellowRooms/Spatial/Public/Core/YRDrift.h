@@ -142,6 +142,28 @@ public:
       } else { stack[n++] = k.first; stack[n++] = k.first + 1; }
     }
   }
+  /** Every box that something going straight from anywhere in `a` to anywhere in `b` could meet. */
+  template <class F> void Between(const Box3& a, const Box3& b, F&& visit) const {
+    int stack[64], n = 0;
+    if (!nodes_.empty()) stack[n++] = 0;
+    while (n) {
+      const Node& k = nodes_[static_cast<size_t>(stack[--n])];
+      if (!Crosses(k.b, a, b)) continue;
+      if (k.count) { for (int i = 0; i < k.count; ++i) visit(order_[static_cast<size_t>(k.first + i)]); }
+      else { stack[n++] = k.first; stack[n++] = k.first + 1; }
+    }
+  }
+  /** Does `o` meet what `a` sweeps on its way to become `b`? */
+  static bool Crosses(const Box3& o, const Box3& a, const Box3& b) {
+    double t0 = 0, t1 = 1;
+    const auto cut = [&](double at0, double by) { // at0 + t by <= 0
+      if (by > 1e-12) t1 = t1 < -at0 / by ? t1 : -at0 / by;
+      else if (by < -1e-12) t0 = t0 > -at0 / by ? t0 : -at0 / by;
+      else if (at0 > 0) t1 = -1;
+    };
+    for (int k = 0; k < 3; ++k) { cut(a.lo[k] - o.hi[k], b.lo[k] - a.lo[k]); cut(o.lo[k] - a.hi[k], a.hi[k] - b.hi[k]); }
+    return t0 <= t1;
+  }
   /** Boxes a ray may meet before `*far` (which the visitor may shorten), roughly the nearest first. */
   template <class F> void Along(V3 o, V3 d, double* far, F&& visit) const {
     if (nodes_.empty()) return;
@@ -239,6 +261,7 @@ public:
   std::vector<std::pair<int, int>> shardOf;  // which picture and which shard of it each belongs to
   Pose3 start;
   std::vector<V3> light;    // YRDriftLight.h: what falls on each place of each facet, over pi (cd/m2 of a white one)
+  std::vector<V3> led;      // and how much more a slope of it would get, for each direction it leans in (as glow::Field::Direct)
 
   int DistrictAt(V3 p) const;
   int arrival = -1, practice = -1, wayOut = -1; // in `pictures`

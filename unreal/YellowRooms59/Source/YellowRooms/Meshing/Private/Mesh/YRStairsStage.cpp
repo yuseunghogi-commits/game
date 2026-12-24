@@ -146,7 +146,7 @@ public:
     }
     const int well = (part - first) / kStoreys, s = (part - first) % kStoreys;
     mesh::Piece p = mesh::BuildWellStorey(L, well, s, look);
-    how.longest = .62;
+    how.longest = 1.8;
     if (look & mesh::kWellOut) {
       glow::Field f;
       mesh::StairsOutLight(L, s, f);

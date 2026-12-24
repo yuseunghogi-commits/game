@@ -39,7 +39,7 @@ double Daylight::Top(double x, double z) const {
   if (j < 0) j += kGrid;
   return static_cast<double>(top[static_cast<size_t>(j) * kGrid + static_cast<size_t>(i)]);
 }
-drift::V3 Daylight::At(drift::V3 p, drift::V3 n) const {
+drift::V3 Daylight::At(drift::V3 p, drift::V3 n, drift::V3* led) const {
   static const double way[8][2] = {{1, 0}, {.7071, .7071}, {0, 1}, {-.7071, .7071}, {-1, 0}, {-.7071, -.7071}, {0, -1}, {.7071, -.7071}};
   static const double reach[6] = {.45, .95, 1.8, 3.4, 6.0, 10.5};
   const double x = p.x + n.x * .3, z = p.z + n.z * .3, y = p.y + .04;
@@ -58,9 +58,12 @@ drift::V3 Daylight::At(drift::V3 p, drift::V3 n) const {
   for (double r : {.5, 1.0, 1.8, 3.0, 5.0, 8.0, 12.0}) hid = std::max(hid, (Top(x + from.x / flat * r, z + from.z / flat * r) - y) / r);
   const double lit = std::max(0.0, std::min(1.0, (rise - hid) / .55 + .5)), face = std::max(0.0, n.x * from.x + n.y * from.y + n.z * from.z);
   const double ground = (1 - up) * .33 * (.35 + .65 * open), a = up * open + ground, b = lit * face;
+  if (led) *led = *led + from * (glow::Tone(sun) * lit * std::min(1.0, face / .12)) + drift::V3{0, .5 * glow::Tone(sky) * (open - .33 * (.35 + .65 * open)), 0};
   return {sky.x * a + sun.x * b, sky.y * a + sun.y * b, sky.z * a + sun.z * b};
 }
 namespace {
+/** How much of the light `l` comes straight from the sun or a lamp, by what led it there. */
+float BySun(drift::V3 led, drift::V3 l) { return static_cast<float>(std::min(1.0, std::sqrt(drift::Dot(led, led)) / std::max(1e-6, glow::Tone(l)))); }
 /** Salt and years take the colour out of wood, and the red out of rust. */
 void Bleach(Piece& p) {
   for (float& c : p.surf[static_cast<size_t>(Surface::Timber)].col) c = std::min(1.f, c);
@@ -71,18 +74,24 @@ void Bleach(Piece& p) {
 } // namespace
 void Daylit(Piece& p, const Daylight& day, double longest) {
   Bleach(p);
+  Settle(p);
   for (int s = 0; s < kSurfaces; ++s) {
     Buffer& b = p.surf[static_cast<size_t>(s)];
     if (b.Empty()) continue;
     Refine(b, longest);
     b.sun.resize(b.Verts() * 4);
+    b.way.resize(b.Verts() * 3);
     const bool lamp = IsLens(static_cast<Surface>(s));
     for (size_t k = 0; k < b.Verts(); ++k) {
-      const drift::V3 l = lamp ? drift::V3{85, 85, 85} : day.At({b.pos[k * 3], b.pos[k * 3 + 1], b.pos[k * 3 + 2]}, {b.nrm[k * 3], b.nrm[k * 3 + 1], b.nrm[k * 3 + 2]});
+      const drift::V3 n{b.nrm[k * 3], b.nrm[k * 3 + 1], b.nrm[k * 3 + 2]};
+      drift::V3 led;
+      const drift::V3 l = lamp ? drift::V3{85, 85, 85} : day.At({b.pos[k * 3], b.pos[k * 3 + 1], b.pos[k * 3 + 2]}, n, &led);
+      const drift::V3 way = lamp ? drift::V3{} : WayOf(led, n, l);
+      for (int c = 0; c < 3; ++c) b.way[k * 3 + static_cast<size_t>(c)] = static_cast<float>(way[c]);
       b.sun[k * 4] = static_cast<float>(l.x);
       b.sun[k * 4 + 1] = static_cast<float>(l.y);
       b.sun[k * 4 + 2] = static_cast<float>(l.z);
-      b.sun[k * 4 + 3] = 1;
+      b.sun[k * 4 + 3] = lamp ? 0.f : BySun(led, l);
     }
   }
 }
@@ -919,7 +928,7 @@ Piece BuildSeaGround(const Level& l, const Daylight& day, int chunk, int detail)
     w.a = static_cast<float>(std::max(0.0, std::min(1.0, wet)));
     w.Push({x, h - down, z}, nn, x, z);
     const drift::V3 li = day.At({x, h, z}, {nn.x, nn.y, nn.z});
-    b.sun.insert(b.sun.end(), {static_cast<float>(li.x), static_cast<float>(li.y), static_cast<float>(li.z), 1.f});
+    b.sun.insert(b.sun.end(), {static_cast<float>(li.x), static_cast<float>(li.y), static_cast<float>(li.z), 0.f});
   };
   for (int j = 0; j <= n; ++j) for (int i = 0; i <= n; ++i) vert(o.x + i * step, o.z + j * step, 0);
   const bool near = plan::Length(To(l.out.at, o + P2{20, 20})) < 45;
@@ -1048,6 +1057,7 @@ Piece BuildSeaThings(const Level& l, const Daylight& day, int chunk) {
   if (Mine(chunk, l.out.at)) {
     Piece d;
     Down_(d, l);
+    Settle(d);
     const Base b = Standing(l.out.at.x, l.out.at.z, l.out.turn).On(0, l.out.y, 0);
     constexpr double end = .6 + kDownSteps * kDownRun, deep = kSill - kDownSteps * kDownRise;
     // the day falls in as far as it can, and two tubes give the rest
@@ -1056,14 +1066,15 @@ Piece BuildSeaThings(const Level& l, const Daylight& day, int chunk) {
       if (q.Empty()) continue;
       Refine(q, .8);
       q.sun.resize(q.Verts() * 4);
+      q.way.assign(q.Verts() * 3, 0.f);
       const bool lamp = IsLens(static_cast<Surface>(s));
       for (size_t k = 0; k < q.Verts(); ++k) {
         const V3 at{q.pos[k * 3], q.pos[k * 3 + 1], q.pos[k * 3 + 2]}, n{q.nrm[k * 3], q.nrm[k * 3 + 1], q.nrm[k * 3 + 2]};
         const V3 e = Sub(at, b.o);
         const double u = Dot(e, b.x), v = Dot(e, b.z), y = e.y;
         const bool in = std::fabs(v) < kDownHalf + .005 && u > .2 && !(y > kSill + .8) && !(u > end + .02 && y > deep + kDownHigh + .02);
-        drift::V3 li{85, 85, 85};
-        if (!lamp && !in) li = day.At({at.x, at.y, at.z}, {n.x, n.y, n.z});
+        drift::V3 li{85, 85, 85}, led;
+        if (!lamp && !in) li = day.At({at.x, at.y, at.z}, {n.x, n.y, n.z}, &led);
         else if (!lamp) {
           double far = 0; // how much of the sky is seen from here
           if (u < end) { const double down = kSill + .85 - y; far = .85 / (1 + .55 * down) * (.55 + .45 * std::max(0.0, n.y)) + .12 * std::max(0.0, Dot(n, b.x) * -1); }
@@ -1072,15 +1083,18 @@ Piece BuildSeaThings(const Level& l, const Daylight& day, int chunk) {
           for (double tube : {end + 1.6, end + 5.0}) for (double p2 : {-.4, 0.0, .4}) {
             const V3 g = Sub(b.At(tube + p2, deep + kDownHigh - .12, 0), at);
             const double r2 = std::max(.09, Dot(g, g)), c = std::max(0.0, Dot(g, n) / std::sqrt(r2));
-            const double glow = (tube < end + 3 ? 1.0 : .55) * (15 * c / r2 + 1.6 / (1 + r2));
+            const double power = tube < end + 3 ? 1.0 : .55, glow = power * (15 * c / r2 + 1.6 / (1 + r2));
             li = li + drift::V3{.95, 1, .90} * glow;
+            if (c > 0) led = led + drift::V3{g.x, g.y, g.z} * (power * 15 / (r2 * std::sqrt(r2)) * std::min(1.0, c / .12));
           }
           li = li + drift::V3{.8, .85, .8};
         }
         q.sun[k * 4] = static_cast<float>(li.x);
         q.sun[k * 4 + 1] = static_cast<float>(li.y);
         q.sun[k * 4 + 2] = static_cast<float>(li.z);
-        q.sun[k * 4 + 3] = 1;
+        q.sun[k * 4 + 3] = lamp ? 0.f : BySun(led, li);
+        const drift::V3 way = lamp ? drift::V3{} : WayOf(led, {n.x, n.y, n.z}, li);
+        for (int c = 0; c < 3; ++c) q.way[k * 3 + static_cast<size_t>(c)] = static_cast<float>(way[c]);
       }
       Buffer& t = p.surf[static_cast<size_t>(s)];
       const uint32_t first = static_cast<uint32_t>(t.Verts());
@@ -1090,6 +1104,7 @@ Piece BuildSeaThings(const Level& l, const Daylight& day, int chunk) {
       t.uv1.insert(t.uv1.end(), q.uv1.begin(), q.uv1.end());
       t.col.insert(t.col.end(), q.col.begin(), q.col.end());
       t.sun.insert(t.sun.end(), q.sun.begin(), q.sun.end());
+      t.way.insert(t.way.end(), q.way.begin(), q.way.end());
       for (uint32_t i : q.idx) t.idx.push_back(first + i);
     }
   }
@@ -1126,7 +1141,7 @@ void Print_(Buffer& b, const Level& l, const Daylight& day, const Print& o) {
       w.Push({at.x, high(at) + up, at.z}, m, at.x, at.z);
       const double sun = std::max(0.0, m.x * day.from.x + m.y * day.from.y + m.z * day.from.z) - day.from.y;
       const double s = std::max(.35, 1 + sun * .8);
-      b.sun.insert(b.sun.end(), {static_cast<float>(lit.x * s), static_cast<float>(lit.y * s), static_cast<float>(lit.z * s), 1.f});
+      b.sun.insert(b.sun.end(), {static_cast<float>(lit.x * s), static_cast<float>(lit.y * s), static_cast<float>(lit.z * s), 0.f});
     };
     // rings from the middle out: bottom, wall, crest, outside
     static const double ring[5] = {0, .72, 1.0, 1.22, 1.62};
@@ -1176,7 +1191,7 @@ Piece BuildSeaWater() {
   for (int j = 0; j < n; ++j) for (int i = 0; i < n; ++i) w.Up(i * kSeaChunk / n, j * kSeaChunk / n, (i + 1) * kSeaChunk / n, (j + 1) * kSeaChunk / n, 0);
   Buffer& b = w.b;
   b.sun.resize(b.Verts() * 4);
-  for (size_t k = 0; k < b.Verts(); ++k) { b.sun[k * 4] = 44; b.sun[k * 4 + 1] = 46; b.sun[k * 4 + 2] = 47; b.sun[k * 4 + 3] = 1; }
+  for (size_t k = 0; k < b.Verts(); ++k) { b.sun[k * 4] = 44; b.sun[k * 4 + 1] = 46; b.sun[k * 4 + 2] = 47; b.sun[k * 4 + 3] = 0; }
   return p;
 }
 Piece BuildSeaSky() { // so far off that nothing of it is left but the mist
@@ -1189,24 +1204,31 @@ Piece BuildSeaSky() { // so far off that nothing of it is left but the mist
   Skin(w, at, nu, nv, {}, true);
   Buffer& b = w.b;
   b.sun.assign(b.Verts() * 4, 50.f);
+  for (size_t k = 3; k < b.sun.size(); k += 4) b.sun[k] = 0; // nothing shines on it
+  b.way.assign(b.Verts() * 3, 0.f);
   return p;
 }
 namespace {
 /** Light for something in open water: nothing near it takes any. */
 void Afloat(Piece& p, const Daylight& day) {
   Bleach(p);
+  Settle(p);
   for (int s = 0; s < kSurfaces; ++s) {
     Buffer& b = p.surf[static_cast<size_t>(s)];
     if (b.Empty()) continue;
     Refine(b, 1.6);
     b.sun.resize(b.Verts() * 4);
+    b.way.resize(b.Verts() * 3);
     for (size_t k = 0; k < b.Verts(); ++k) {
-      const double ny = b.nrm[k * 3 + 1], up = .5 + .5 * ny, face = std::max(0.0, ny * day.from.y + .35 * std::hypot(b.nrm[k * 3], b.nrm[k * 3 + 2]));
+      const drift::V3 n{b.nrm[k * 3], b.nrm[k * 3 + 1], b.nrm[k * 3 + 2]};
+      const double ny = n.y, up = .5 + .5 * ny, face = std::max(0.0, ny * day.from.y + .35 * std::hypot(n.x, n.z));
       const double a = up * (.86 + .14 * std::min(1.0, static_cast<double>(b.pos[k * 3 + 1]))) + (1 - up) * .26;
       b.sun[k * 4] = static_cast<float>(day.sky.x * a + day.sun.x * face);
       b.sun[k * 4 + 1] = static_cast<float>(day.sky.y * a + day.sun.y * face);
       b.sun[k * 4 + 2] = static_cast<float>(day.sky.z * a + day.sun.z * face);
-      b.sun[k * 4 + 3] = 1;
+      b.sun[k * 4 + 3] = static_cast<float>(glow::Tone(day.sun) * face / std::max(1e-6, glow::Tone(day.sky * a + day.sun * face)));
+      const drift::V3 way = WayOf(drift::V3{0, .3 * glow::Tone(day.sky) + day.from.y * glow::Tone(day.sun), 0}, n, day.sky * a + day.sun * face);
+      for (int c = 0; c < 3; ++c) b.way[k * 3 + static_cast<size_t>(c)] = static_cast<float>(way[c]);
     }
   }
 }

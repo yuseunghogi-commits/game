@@ -73,16 +73,17 @@ void AYRSeamCorridor::Build(const yr::World& World, const UYRMaterialLibrary* Li
 	}
 	const UYRSettings& Cfg = UYRSettings::Get();
 	const double Height = yr::LevelOf(World).height;
+	const bool bReal = YRRealLight::Runs(); // as with the lamps of the level before it (AYRLightRig)
 	for (int32 K = 0; K < kLamps && K < static_cast<int32>(Built.lamps.size()); ++K)
 	{
 		const yr::Fixture& F = Built.lamps[static_cast<size_t>(K)];
 		const FLinearColor Colour = FLinearColor::LerpUsingHSV(FLinearColor(1.f, 0.97f, 0.88f), FLinearColor(1.f, 0.90f, 0.72f), static_cast<float>(F.warmth));
-		const float Lumens = Cfg.TrofferLumens * static_cast<float>(F.intensity);
+		const float Lumens = Cfg.TrofferLumens * static_cast<float>(F.intensity) * (bReal ? Cfg.TrofferRealGain : 1.f);
 		URectLightComponent* L = Lamps[K];
 		L->SetWorldLocationAndRotation(YRConv::ToUE(F.x, F.z, Height - 0.05), FRotator(-90.f, (F.alongX ? 0.f : 90.f) - 90.f, 0.f));
 		L->SetSourceWidth(110.f);
 		L->SetSourceHeight(50.f);
-		L->SetAttenuationRadius(650.f);
+		L->SetAttenuationRadius(bReal ? 1000.f : 650.f);
 		L->SetLightColor(Colour);
 		L->SetIntensity(Lumens);
 		// what the carpet sends back up, as with every lamp of the level (UYRWorldSubsystem::UpdateLights)
@@ -92,7 +93,7 @@ void AYRSeamCorridor::Build(const yr::World& World, const UYRMaterialLibrary* Li
 		B->OuterConeAngle = 38.f;
 		B->SetAttenuationRadius(420.f);
 		B->SetLightColor(Colour * FLinearColor(1.f, 0.90f, 0.80f));
-		B->SetIntensity(static_cast<float>(Lumens * Cfg.BounceFraction * yr::kBounceCandelaPerLumen * AYRLightRig::RectLightGain));
+		B->SetIntensity(bReal ? 0.f : static_cast<float>(Lumens * Cfg.BounceFraction * yr::kBounceCandelaPerLumen * AYRLightRig::RectLightGain));
 	}
 	// the mist lights the last of it: as much as an opening of that size lets in, and not as far as the room before it
 	const yr::SeamLine Line = yr::SeamOf(World);

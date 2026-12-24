@@ -1379,6 +1379,7 @@ ChunkBuild BuildMallChunk(const Level& L, int chunk, int age) {
   for (int k : d.skies) SkyPiece(out.main, s, L.skies[static_cast<size_t>(k)]);
   for (int k : d.lines) LinePiece(out.main, s, L.lines[static_cast<size_t>(k)]);
   for (int k : d.medals) MedalPiece(out.main, s, L.medals[static_cast<size_t>(k)]);
+  Settle(out.main);
   return out;
 }
 
@@ -1415,6 +1416,7 @@ BarBuild BuildMallBar(const Level& L, mall::Bar what) {
       for (double y : {.5, 1.6}) for (double e : {-.36, 0.0, .36}) Lathe(m, q.On(e, y, .050).Tip(kPi / 2), {{.008, -.002}, {.008, .003}, {0, .004}}, 6);
     }
   }
+  Settle(out.piece);
   return out;
 }
 
@@ -1444,6 +1446,7 @@ DoorLeaf BuildMallGate(const Level& L, int leaf) {
   // half a tree on each leaf
   Paint(g, {.62f, .46f, .20f});
   for (double e : {-1.0, 1.0}) { const double x = (x0 + x1) / 2; Lathe(g, b.On(x, .55, e * .006).Tip(e > 0 ? kPi / 2 : -kPi / 2), {{.26, 0}, {.26, .008}, {.225, .008}, {.225, .002}}, 20); }
+  Settle(out.piece);
   return out;
 }
 
@@ -1465,6 +1468,7 @@ Piece BuildMallBolts(const Level& L, double first, double second) {
     for (double y : {.16, .72, 1.18}) { Bar(m, b, x - .055, y - .035, 0, x + .055, y + .035, .012, false, 16); Bar(m, b, x - .036, y - .025, .012, x - .024, y + .025, .064, true, 16); Bar(m, b, x + .024, y - .025, .012, x + .036, y + .025, .064, true, 16); Bar(m, b, x - .036, y - .025, .058, x + .036, y + .025, .068, false, 0); }
     Bar(m, b, x - .05, .0, .010, x + .05, .010, .080, false); // where it goes into the floor
   }
+  Settle(out);
   return out;
 }
 
@@ -1492,6 +1496,7 @@ Piece BuildMallHandle(const Level& L, int which, double turned, int age) {
   Disc(m, l.At(0, .19, .011), l.Dir(0, -1, 0), .024, 10);
   // what it moves
   InlayAt(out, b.At(0, .22, .0525), b.Dir(.075, 0, 0), b.Dir(0, -.075, 0), b.z, kInlayBolt, stuck ? Tint{.30f, .20f, .12f} : Tint{.86f, .80f, .64f});
+  Settle(out);
   return out;
 }
 

@@ -85,9 +85,16 @@ template <class Fn> void Between(const std::vector<Hole>& holes, double x0, doub
   }
   fn(at, x1, y0, y1);
 }
+/** Parts of one house stand against each other, their walls in line: each a hair fuller than the next, so that nothing flickers. */
+House Seated(const House& of) {
+  House h = of;
+  h.w += .0016 * h.seat;
+  h.d += .0016 * h.seat;
+  return h;
+}
 Base WallBase(const House& h, int side) {
   const P2 n = suburb::Normal(h, static_cast<suburb::Face>(side));
-  return Hanging(h.at + n * ((side < 2 ? h.d : h.w) / 2), 0, n, Hash01(h.at.x + side, h.at.z, 3) * 2);
+  return Hanging(h.at + n * ((side < 2 ? h.d : h.w) / 2), .0006 * h.seat, n, Hash01(h.at.x + side, h.at.z, 3) * 2);
 }
 /** Along such a wall, x as its base counts it. */
 double Along(const Base& b, P2 q) { return (q.x - b.o.x) * b.x.x + (q.z - b.o.z) * b.x.z; }
@@ -144,7 +151,7 @@ void ShutDoor(Piece& p, const Base& b, Tint t, Tint trim) {
 }
 
 void OuterWalls(Piece& p, const Level& L, int index, const Dress& d) {
-  const House& h = L.houses[static_cast<size_t>(index)];
+  const House h = Seated(L.houses[static_cast<size_t>(index)]);
   const double E = suburb::EavesOf(h);
   const Surface stuff = d.stuff == 0 ? Surface::Siding : d.stuff == 1 ? Surface::BrickWall : Surface::Plaster;
   std::vector<const suburb::Opening*> near;
@@ -208,7 +215,8 @@ void OuterWalls(Piece& p, const Level& L, int index, const Dress& d) {
 
 // ------------------------------------------------------------------ roofs
 void Roof(Piece& p, const House& h, const Dress& d) {
-  const Base b = Standing(h.at.x, h.at.z, h.turn, Hash01(h.at.x, h.at.z, 4) * 2);
+  Base b = Standing(h.at.x, h.at.z, h.turn, Hash01(h.at.x, h.at.z, 4) * 2);
+  b.o.y = .0006 * h.seat;
   constexpr double over = .42, rake = .34, thick = .11;
   const double E = suburb::EavesOf(h), t = d.slope, hz = h.d / 2, hx = h.w / 2, ridge = E + hz * t, len = std::sqrt(1 + t * t);
   const double x0 = -hx - (h.joined[suburb::West] ? 0 : rake), x1 = hx + (h.joined[suburb::East] ? 0 : rake);
@@ -300,7 +308,7 @@ void Roof(Piece& p, const House& h, const Dress& d) {
 void Leaves(Piece& p, Rng& r, V3 at, double half, V3 from, int cell, Tint t);
 /** What is on the outer walls: all of it follows from the look of the house alone, so that two like houses stay alike. */
 void OnTheHouse(Piece& p, const Level& L, int index, const Dress& d) {
-  const House& h = L.houses[static_cast<size_t>(index)];
+  const House h = Seated(L.houses[static_cast<size_t>(index)]);
   const double E = suburb::EavesOf(h);
   std::vector<const suburb::Window*> own;
   for (const suburb::Window& w : L.windows) if (w.house == index) own.push_back(&w);
@@ -384,7 +392,7 @@ void OnTheHouse(Piece& p, const Level& L, int index, const Dress& d) {
 }
 
 void HousePiece(Piece& p, const Level& L, int index) {
-  const House& h = L.houses[static_cast<size_t>(index)];
+  const House h = Seated(L.houses[static_cast<size_t>(index)]);
   const Dress d = DressOf(h);
   OuterWalls(p, L, index, d);
   Roof(p, h, d);
@@ -582,7 +590,7 @@ void Growth(Piece& p, const Level& L, int chunk) {
         }
       }
     } else if (suburb::Outdoors(kind) && fallen < 16 && r.Chance(.35)) {
-      const double half = .34 * size, y = kind == suburb::Lawn ? .006 - kLawnDepth : .005 + .0004 * (k % 7);
+      const double half = .34 * size, y = (kind == suburb::Lawn ? .006 - kLawnDepth : .0058) + .0009 * ((chunk % L.map.cols & 1) + 2 * (chunk / L.map.cols & 1)); // not at the height of what lies in the next chunk
       if (L.map.Clear({x, z}, .6) < half * 1.42) continue;
       ++fallen;
       static const Tint tone[3] = {{.62f, .42f, .20f}, {.54f, .32f, .16f}, {.66f, .54f, .26f}};
@@ -637,6 +645,7 @@ int KindAt(const Level& L, P2 q) { const int s = L.map.FloorAt(q); return s < 0 
 /** Kerb stones between a street and its pavement, and what is let into the street. */
 void Kerbs(Piece& p, const Level& L, int chunk) {
   const double x0 = chunk % L.map.cols * plan::kChunk, z0 = chunk / L.map.cols * plan::kChunk;
+  const double next = .0003 * ((chunk % L.map.cols & 1) + 2 * (chunk / L.map.cols & 1)); // where one runs into another chunk's
   Writer w = W(p, Surface::ConcreteWall), m = W(p, Surface::Metal);
   for (size_t s = 0; s < L.streets.size(); ++s) {
     const suburb::Street& t = L.streets[s];
@@ -654,7 +663,7 @@ void Kerbs(Piece& p, const Level& L, int chunk) {
           if (!on) continue;
           const P2 c = a + e * ((at + to) / 2) + n * (side * (t.w / 2 + .055));
           Paint(w, {.74f, .73f, .69f}, .82 + .25 * Hash01(c.x, c.z, 31));
-          Bar(w, Standing(c.x, c.z, std::atan2(e.z, e.x), Hash01(c.x, c.z, 32) * 3), -(to - at) / 2 + .006, -.01, -.065, (to - at) / 2 - .006, .024 + .006 * Hash01(c.x, c.z, 33), .065, false);
+          Bar(w, Standing(c.x, c.z, std::atan2(e.z, e.x), Hash01(c.x, c.z, 32) * 3), -(to - at) / 2 + .006, -.01, -.065, (to - at) / 2 - .006, .024 + .0015 * std::floor(4 * Hash01(c.x, c.z, 33)) + next, .065, false);
         }
       }
       // a grating at the kerb where the water goes
@@ -701,9 +710,12 @@ void Kerbs(Piece& p, const Level& L, int chunk) {
 void FencePiece(Piece& p, const suburb::Fence& f, int index) {
   const P2 e = plan::Unit(f.b - f.a);
   const double l = plan::Length(f.b - f.a);
-  const Base b = Standing(f.a.x, f.a.z, std::atan2(e.z, e.x), Hash01(f.a.x, f.a.z, 41) * 5);
+  Base b = Standing(f.a.x, f.a.z, std::atan2(e.z, e.x), f.kind == Line::Hedge ? plan::Dot(f.a, e) : Hash01(f.a.x, f.a.z, 41) * 5); // hedges run on into each other
+  const double fat = .0006 * f.seat; // where two meet nothing is to lie in one place
+  b.o = b.At(0, fat, 0);
   Rng r(Hash(f.look, static_cast<uint32_t>(index), 42));
   const auto Posts = [&](Writer& w, double half, double high, double step) {
+    half += fat;
     const int n = std::max(1, static_cast<int>(std::ceil(l / step)));
     for (int k = 0; k <= n; ++k) { const double x = std::min(l - half, std::max(half, l * k / n)); Bar(w, b, x - half, 0, -half, x + half, high, half, true); }
   };
@@ -1500,6 +1512,7 @@ ChunkBuild BuildSuburbChunk(const Level& L, int chunk) {
     for (int k : d.wires) { const suburb::WireBit& i = L.wires[static_cast<size_t>(k)]; Tube(w, {i.a.x, i.a.y, i.a.z}, {i.b.x, i.b.y, i.b.z}, .013, .013, 4); }
   }
   for (int k : d.sheds) ShedPiece(out.main, L.sheds[static_cast<size_t>(k)]);
+  Settle(out.main);
   return out;
 }
 
@@ -1558,6 +1571,7 @@ DoorLeaf BuildSuburbDoor(const Level& L, bool in) {
   Paint(g, kBrass);
   Bar(g, i, -.045, .13, 0, .055, .20, .020, false, 16);
   Lathe(g, i.On(.005, .165, .020).Tip(kPi / 2), {{.016, 0}, {.014, .012}, {.022, .016}, {.022, .024}, {0, .026}}, 8);
+  Settle(out.piece);
   return out;
 }
 

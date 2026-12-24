@@ -28,11 +28,12 @@ Base Along(V3 at, P2 way) { return Standing(at.x, at.z, std::atan2(way.z, way.x)
 void Bed(Piece& p, const Base& b, double l, double high, int sides, int frames = 3) {
   Writer s = Of(p, Surface::Metal, kSteel), g = Of(p, Surface::Metal, kPlinth), k = Of(p, Surface::CarTrim, kRubber), y = Of(p, Surface::Gloss, kSignal);
   Bar(k, b, 0, high - .10, -kBeltHalf, l, high - .012, kBeltHalf, false, 4);
+  const double ledge = kLedgeHigh + (std::fabs(b.x.x) > .5 ? .001 : 0); // where two belts cross their ledges do
   for (int e = 0; e < 2; ++e) {
     const double w = e ? 1 : -1;
     const auto bar = [&](Writer& q, double z0, double z1, double y0, double y1, int hidden) { Bar(q, b, 0, y0, std::min(w * z0, w * z1), l, y1, std::max(w * z0, w * z1), false, hidden); };
     if (frames & (1 << e)) { bar(s, kBeltHalf, kBeltHalf + .07, high - .12, high + .05, 0); bar(g, kBeltHalf - .06, kBeltHalf + .02, 0, high - .10, 4 | 8); }
-    if (sides & (1 << e)) { bar(g, kBeltHalf + .02, kBeltHalf + .07 + kLedge, 0, kLedgeHigh, 4); bar(y, kBeltHalf + .07 + kLedge - .03, kBeltHalf + .075 + kLedge, kLedgeHigh - .03, kLedgeHigh + .003, 4); }
+    if (sides & (1 << e)) { bar(g, kBeltHalf + .02, kBeltHalf + .07 + kLedge, 0, ledge, 4); bar(y, kBeltHalf + .07 + kLedge - .03, kBeltHalf + .075 + kLedge, ledge - .03, ledge + .003, 4); }
   }
 }
 /** Strips of rubber that hang in an opening `half` wide, from `top` down; b on the floor below, x across. */
@@ -64,7 +65,8 @@ void ChutePart(Piece& p, const Level& L, int which) {
     }
     const V3 t[4] = {b.At(a, ya - .012, -kBeltHalf - .02), b.At(e, ye - .012, -kBeltHalf - .02), b.At(e, ye - .012, kBeltHalf + .02), b.At(a, ya - .012, kBeltHalf + .02)};
     Face(k, t, b.Dir(0, 1, 0), {a, 0, e, 0, e, 1.1, a, 1.1}, one);
-    const V3 u[4] = {b.At(a, ya + kChuteLid, -kChuteHalf), b.At(e, ye + kChuteLid, -kChuteHalf), b.At(e, ye + kChuteLid, kChuteHalf), b.At(a, ya + kChuteLid, kChuteHalf)};
+    constexpr double lid = kChuteLid + .003; // just over the head of the opening it comes out of
+    const V3 u[4] = {b.At(a, ya + lid, -kChuteHalf), b.At(e, ye + lid, -kChuteHalf), b.At(e, ye + lid, kChuteHalf), b.At(a, ya + lid, kChuteHalf)};
     Face(o, u, b.Dir(0, -1, 0), {a, 0, e, 0, e, 1.6, a, 1.6}, one);
   }
   for (double u : {3.4, 8.6}) { const Base q = b.On(u, ChuteAt(u) + 1.7, kChuteHalf - .02); Writer g = Of(p, Surface::WindowGlass, {1.f, .98f, .92f}), f = Of(p, Surface::Metal, kSteel); Bar(f, q, -.16, -.07, -.04, .16, .07, .0, false, 0); Bar(g, q, -.14, -.05, -.05, .14, .05, -.04, false, 32); }
@@ -538,7 +540,7 @@ Piece BuildBridge() {
     const double l = plan::Length(e - a);
     const Base b = parts::Hanging((a + e) * .5, 0, n);
     if (std::fabs(a.x - kBridgeEnd) < .01 && std::fabs(e.x - kBridgeEnd) < .01) { Writer h = Of(p, Surface::HoleDark, {1, 1, 1}); Bar(h, b, -l / 2, 0, -.02, l / 2, kBridgeHigh, 0, false, 1 | 2 | 4 | 8 | 16); continue; }
-    Bar(w, b, -l / 2, 0, -.02, l / 2, kBridgeHigh, 0, false, 1 | 2 | 4 | 8 | 16);
+    Bar(w, b, -l / 2, 0, -.02, l / 2, kBridgeHigh, .003, false, 1 | 2 | 4 | 8 | 16); // before the wall it comes out of
     Bar(r, b, -l / 2, 0, 0, l / 2, .16, .02, false, 16 | 4);
     Bar(t, b, -l / 2, .98, 0, l / 2, 1.06, .008, false, 16);
     // ribs, counted from the middle of the bridge, so that it is the same from either end
@@ -696,11 +698,11 @@ Piece BuildOutside(const Level& L, int square, int tone) {
   Haze h(L, p, tone);
   const P2 a = OutCorner(square), e = a + P2{kOutEach, kOutEach};
   const auto mine = [&](P2 q) { return q.x >= a.x && q.x < e.x && q.z >= a.z && q.z < e.z; };
-  constexpr double step = 5;
+  constexpr double step = 5, low = -.04; // a little below the floors of the rooms on the ground
   const V3 up{0, 1, 0};
   for (double x = a.x; x < e.x - .1; x += step) for (double z = a.z; z < e.z - .1; z += step) {
     if (a.z >= 200 && z + step > 500 + 60) continue;
-    const V3 v[4] = {{x, 0, z}, {x + step, 0, z}, {x + step, 0, z + step}, {x, 0, z + step}};
+    const V3 v[4] = {{x, low, z}, {x + step, low, z}, {x + step, low, z + step}, {x, low, z + step}};
     const double own = Hash01(x, z, 1352);
     const float t = static_cast<float>(.43 + .035 * own);
     h.Quad(v, up, {t, t, t});
@@ -751,6 +753,7 @@ Piece BuildOutside(const Level& L, int square, int tone) {
     if (a.z < 14 && e.z > 14) { h.Quad(k, up, {.62f, .62f, .60f}); for (double x = a.x; x < e.x; x += 5) { const V3 v[4] = {{x, .02, 6.9}, {x + 2.4, .02, 6.9}, {x + 2.4, .02, 7.05}, {x, .02, 7.05}}; h.Quad(v, up, {.80f, .80f, .78f}); } }
     for (double x = a.x + 7; x < e.x; x += 15) if (mine({x, 12})) { const Base q = Standing(x, 12, 0); h.Box(q, -.07, 0, -.07, .07, 8.4, .07, {.40f, .41f, .41f}); h.Box(q, -.12, 8.3, -2.2, .12, 8.45, .1, {.50f, .51f, .51f}); }
   }
+  Settle(p);
   return p;
 }
 

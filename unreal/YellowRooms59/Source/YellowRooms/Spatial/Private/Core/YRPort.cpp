@@ -561,9 +561,10 @@ struct Builder {
       const Lot& l = o.lot;
       const bool wide = o.kind == Lounge || o.kind == Shop;
       const int nv = std::max(1, static_cast<int>(std::lround(l.D() / 4.8)));
-      const bool dark = r.Chance(wide ? .16 : storey ? .3 : .42);
+      const bool dark = r.Chance(wide ? .08 : storey ? .12 : .18);
       for (int j = 0; j < nv; ++j) { const double t = l.v0 + l.D() * (j + .5) / nv; row(l.At(l.u0 + .3, t), l.At(l.u1 - .3, t), 4.8, high(o.kind), dark ? 0 : wide ? 1.1 : .8, o.kind, wide ? .08 : .22); }
     }
+    F.LastLamps(.42, [&](int k) { return k == Lounge || k == Shop || k == Office || k == Crew || k == Store || k == Wash || k == Plant ? high(k) : 0; });
   }
 };
 

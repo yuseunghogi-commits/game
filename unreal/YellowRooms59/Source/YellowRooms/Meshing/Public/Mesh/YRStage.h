@@ -113,13 +113,17 @@ public:
 
 namespace mesh {
 
-/** Cut every side longer than this in half, and again: light is only known at corners. `worth`, where given, decides about
-    those that are not more than three times as long; it is asked by the numbers of the two corners. */
-void Refine(Buffer& b, double longest, const std::function<bool(uint32_t, uint32_t)>& worth = {});
-/** How bright a lamp's own glass is, against a white surface lit to 1. */
-struct Shining { double lens = 60; double longest = .7; glow::V3 more{}; };
+/** Cut every side longer than this in half, and again: light is only known at corners. Where `worth` is given, sides
+    between `finest` and `longest` are cut only if it says so; it is asked by the numbers of the two corners. What is
+    narrower than .05 m is then cut only a third as fine. */
+void Refine(Buffer& b, double longest, double finest = 0, const std::function<bool(uint32_t, uint32_t)>& worth = {});
+/** `lens`: how bright a lamp's own glass is, against a white surface lit to 1. `longest`: no side is longer, and none is
+    cut below `finest`, which the edges of shadows are (m). */
+struct Shining { double lens = 60; double longest = 2.1; double finest = .22; glow::V3 more{}; };
 /** Write the light into every surface of a piece that stands `off` its place in the field. */
 void Shine(Piece& p, const glow::Field& f, const Shining& how = {}, glow::V3 off = {});
+/** What goes into Buffer::way, from what glow::Field::Direct and glow::Probes::At say a surface facing `n` is led by, and all its light. */
+drift::V3 WayOf(drift::V3 led, drift::V3 n, drift::V3 light);
 /** The same light on all of it, but for its own shade: for what moves. */
 void ShineEvenly(Piece& p, glow::V3 light, double lens = 60);
 /** Surfaces that are lamps. */

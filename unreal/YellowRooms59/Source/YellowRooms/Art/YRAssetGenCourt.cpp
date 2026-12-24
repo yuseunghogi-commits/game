@@ -37,7 +37,7 @@ void RingAt(std::vector<double>& v, int rate, double at, double hz, double loud)
 
 Image MossBed() {
   // cushions of all sizes grown into one another, each made of tips that stand up to the light
-  const int S = 1024;
+  const int S = Px(1024);
   struct Cushion { double x, y, r, shade, warm; };
   std::vector<Cushion> all;
   for (int k = 0; k < 560; ++k) all.push_back({Hash2(k, 0, 961), Hash2(k, 1, 961), .018 + .040 * std::pow(Hash2(k, 2, 961), 2.0), Hash2(k, 3, 961), Hash2(k, 4, 961)});
@@ -62,12 +62,13 @@ Image MossBed() {
     const double fleck = Specks(u, v, 66, .10, .13, 969); // spores on their stalks, seen from above
     c = Mix(c, {158, 106, 54}, .7 * fleck);
     r = c.r * k * 1.35; g = c.g * k * 1.35; b = c.b * k * 1.35;
+    Lay(16 * high + 3.2 * tip + 3 * (fine - .5), .97);
   });
 }
 
 Image LimeWall() {
   // concrete, floated by hand and whitewashed more than once: broad strokes, thin places, runs of water, hair cracks
-  const int S = 1024;
+  const int S = Px(1024);
   struct Crack { std::vector<Pt> p; };
   std::vector<Crack> cracks;
   for (int k = 0; k < 3; ++k) {
@@ -91,12 +92,13 @@ Image LimeWall() {
     k *= 1 - .15 * (1 - Smooth(.0004, .0014, d)) * Smooth(.25, .55, Fbm(u, v, 12, 2, 985)); // fine as hairs, and not all the way
     const double green = .5 * run + .25 * thin;
     r = (247 - 12 * green) * k; g = (247 - 3 * green) * k; b = (240 - 16 * green + 5 * thin) * k;
+    Lay(2.0 * (sweep - .5) + 2.4 * (Fbm(u, v, 3, 3, 986) - .5) + .45 * (Fbm(u, v, 40, 3, 978) - .5) + .14 * Grain(u, v, S, 979) - .35 * thin - 2.0 * std::max(Specks(u, v, 58, .20, .13, 983), .8 * Specks(u, v, 23, .16, .10, 984)) - .8 * (1 - Smooth(.0003, .0012, d)) * Smooth(.25, .55, Fbm(u, v, 12, 2, 985)), .90);
   });
 }
 
 Image Drape() {
   // coarse linen, thick and thin threads: held against the light it is the thin ones that shine
-  const int S = 512, n = 96;
+  const int S = Px(512), n = 96;
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = (px + .5) / S, v = (py + .5) / S;
     const double x = u * n + .22 * (Fbm(u, v, 24, 2, 991) - .5), y = v * n + .22 * (Fbm(u, v, 24, 2, 992) - .5);
@@ -106,6 +108,7 @@ Image Drape() {
     const double top = (i + j) & 1 ? warp * thickX : weft * thickY, slub = Smooth(.86, .97, Streak(u, v, 5, 48, 995)) * .06;
     const double k = .74 + .19 * std::pow(std::min(1.0, top), .7) + slub + .06 * (Fbm(u, v, 6, 3, 996) - .5) + .05 * Grain(u, v, S, 997);
     r = 246 * k; g = 246 * k; b = 243 * k;
+    Lay(.55 * std::pow(std::min(1.0, top), .7) + .5 * slub, .94);
   });
 }
 

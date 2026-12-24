@@ -38,6 +38,7 @@ TEST(buffers_and_surfaces) {
   BuffersAndSurfaces(The().built, yr::Layout::School, {Surface::FloorTile, Surface::Louvre, Surface::Books, Surface::Ground, Surface::Chalk, Surface::WindowGlass, Surface::Plaster, Surface::Wood, Surface::Timber, Surface::Parquet, Surface::Panelling, Surface::Cloth, Surface::Gloss, Surface::ShadeGlass, Surface::Plate, Surface::Stain}, 110000, 480);
   CHECK(!Used(Surface::Chalk, yr::Layout::Inn) && !Used(Surface::BellPaper, yr::Layout::School) && !Used(Surface::Louvre, yr::Layout::Pipes), "each level has its own");
 }
+TEST(nothing_lies_twice) { NothingLiesTwice(The().built); }
 TEST(floors_ceilings_and_walls_closed) { Closed(The().built, Glass); }
 TEST(collision_where_the_walls_are) { CollisionWhereTheWallsAre(The().built); }
 TEST(nothing_in_the_way_is_a_ghost) {

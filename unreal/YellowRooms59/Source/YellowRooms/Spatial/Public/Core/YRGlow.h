@@ -22,6 +22,9 @@ namespace glow {
 using drift::Box3;
 using drift::V3;
 
+/** How bright a light looks. */
+inline double Tone(V3 l) { return l.x * .3 + l.y * .6 + l.z * .1; }
+
 /** An upright prism over a convex outline. */
 struct Block {
   plan::Poly p;
@@ -29,11 +32,13 @@ struct Block {
   V3 tone{.5, .5, .5};   // what it throws back
   V3 shine{};            // and gives by itself (as bright as a white surface under that much light)
   bool clear = false;    // light goes through it: it only shines (a window)
+  bool loose = false;    // a thing with gaps in it (shelves, a chair): what is inside gets some light all the same
 };
 
-/** A lamp: its tube goes from at - along to at + along. */
+/** A lamp: its tube goes from at - along to at + along; a window is as wide as that, and as high as at - over to at + over. */
 struct Source {
-  V3 at, along;
+  V3 at, along, over;
+  double wide = .08;     // m from its middle to its rim, when it is neither
   V3 power;              // candela, by colour, straight ahead
   double reach = 12;     // m
   V3 face{0, -1, 0};     // where it shines to; {} for all round
@@ -47,13 +52,26 @@ public:
   V3 sky{};              // what comes from where there is nothing
   V3 sun{}, sunFrom{0, 1, 0}; // and from one direction, square to it
   double faint = .05;    // what one lamp gives less than this is left out
-  double again = 1.3;    // what the light thrown back more than once adds
-  void Add(const Upright& u, V3 tone);
+  double around = .8;    // of the light thrown back, how much meets the like again: white rooms fill with it, dark ones do not
+  void Add(const Upright& u, V3 tone, bool loose = false);
   void Add(const plan::Poly& p, double y0, double y1, V3 tone);
   void Finish();
 
-  /** The light a surface at `p` facing `n` gets straight from lamps, in units of a white surface's brightness. */
-  V3 Direct(V3 p, V3 n) const;
+  /** For whoever asks about many places near each other: what could stand between a cubic metre of places and each lamp
+      that reaches it, and what did the last time. One for each thread. */
+  class Shafts {
+    friend class Field;
+    struct Shaft { int first = -1, count = 0, last = -1; };
+    std::unordered_map<uint64_t, std::vector<Shaft>> at_;
+    std::vector<int> blocks_;
+  };
+  /**
+   * The light a surface at `p` facing `n` gets straight from lamps, in units of a white surface's brightness. `way`: added
+   * to it, how much more a slope of the surface would get, for each direction it leans in (Tone, over what it leans by).
+   * With `soft` shadows have the soft edges that large lamps give them. A lamp closer to the surface's plane
+   * than `near` (m) counts as that far from it: the same light in all, spread wider.
+   */
+  V3 Direct(V3 p, V3 n, V3* way = nullptr, Shafts* soft = nullptr, double near = 0) const;
   /** Can one see from a to b? */
   bool Clear(V3 a, V3 b) const;
   /** What a ray meets before `far`: the block (-1: nothing), how far, and the face's normal. */
@@ -71,6 +89,35 @@ private:
   std::vector<int> first_, items_;
   void Chop();
   double Meets(const Block& b, V3 o, V3 d, double far, V3* n) const;
+  Shafts::Shaft& ShaftFrom(V3 p, size_t cell, int nth, const Source& s, Shafts& all) const;
+  /** How much of a lamp is to be seen from `p`, 0 to 1. `end`: only that half of its tube (-1, 1). */
+  double Share(V3 p, const Source& s, int end, const Shafts& all, Shafts::Shaft& shaft, bool* inside) const;
+  /** Does a block stand in the way? Not when it is a loose one that the way starts in. */
+  bool Stops(const Block& b, V3 o, V3 d, double far, bool* inside) const {
+    const double t = Meets(b, o, d, far, nullptr);
+    if (t != 0 || !b.loose) return t >= 0;
+    if (inside) *inside = true;
+    return false;
+  }
+  friend class Probes;
+};
+
+/**
+ * What stands behind the walls of a plan, as outlines for Field::Add. Where two walls meet in the corner of a room each
+ * goes on behind the other: light finds the smallest gap. For the same reason a wall should be given from .1 m below its
+ * floor to .1 m above its ceiling. The plan must outlive it.
+ */
+class Walls {
+public:
+  /** `stands`: which sides have a wall at all; without it, every one. */
+  explicit Walls(const plan::Plan& m, const std::function<bool(const plan::Side&)>& stands = {});
+  /** Behind side `k`, from `in` to `in + thick` (m) back from its face. */
+  plan::Poly Of(size_t k, double in = 0, double thick = .1) const;
+
+private:
+  const plan::Plan& m_;
+  struct Ends { double a = 0, b = 0; };
+  std::vector<Ends> more_; // how much longer it is for every metre further back
 };
 
 /** The light in the air, in the six directions, on a lattice; worked out where it is asked for. One for each thread. */
@@ -80,16 +127,35 @@ public:
   explicit Probes(const Field& f) : field(f) {}
   const Field& field;
   int rays = 42;
-  /** What a surface at `p` facing `n` gets from all that does not shine by itself. */
-  V3 At(V3 p, V3 n);
+  /** What a surface at `p` facing `n` gets from all that does not shine by itself. `way` as Field::Direct has it. */
+  V3 At(V3 p, V3 n, V3* way = nullptr);
+  /** Field::Direct with its soft shadows, for many places near each other. */
+  V3 Direct(V3 p, V3 n, V3* way = nullptr) { return field.Direct(p, n, way, &shafts_); }
+  /**
+   * How much of the light in a room reaches a surface at `p` facing `n`: what is close by hides a part of the room, and
+   * gives back no more than its own colour lets it. 1 out in the open, about .75 along the foot of a wall.
+   */
+  V3 Nook(V3 p, V3 n);
+  /** All of it: straight from lamps, and what the room gives back and `more` besides (always the same), less in nooks.
+      `lamps`: how much of it comes straight from them, 0 to 1. */
+  V3 All(V3 p, V3 n, V3 more = {}, V3* way = nullptr, double* lamps = nullptr);
   size_t Count() const { return all_.size(); }
 
 private:
   struct Probe { V3 side[6]; bool in = true; };
   std::unordered_map<uint64_t, Probe> all_;
   Field::Lit lit_;
+  Field::Shafts shafts_;
+  struct Close { int block; Box3 box; };
+  std::unordered_map<uint64_t, std::vector<Close>> close_; // the blocks round every metre asked about
+  struct Round { V3 light, way; };
+  std::unordered_map<uint64_t, Round> round_; // what the room gives, for every hand's breadth
   std::unordered_map<uint64_t, uint16_t> open_; // above: asked; below: seen
+  struct Own { V3 at; Probe probe; };
+  std::unordered_map<uint64_t, std::vector<Own>> own_; // for places from where none of the lattice is to be seen: closets, corners
   const Probe& Get(int i, int j, int k);
+  const Probe& Beside(V3 q); // one made at `q`, or close to it and in sight
+  void Fill(Probe& p, V3 at);
 };
 
 } // namespace glow

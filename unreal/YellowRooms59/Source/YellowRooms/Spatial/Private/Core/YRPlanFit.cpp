@@ -247,6 +247,34 @@ bool Fitter::LampNear(P2 q, double within) const {
   return false;
 }
 
+void Fitter::LastLamps(double power, const std::function<double(int)>& hangs) {
+  std::vector<std::vector<int>> of(M.shapes.size());
+  for (size_t k = 0; k < M.lamps.size(); ++k) if (M.lamps[k].shape >= 0) of[static_cast<size_t>(M.lamps[k].shape)].push_back(static_cast<int>(k));
+  for (size_t s = 0; s < M.shapes.size(); ++s) {
+    const plan::Shape& o = M.shapes[s];
+    const double y = o.solid ? 0 : hangs(o.kind);
+    if (y <= 0) continue;
+    bool lit = false;
+    for (int k : of[s]) lit = lit || M.lamps[static_cast<size_t>(k)].power > 0;
+    if (lit) continue;
+    P2 lo{1e18, 1e18}, hi{-1e18, -1e18};
+    for (const P2& q : o.p) { lo = {std::min(lo.x, q.x), std::min(lo.z, q.z)}; hi = {std::max(hi.x, q.x), std::max(hi.z, q.z)}; }
+    const P2 mid = (lo + hi) * .5;
+    int best = -1;
+    for (int k : of[s]) if (best < 0 || plan::Length(P2{M.lamps[static_cast<size_t>(k)].x, M.lamps[static_cast<size_t>(k)].z} - mid) < plan::Length(P2{M.lamps[static_cast<size_t>(best)].x, M.lamps[static_cast<size_t>(best)].z} - mid)) best = k;
+    if (best >= 0) { M.lamps[static_cast<size_t>(best)].power = power; continue; }
+    double most = .35;
+    P2 at = mid;
+    for (int j = 1; j < 8; ++j) for (int i = 1; i < 8; ++i) {
+      const P2 q{lo.x + (hi.x - lo.x) * i / 8, lo.z + (hi.z - lo.z) * j / 8};
+      if (M.FloorAt(q) != static_cast<int>(s)) continue;
+      const double room = M.Clear(q, 3) - .15 * plan::Length(q - mid);
+      if (room > most) { most = room; at = q; }
+    }
+    if (most > .35) AddLamp(at, y, o.p.size() > 1 ? std::atan2(o.p[1].z - o.p[0].z, o.p[1].x - o.p[0].x) : 0, power, 0);
+  }
+}
+
 plan::Lamp* Fitter::AddLamp(P2 q, double y, double turn, double power, double room) {
   if (lamps_.empty()) {
     lx_ = static_cast<int>(M.w / kLampBin);

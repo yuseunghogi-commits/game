@@ -1,4 +1,4 @@
-// Tests for the source-art generator (Tools/AssetGen): valid files, seamless tiling and looping,
+// Tests for the source-art generator (Source/YellowRooms/Art): valid files, seamless tiling and looping,
 // restrained colour (no saturated yellow), determinism.
 #include "YRAssetGen.h"
 #include "Mesh/YRRegionMesh.h"

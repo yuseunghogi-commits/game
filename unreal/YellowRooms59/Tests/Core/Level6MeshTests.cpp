@@ -30,6 +30,7 @@ TEST(buffers_and_surfaces) {
                                                  Surface::Foliage, Surface::Ground, Surface::CarPaint, Surface::BellPaper, Surface::WovenCarpet, Surface::Panelling, Surface::Parquet, Surface::FloorTile, Surface::Tile, Surface::Cloth, Surface::Books,
                                                  Surface::Plate, Surface::KeyGlow, Surface::ShadeGlass, Surface::TubeLens}, 60000, 700);
 }
+TEST(nothing_lies_twice) { NothingLiesTwice(All()); }
 TEST(rooms_are_closed_and_streets_are_laid) {
   Closed(All(), nullptr, 0, [](int k) { const int kind = Map().map.shapes[static_cast<size_t>(k)].kind; return kind == suburb::Lawn ? Walled::Bare : suburb::Outdoors(kind) ? Walled::Laid : Walled::Room; });
 }

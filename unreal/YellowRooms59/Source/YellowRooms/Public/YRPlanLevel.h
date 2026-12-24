@@ -84,6 +84,8 @@ private:
 struct FYRPlanLook
 {
 	float Lumens = 3000.f, RadiusCm = 900.f, BounceFraction = 0.3f, MinUnshadowedCm = 200.f, AmbientLux = 45.f;
+	float RealGain = 1.f, RealFill = 0.35f; // with real light (YRRealLight.h): on Lumens and on AmbientLux
+	double RiseM = 0.05;        // its lamps with a glass shade (HasGlass) light the ceiling from this far above their middle
 	float HumVolume = 0.12f, RoomVolume = 0.7f;
 	float WhiteTemp = 6500.f;   // the camera's
 	double SightM = 40.0;
@@ -186,6 +188,8 @@ protected:
 	virtual float LampNow(int32 Lamp) const;
 	/** How large it is (cm, along its length and across). */
 	virtual FVector2D LampSize(int32 Lamp) const { return Style.SourceCm; }
+	/** Does it hang in a shade of glass, and light what is above it too? */
+	virtual bool HasGlass(int32 Lamp) const { return false; }
 	/** The colour of its light. */
 	virtual FLinearColor LampColour(int32 Lamp) const { return Map->lamps[static_cast<size_t>(Lamp)].warm ? Style.Warm : Style.Cold; }
 	/** Its light goes over the walls round it: it counts wherever it is within sight. */

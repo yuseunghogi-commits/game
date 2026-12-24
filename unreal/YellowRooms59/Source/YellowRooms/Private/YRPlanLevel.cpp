@@ -192,7 +192,7 @@ void UYRPlanLevel::Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAudi
 	Library = InLibrary;
 	Hum = InHum;
 	Range = InRange;
-	Field = yr::plan::LampField(Style.RadiusCm / YRConv::M);
+	Field = yr::plan::LampField((Rig ? Rig->ReachCm(Style.RadiusCm) : Style.RadiusCm) / YRConv::M);
 	Burning.assign(Map->lamps.size(), 0.f);
 	PowerChanged();
 
@@ -397,10 +397,12 @@ void UYRPlanLevel::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds)
 			const yr::plan::LampReach* Known = Field.Find(K);
 			if (!Known) Unknown.Add(TPair<double, int32>(Away, K));
 			const bool bOver = GoesOver(K);
-			if (bOver ? yr::plan::Dot(At - Eye, Ahead) < -Field.Reach() : Known ? !Field.Lights(*Known) : !Field.Seen(At)) continue;
+			const bool bShows = bOver ? yr::plan::Dot(At - Eye, Ahead) >= -Field.Reach() : Known ? Field.Lights(*Known) : Field.Seen(At);
+			if (!bShows && !Rig->IsReal()) continue;
 			yr::LightCandidate C;
 			C.key = static_cast<uint64_t>(K);
-			C.rank = Away * (bOver || Map->Sees(Eye, At) ? 1.0 : 2.0);
+			// real light comes round corners from the others too, for as many as there is room for
+			C.rank = Away * (bOver || Map->Sees(Eye, At) ? 1.0 : 2.0) + (bShows ? 0.0 : 100.0);
 			C.leakR = Known ? Known->leakR : -1.0; // unknown for now: only a shadowed light may show it
 			Cands.push_back(C);
 		}
@@ -426,7 +428,7 @@ void UYRPlanLevel::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds)
 		const FLinearColor Colour = LampColour(static_cast<int32>(S.key));
 		Rig->SetShare(K, Burning[static_cast<size_t>(S.key)] / Full);
 		Rig->SetSource(K, LampSize(static_cast<int32>(S.key)));
-		Rig->SetLight(K, true, YRConv::ToUE(L.x, L.z, L.side ? L.y : L.y - Style.DropM), static_cast<float>(S.radius * YRConv::M), Flux, Colour, static_cast<float>(FMath::RadiansToDegrees(L.turn)), L.side);
+		Rig->SetLight(K, true, YRConv::ToUE(L.x, L.z, L.side ? L.y : L.y - Style.DropM), static_cast<float>(S.radius * YRConv::M), Flux, Colour, static_cast<float>(FMath::RadiansToDegrees(L.turn)), L.side, HasGlass(static_cast<int32>(S.key)));
 		// what the floor sends back up: a cone that at no height leaves the leak-free radius (YRLightField.h)
 		const yr::plan::P2 Foot = yr::plan::FootOf(L);
 		const double Rise = Map->HeightAt(Foot) - Cfg.BounceHeightCm / YRConv::M;

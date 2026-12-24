@@ -1,9 +1,6 @@
 #include "YRRegionActor.h"
 
-#include "Components/InstancedStaticMeshComponent.h"
-#include "Engine/StaticMesh.h"
 #include "ProceduralMeshComponent.h"
-#include "UObject/ConstructorHelpers.h"
 #include "YRCollisionSet.h"
 #include "YRConvert.h"
 #include "YRMaterialLibrary.h"
@@ -11,39 +8,11 @@
 #include "YRUpload.h"
 #include "Core/YRExit.h"
 
-bool AYRRegionActor::bUseLumenProxies = true;
-
 namespace
 {
 	using yr::mesh::Surface;
 
 	using namespace YRUpload;
-
-	UInstancedStaticMeshComponent* MakeProxy(AActor* Owner, const TCHAR* Name, USceneComponent* Parent)
-	{
-		UInstancedStaticMeshComponent* C = Owner->CreateDefaultSubobject<UInstancedStaticMeshComponent>(Name);
-		C->SetupAttachment(Parent);
-		C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-		C->SetCollisionProfileName(UCollisionProfile::NoCollision_ProfileName);
-		C->SetCanEverAffectNavigation(false);
-		C->SetCastShadow(false);
-		C->SetMobility(EComponentMobility::Movable);
-		// not drawn, but part of the Lumen scene (distance fields and surface cache)
-		C->SetHiddenInGame(true);
-		C->bAffectIndirectLightingWhileHidden = true;
-		C->bAffectDistanceFieldLighting = true;
-		C->SetNumCustomDataFloats(1);
-		return C;
-	}
-
-	void SetBoxInstance(TArray<FTransform>& Out, double X0, double Y0, double Z0, double X1, double Y1, double Z1)
-	{
-		// /Engine/BasicShapes/Cube: 100 cm, centred on its origin
-		const yr::mesh::Box B{X0, Y0, Z0, X1, Y1, Z1};
-		double C[3], H[3];
-		yr::mesh::EngineBox(B, C, H);
-		Out.Add(FTransform(FQuat::Identity, FVector(C[0], C[1], C[2]), FVector(H[0] / 50.0, H[1] / 50.0, FMath::Max(H[2] / 50.0, 0.01))));
-	}
 }
 
 AYRRegionActor::AYRRegionActor()
@@ -64,13 +33,6 @@ AYRRegionActor::AYRRegionActor()
 	EdgeEastCollision = MakeCollision(this, TEXT("EdgeEastCollision"), Root);
 	EdgeSouthCollision = MakeCollision(this, TEXT("EdgeSouthCollision"), Root);
 	DoorCollision = MakeCollision(this, TEXT("DoorCollision"), Root);
-	ProxyWalls = MakeProxy(this, TEXT("LumenWalls"), Root);
-	ProxyFloor = MakeProxy(this, TEXT("LumenFloor"), Root);
-	ProxyCeiling = MakeProxy(this, TEXT("LumenCeiling"), Root);
-	ProxyLenses = MakeProxy(this, TEXT("LumenLenses"), Root);
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	if (Cube.Succeeded())
-		for (UInstancedStaticMeshComponent* P : {ProxyWalls.Get(), ProxyFloor.Get(), ProxyCeiling.Get(), ProxyLenses.Get()}) P->SetStaticMesh(Cube.Object);
 }
 
 int32 AYRRegionActor::NumCollisionBoxes() const
@@ -124,8 +86,6 @@ void AYRRegionActor::Build(const yr::World& World, int32 InRegion, UYRMaterialLi
 	Moving->SetRelativeLocation(FVector::ZeroVector);
 	if (World.Region(Region).hasMotion) UpdateMotion(World.Region(Region));
 
-	BuildProxies(World, B, Library);
-
 	Door->ClearAllMeshSections();
 	Pad->ClearAllMeshSections();
 	DoorCollision->ClearBoxes();
@@ -144,38 +104,6 @@ void AYRRegionActor::Build(const yr::World& World, int32 InRegion, UYRMaterialLi
 		EdgeOwnerIndex[Side] = -2; // force
 		BuildEdge(World, Side);
 	}
-}
-
-void AYRRegionActor::BuildProxies(const yr::World& World, const yr::mesh::RegionBuild& B, UYRMaterialLibrary* Library)
-{
-	for (UInstancedStaticMeshComponent* P : {ProxyWalls.Get(), ProxyFloor.Get(), ProxyCeiling.Get(), ProxyLenses.Get()}) P->ClearInstances();
-	if (!bUseLumenProxies) return;
-	const yr::LevelProfile& Profile = yr::LevelOf(World);
-	const bool bTubes = Profile.layout == yr::Layout::Bays;
-	TArray<FTransform> Walls, Floor, Ceiling, Lenses;
-	for (const yr::mesh::Box& X : B.main.collision)
-	{
-		if (X.y0 >= Profile.height - 1e-6) SetBoxInstance(Ceiling, X.x0, X.y0, X.z0, X.x1, X.y1, X.z1);
-		else if (X.y1 <= 1e-6 && X.y0 >= -yr::mesh::kFloorDepth - 1e-6) SetBoxInstance(Floor, X.x0, X.y0, X.z0, X.x1, X.y1, X.z1);
-		else if (X.y1 <= yr::mesh::kLidTop + 1e-6) continue; // hole lids: under the floor, not lit
-		else SetBoxInstance(Walls, X.x0, X.y0, X.z0, X.x1, X.y1, X.z1);
-	}
-	const std::vector<yr::Fixture> All = yr::AllFixtures(World.Region(Region).content);
-	for (const yr::Fixture& F : All)
-	{
-		const double Long = 0.57, Short = bTubes ? 0.02 : 0.27, Hx = F.alongX ? Long : Short, Hz = F.alongX ? Short : Long;
-		const double Y = yr::mesh::LampHeight(World, Region), Y0 = bTubes ? Y : Y - 0.02, Y1 = bTubes ? Y + 0.04 : Y - 0.012;
-		SetBoxInstance(Lenses, F.x - Hx, Y0, F.z - Hz, F.x + Hx, Y1, F.z + Hz);
-	}
-	auto Fill = [&](UInstancedStaticMeshComponent* P, const TArray<FTransform>& T, Surface S)
-	{
-		if (Library) P->SetMaterial(0, Library->Get(S));
-		if (T.Num()) P->AddInstances(T, false, false);
-	};
-	Fill(ProxyWalls, Walls, bTubes ? Surface::ConcreteWall : Surface::Wallpaper);
-	Fill(ProxyFloor, Floor, bTubes ? Surface::ConcreteFloor : Surface::Carpet);
-	Fill(ProxyCeiling, Ceiling, bTubes ? Surface::ConcreteCeiling : Surface::CeilingTile);
-	Fill(ProxyLenses, Lenses, B.lens);
 }
 
 void AYRRegionActor::UpdateMotion(const yr::RegionState& Reg)
@@ -215,9 +143,6 @@ void AYRRegionActor::SetFixtureBrightness(const TArray<float>& Brightness)
 	TArray<FLinearColor> Now;
 	Colours(Lens, Now);
 	Surfaces->UpdateMeshSection_LinearColor(static_cast<int32>(LensSurface), LensVerts, LensNormals, LensUV0, LensUV1, TArray<FVector2D>(), TArray<FVector2D>(), Now, TArray<FProcMeshTangent>(), false);
-	// the GI proxies follow (instance custom data 0 = brightness)
-	const int32 N = FMath::Min(ProxyLenses->GetInstanceCount(), Brightness.Num());
-	for (int32 K = 0; K < N; ++K) ProxyLenses->SetCustomDataValue(K, 0, Brightness[K], K == N - 1);
 }
 
 void AYRRegionActor::BuildEdge(const yr::World& World, int32 Side)
@@ -253,10 +178,7 @@ bool AYRRegionActor::EdgeStale(const yr::World& World, int32 Side) const
 
 void AYRRegionActor::Park()
 {
-	// hidden-in-game does not stop the proxies feeding Lumen (they are hidden on purpose), so a pooled
-	// actor must hold none. Collision goes too, so a stale shape can never block the player.
-	for (UInstancedStaticMeshComponent* P : {ProxyWalls.Get(), ProxyFloor.Get(), ProxyCeiling.Get(), ProxyLenses.Get()})
-		if (P) P->ClearInstances();
+	// a stale shape must never block the player
 	for (UYRCollisionSet* C : {Collision.Get(), MovingCollision.Get(), EdgeEastCollision.Get(), EdgeSouthCollision.Get(), DoorCollision.Get()})
 		if (C) C->ClearBoxes();
 	if (Door) Door->ClearAllMeshSections();

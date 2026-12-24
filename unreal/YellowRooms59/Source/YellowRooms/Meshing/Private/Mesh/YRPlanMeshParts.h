@@ -88,6 +88,8 @@ Base Hanging(plan::P2 at, double y, plan::P2 n, double off = 0);
 
 /** A box in such a frame. The grain runs along x, or up it. `hidden`: faces left out, 1 -x, 2 +x, 4 bottom, 8 top, 16 back, 32 front. */
 void Bar(Writer& w, const Base& b, double x0, double y0, double z0, double x1, double y1, double z1, bool up = false, int hidden = 4);
+/** A pane of clear glass across such a frame, `z` out of it; the other side of it too unless something else has that. */
+void Glazing(Piece& p, const Base& b, double x0, double y0, double x1, double y1, double z, bool back = true);
 /** A box with its edges taken off by `r` and shaded round, but for its underside. */
 void Soft(Writer& w, const Base& b, double x0, double y0, double z0, double x1, double y1, double z1, double r);
 /** Something turned: its outline from below, round the outside, to the top (and on down the inside); `wave` makes every other corner stand out. */

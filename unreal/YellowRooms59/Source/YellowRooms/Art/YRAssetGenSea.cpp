@@ -18,7 +18,7 @@ double MudHigh(double u, double v) {
 } // namespace
 
 Image Mud() {
-  const int S = 1024;
+  const int S = Px(1024);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = (px + .5) / S, v = (py + .5) / S, h = MudHigh(u, v), grain = Grain(u, v, S, 9111), fine = Fbm(u, v, 96, 3, 9112), tone = Fbm(u, v, 7, 4, 9113);
     double k = .66 + .34 * (h - .42) + .16 * (tone - .5) + .20 * (fine - .5) + .22 * grain;
@@ -28,6 +28,7 @@ Image Mud() {
     c = Mix(c, {226, 222, 208}, .55 * shell);
     k += .10 * shell - .22 * Specks(u, v, 46, .16, .15, 9109);
     r = c.r * k * 1.28; g = c.g * k * 1.28; b = c.b * k * 1.28;
+    Lay(15 * h + .5 * grain + 1.5 * shell, .74 + .30 * (h - .42) - .25 * shell);
   });
 }
 

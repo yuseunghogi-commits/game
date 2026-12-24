@@ -35,6 +35,8 @@ void UYRPoolsLevel::Take(const FYRMapPtr& InMap)
 	Style.BounceFraction = L.BounceFraction;
 	Style.MinUnshadowedCm = L.MinUnshadowedRadiusCm;
 	Style.AmbientLux = L.AmbientLux;
+	Style.RealGain = L.RealGain;
+	Style.RealFill = L.RealFill;
 	Style.SightM = 40.0;
 	Style.HumVolume = 0.f;
 	Style.RoomVolume = 0.7f;

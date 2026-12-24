@@ -55,7 +55,7 @@ public:
       mesh::Shining how;
       how.lens = kLens;
       how.more = {1.6, 1.6, 1.5};
-      how.longest = .6;
+      how.longest = 1.8;
       mesh::Shine(bridge_, f, how);
       mesh::Glow(bridge_, kLens * .9);
     });
@@ -611,6 +611,10 @@ private:
       b.pos[j * 3 + 2] = static_cast<float>(at.z + x * n + z * c);
       b.nrm[j * 3] = static_cast<float>(u * c - w * n);
       b.nrm[j * 3 + 2] = static_cast<float>(u * n + w * c);
+      if (b.way.empty()) continue;
+      const double p2 = b.way[j * 3], q = b.way[j * 3 + 2]; // once lit, the light turns with it
+      b.way[j * 3] = static_cast<float>(p2 * c - q * n);
+      b.way[j * 3 + 2] = static_cast<float>(p2 * n + q * c);
     }
   }
 

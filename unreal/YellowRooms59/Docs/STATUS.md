@@ -52,6 +52,8 @@
 | Level 0.5: streaming, camera, mist, input, pieces setting solid, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Way out of Level 0: a corridor whose carpet turns blue | place, shape, collision and save **verified here**; its lamps, the lighter step and the fade checked only against stand-ins; not seen yet |
 | Save/load, sound playback, unlit section, automation tests | not seen yet |
+| All levels: relief and roughness of the surfaces, finer light in Levels 0.5 and 8 to 12, glass, no two faces in one place | pictures, meshes and light **verified here** (see "The realism pass" below); materials checked only against stand-ins; not built, not seen |
+| Levels 0 to 7 and 13: real light (Lumen by traced rays, shadows from every lamp, reflections) where the card can | written; checked only against stand-ins; not built, not seen |
 | Performance on an integrated GPU | **too slow**: see "GPU cost" below |
 
 ## Verified results (this environment)
@@ -380,7 +382,7 @@ ray tracer (direct light only, like the game without Lumen). It is not an Unreal
   dark version. Each working tube makes a pool of light and there are only outlines between them. The unlit hall is not quite black: there is no
   torch, so columns and walls must still be found. `TubeAmbientLux` decides how much can be made out there.
 
-- Puddles mirror the tubes and nothing else, by choice: no screen or Lumen reflections, to keep the cost down.
+- Puddles mirrored the tubes and nothing else at first, to keep the cost down. Since the realism pass they mirror the hall with real light, and what is on the screen without.
 - Speed on the integrated GPU is unknown. Level 1 needs fewer lights than Level 0 (at most 16 at once in the test), but
   its lights reach further and its views are longer.
 
@@ -999,16 +1001,46 @@ This costs triangles: 1.2 to 2.4 times as many as before. Only `stat unit` on th
 things to try are the distance at which chunks are built (`SightM` in each level's `Take`) and *Shadowed Lights*.
 `Docs/preview/level*-map.jpg` shows each map from above, `Docs/preview/level*-views.jpg` twelve places in it (drawn here, not in Unreal).
 
+## The realism pass (all levels)
+
+The user asked for it as realistic as possible, and not to hold back for the laptop. The laptop's way of running it stays as the fallback.
+
+What was done (how it works: `ARCHITECTURE.md`, from "Surfaces" on):
+
+- **Surfaces**: 46 of them redrawn at 2K to 4K with relief, roughness and shade in their hollows, on the PC, by `yr_setup.run()`.
+- **Light**: with a card that traces rays, Lumen, shadows from up to 96 lamps, reflections. Levels 0.5 and 8 to 12 bring finer light of their own:
+  soft edges of shadows, corners that darken, relief and sheen by where the light comes from, glass, walls that hold light in their corners.
+- **Dark rooms**: a room of Levels 10 to 12 whose lamps are all dead or too weak now always has one that burns.
+- **Flicker**: faces that lay in one place were set apart, within a piece and between neighbours. In the suburb that was 3,026 m2, in the airport 1,067, in the
+  car park 57, in Level 0 23; what is left is 0 to 4 m2 a level, in strips of a few square centimetres that do not show.
+- **Camera**: a little glow round lamps (0.3), slightly darker corners (0.18), faint grain (0.12). No fringes, blur or fog.
+
+**Tested here:** the maps' relief points the way it should and matches its colour picture (`yr_relief_tests`); every corner knows where its light comes from and
+that direction lies in its surface; no picture is pulled; no two faces share a place; every mesh is the same each time. The shaders are checked by running their
+code on the CPU, the material script and the game code against stand-ins for the engine.
+
+**Not tried in Unreal at all.** The names of the settings and nodes were taken from memory and from what search engines quote of Epic's documentation, which cannot be opened from here. What to
+look at first:
+
+1. The log line `LogYRLight: Real light: ...`. It says whether the project and the card allow it.
+2. Without a card that traces rays: does the project still open and look as before? `r.RayTracing=True` and shader model 6 are new in `Config/DefaultEngine.ini`.
+   If it does not, set `r.RayTracing=False` there.
+3. `yr_setup.run()`: errors about a material property or node by name. The script reports what it had to leave out.
+4. With such a card: whether procedural meshes really show up in traced light (`r.RayTracing.Geometry.ProceduralMeshes`). If rooms are pitch black
+   apart from their lamps, set *Real Light* to *Never* and say so.
+5. Brightness with real light. The gains (`...RealGain`, `...RealFill`) come from a path tracer that is not Unreal.
+6. `stat unit` in Levels 9 to 12 while walking: their pieces have up to 190,000 triangles, and two are handed over per frame.
+
 ## GPU cost (integrated GPU laptop)
 
 Measured by the user with `stat unit`, before the changes below: GPU 104-120 ms (about 9 fps) at default
 quality, 55 ms with `scalability 1`. There is no `stat gpu` breakdown yet.
 
-Changed, each with the same picture by design (**not measured in UE yet**):
+Changed then, each with the same picture by design (**not measured in UE yet**):
 
-- `bUseLumen` (default off): no Lumen GI or reflections, no hidden proxies. Lumen lit nothing here.
-- No screen-space reflections or ambient occlusion in its place: the large surfaces are too rough for the
-  first, and there is no indirect light for the second.
+- No Lumen: it lit nothing here, because it could not see procedural meshes without traced rays. (With a card that traces rays it now runs, see above.)
+- No screen-space ambient occlusion in its place: there is no indirect light for it. Screen-space reflections are on again since the realism pass,
+  for wet floors, tiles and glass.
 - Ambient fill from two directional lights instead of four. The light on each of the six axis-aligned
   directions is unchanged (computed); only the curved undersides of arches get a slightly different fill.
 
@@ -1020,18 +1052,15 @@ The simulation gives about 5.6 shadowed rect lights per pixel, so shadows (virtu
 anti-aliasing (TSR) are the next suspects. Neither is changed: both can be compared at run time with
 `r.Shadow.Virtual.Enable 0` and `r.AntiAliasingMethod 2`, and the choice should follow the measurement.
 
-`Config/DefaultEngine.ini` still names Lumen and mesh distance fields. The game's post-process volume overrides
-the first; changing the second would recompile every shader.
+The realism pass makes this laptop slower, not faster: more triangles, two more pictures per surface, screen-space reflections. How much is not known.
 
 ## Unverified, and what could break first
 
 The highest-risk API uses, as checked at source level. The UE 5.9 API documentation could not be
 reached from this environment, so these are judged against UE 5.4–5.7.
 
-1. **Hidden Lumen proxies** (`bAffectIndirectLightingWhileHidden` on instanced cubes). If 5.9 Lumen
-   supports procedural meshes directly, or ignores hidden primitives, the proxies are either
-   redundant or ineffective.
-   - Check: with F3, compare the lit look with `AYRRegionActor::bUseLumenProxies` on and off.
+1. **Real light** (`YRRealLight`): the console variables in `Config/DefaultEngine.ini`, `GRHIGlobals.RayTracing.Supported`, and Lumen
+   seeing procedural meshes by traced rays. See "The realism pass".
 2. **Face winding convention.** The mesher emits faces whose (B−A)×(C−A) points along the normal in
    Unreal's frame (the same convention the 5.4 layer used).
    - Settled in the first run: the engine needs the reverse, so *Flip Winding* is on by default.

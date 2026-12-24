@@ -4,6 +4,7 @@
 #include "Core/YRPlanLight.h"
 #include "Core/YRRng.h"
 #include "Mesh/YRPipeMesh.h"
+#include "DoubledChecks.h"
 #include "UvChecks.h"
 
 #include <algorithm>
@@ -123,6 +124,13 @@ TEST(buffers_and_surfaces) {
     CHECK(any, "nothing is made of %s", SurfaceName(s));
   }
   CHECK(!Used(Surface::PeelPaint, Layout::Bays) && !Used(Surface::PeelPaint, Layout::Partitions) && Used(Surface::KeyGlow, Layout::Bays) && !Used(Surface::Wallpaper, Layout::Pipes), "each level has its own");
+}
+
+/** Nothing lies in the place of something else, in a chunk or where two of them meet: it would flicker. */
+TEST(nothing_lies_twice) {
+  const Sample& s = The();
+  const std::string bad = doubled::InSquares(s.level.map.cols, static_cast<int>(s.built.size()), [&](int k) { return &s.built[static_cast<size_t>(k)].main; });
+  CHECK(bad.empty(), "%s", bad.c_str());
 }
 
 TEST(floors_ceilings_and_walls_closed) {

@@ -45,6 +45,8 @@ void UYRMallLevel::Take(const FYRMapPtr& InMap)
 	Style.BounceFraction = L.BounceFraction;
 	Style.MinUnshadowedCm = L.MinUnshadowedRadiusCm;
 	Style.AmbientLux = L.AmbientLux;
+	Style.RealGain = L.RealGain;
+	Style.RealFill = L.RealFill;
 	Style.SightM = 40.0;
 	Style.HumVolume = 0.05f;
 	Style.WhiteTemp = 5900.f;

@@ -73,7 +73,7 @@ constexpr double kDeep = .05;       // from the wall to the paint
 constexpr double kArm = 2.3;        // how far one reaches
 
 struct Pane { P2 a, b, n; };        // of glass, from floor to ceiling; into the yard
-struct Walk { P2 a, b; double w = 3; };
+struct Walk { P2 a, b; double w = 3; int lies = 0; }; // `lies`: how many runners lie under its own where they cross
 
 struct Level {
   uint32_t seed = 0;

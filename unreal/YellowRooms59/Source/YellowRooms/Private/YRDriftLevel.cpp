@@ -91,7 +91,7 @@ void AYRDriftBlocks::ShowSheets(const yr::mesh::Buffer& B)
 	if (B.Empty() || !Material) { if (Sheets) Sheets->ClearMeshSection(0); return; }
 	if (!Sheets) Sheets = NewMesh(TEXT("Sheets"));
 	YRUpload::FSection Sec;
-	YRUpload::ToSection(B, Sec);
+	YRUpload::ToSection(B, Sec, true);
 	YRUpload::ShowSection(Sheets, 0, Sec, Material);
 }
 

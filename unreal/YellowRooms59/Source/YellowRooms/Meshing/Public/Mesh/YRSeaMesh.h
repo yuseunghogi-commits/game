@@ -20,8 +20,8 @@ struct Daylight {
   drift::V3 sky{41, 43, 45}, sun{21, 19.5, 16.5}, from{.46, .60, .655}; // `from`: towards the sun, one long
   void Take(const sea::Level& l);
   double Top(double x, double z) const;
-  /** On a surface at `p` that faces `n`. */
-  drift::V3 At(drift::V3 p, drift::V3 n) const;
+  /** On a surface at `p` that faces `n`; `led` as glow::Field::Direct's `way`. */
+  drift::V3 At(drift::V3 p, drift::V3 n, drift::V3* led = nullptr) const;
 };
 /** The light into every corner of a piece. */
 void Daylit(Piece& p, const Daylight& day, double longest = 1.4);
