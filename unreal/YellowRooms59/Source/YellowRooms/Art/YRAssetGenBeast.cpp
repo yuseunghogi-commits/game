@@ -27,7 +27,8 @@ Image Mane() {
   const int S = Px(512);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = (px + .5) / S, v = (py + .5) / S, wu = u + .018 * (Fbm(u, v, 3, 3, 11021) - .5);
-    const double lock = Streak(wu, v, 13, 2, 11022), hair = Streak(wu, v, 88, 3, 11023), thin = Streak(wu, v, 230, 4, 11024);
+    // where one strand passes into the next lies at another height in each layer
+    const double lock = Streak(wu, v + .13, 13, 2, 11022), hair = Streak(wu, v + .29, 88, 3, 11023), thin = Streak(wu, v + .08, 230, 4, 11024);
     const double k = .86 + .16 * (lock - .5) + .26 * (hair - .5) + .16 * (thin - .5);
     r = 246 * k; g = 242 * k; b = 236 * k;
     Lay(.30 * (lock - .5) + .16 * (hair - .5) + .05 * (thin - .5), .46 + .14 * (hair - .5) + .12 * (lock - .5));

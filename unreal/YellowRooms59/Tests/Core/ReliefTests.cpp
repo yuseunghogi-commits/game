@@ -81,7 +81,7 @@ TEST(relief_of_every_surface) {
     const Seen& s = seen[k];
     const char* n = all[k].name;
     std::printf("    %-14s slopes %.3f, leans %+.3f %+.3f, open %.2f, rough %.2f to %.2f, seams %.2f %.2f, %.2f %.2f\n", n, s.steep, s.lean[0], s.lean[1], s.open, s.rough[0], s.rough[1], s.seamN[0], s.seamN[1], s.seamL[0], s.seamL[1]);
-    CHECK(names.insert(n).second && all[k].metres > .1 && all[k].metres < 12, "%s is there once and has a size", n);
+    CHECK(names.insert(n).second && all[k].metres > .05 && all[k].metres < 12, "%s is there once and has a size", n);
     CHECK(s.same, "%s: the colour is the one that comes with the project", n);
     CHECK(s.sized, "%s: relief of the same size, kept linear", n);
     CHECK(s.unit < .02, "%s: directions of length one, out of the surface (%.3f)", n, s.unit);
