@@ -285,6 +285,22 @@ Sound CanvasPaint();  // one-shot: a brush, when nobody is there
 Sound FarShift();     // one-shot: far off, something heavy moves
 Sound BoardCreak();   // one-shot: a board of the floor
 
+// The creatures (YRAssetGenBeast.cpp)
+constexpr double kSkinRepeat = 0.16, kHairRepeat = 0.10;
+Image Skin();         // 1024 px per kSkinRepeat: skin, close to; takes the colour it is given
+Image Mane();         // 512 px per kHairRepeat: hair lying along v; takes the colour it is given
+Sound HoundGrowl();   // one-shots, all of them
+Sound HoundBark();
+Sound BeastPant();    // breath in and out of a wide mouth
+Sound ClawStep();     // one paw set down
+Sound SoleStep();     // one foot set down on a hard floor
+Sound StealerMumble(); // somebody talking to themselves; there is not a word in it
+Sound StealerShed();  // it comes out of its skin
+Sound BeastShriek();
+Sound SmilerGrin();   // a breath let in through teeth
+Sound BodyThump();    // a shove with both hands
+Sound Blackout();     // caught: the heart goes on, slower and slower, and at last a breath is drawn
+
 // For all the later levels (original too)
 Image Papers();          // 2048 x 1024 px, with a fourth channel (cover): 8 x 4 things of paper and gaps in walls (yr::mesh::kSheetNotice and the others)
 

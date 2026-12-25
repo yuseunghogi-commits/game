@@ -124,6 +124,10 @@ enum class Surface : uint8_t {
   Bark,           // of trees, its furrows along u, tinted
   Rock,           // stone out of the sea, tinted
   Mirror,         // silver behind glass; vertex colour alpha = how sound the silver is: it goes from the edges first
+  // The creatures (YRBeastMesh.h); tinted by the vertex colour
+  Skin,           // pores and fine wrinkles
+  Hair,           // strips of hair, the hairs along u; both sides drawn
+  Grin,           // nothing but light in the vertex colour: eyes and teeth in the dark
   Count
 };
 constexpr int kSurfaces = static_cast<int>(Surface::Count);

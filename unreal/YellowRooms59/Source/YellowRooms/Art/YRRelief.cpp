@@ -20,7 +20,7 @@ const std::vector<SurfaceArt>& Surfaces() {
       {"Lawn", Lawn, kLawnRepeat, .45}, {"Hedge", Hedge, kHedgeRepeat, .6}, {"Bark", Bark, kBarkRepeat, 1.0},
       {"PoolTile", PoolTile, kPoolTileRepeat, 1.0}, {"Mosaic", Mosaic, kMosaicRepeat, 1.0},
       {"PileCarpet", PileCarpet, kPileRepeat, .6}, {"Mud", Mud, kMudRepeat, .8}, {"MudBank", MudBank, kMudBankRepeat, .8}, {"Rock", Rock, kRockRepeat, 1.0}, {"Slab", Slab, kSlabRepeat, 1.0},
-      {"Damask", Damask, kDamaskRepeat, 1.0}, {"Oil", Oil, kOilRepeat, 1.0},
+      {"Damask", Damask, kDamaskRepeat, 1.0}, {"Oil", Oil, kOilRepeat, 1.0}, {"Skin", Skin, kSkinRepeat, 1.0}, {"Hair", Mane, kHairRepeat, .8},
       {"MossBed", MossBed, kMossBedRepeat, .7}, {"LimeWall", LimeWall, kLimeRepeat, 1.0}, {"Drape", Drape, kDrapeRepeat, .8}};
   return all;
 }

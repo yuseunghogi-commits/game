@@ -381,3 +381,20 @@ It shares the frame of the later levels (`UYRPlanLevel`: streaming, saves, start
   by as much. `Gaze` watches where one stands and looks; `Picture::set` runs from 0 to 1 while the shards slide home.
 - **The way there** (`YRSeam`, `AYRSeamCorridor`) belongs to Level 0's `World` and is saved with it, but is no region: `SeamDepth` says how
   far in one is, and weight, colour and the moment of leaving follow from that number.
+
+## Creatures (`YRBeast`, `YRBeastMesh`, `YRCreatures`)
+
+- **One mind for all levels.** `beast::Pack` knows no engine and no level. It asks a `Field` what is solid, what can be seen and how light it is;
+  `WorldField` answers for Levels 0 and 1, `PlanField` for the maps laid out once. `HerdOf(level)` says who lives where.
+- **A step** (`Pack::Step(watcher, dt)`) takes where the player is, looks and how fast they go, and leaves behind: every `Beast` (place, mood, gait),
+  the sounds of that step, a push, and whether somebody was caught. The tests, the previews and the game all run this same code.
+- **Looking for a way** is dear, so there is one search a step for the whole pack. Whoever finds a place to go to keeps the way
+  found with it (`SomewhereNear`).
+- **Bodies** (`BuildBody`) are skeleton and `Hide`s: vertices with up to four joints each. `PoseOf` makes a `Limbs` from a `Beast`, `Move` bends the
+  hide. A skin-stealer has two bodies; `DrawnOut` says how much of each there is while it changes.
+- **Turning:** a body at rest faces -z. `Heading` in the poses counts as the plan does; the game turns the actor by `YawToUE(yaw) + 90`.
+- **The game** (`UYRCreatures`, owned by the world subsystem) steps the pack after the level, gives each beast an `AYRCreature`, and hands
+  `Caught` and `Push` back. The blackout and the waking up are the subsystem's (`BlackOut`, `WakeUp`): `beast::Trail` remembers where the player
+  came from.
+- **Another creature:** a `Kind`, a function for its moods in `YRBeast.cpp`, a body in `YRBeastBody.cpp`, a pose, a row in `HerdOf`, and its source in
+  `CREDITS.md`.

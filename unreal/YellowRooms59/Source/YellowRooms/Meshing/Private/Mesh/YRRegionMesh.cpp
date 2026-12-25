@@ -393,6 +393,9 @@ const char* SurfaceName(Surface s) {
     case Surface::Rock: return "Rock";
     case Surface::Mirror: return "Mirror";
     case Surface::Glass: return "Glass";
+    case Surface::Skin: return "Skin";
+    case Surface::Hair: return "Hair";
+    case Surface::Grin: return "Grin";
     case Surface::Mud: return "Mud";
     case Surface::Sea: return "Sea";
     default: return "?";
@@ -441,6 +444,8 @@ double RepeatMetres(Surface s) {
     case Surface::Rock: return 1.5;
     case Surface::Mud: return 2.5;
     case Surface::Sea: return 5.0;
+    case Surface::Skin: return .16;
+    case Surface::Hair: return .10;
     default: return 1.0;
   }
 }

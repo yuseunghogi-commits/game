@@ -29,6 +29,7 @@ public:
 	virtual void Save(UYRSaveGame& Into) const override;
 	virtual FString DebugText() const override;
 	virtual FYRChunkJob ChunkWork(int32 Chunk) const override;
+	virtual bool WalksOver(const yr::plan::Prop& Prop) const override { return Prop.kind == static_cast<int>(yr::hotel::Thing::Rug); }
 
 protected:
 	virtual float LampPower(int32 Lamp) const override;

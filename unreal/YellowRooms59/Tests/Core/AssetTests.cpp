@@ -2,6 +2,7 @@
 // restrained colour (no saturated yellow), determinism.
 #include "YRAssetGen.h"
 #include "YRRelief.h"
+#include "Mesh/YRBeastMesh.h"
 #include "Mesh/YRRegionMesh.h"
 #include "../../Source/YellowRooms/Meshing/Private/Mesh/YRShelved.h"
 
@@ -44,7 +45,7 @@ static const std::vector<Named>& All() {
                                  {"mossbed", MossBed(), true}, {"limewall", LimeWall(), true}, {"drape", Drape(), true},
                                  {"papers", Papers(), false}, {"pile", PileCarpet(), true},
                                  {"mud", Mud(), true}, {"mud's slopes", MudBump(), true}, {"waves", SeaBump(), true}, {"slabs", Slab(), true},
-                                 {"damask", Damask(), true}, {"oil", Oil(), true}};
+                                 {"damask", Damask(), true}, {"oil", Oil(), true}, {"skin", Skin(), true}, {"hair", Mane(), true}};
   return v;
 }
 
@@ -305,7 +306,9 @@ TEST(sounds_valid_and_seamless) {
       {"horn", HornFar(), 5, 12}, {"hull", HullCreak(), 1, 5}, {"splash", Splash(), .3, 2}, {"mud a", MudStepA(), .3, 1.5}, {"mud b", MudStepB(), .3, 1.5}, {"plank", PlankStep(), .3, 1.5}, {"iron deck", HullStep(), .5, 3},
       {"joint", RailBeat(), .3, 1.5}, {"train doors", TrainDoors(), 1, 3}, {"train chime", TrainChime(), 1, 3}, {"brake handle", BrakeHandle(), 1, 4}, {"lights out", LightsOut(), 1, 4}, {"tiles", TileStep(), .3, 1.5},
       {"belts start", BeltStart(), 1, 8}, {"shutter", ShutterUp(), 1, 8}, {"read", ReaderGood(), .1, 1.5}, {"nothing read", ReaderBad(), .1, 1.5}, {"case up", CaseUp(), .2, 1.5}, {"case down", CaseDown(), .2, 1.5}, {"flaps", FlapBrush(), .3, 2}, {"tag", TagTear(), .2, 1.5}, {"carpet", CarpetStep(), .2, 1.5},
-      {"picture off", PictureTake(), .3, 2}, {"picture up", PictureHang(), .3, 2}, {"through", PaintThrough(), .5, 3}, {"canvas", CanvasPaint(), 2, 8}, {"far off", FarShift(), 2, 8}, {"board", BoardCreak(), .2, 1.5}};
+      {"picture off", PictureTake(), .3, 2}, {"picture up", PictureHang(), .3, 2}, {"through", PaintThrough(), .5, 3}, {"canvas", CanvasPaint(), 2, 8}, {"far off", FarShift(), 2, 8}, {"board", BoardCreak(), .2, 1.5},
+      {"growl", HoundGrowl(), 1, 4}, {"bark", HoundBark(), .5, 2}, {"pant", BeastPant(), .5, 3}, {"claws", ClawStep(), .1, .6}, {"sole", SoleStep(), .1, .6}, {"mumble", StealerMumble(), 1, 5}, {"shed", StealerShed(), 2, 5},
+      {"shriek", BeastShriek(), 1, 4}, {"grin", SmilerGrin(), 1, 4}, {"thump", BodyThump(), .2, 1}, {"blackout", Blackout(), 4, 8}};
   for (const auto& q : lock) {
     int top = 0;
     double mean = 0, first = 0;
@@ -313,7 +316,7 @@ TEST(sounds_valid_and_seamless) {
     const double len = static_cast<double>(q.s.samples.size()) / q.s.rate;
     std::printf("    %s: %.1f s, peak %d\n", q.name, len, top);
     CHECK(!q.s.loop && q.s.samples.back() == 0 && top > 3000 && top < 32767 && len > q.least && len < q.most, "%s: ends on silence, unclipped (%d), %.2f s", q.name, top, len);
-    const bool swells = !std::strcmp(q.name, "horn") || !std::strcmp(q.name, "hull") || !std::strcmp(q.name, "canvas") || !std::strcmp(q.name, "far off"); // come by themselves, from afar: nobody waits for them
+    const bool swells = !std::strcmp(q.name, "horn") || !std::strcmp(q.name, "hull") || !std::strcmp(q.name, "canvas") || !std::strcmp(q.name, "far off") || !std::strcmp(q.name, "growl") || !std::strcmp(q.name, "mumble") || !std::strcmp(q.name, "shed") || !std::strcmp(q.name, "grin"); // come by themselves, from afar: nobody waits for them
     CHECK((swells || first > 0.1 * top) && std::abs(mean / static_cast<double>(q.s.samples.size())) < 100, "%s: answers at once, no offset", q.name);
   }
   const struct { const char* name; Sound s; int seconds; double step; } bed[] = {{"pipes", PipeLoop(), 8, 3000}, {"magnet", MagnetLoop(), 4, 6000}, {"inn", InnLoop(), 8, 3000}, {"waltz", InnWaltz(), 0, 9000},
@@ -336,6 +339,19 @@ TEST(sounds_valid_and_seamless) {
   }
   const std::vector<uint8_t> wav = EncodeWav(hum);
   CHECK(wav.size() == 44 + hum.samples.size() * 2 && std::memcmp(wav.data(), "RIFF", 4) == 0 && std::memcmp(&wav[8], "WAVE", 4) == 0, "wav header");
+}
+
+/** The colours of a creature are given so that skin, hair and cloth come out as meant once their pictures are laid on. */
+TEST(creatures_keep_their_colours) {
+  using yr::mesh::kSkinGain; using yr::mesh::kHairGain; using yr::mesh::kClothGain;
+  const struct { const char* name; Image img; yr::drift::V3 gain; } all[] = {{"skin", Skin(), kSkinGain}, {"hair", Mane(), kHairGain}, {"cloth", Cloth(), kClothGain}};
+  for (const auto& q : all) {
+    double sum[3] = {0, 0, 0};
+    for (size_t i = 0; i < q.img.px.size(); ++i) { const double c = q.img.px[i] / 255.0; sum[i % 3] += c <= .04045 ? c / 12.92 : std::pow((c + .055) / 1.055, 2.4); }
+    const double n = static_cast<double>(q.img.w) * q.img.h, r = sum[0] / n * q.gain.x, g = sum[1] / n * q.gain.y, b = sum[2] / n * q.gain.z;
+    std::printf("    %s: mean %.3f %.3f %.3f\n", q.name, sum[0] / n, sum[1] / n, sum[2] / n);
+    CHECK(std::abs(r - 1) < .06 && std::abs(g - 1) < .06 && std::abs(b - 1) < .06, "%s comes out at %.2f %.2f %.2f", q.name, r, g, b);
+  }
 }
 
 TEST(deterministic) {
@@ -639,6 +655,7 @@ TEST(repeats_match_mesher) {
   CHECK(RepeatMetres(Surface::Mud) == kMudRepeat && RepeatMetres(Surface::Sea) == kSeaRepeat, "Level 9's repeats");
   CHECK(RepeatMetres(Surface::Slab) == kSlabRepeat, "Level 11's repeat");
   CHECK(RepeatMetres(Surface::Damask) == kDamaskRepeat && RepeatMetres(Surface::Oil) == kOilRepeat, "Level 12's repeats");
+  CHECK(RepeatMetres(Surface::Skin) == kSkinRepeat && RepeatMetres(Surface::Hair) == kHairRepeat, "the creatures' repeats");
   CHECK(kWetRepeat / 4.0 == 6.25, "the puddle map's tiling in yr_setup.py is 4 / 25");
   CHECK(yr::mesh::kMacroRepeat == kMacroRepeat, "macro repeat");
   // texel density: 0.5 to 1.5 mm per texel on the big surfaces

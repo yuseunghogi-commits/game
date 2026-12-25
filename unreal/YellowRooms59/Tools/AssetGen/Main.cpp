@@ -43,7 +43,7 @@ int main(int argc, char** argv) {
       {"T_YRWindowHaze.png", WindowHaze},
       {"T_YRTerrazzo.png", Terrazzo}, {"T_YRPanels.png", Panels}, {"T_YRMoss.png", Moss}, {"T_YRFoliage.png", Foliage}, {"T_YRGoods.png", Goods},
       {"T_YRDisplays.png", Displays}, {"T_YRSigns.png", SignBoxes}, {"T_YRInlays.png", Inlays}, {"T_YRPosters.png", Posters}, {"T_YRWater.png", Water},
-      {"T_YRSiding.png", Siding}, {"T_YRShingle.png", Shingle}, {"T_YRAsphalt.png", Asphalt}, {"T_YRPaving.png", Paving}, {"T_YRLawn.png", Lawn}, {"T_YRHedge.png", Hedge}, {"T_YRBark.png", Bark}, {"T_YRMudBank.png", MudBank}, {"T_YRRock.png", Rock},
+      {"T_YRSiding.png", Siding}, {"T_YRShingle.png", Shingle}, {"T_YRAsphalt.png", Asphalt}, {"T_YRPaving.png", Paving}, {"T_YRLawn.png", Lawn}, {"T_YRHedge.png", Hedge}, {"T_YRBark.png", Bark}, {"T_YRSkin.png", Skin}, {"T_YRHair.png", Mane}, {"T_YRMudBank.png", MudBank}, {"T_YRRock.png", Rock},
       {"T_YRCrown.png", Crown}, {"T_YRPanes.png", Panes}, {"T_YRWaysigns.png", Waysigns},
       {"T_YRPoolTile.png", PoolTile}, {"T_YRMosaic.png", Mosaic}, {"T_YRWaterLight.png", WaterLight},
       {"T_YRMossBed.png", MossBed}, {"T_YRLimeWall.png", LimeWall}, {"T_YRDrape.png", Drape},
@@ -78,7 +78,9 @@ int main(int argc, char** argv) {
              {"S_YRReaderGood.wav", ReaderGood}, {"S_YRReaderBad.wav", ReaderBad}, {"S_YRCaseUp.wav", CaseUp}, {"S_YRCaseDown.wav", CaseDown}, {"S_YRFlapBrush.wav", FlapBrush},
              {"S_YRTagTear.wav", TagTear}, {"S_YRCarpetStep.wav", CarpetStep},
              {"S_YRMuseumLoop.wav", MuseumLoop}, {"S_YRPictureTake.wav", PictureTake}, {"S_YRPictureHang.wav", PictureHang}, {"S_YRPaintThrough.wav", PaintThrough}, {"S_YRCanvasPaint.wav", CanvasPaint},
-             {"S_YRFarShift.wav", FarShift}, {"S_YRBoardCreak.wav", BoardCreak}};
+             {"S_YRFarShift.wav", FarShift}, {"S_YRBoardCreak.wav", BoardCreak},
+             {"S_YRBeastGrowl.wav", HoundGrowl}, {"S_YRBeastBark.wav", HoundBark}, {"S_YRBeastPant.wav", BeastPant}, {"S_YRBeastClaws.wav", ClawStep}, {"S_YRBeastMumble.wav", StealerMumble},
+             {"S_YRBeastRip.wav", StealerShed}, {"S_YRBeastShriek.wav", BeastShriek}, {"S_YRBeastSteps.wav", SoleStep}, {"S_YRBeastGrin.wav", SmilerGrin}, {"S_YRBeastThump.wav", BodyThump}, {"S_YRBlackout.wav", Blackout}};
   int failed = 0;
   for (const T& t : tex) {
     const std::string p = dir + "/" + t.name;

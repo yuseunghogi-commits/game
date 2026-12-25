@@ -130,3 +130,15 @@ endforeach()
 # geometry dump for the browser preview (Docs/preview/viewer.html): yr_mesh_export <dir> [seed]
 add_executable(yr_mesh_export ${CMAKE_CURRENT_SOURCE_DIR}/MeshExport.cpp)
 target_link_libraries(yr_mesh_export PRIVATE yr_mesh)
+
+# the creatures
+add_executable(yr_beast_tests ${CMAKE_CURRENT_SOURCE_DIR}/BeastTests.cpp)
+find_package(Threads REQUIRED)
+target_link_libraries(yr_beast_tests PRIVATE yr_core Threads::Threads)
+add_executable(yr_beast_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/BeastMeshTests.cpp)
+target_link_libraries(yr_beast_mesh_tests PRIVATE yr_mesh)
+foreach(t yr_beast_tests yr_beast_mesh_tests)
+  if(NOT MSVC)
+    target_compile_options(${t} PRIVATE -Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti)
+  endif()
+endforeach()

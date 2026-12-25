@@ -16,6 +16,7 @@
 #include "Sound/SoundBase.h"
 #include "YRCollisionSet.h"
 #include "YRConvert.h"
+#include "YRCreatures.h"
 #include "YRLightRig.h"
 #include "YRMaterialLibrary.h"
 #include "YRPlayerController.h"
@@ -46,6 +47,9 @@ namespace
 	/** The same into the mist, at the end of Level 0. */
 	constexpr float kMistSeconds = 0.8f;
 	constexpr double kMistLeave = 1.0;
+	/** Caught by something: how long the picture takes to go, how long it stays dark, and how long it takes to come back. */
+	constexpr float kOutSeconds = 0.35f, kWakeSeconds = 2.6f;
+	constexpr double kOutFor = 4.2;
 	const FLinearColor kPale(0.42f, 0.52f, 0.58f);
 	/** Level 0.5 takes some seconds to lay out: it is asked for this far from the way there (m). */
 	constexpr double kSeamAskM = 45.0, kSeamWakeM = 26.0;
@@ -68,6 +72,7 @@ void UYRWorldSubsystem::Deinitialize()
 	if (TickFn.IsTickFunctionRegistered()) TickFn.UnRegisterTickFunction();
 	if (Hum) Hum->Stop();
 	if (RoomTone) RoomTone->Stop();
+	if (Creatures) Creatures->Close();
 	Director.Reset();
 	if (NextMap.IsValid()) NextMap.Wait(); // it must not outlive the module
 	Super::Deinitialize();
@@ -354,6 +359,55 @@ void UYRWorldSubsystem::GameTick(float DeltaSeconds)
 	if (SeamWay > 0) yr::IntoMap(Cam.x, Cam.z); // the director and the lamps only know what is inside the outer wall
 	if (Place) Place->Tick(Pawn, Cam, DeltaSeconds);
 	else TickRegions(Pawn, Cam, DeltaSeconds);
+	TickCreatures(Pawn, Cam, DeltaSeconds);
+}
+
+void UYRWorldSubsystem::TickCreatures(APawn* Pawn, const yr::Camera2D& Cam, float DeltaSeconds)
+{
+	const double T0 = FPlatformTime::Seconds();
+	if (OutFor >= 0)
+	{
+		OutFor += DeltaSeconds;
+		if (OutFor >= kOutFor) WakeUp(Pawn, Cam);
+		return;
+	}
+	const int32 Number = Place ? PlaceKind == YRDriftKind() ? 0 : PlaceKind + 2 : IsHall() ? 1 : 0;
+	const bool bAny = UYRSettings::Get().bCreatures && UYRCreatures::LivesIn(Number);
+	if (!bAny) { if (Creatures) { Creatures->Close(); Creatures = nullptr; } LastCreaturesMs = 0; return; }
+	if (ExitShow == EExitShow::Leaving) return; // through the way out: nothing follows
+	if (!Creatures)
+	{
+		Creatures = NewObject<UYRCreatures>(this);
+		Creatures->Open(Number, Place ? nullptr : &World, Place, Library, static_cast<uint32>(FMath::RandRange(0, 1 << 30)));
+	}
+	const ACharacter* Ch = Cast<ACharacter>(Pawn);
+	Creatures->Tick(Cam, Pawn->GetVelocity().Size2D() / YRConv::M, Ch && Ch->bIsCrouched, DeltaSeconds);
+	LastCreaturesMs = static_cast<float>(Ms(T0));
+	if (Creatures->Caught()) { BlackOut(Pawn); return; }
+	if (const FVector Push = Creatures->Push(); !Push.IsNearlyZero())
+		if (UCharacterMovementComponent* M = Ch ? Ch->GetCharacterMovement() : nullptr) M->AddImpulse(Push * 420.0, true); // staggers half a metre
+}
+
+void UYRWorldSubsystem::BlackOut(APawn* Pawn)
+{
+	OutFor = 0;
+	++TimesCaught;
+	if (ACharacter* Ch = Cast<ACharacter>(Pawn); Ch && Ch->GetCharacterMovement()) Ch->GetCharacterMovement()->StopMovementImmediately();
+	if (APlayerController* PC = Cast<APlayerController>(Pawn->GetController()))
+	{
+		PC->SetIgnoreMoveInput(true);
+		PC->SetIgnoreLookInput(true);
+		if (PC->PlayerCameraManager) PC->PlayerCameraManager->StartCameraFade(0.f, 1.f, kOutSeconds, FLinearColor::Black, false, true);
+	}
+	if (USoundBase* Dark = Library ? Library->Find(TEXT("S_YRBlackout")) : nullptr) UGameplayStatics::PlaySound2D(this, Dark, 0.8f);
+}
+
+void UYRWorldSubsystem::WakeUp(APawn* Pawn, const yr::Camera2D& Cam)
+{
+	yr::plan::Pose At;
+	if (Creatures && Creatures->Wake(Cam, At)) PutPlayer(YRConv::ToUE(At.x, At.z, 1.0), FRotator(0.0, YRConv::YawToUE(At.yaw), 0.0));
+	else PutPlayer(StartLocation(), StartRotation());
+	if (Creatures) Creatures->Calm();
 }
 
 void UYRWorldSubsystem::TickRegions(APawn* Pawn, const yr::Camera2D& Cam, float DeltaSeconds)
@@ -987,6 +1041,8 @@ bool UYRWorldSubsystem::LoadFromSlot(const FString& Slot)
 void UYRWorldSubsystem::DropLevel(bool bKeepActors)
 {
 	// the director holds references into World: drop it before the world is replaced
+	if (Creatures) Creatures->Close(); // so do they
+	Creatures = nullptr;
 	Director.Reset();
 	TArray<int32> All;
 	Regions.GetKeys(All);
@@ -1056,7 +1112,8 @@ void UYRWorldSubsystem::EnterPlan(int32 Kind, const FYRMapPtr& Map, int32 NextSe
 
 void UYRWorldSubsystem::PutPlayer(const FVector& Where, const FRotator& Look)
 {
-	const bool bDark = ExitShow == EExitShow::Leaving;
+	const bool bOut = OutFor >= 0, bDark = ExitShow == EExitShow::Leaving;
+	OutFor = -1;
 	ExitShow = EExitShow::Still;
 	ExitTime = 0;
 	// the player's surroundings, with collision, before the player is moved there
@@ -1079,18 +1136,24 @@ void UYRWorldSubsystem::PutPlayer(const FVector& Where, const FRotator& Look)
 	if (IsAfloat()) Place->PosePlayer(P);
 	LastPlayerPos = Where;
 	bHavePos = true;
-	const APlayerController* PC = Cast<APlayerController>(P->GetController());
-	if (bDark && PC && PC->PlayerCameraManager) PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, kFadeSeconds, LeavingInto);
+	APlayerController* PC = Cast<APlayerController>(P->GetController());
+	if (bOut && PC)
+	{
+		PC->SetIgnoreMoveInput(false);
+		PC->SetIgnoreLookInput(false);
+	}
+	if ((bDark || bOut) && PC && PC->PlayerCameraManager) PC->PlayerCameraManager->StartCameraFade(1.f, 0.f, bOut ? kWakeSeconds : kFadeSeconds, bOut ? FLinearColor::Black : LeavingInto);
 }
 
 FString UYRWorldSubsystem::DebugText() const
 {
-	const TCHAR* StandIn = Library && !Library->IsComplete() ? TEXT(" | STAND-IN MATERIALS (run yr_setup.py)") : TEXT("");
-	if (Place) return Place->DebugText() + FString::Printf(TEXT(" | folds %d | fall recoveries %d%s"), SeamCrossings, FallRecoveries, StandIn);
+	const FString Lives = Creatures ? FString::Printf(TEXT("\n%s | %.2f ms | caught %d"), *Creatures->DebugText(), LastCreaturesMs, TimesCaught) : FString();
+	const FString StandIn = FString(Library && !Library->IsComplete() ? TEXT(" | STAND-IN MATERIALS (run yr_setup.py)") : TEXT("")) + Lives;
+	if (Place) return Place->DebugText() + FString::Printf(TEXT(" | folds %d | fall recoveries %d%s"), SeamCrossings, FallRecoveries, *StandIn);
 	if (!Director) return FString();
 	const yr::SeamLine Line = yr::SeamOf(World);
 	const FString Way = yr::HasSeam(World) ? FString::Printf(TEXT("the way out (%.0f, %.0f), %.1f m into it | "), Line.x * YRConv::M, Line.z * YRConv::M, SeamWay) : FString();
 	return FString::Printf(TEXT("%s\n%sbuilt %d (pool %d) | builds %d, last %.2f ms | seams %d | director %.2f ms  streaming %.2f ms  lights %.2f ms (%d on) | fall recoveries %d%s"),
 		UTF8_TO_TCHAR(Director->DebugLine().c_str()), *Way, Regions.Num(), Pool.Num(), Builds, LastBuildMs, SeamCrossings, LastDirectorMs, LastStreamingMs, LastLightingMs,
-		Rig ? Rig->NumOn() : 0, FallRecoveries, StandIn);
+		Rig ? Rig->NumOn() : 0, FallRecoveries, *StandIn);
 }

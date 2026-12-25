@@ -31,6 +31,7 @@ class AYRLightRig;
 class AYRSeamCorridor;
 class UYRMaterialLibrary;
 class UYRCollisionSet;
+class UYRCreatures;
 class UYRSaveGame;
 class UAudioComponent;
 class APostProcessVolume;
@@ -93,7 +94,8 @@ public:
 
 	// measurements (game thread, ms) and counters, shown by the debug overlay
 	float LastDirectorMs = 0, LastStreamingMs = 0, LastLightingMs = 0, WorldBuildMs = 0, LastBuildMs = 0;
-	int32 FallRecoveries = 0, Builds = 0, SeamCrossings = 0;
+	int32 FallRecoveries = 0, Builds = 0, SeamCrossings = 0, TimesCaught = 0;
+	float LastCreaturesMs = 0;
 
 private:
 	/** Carry the player across a seam or a fold: identical surroundings on both sides, so position, heading and velocity go along. */
@@ -108,6 +110,11 @@ private:
 	/** Lay out one of the first two levels anew and put the player at its start. */
 	void EnterRegions(const yr::LevelProfile& Which);
 	void GuardFall(APawn* Pawn);
+	/** What lives here: move it on, and see to a player it has got hold of. */
+	void TickCreatures(APawn* Pawn, const yr::Camera2D& Cam, float DeltaSeconds);
+	/** Everything goes dark, and after a while the player wakes up where they have been before. What they have done in the level stays done. */
+	void BlackOut(APawn* Pawn);
+	void WakeUp(APawn* Pawn, const yr::Camera2D& Cam);
 	void Stream();
 	void UpdateEdges();
 	void HandleEvents();
@@ -144,6 +151,10 @@ private:
 	/** Lenses and pool lights as the lamps burn this moment, and the sound of a tube striking close by. */
 	void UpdateLamps(const yr::Camera2D& Cam);
 	APawn* Player() const;
+
+	UPROPERTY() TObjectPtr<UYRCreatures> Creatures;
+	/** The player was caught so long ago (s); below 0 for not. */
+	double OutFor = -1;
 
 	yr::World World;
 	yr::LevelProfile Level;

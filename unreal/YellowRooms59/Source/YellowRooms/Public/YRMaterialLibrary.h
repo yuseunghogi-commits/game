@@ -21,6 +21,9 @@ public:
 	void Load(yr::Layout Layout);
 	/** Null for a surface this level does not use, and for stains whose material is missing: those are left out. */
 	UMaterialInterface* Get(yr::mesh::Surface S) const;
+	/** What the creatures are covered with, and their sounds (Find); once per level that has any, after Load. The same in every level. */
+	void LoadBodies();
+	UMaterialInterface* Body(yr::mesh::Surface S) const;
 	USoundBase* HumLoop() const { return Hum; }
 	/** The sound of the place itself: Level 1's large hall, Level 2's pipes, Level 3's house; null in Level 0. */
 	USoundBase* RoomLoop() const { return Room; }
@@ -73,6 +76,7 @@ public:
 
 private:
 	UPROPERTY() TArray<TObjectPtr<UMaterialInterface>> Surfaces;
+	UPROPERTY() TMap<int32, TObjectPtr<UMaterialInterface>> Bodies; // by surface
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Sunlit;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Adrift;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> Own;

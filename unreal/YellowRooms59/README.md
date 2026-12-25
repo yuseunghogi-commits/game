@@ -1,8 +1,10 @@
 # Yellow Rooms — Unreal Engine 5.9 (Levels 0 to 13 and 0.5)
 
-Yellow Rooms is an original liminal-space game, inspired by the general mood of "Backrooms" Level 0.
-It is not a reconstruction of any existing work. This folder holds the UE 5.9-native game layer:
-a playable, procedural, reconstructing, non-Euclidean Level 0.
+Yellow Rooms is a liminal-space game after the mood of the "Backrooms". Its levels are its own places; its creatures are
+those of the [Backrooms Wiki](https://backrooms-wiki.wikidot.com/). This folder holds the UE 5.9-native game.
+
+**Licence:** the whole game is under [CC BY-SA 3.0](LICENSE), because its creatures are. The wiki's authors are named in
+[CREDITS.md](CREDITS.md): leave both files with every copy.
 
 It is a separate project. The validated UE 5.4 project (`unreal/YellowRooms/`) and the browser
 prototype (`src/yellowrooms/`) are unchanged.
@@ -49,6 +51,18 @@ prototype (`src/yellowrooms/`) are unchanged.
 > **Level 13**, Bryony Court (some 360 x 300 m of small rooms behind the windows of thirty indoor courtyards), likewise. Level 12's way out leads
 > there. Its windows show the thirteen levels before it, and what the player did in them. It is the last one: its way out leads back to Level 0.
 
+## What lives there
+
+| | Where | How to get away |
+|---|---|---|
+| Smiler | Level 2, in the dark | look at it and back away slowly; it does not follow into the light |
+| Hound | Level 1 | look it in the eye: it cowers for some seconds. Be gone by then |
+| Skin-Stealer | Levels 1 and 3 | it seems to be a person, and leaves you alone until it is hungry. Get out of its sight |
+| Faceling | Levels 4 to 6 | leave it alone and it leaves you alone |
+
+One who is caught wakes up somewhere they have been before, and what they have done in the level stays done. Levels 0, 0.5 and
+7 to 13 have none. *Project Settings → Game → Yellow Rooms → Creatures* turns them off. **Not built or seen in UE yet.**
+
 ## Layout
 
 ```
@@ -57,7 +71,7 @@ YellowRooms59/
   Source/
     YellowRooms/                  the one game module
       Spatial/                    spatial core, C++17, no Unreal types (copy of the 5.4 project's YRSpatial; what differs on purpose is listed in Tools/check_core_sync.sh)
-      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh and YRCarMesh (Level 1), YRPipeMesh (Level 2), YRHotelMesh (Level 3), YRSchoolMesh (Level 4), YRMallMesh (Level 5), YRSuburbMesh (Level 6), YRPoolsMesh (Level 7), YRStairsMesh (Level 8), YRSeaMesh (Level 9), YRMetroMesh and YRStationMesh (Level 10), YRPortMesh and YRPortBelts (Level 11), YRMuseumMesh and YRMuseumPaint (Level 12), YRCourtMesh (Level 13), YRDriftMesh (Level 0.5); YRPlanMeshParts, YRFurniture, YRDressing (wear, papers, what hangs on walls), YRShelved (books, goods), YRCloth (clothes, bags, shoes), YRPlants (trees, hedges, ivy, potted plants, fallen leaves), YRShopWindow and YRVending (shop windows, vending machines, ticket booths) are shared by the later ones; YRRoomFittings has what is fixed to the walls and ceiling of Level 0
+      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh and YRCarMesh (Level 1), YRPipeMesh (Level 2), YRHotelMesh (Level 3), YRSchoolMesh (Level 4), YRMallMesh (Level 5), YRSuburbMesh (Level 6), YRPoolsMesh (Level 7), YRStairsMesh (Level 8), YRSeaMesh (Level 9), YRMetroMesh and YRStationMesh (Level 10), YRPortMesh and YRPortBelts (Level 11), YRMuseumMesh and YRMuseumPaint (Level 12), YRCourtMesh (Level 13), YRDriftMesh (Level 0.5); YRPlanMeshParts, YRFurniture, YRDressing (wear, papers, what hangs on walls), YRShelved (books, goods), YRCloth (clothes, bags, shoes), YRPlants (trees, hedges, ivy, potted plants, fallen leaves), YRShopWindow and YRVending (shop windows, vending machines, ticket booths) are shared by the later ones; YRRoomFittings has what is fixed to the walls and ceiling of Level 0, YRBeastMesh (creatures)
       Public/, Private/           the Unreal game layer (new, UE 5.9)
   Tests/Core/                     standalone CMake build: core tests (24, unchanged), mesher and level tests of every level, tests of the shared shapes, of the pictures and sounds and of the surfaces
   Source/YellowRooms/Art/         generator of the textures (PNG) and sounds (WAV), C++17; Tools/AssetGen is it as a program
@@ -179,5 +193,6 @@ Project Settings → Game → **Yellow Rooms** (stored in `Config/DefaultGame.in
 - real light (*Real Light*: where the graphics card can trace rays, always, never) and how many lamps it may use;
 - light pool size and shadowed share, for computers without it;
 - troffer lumens and fixed exposure, and the light values of the later levels;
+- whether anything lives in the levels;
 - eye height, movement speeds and mouse sensitivity;
 - the winding flip (see `Docs/STATUS.md`).

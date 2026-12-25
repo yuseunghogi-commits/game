@@ -105,7 +105,7 @@ def import_file(filename, dest, folder=None):
 SURFACES = ("Wallpaper", "Carpet", "CeilingTile", "ConcreteFloor", "RoadPaint", "ConcreteWall", "ConcreteCeiling", "Metal", "Timber", "BlockWall", "CarDust",
             "PeelPaint", "BarePlaster", "BrickWall", "PipeWrap", "RustMetal", "BellPaper", "WovenCarpet", "Panelling", "Wood", "Parquet", "Plaster", "Tile", "Cloth",
             "FloorTile", "Louvre", "Books", "Ground", "Terrazzo", "Panels", "Moss", "Siding", "Shingle", "Asphalt", "Paving", "Lawn", "Hedge", "Bark",
-            "PoolTile", "Mosaic", "PileCarpet", "Mud", "MudBank", "Rock", "Slab", "Damask", "Oil", "MossBed", "LimeWall", "Drape", "Foliage", "Crown")
+            "PoolTile", "Mosaic", "PileCarpet", "Mud", "MudBank", "Rock", "Slab", "Damask", "Oil", "MossBed", "LimeWall", "Drape", "Skin", "Hair", "Foliage", "Crown")
 
 
 def draw_surfaces(most):
@@ -172,6 +172,8 @@ def import_textures(fine=None):
                        ("T_YRSlab", True),
                        # Level 12
                        ("T_YRDamask", True), ("T_YROil", True),
+                       # the creatures
+                       ("T_YRSkin", True), ("T_YRHair", True),
                        # every later level
                        ("T_YRPapers", True)):
         t = import_file(name + ".png", ROOT + "/Textures", fine if name[4:] in SURFACES else None)
@@ -218,7 +220,9 @@ def import_sounds():
                  "S_YRHornFar.wav", "S_YRHullCreak.wav", "S_YRSplash.wav", "S_YRMudStepA.wav", "S_YRMudStepB.wav", "S_YRPlankStep.wav", "S_YRHullStep.wav",
                  "S_YRRailBeat.wav", "S_YRTrainDoors.wav", "S_YRTrainChime.wav", "S_YRBrakeHandle.wav", "S_YRLightsOut.wav", "S_YRTileStep.wav",
                  "S_YRBeltStart.wav", "S_YRShutterUp.wav", "S_YRReaderGood.wav", "S_YRReaderBad.wav", "S_YRCaseUp.wav", "S_YRCaseDown.wav", "S_YRFlapBrush.wav", "S_YRTagTear.wav", "S_YRCarpetStep.wav",
-                 "S_YRPictureTake.wav", "S_YRPictureHang.wav", "S_YRPaintThrough.wav", "S_YRCanvasPaint.wav", "S_YRFarShift.wav", "S_YRBoardCreak.wav"):
+                 "S_YRPictureTake.wav", "S_YRPictureHang.wav", "S_YRPaintThrough.wav", "S_YRCanvasPaint.wav", "S_YRFarShift.wav", "S_YRBoardCreak.wav",
+                 "S_YRBeastGrowl.wav", "S_YRBeastBark.wav", "S_YRBeastPant.wav", "S_YRBeastClaws.wav", "S_YRBeastMumble.wav", "S_YRBeastRip.wav",
+                 "S_YRBeastShriek.wav", "S_YRBeastSteps.wav", "S_YRBeastGrin.wav", "S_YRBeastThump.wav", "S_YRBlackout.wav"):
         import_file(name, ROOT + "/Audio")
 
 
@@ -383,10 +387,12 @@ def coated(mat, x, y, coat, base, paint, wet, white, flat, feel):
                                                            ("Dark", vector(mat, x + 1300, y + 1600, "OlderDark", dark), ""), ("Pale", vector(mat, x + 1300, y + 1800, "OlderPale", pale), "")), 3)
 
 
-def build_surface_master(white, macro, flat, sun=False, ripples=None, rust=None):
-    """`rust`: the damp map, for painted metal that rusts where it is damp."""
+def build_surface_master(white, macro, flat, sun=False, ripples=None, rust=None, thin=False):
+    """`rust`: the damp map, for painted metal that rusts where it is damp. `thin`: seen from both sides, as hair is."""
     MUL, ADD, SUB = unreal.MaterialExpressionMultiply, unreal.MaterialExpressionAdd, unreal.MaterialExpressionSubtract
-    mat = new_material("M_YRPainted" if rust else "M_YRPool" if ripples else "M_YRSunlit" if sun else "M_YRSurface")
+    mat = new_material("M_YRThin" if thin else "M_YRPainted" if rust else "M_YRPool" if ripples else "M_YRSunlit" if sun else "M_YRSurface")
+    if thin:
+        mat.set_editor_property("two_sided", True)
     base = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -950, -250, parameter_name="BaseTex", texture=white)
     mac = expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -950, 200, parameter_name="MacroTex", texture=macro,
                sampler_type=unreal.MaterialSamplerType.SAMPLERTYPE_MASKS)  # the macro texture imports as TC_MASKS
@@ -425,6 +431,22 @@ def build_lens_master(lens_tex):
     MEL.connect_material_property(expr(mat, unreal.MaterialExpressionConstant, -200, 400, r=0.35), "", unreal.MaterialProperty.MP_ROUGHNESS)
     # the light that stands for the lamp may sit inside its glass, which must not hold it back
     see_through_for_shadows(mat, 0, 550)
+    MEL.recompile_material(mat)
+    EAL.save_loaded_asset(mat)
+    return mat
+
+
+def build_grin_master():
+    """Eyes and teeth that shine by themselves, as much as the mesh says (vertex red, 0 to 1), and are otherwise black."""
+    MUL = unreal.MaterialExpressionMultiply
+    mat = new_material("M_YRGrin")
+    vcol = expr(mat, unreal.MaterialExpressionVertexColor, -700, 0)
+    glow = math2(mat, MUL, -200, 0, math2(mat, MUL, -450, 0, vcol, scalar(mat, -700, 200, "Luminance", 160.0), ""),
+                 expr(mat, unreal.MaterialExpressionVectorParameter, -450, 200, parameter_name="Tint", default_value=unreal.LinearColor(1.0, 0.98, 0.90, 1)))
+    MEL.connect_material_property(seldom(mat, 0, 0, glow, 0.2), "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    MEL.connect_material_property(expr(mat, unreal.MaterialExpressionConstant, -200, 300, r=0.01), "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(expr(mat, unreal.MaterialExpressionConstant, -200, 400, r=0.6), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    no_traced_shadow(mat)
     MEL.recompile_material(mat)
     EAL.save_loaded_asset(mat)
     return mat
@@ -1514,6 +1536,10 @@ def run(most=4096):
     dressed("MI_YRPileCarpet", surface, "T_YRPileCarpet", {"Roughness": 0.97, "Specular": 0.2, "MacroAmount": 0.12})
     # Level 11's floor: only ever seen there, without lamps; this one stands in for it elsewhere
     dressed("MI_YRSlab", surface, "T_YRSlab", {"Roughness": 0.24, "Specular": 0.5, "MacroAmount": 0.05})
+    # the creatures: skin and hair take their colour from the mesh; a smile gives light, but lights nothing
+    dressed("MI_YRSkin", surface, "T_YRSkin", {"Roughness": 0.52, "Specular": 0.42, "MacroAmount": 0.05})
+    dressed("MI_YRHair", build_surface_master(white, dapple, flat, thin=True), "T_YRHair", {"Roughness": 0.46, "Specular": 0.45, "MacroAmount": 0.0})
+    instance("MI_YRGrin", build_grin_master())
     # as are the silk on Level 12's walls and the paint of its pictures
     dressed("MI_YRDamask", surface, "T_YRDamask", {"Roughness": 0.62, "Specular": 0.4, "MacroAmount": 0.06})
     dressed("MI_YROil", surface, "T_YROil", {"Roughness": 0.42, "Specular": 0.5, "MacroAmount": 0.0})

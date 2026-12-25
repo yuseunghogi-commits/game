@@ -169,6 +169,9 @@ public:
 	/** Level 13: a dim, even light in the yards, bulbs in the rooms, and what comes out of the windows (set in the offline preview). */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 13)") FYRPlanLighting CourtLight = FYRPlanLighting(3000.f, 125.f, 0.3f, 1100.f, 200.f, 1.1f, 0.6f);
 
+	/** What lives in Levels 1 to 6: Smilers, Hounds, Skin-Stealers and Facelings (after the Backrooms Wiki, see CREDITS.md). Off: the levels are empty. At any time. */
+	UPROPERTY(Config, EditAnywhere, Category = "Creatures") bool bCreatures = true;
+
 	/** Eye height above the floor, standing and crouched (cm). Next Play. */
 	UPROPERTY(Config, EditAnywhere, Category = "Player", meta = (ClampMin = "110", ClampMax = "175")) float EyeHeightCm = 145.f;
 	UPROPERTY(Config, EditAnywhere, Category = "Player", meta = (ClampMin = "60", ClampMax = "105")) float CrouchEyeHeightCm = 95.f;

@@ -1,4 +1,4 @@
-# Status: UE 5.9, Levels 0 to 13 and 0.5
+# Status: UE 5.9, Levels 0 to 13 and 0.5, creatures in Levels 1 to 6
 
 **Verified here** means built and run in this environment (Linux, g++ 13 / clang 18, no Unreal, no GPU).
 **Seen in UE** means seen on the user's PC in UE 5.9 (their screenshots and build output).
@@ -54,6 +54,8 @@
 | Save/load, sound playback, unlit section, automation tests | not seen yet |
 | All levels: relief and roughness of the surfaces, finer light in Levels 0.5 and 8 to 12, glass, no two faces in one place | pictures, meshes and light **verified here** (see "The realism pass" below); materials checked only against stand-ins; not built, not seen |
 | Levels 0 to 7 and 13: real light (Lumen by traced rays, shadows from every lamp, reflections) where the card can | written; checked only against stand-ins; not built, not seen |
+| Creatures of Levels 1 to 6: finding the way, seeing, hearing, behaviour, bodies, movement, skin, sounds | **verified here** (see "Creatures" below); not seen yet |
+| Creatures: showing them, sounds in place, the push, being caught, waking up, the setting | written; checked only against stand-ins for the engine; not built, not seen |
 | Performance on an integrated GPU | **too slow**: see "GPU cost" below |
 
 ## Verified results (this environment)
@@ -1091,6 +1093,46 @@ look at first:
 5. Brightness with real light. The gains (`...RealGain`, `...RealFill`) come from a path tracer that is not Unreal.
 6. `stat unit` in Levels 9 to 12 while walking: their pieces have up to 224,000 triangles, and two are handed over per frame.
 
+## Creatures
+
+After the Backrooms wiki's entries 3, 8, 9 and 10. Who wrote those, what was taken and what was not: `CREDITS.md`. The whole
+game is under CC BY-SA 3.0 because of them (`LICENSE`).
+
+| Creature | Where | At most | What it does |
+|---|---|---|---|
+| Hound | Level 1 | 1 | hunts by sight and hearing; crouches and growls while it is looked in the face, for six seconds in all; runs at 3.2 m/s and tires |
+| Smiler | Level 2 | 2 | eyes and teeth in the dark; stays where it is while one looks; comes after one who runs near it, turns their back and hurries off, or walks up to it; does not enter light |
+| Skin-stealer | Levels 1, 3 | 1, 2 | walks about as a person; hungry, or stood too close to, it slips out of the skin and gives chase; having lost its prey it searches, then goes away |
+| Faceling | Levels 4, 5, 6 | 4, 6, 4 | people without faces; harmless unless crowded for three seconds or run into; then those near by push, and the third push is one too many |
+
+Levels 0, 0.5 and 7 to 13 have none. There are no weapons, no wounds and no blood. Being caught is a blackout: one wakes up
+some way back along one's own path, with everything done in the level still done.
+
+### Behaviour: tested here (`YRBeast`)
+
+- Ways round walls and furniture on a grid of 0.25 m, at most one search a step. What a step costs is printed by the tests.
+- Nothing appears in sight or in a wall, nothing jumps: 27 minutes of walking about in each level.
+- A smiler lets one go who backs away, comes after one who runs, and stops at the light. A hound holds off while it is stared at.
+- Found while filming them: creatures that wander used up the step's one search on choosing a place and then had no way to it, so that
+  they mostly stood. They keep the way now, and a test measures how far they get.
+
+### Bodies: tested here (`YRBeastMesh`)
+
+- Built from bones, flesh and cloth, moved by the joints; feet stay where they are set down while the body passes over them.
+- Found while filming them: bodies drawn by `BeastPiece`, and turned heads everywhere, were turned the wrong way about. A test now
+  compares where they look with where the plan says. The grin was too small and too dim to be seen at ten metres: it is 1.45 times as large,
+  and its light went from 14 to 160.
+
+### The game layer: not compiled
+
+- `UYRCreatures` keeps the `Pack` of the open level, `AYRCreature` shows one of them. Bodies are built and posed on worker threads; near ones
+  fine, far ones coarse. What can only be judged in the engine: whether posing keeps up with the picture, how the skin's light
+  looks, whether the sounds seem to come from the right place, whether the push feels right.
+
+### Look: previewed here
+
+Stills and a film were drawn from the game's own maps, bodies and behaviour code by a separate program. They are not Unreal pictures.
+
 ## GPU cost (integrated GPU laptop)
 
 Measured by the user with `stat unit`, before the changes below: GPU 104-120 ms (about 9 fps) at default
@@ -1121,6 +1163,8 @@ reached from this environment, so these are judged against UE 5.4–5.7.
 
 1. **Real light** (`YRRealLight`): the console variables in `Config/DefaultEngine.ini`, `GRHIGlobals.RayTracing.Supported`, and Lumen
    seeing procedural meshes by traced rays. See "The realism pass".
+2. **Creatures** (`AYRCreature`): `UpdateMeshSection` with up to 140 000 vertices each frame for every creature near by, and Lumen's traced rays
+   following a mesh that changes its shape. If it stutters, set *Creatures* off to see what they cost.
 2. **Face winding convention.** The mesher emits faces whose (B−A)×(C−A) points along the normal in
    Unreal's frame (the same convention the 5.4 layer used).
    - Settled in the first run: the engine needs the reverse, so *Flip Winding* is on by default.
@@ -1197,8 +1241,13 @@ the look.
    that are not mirrored, tubes that light the ceiling, crates and columns you cannot walk through, doors that stay
    shut, dark puddles that mirror only the tubes. Then `stat unit`.
 
+9. Creatures: *Start Level* = Level 5, Play, and walk about for a minute. Look for: people without faces who walk and stand about, feet
+   that do not slide, heads that turn towards you (not away). F3 names the creatures and how far off they are. Then Level 2: a grin at
+   the end of a dark passage; back away from it. Then Level 1: stare at the hound; then run from it, and see whether you wake up further back.
+
 ## Not in this milestone
 
+- More creatures, and any in Levels 0, 0.5 and 7 to 13.
 - Levels 0 and 1 at the size of the later ones (500 x 500 m).
 - Menus.
 - Packaging.

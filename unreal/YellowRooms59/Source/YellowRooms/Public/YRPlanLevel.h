@@ -189,6 +189,10 @@ public:
 	const yr::plan::Plan* GetMap() const { return Map; }
 	/** Choose the lights anew this frame (after a teleport). */
 	void LookAgain() { LightTimer = 1.0; }
+	/** What a lamp gives while it burns; 0 without current. */
+	float GivesNow(int32 Lamp) const { return Power.size() > static_cast<size_t>(Lamp) ? Power[static_cast<size_t>(Lamp)] : 0.f; }
+	/** Does it lie so flat that one walks over it? */
+	virtual bool WalksOver(const yr::plan::Prop& Prop) const { return false; }
 	float LastStreamingMs = 0, LastLightingMs = 0, LastBuildMs = 0;
 	int32 Builds = 0;
 

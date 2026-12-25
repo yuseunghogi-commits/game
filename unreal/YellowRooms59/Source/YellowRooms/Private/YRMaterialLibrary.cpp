@@ -96,6 +96,9 @@ namespace
 		case Surface::Oil: return FLinearColor(0.75f, 0.735f, 0.70f);
 		case Surface::Glass: return FLinearColor(0.6f, 0.66f, 0.63f);
 		case Surface::Mirror: return FLinearColor(0.36f, 0.39f, 0.38f);
+		case Surface::Skin: return FLinearColor(0.46f, 0.33f, 0.26f);
+		case Surface::Hair: return FLinearColor(0.03f, 0.025f, 0.02f);
+		case Surface::Grin: return FLinearColor(1.f, 0.98f, 0.9f);
 		default: return FLinearColor::Gray;
 		}
 	}
@@ -302,6 +305,35 @@ USoundBase* UYRMaterialLibrary::Find(const TCHAR* Name) const
 {
 	const TObjectPtr<USoundBase>* S = Named.Find(Name);
 	return S ? S->Get() : nullptr;
+}
+
+void UYRMaterialLibrary::LoadBodies()
+{
+	const FString Root = UYRSettings::Get().AssetRoot;
+	using yr::mesh::Surface;
+	for (const Surface S : {Surface::Skin, Surface::Hair, Surface::Grin, Surface::Cloth, Surface::Gloss})
+	{
+		const FString Name = MaterialName(S);
+		UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("%s/Materials/%s.%s"), *Root, *Name, *Name), nullptr, LOAD_Quiet);
+		if (!M)
+		{
+			UMaterialInterface* Basic = LoadObject<UMaterialInterface>(nullptr, TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
+			if (!Basic) continue;
+			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(Basic, this);
+			D->SetVectorParameterValue(TEXT("Color"), FallbackColour(S));
+			M = D;
+		}
+		Bodies.Add(static_cast<int32>(S), M);
+	}
+	for (const TCHAR* Name : {TEXT("S_YRBeastGrowl"), TEXT("S_YRBeastBark"), TEXT("S_YRBeastPant"), TEXT("S_YRBeastClaws"), TEXT("S_YRBeastMumble"), TEXT("S_YRBeastRip"),
+		TEXT("S_YRBeastShriek"), TEXT("S_YRBeastSteps"), TEXT("S_YRBeastGrin"), TEXT("S_YRBeastThump"), TEXT("S_YRBlackout")})
+		Named.Add(Name, LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("%s/Audio/%s.%s"), *Root, Name, Name), nullptr, LOAD_Quiet));
+}
+
+UMaterialInterface* UYRMaterialLibrary::Body(yr::mesh::Surface S) const
+{
+	const TObjectPtr<UMaterialInterface>* M = Bodies.Find(static_cast<int32>(S));
+	return M ? M->Get() : nullptr;
 }
 
 UMaterialInterface* UYRMaterialLibrary::Get(yr::mesh::Surface S) const
