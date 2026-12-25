@@ -105,7 +105,7 @@ def import_file(filename, dest, folder=None):
 SURFACES = ("Wallpaper", "Carpet", "CeilingTile", "ConcreteFloor", "RoadPaint", "ConcreteWall", "ConcreteCeiling", "Metal", "Timber", "BlockWall", "CarDust",
             "PeelPaint", "BarePlaster", "BrickWall", "PipeWrap", "RustMetal", "BellPaper", "WovenCarpet", "Panelling", "Wood", "Parquet", "Plaster", "Tile", "Cloth",
             "FloorTile", "Louvre", "Books", "Ground", "Terrazzo", "Panels", "Moss", "Siding", "Shingle", "Asphalt", "Paving", "Lawn", "Hedge", "Bark",
-            "PoolTile", "Mosaic", "PileCarpet", "Mud", "MudBank", "Rock", "Slab", "Damask", "Oil", "MossBed", "LimeWall", "Drape", "Skin", "Hair", "Foliage", "Crown")
+            "PoolTile", "Mosaic", "PileCarpet", "Mud", "MudBank", "Rock", "Slab", "Damask", "Oil", "Skin", "Hair", "MossBed", "LimeWall", "Drape", "Foliage", "Crown")
 
 
 def draw_surfaces(most):
