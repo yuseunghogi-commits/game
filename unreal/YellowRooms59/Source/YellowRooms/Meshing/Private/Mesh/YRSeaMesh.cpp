@@ -130,7 +130,7 @@ void Skin(Writer& w, const std::vector<V3>& at, int nu, int nv, const std::funct
       put(a, d, c);
     }
 }
-constexpr Tint kWeed{.13f, .15f, .09f}, kWet{.30f, .29f, .26f};
+constexpr Tint kWeed{.13f, .15f, .09f};
 V3 Times(V3 a, double k) { return {a.x * k, a.y * k, a.z * k}; }
 V3 Unit1(V3 a) { const double l = Length(a); return l > 1e-12 ? Times(a, 1 / l) : V3{0, 1, 0}; }
 /** Lumps in space, -1 to 1, about 1 across. */
@@ -145,66 +145,104 @@ double Lumps(V3 p, uint32_t seed) {
   const double near = sheet(0), far = sheet(1);
   return near + (far - near) * t;
 }
-/** A stone as the sea leaves it: flat where it broke, worn round where those sides meet, rough, with weed and wet low down on it. */
+/** In a sharp cleft one slope cannot stand for all that meets there: a face that disagrees with it gets a corner of its own. From index `from` on. */
+void Agree(Buffer& b, size_t from) {
+  for (size_t t = from; t < b.idx.size(); t += 3) {
+    const auto corner = [&](size_t k) { const size_t v = b.idx[t + k] * 3; return V3{b.pos[v], b.pos[v + 1], b.pos[v + 2]}; };
+    const V3 c0 = corner(0), c1 = corner(1), c2 = corner(2);
+    V3 f = Cross(Sub(c1, c0), Sub(c2, c0));
+    const double fl = Length(f);
+    if (fl < 1e-9) continue;
+    f = Times(f, 1 / fl);
+    for (size_t k = 0; k < 3; ++k) {
+      const size_t v = b.idx[t + k], n = b.Verts();
+      const V3 q{b.nrm[v * 3], b.nrm[v * 3 + 1], b.nrm[v * 3 + 2]};
+      if (Dot(f, q) > .03) continue;
+      const auto copy = [&](std::vector<float>& a, size_t each) { if (a.size() == n * each) for (size_t c = 0; c < each; ++c) { const float x = a[v * each + c]; a.push_back(x); } };
+      copy(b.uv0, 2); copy(b.uv1, 2); copy(b.col, 4); copy(b.sun, 4); copy(b.nrm, 3); copy(b.pos, 3);
+      const V3 s = Unit1(Add(q, f, 1.3));
+      b.nrm[n * 3] = static_cast<float>(s.x); b.nrm[n * 3 + 1] = static_cast<float>(s.y); b.nrm[n * 3 + 2] = static_cast<float>(s.z);
+      b.idx[t + k] = static_cast<uint32_t>(n);
+    }
+  }
+}
+/** A stone as the sea leaves it: flat where it broke, worn round where those sides meet, dented and rough, with weed and wet low down on it. */
 void Stone(Writer& w, const Base& b, double rx, double ry, double rz, uint32_t seed, Tint t) {
-  constexpr int kSides = 13;
+  constexpr int kSides = 14;
   Rng r(Hash(seed, 17, 931));
-  const double worn = r.Range(9, 26); // the higher, the sharper its edges
+  const double worn = r.Range(13, 34); // the higher, the sharper its edges
   V3 side[kSides];
   double off[kSides];
   for (int k = 0; k < kSides; ++k) { // spread over a ball, each a little out of place
     const double y = 1 - 2 * (k + .5) / kSides, a = 2.39996 * k, s = std::sqrt(1 - y * y), jx = r.Range(-.42, .42), jy = r.Range(-.42, .42), jz = r.Range(-.42, .42);
     side[k] = Unit1(V3{s * std::cos(a) + jx, y + jy, s * std::sin(a) + jz});
-    off[k] = r.Range(.74, 1.0);
+    off[k] = r.Range(.66, 1.0);
   }
   const auto at = [&](V3 d) { // from its middle to its skin along d
-    double sum = std::pow(.93, worn);
-    for (int k = 0; k < kSides; ++k) { const double c = Dot(d, side[k]) / off[k]; if (c > .3) sum += std::pow(c, worn); }
-    const double l = std::pow(sum, -1 / worn) * (1 + .050 * Lumps(Times(d, 2.6), seed) + .022 * Lumps(Times(d, 6.1), seed + 1));
+    double sum = std::pow(.95, worn);
+    for (int k = 0; k < kSides; ++k) { const double c = Dot(d, side[k]) / off[k]; if (c > .4) sum += std::pow(c, worn); }
+    const double chip = Lumps(Times(d, 4.3), seed + 3), l = std::pow(sum, -1 / worn) * (1 + .050 * Lumps(Times(d, 2.6), seed) + .026 * Lumps(Times(d, 6.1), seed + 1) + .011 * Lumps(Times(d, 14.5), seed + 4) - .055 * Ease((chip - .42) / .16));
     return V3{d.x * l * rx, d.y * l * ry, d.z * l * rz};
   };
-  const double big = std::max(rx, std::max(ry, rz)), px = r.Range(0, 4), pz = r.Range(0, 4);
-  const int n = big > .40 ? 7 : big > .24 ? 5 : big > .16 ? 4 : 3;
+  const double big = std::max(rx, std::max(ry, rz)), px = r.Range(0, 1.5), pz = r.Range(0, 1.5);
+  const int n = big > .40 ? 14 : big > .24 ? 11 : big > .16 ? 7 : 5;
+  const double reach = .55 / n; // over which its slope is taken
   static const V3 out[6] = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}, over[6] = {{0, 0, 1}, {0, 0, 1}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}}, up[6] = {{0, 1, 0}, {0, 1, 0}, {0, 0, 1}, {0, 0, 1}, {0, 1, 0}, {0, 1, 0}};
   const float damp = w.a;
+  const size_t from = w.b.idx.size();
   for (int f = 0; f < 6; ++f) { // a cube blown up to a ball: no point where everything meets
+    const auto way = [&](int i, int j) { return Unit1(Add(Add(out[f], over[f], std::tan((2.0 * i / n - 1) * kPi / 4)), up[f], std::tan((2.0 * j / n - 1) * kPi / 4))); };
+    double across[24] = {0}, down[24] = {0}; // measured along its skin, or the picture would be drawn out towards the edges of each side
+    for (int k = 1; k <= n; ++k) {
+      across[k] = across[k - 1] + Length(Sub(at(way(k, n / 2)), at(way(k - 1, n / 2))));
+      down[k] = down[k - 1] - Length(Sub(at(way(n / 2, k)), at(way(n / 2, k - 1))));
+    }
     for (int j = 0; j <= n; ++j)
       for (int i = 0; i <= n; ++i) {
-        const double u = std::tan((2.0 * i / n - 1) * kPi / 4), v = std::tan((2.0 * j / n - 1) * kPi / 4);
-        const V3 d = Unit1(Add(Add(out[f], over[f], u), up[f], v)), p = at(d);
+        const V3 d = way(i, j), p = at(d);
         V3 e = std::fabs(d.y) < .9 ? V3{0, 1, 0} : V3{1, 0, 0};
         e = Unit1(Add(e, d, -Dot(e, d)));
-        const auto step = [&](V3 to) { return Sub(at(Unit1(Add(d, to, .05))), at(Unit1(Add(d, to, -.05)))); };
+        const auto step = [&](V3 to) { return Sub(at(Unit1(Add(d, to, reach))), at(Unit1(Add(d, to, -reach)))); };
         const V3 g = Cross(d, e), c = Unit1(Cross(step(e), step(g)));
         const V3 m = Dot(c, d) < 0 ? Times(c, -1) : c;
-        const double low = 1 - Ease((d.y + .55) / 1.0), rough = .5 + .5 * Lumps(Times(d, 3.3), seed + 2);
-        const Tint here = Between(Between(t, kWeed, low * (.25 + .45 * rough)), {.98f, .95f, .88f}, .30 * Ease(d.y) * rough);
-        const float k = static_cast<float>(.86 + .14 * rough);
+        const double low = 1 - Ease((d.y + .60) / 1.0), rough = .5 + .5 * Lumps(Times(d, 3.3), seed + 2);
+        const Tint here = Between(Between(t, kWeed, low * (.25 + .50 * rough)), {.98f, .95f, .88f}, .30 * Ease(d.y) * rough);
+        const float k = static_cast<float>(.88 + .12 * rough);
         Paint(w, {here.r * k, here.g * k, here.b * k});
         w.a = static_cast<float>(std::min(1.0, .05 + .75 * low));
-        w.Push(b.At(p.x, p.y, p.z), b.Dir(m.x, m.y, m.z), px + Dot(p, over[f]), pz - Dot(p, up[f]));
+        w.Push(b.At(p.x, p.y, p.z), b.Dir(m.x, m.y, m.z), px + f * .37 + across[i], pz + f * .61 + down[j]);
       }
     w.Net(static_cast<size_t>(n + 1), static_cast<size_t>(n + 1));
   }
+  Agree(w.b, from);
   w.a = damp;
 }
-/** All of one piece, in a frame, into another. */
-void Into(Piece& to, const Piece& from, const Base& b) {
-  for (int s = 0; s < kSurfaces; ++s) {
-    const Buffer& f = from.surf[static_cast<size_t>(s)];
-    if (f.Empty()) continue;
-    Buffer& t = to.surf[static_cast<size_t>(s)];
-    const uint32_t first = static_cast<uint32_t>(t.Verts());
-    for (size_t k = 0; k < f.Verts(); ++k) {
-      const V3 p = b.At(f.pos[k * 3], f.pos[k * 3 + 1], f.pos[k * 3 + 2]), n = b.Dir(f.nrm[k * 3], f.nrm[k * 3 + 1], f.nrm[k * 3 + 2]);
-      t.pos.insert(t.pos.end(), {static_cast<float>(p.x), static_cast<float>(p.y), static_cast<float>(p.z)});
-      t.nrm.insert(t.nrm.end(), {static_cast<float>(n.x), static_cast<float>(n.y), static_cast<float>(n.z)});
+/** What the sea has made of a car (in its own frame): silt up to where it once sank in and on all that lies flat, weed over that, blind panes, and paint that comes off its rust. */
+void Drowned(Piece& c, uint32_t look) {
+  const uint32_t seed = look * 2654435761u + 5u;
+  const auto of = [&](Surface s) -> Buffer& { return c.surf[static_cast<size_t>(s)]; };
+  for (const Surface s : {Surface::CarPaint, Surface::CarTrim, Surface::CarGlass, Surface::Cloth, Surface::Gloss}) {
+    Buffer& b = of(s);
+    for (size_t k = 0; k < b.Verts(); ++k) {
+      const V3 q{b.pos[k * 3], b.pos[k * 3 + 1], b.pos[k * 3 + 2]};
+      const double up = b.nrm[k * 3 + 1], rough = Lumps(Times(q, 2.1), seed), fine = Lumps(Times(q, 7.3), seed + 1), line = .70 + .16 * rough + .05 * fine;
+      const double low = 1 - Ease((q.y - line + .10) / .22), lies = Ease(up * 1.5 + .25 * rough) * (.74 + .20 * fine), runs = .26 + .24 * Lumps({q.x * 9, q.y * .7, q.z * 9}, seed + 2);
+      const double much = 1 - (1 - low) * (1 - lies) * (1 - runs), weed = Ease(1 - std::abs(q.y - line - .08) / .24) * (.55 + .40 * fine);
+      const Tint silt = Between(Between({.095f, .080f, .056f}, {.215f, .186f, .136f}, .45 + .45 * rough + .25 * up * lies), {.060f, .074f, .034f}, weed);
+      float* col = &b.col[k * 4];
+      if (s == Surface::CarGlass) { col[0] = silt.r; col[1] = silt.g; col[2] = silt.b; col[3] = static_cast<float>(std::min(.97, .16 + .74 * much + .16 * fine)); continue; }
+      const double eaten = s == Surface::CarPaint ? .85 * Ease((Lumps(Times(q, 3.4), seed + 3) + .45 * fine + .25 * low - .12) / .34) : 0;
+      const Tint t = Between(Between({col[0], col[1], col[2]}, {.135f, .058f, .026f}, eaten), silt, much);
+      const float by = s == Surface::CarPaint ? 1 / .44f : 1; // the picture of painted metal is that much darker than the paint's
+      col[0] = std::min(1.f, t.r * by); col[1] = std::min(1.f, t.g * by); col[2] = std::min(1.f, t.b * by);
+      if (s == Surface::CarPaint) col[3] = 0; // lets its rust be seen
     }
-    t.uv0.insert(t.uv0.end(), f.uv0.begin(), f.uv0.end());
-    t.uv1.insert(t.uv1.end(), f.uv1.begin(), f.uv1.end());
-    t.col.insert(t.col.end(), f.col.begin(), f.col.end());
-    for (uint32_t i : f.idx) t.idx.push_back(first + i);
   }
+  Buffer &from = of(Surface::CarPaint), &to = of(Surface::Metal);
+  const uint32_t first = static_cast<uint32_t>(to.Verts());
+  for (const auto part : {&Buffer::pos, &Buffer::nrm, &Buffer::uv0, &Buffer::uv1, &Buffer::col}) (to.*part).insert((to.*part).end(), (from.*part).begin(), (from.*part).end()); // their pictures are of one size
+  for (const uint32_t i : from.idx) to.idx.push_back(first + i);
+  from = Buffer{};
 }
 P2 ChunkAt(int chunk) { return {(chunk % kSeaAcross) * kSeaChunk, (chunk / kSeaAcross) * kSeaChunk}; }
 bool Mine(int chunk, P2 p) {
@@ -486,11 +524,11 @@ void Way_(Piece& p, const Level& l, const Crossing& c) {
     }
   } else {
     const P2 e = plan::Unit(To(c.a, c.b)), s = plan::Left(e);
-    Writer w = W(p, Surface::ConcreteFloor);
+    Writer w = W(p, Surface::Rock);
     for (int k = static_cast<int>(c.span * 9); k > 0; --k) {
       const double u = r.Range(-c.span / 2 - .4, c.span / 2 + .4), v = r.Range(-3.0, 3.0), big = std::fabs(v) < .8 ? r.Range(.12, .22) : r.Range(.25, .6);
       const P2 q = c.at + e * u + s * v;
-      const double y = l.High(q.x, q.z);
+      const double y = l.Fine(q.x, q.z);
       Tint t = Between({.50f, .48f, .45f}, {.86f, .83f, .76f}, r());
       if (y < -.6) t = Between(t, kWeed, .6);
       const double lies = r.Range(-3, 3), tips = r.Range(-.3, .3), tall = big * r.Range(.5, .8), wide = big * r.Range(.7, 1);
@@ -532,13 +570,13 @@ void Wall_(Piece& p, const Level& l, double z0, double z1) {
       w.Close(q[0], q[1], q[2], m);
     }
     // stones at its foot
-    Writer s = W(p, Surface::ConcreteFloor);
+    Writer s = W(p, Surface::Rock);
     for (int k = 0; k < 4; ++k) {
       if (r.Chance(.3)) continue;
       const double z = r.Range(z0, z1), a = side * (h + r.Range(.15, .7)), big = r.Range(.14, .34);
       const P2 q = WallAt(z, a);
       const double lies = r.Range(-3, 3), bare = r();
-      Stone(s, Standing(q.x, q.z, lies).On(0, l.High(q.x, q.z) + big * .1, 0), big, big * .6, big * .8, static_cast<uint32_t>(r.Int(1 << 20)), Between(kWeed, {.72f, .70f, .63f}, bare));
+      Stone(s, Standing(q.x, q.z, lies).On(0, l.Fine(q.x, q.z) + big * .1, 0), big, big * .6, big * .8, static_cast<uint32_t>(r.Int(1 << 20)), Between(kWeed, {.72f, .70f, .63f}, bare));
     }
   }
 }
@@ -752,7 +790,7 @@ void Thing_(Piece& p, const Level& l, const Thing& t) {
       Writer g = W(p, Surface::RustMetal);
       Paint(g, rust(.4));
       V3 was = q.At(0, -.5 * k, 0);
-      for (int i = 0; i < 9; ++i) { const P2 e{std::cos(t.turn + 1 + i * .13), std::sin(t.turn + 1 + i * .13)}; const V3 n{was.x + e.x * .26, 0, was.z + e.z * .26}; const V3 v{n.x, l.High(n.x, n.z) + .02, n.z}; Tube(g, was, v, .03, .03, 5); was = v; }
+      for (int i = 0; i < 9; ++i) { const P2 e{std::cos(t.turn + 1 + i * .13), std::sin(t.turn + 1 + i * .13)}; const V3 n{was.x + e.x * .26, 0, was.z + e.z * .26}; const V3 v{n.x, l.Fine(n.x, n.z) + .02, n.z}; Tube(g, was, v, .03, .03, 5); was = v; }
       break;
     }
     case Anchor: {
@@ -775,6 +813,7 @@ void Thing_(Piece& p, const Level& l, const Thing& t) {
       car.kind = static_cast<CarKind>(t.look % 4);
       car.look = t.look;
       CarPiece(c, car);
+      Drowned(c, t.look);
       Into(p, c, b.On(0, -.42, 0).Roll(t.lean * .6 + .06).Tip(t.lean));
       break;
     }
@@ -810,7 +849,7 @@ void Thing_(Piece& p, const Level& l, const Thing& t) {
       break;
     }
     case Rock: {
-      Writer w = W(p, Surface::ConcreteFloor);
+      Writer w = W(p, Surface::Rock);
       Stone(w, b.On(0, .12 * k, 0), .62 * k, .46 * k, .5 * k, t.look, Between({.46f, .46f, .40f}, {.76f, .74f, .67f}, r()));
       if (r.Chance(.5)) Stone(w, b.On(.7 * k, 0, .4 * k), .25 * k, .2 * k, .3 * k, t.look + 1, {.52f, .53f, .44f});
       break;
@@ -946,36 +985,179 @@ void Down_(Piece& p, const Level& l) {
 
 // ---------------------------------------------------------------------------------------------------- the ground
 
+namespace {
+/** What running water has made of a bank at a place in it. */
+struct Rill { double cut = 0, run = 0; }; // m worn away; and 1 in the middle of a rill
+/** Water that ran off the flats has cut each bank into rills, a metre or two apart; small ones run together into them on their way down. */
+Rill Rilled(const Bank& at, uint32_t seed) {
+  Rill out;
+  const double d = std::max(0.0, std::min(1.0, at.down)), grown = Ease(d / .34) * (1 - .8 * Ease((d - .70) / .30));
+  if (at.who < 0 || grown <= 0) return out;
+  const auto luck = [&](int i, uint32_t k) { return Hash(static_cast<uint32_t>(i + 8192), static_cast<uint32_t>(at.who), seed + k) / 4294967296.0; };
+  constexpr double kApart = 1.5, kSmall = .34;
+  const double s = at.along / kApart;
+  const int first = static_cast<int>(std::floor(s));
+  double near = 9, to = 0;
+  for (int i = first - 1; i <= first + 1; ++i) {
+    if (luck(i, 951) < .22) continue;
+    const double lie = i + .5 + .8 * (luck(i, 952) - .5), c = lie + .07 * std::sin(6.5 * d + 6.28 * luck(i, 953)), wide = (.07 + .13 * d) * (.65 + .8 * luck(i, 954)), off = std::fabs(s - c) / wide;
+    if (std::fabs(s - c) < near) { near = std::fabs(s - c); to = c; }
+    if (off >= 1) continue;
+    const double in = 1 - off * off;
+    out.cut = std::max(out.cut, in * std::sqrt(in) * (.10 + .15 * luck(i, 955)));
+    out.run = std::max(out.run, Ease((1 - off) * 1.6));
+  }
+  // the small ones: where each began at the edge, they lean towards the large one as they come down
+  const double from = near < 2 ? to + (s - to) / (1 - .55 * d) : s, t = from * kApart / kSmall;
+  const int k = static_cast<int>(std::floor(t));
+  for (int i = k - 1; i <= k + 1; ++i) {
+    const double c = i + .5 + .7 * (luck(i, 961) - .5) + .10 * std::sin(9 * d + 6.28 * luck(i, 962)), wide = (.16 + .16 * d) * (.7 + .6 * luck(i, 963)), off = std::fabs(t - c) / wide, starts = .5 * luck(i, 964);
+    if (off >= 1 || d < starts) continue;
+    const double in = (1 - off * off) * Ease((d - starts) / .2);
+    out.cut = std::max(out.cut, out.cut * .8 + in * (.022 + .030 * luck(i, 965)));
+    out.run = std::max(out.run, .7 * in * in);
+  }
+  out.cut *= grown;
+  out.run *= Ease(d / .15);
+  return out;
+}
+
+/**
+ * The ground of a chunk on a lattice. A square of the chunk is cut into many where a bank runs through it: what a square is
+ * cut into there lies where running water has left it, not only as high as it is walked on.
+ */
+struct Lattice {
+  const Level& l;
+  P2 o;
+  double fine;             // m between its points
+  int all, side;           // how many there are along a side but one, and with those round about that are only needed for slopes
+  static constexpr int kRound = 4;
+  struct Node { float h = 1e9f, along = 0, down = 0; int who = -1; };
+  std::vector<Node> node;
+  std::vector<float> put;  // where they are in the end
+  Lattice(const Level& l_, P2 o_, double fine_, int all_) : l(l_), o(o_), fine(fine_), all(all_), side(all_ + 1 + 2 * kRound), node(static_cast<size_t>(side) * static_cast<size_t>(side)), put(node.size() * 3, 1e9f) {}
+
+  size_t At(int i, int j) const { return static_cast<size_t>(j + kRound) * static_cast<size_t>(side) + static_cast<size_t>(i + kRound); }
+  P2 Place(int i, int j) const { return {o.x + i * fine, o.z + j * fine}; }
+  const Node& High(int i, int j) {
+    Node& q = node[At(i, j)];
+    if (q.h < 1e8f) return q;
+    const P2 p = Place(i, j);
+    Bank in;
+    q.h = static_cast<float>(l.Fine(p.x, p.z, &in));
+    q.along = static_cast<float>(in.along);
+    q.down = static_cast<float>(in.down);
+    q.who = in.who;
+    return q;
+  }
+  P2 Slope(int i, int j) {
+    const int d = fine < .1 ? 2 : 1;
+    return {static_cast<double>(High(i + d, j).h - High(i - d, j).h) / (2 * d * fine), static_cast<double>(High(i, j + d).h - High(i, j - d).h) / (2 * d * fine)};
+  }
+  V3 Put(int i, int j) {
+    float* v = &put[At(i, j) * 3];
+    if (v[0] < 1e8f) return {v[0], v[1], v[2]};
+    const P2 p = Place(i, j), g = Slope(i, j);
+    const Node& q = High(i, j);
+    V3 r{p.x, static_cast<double>(q.h), p.z};
+    const double steep = plan::Length(g), bank = Ease((steep - .55) / .9);
+    if (bank > 0) {
+      const Rill w = Rilled({static_cast<double>(q.along), static_cast<double>(q.down), q.who}, l.seed);
+      // it gives way in lumps, and sags towards its foot
+      const double lumps = .075 * Lumps({r.x * .9, r.y * 1.3, r.z * .9}, l.seed + 31) + .040 * Lumps({r.x * 2.3, r.y * 3.4, r.z * 2.3}, l.seed + 32) + .016 * Lumps({r.x * 6, r.y * 8, r.z * 6}, l.seed + 33);
+      const double out = bank * (lumps - w.cut);
+      r.x -= g.x / steep * out;
+      r.z -= g.z / steep * out;
+    }
+    v[0] = static_cast<float>(r.x); v[1] = static_cast<float>(r.y); v[2] = static_cast<float>(r.z);
+    return r;
+  }
+  V3 Faces(int i, int j) {
+    const V3 n = Cross(Sub(Put(i, j + 1), Put(i, j - 1)), Sub(Put(i + 1, j), Put(i - 1, j)));
+    const double len = Length(n);
+    return len > 1e-12 ? Times(n, 1 / len) : V3{0, 1, 0};
+  }
+};
+} // namespace
+
 Piece BuildSeaGround(const Level& l, const Daylight& day, int chunk, int detail) {
   Piece out;
-  static const int cut[kSeaDetail] = {80, 40, 16};
-  const int n = cut[detail];
+  static const int cut[kSeaDetail] = {80, 40, 16}, more[kSeaDetail] = {8, 4, 4}; // squares along a side, and into how many each is cut where it is steep
+  const int n = cut[detail], m = more[detail];
   const double step = kSeaChunk / n;
   const P2 o = ChunkAt(chunk);
+  Lattice g(l, o, step / m, n * m);
   Writer w = W(out, Surface::Mud);
   Buffer& b = w.b;
   const double skirt = detail ? .7 : .45;
-  const auto vert = [&](double x, double z, double down) {
-    const double h = l.High(x, z);
-    const P2 g = l.Rise(x, z), q{x, z};
-    const double steep = std::hypot(g.x, g.z), nl = std::sqrt(1 + steep * steep);
-    const V3 nn{-g.x / nl, 1 / nl, -g.z / nl};
-    const double deep = Ease((-.35 - h) / 1.5), bank = Ease((steep - .5) / 1.2), a = Noise(q, 61, l.seed + 21), c = Noise(q, 23, l.seed + 22), e = Noise(q, 210, l.seed + 23);
+  const bool near = plan::Length(To(l.out.at, o + P2{20, 20})) < 45;
+
+  // which squares a bank runs through, with those next to the chunk
+  std::vector<uint8_t> steep(static_cast<size_t>(n + 2) * static_cast<size_t>(n + 2), 0);
+  const auto Steep = [&](int i, int j) -> uint8_t& { return steep[static_cast<size_t>(j + 1) * static_cast<size_t>(n + 2) + static_cast<size_t>(i + 1)]; };
+  {
+    std::vector<float> h(static_cast<size_t>(n + 3) * static_cast<size_t>(n + 3)), mid(static_cast<size_t>(n + 2) * static_cast<size_t>(n + 2));
+    for (int j = -1; j <= n + 1; ++j) for (int i = -1; i <= n + 1; ++i) h[static_cast<size_t>(j + 1) * static_cast<size_t>(n + 3) + static_cast<size_t>(i + 1)] = static_cast<float>(l.Fine(o.x + i * step, o.z + j * step));
+    for (int j = -1; j <= n; ++j)
+      for (int i = -1; i <= n; ++i) {
+        const float* q = &h[static_cast<size_t>(j + 1) * static_cast<size_t>(n + 3) + static_cast<size_t>(i + 1)];
+        const float c = static_cast<float>(l.Fine(o.x + (i + .5) * step, o.z + (j + .5) * step)), least = std::min({q[0], q[1], q[n + 3], q[n + 4], c}), most = std::max({q[0], q[1], q[n + 3], q[n + 4], c});
+        Steep(i, j) = static_cast<double>(most - least) > .22 * std::min(step, 1.0);
+      }
+  }
+
+  const auto vert = [&](V3 p, V3 nn, double height, double run) {
+    const P2 q{p.x, p.z};
+    const double h = p.y, slope = std::sqrt(std::max(0.0, 1 - nn.y * nn.y)) / std::max(.05, nn.y);
+    const double deep = Ease((-.35 - h) / 1.5), bank = Ease((slope - .5) / 1.2), a = Noise(q, 61, l.seed + 21), c = Noise(q, 23, l.seed + 22), e = Noise(q, 210, l.seed + 23);
     Tint t = Between({.60f, .54f, .45f}, {.46f, .41f, .34f}, a * .8 + e * .3);
     t = Between(t, {.42f, .43f, .29f}, Ease((c - .62) / .2) * .55 * (1 - deep)); // green where nobody walks
-    t = Between(t, {.38f, .33f, .27f}, bank * .8);
-    t = Between(t, {.33f, .32f, .29f}, deep * .85);
+    // a bank: brown where the air gets at it, grey below, in the layers it was laid down in
+    const double layer = Lumps({7.3, h * 5.5 + .5 * Lumps({q.x * .35, 0, q.z * .35}, l.seed + 35), 1.7}, l.seed + 34);
+    t = Between(t, Between({.455f, .41f, .345f}, {.36f, .352f, .328f}, Ease((-.25 - h) / .7) * .8 + .22 * layer), bank * .9);
+    t = Between(t, {.33f, .32f, .29f}, deep * .85 * (1 - .6 * bank));
+    t = Between(t, {.24f, .235f, .215f}, run * bank * .55);
     double wet = .22 + .75 * Ease((Noise(q, 40, l.seed + 24) - .50) / .28) + .2 * (e - .5); // pools
-    wet = std::max(wet * (1 - bank), std::max(deep * (.62 + .4 * Noise(q, 75, l.seed + 25)), bank * .55));
+    wet = std::max(wet * (1 - bank), std::max(deep * (1 - .8 * bank) * (.62 + .4 * Noise(q, 75, l.seed + 25)), bank * (.46 + .50 * run)));
     Paint(w, t);
     w.a = static_cast<float>(std::max(0.0, std::min(1.0, wet)));
-    w.Push({x, h - down, z}, nn, x, z);
-    const drift::V3 li = day.At({x, h, z}, {nn.x, nn.y, nn.z});
+    w.Push({p.x, height, p.z}, nn, p.x, p.z);
+    const drift::V3 li = day.At({p.x, p.y, p.z}, {nn.x, nn.y, nn.z});
     b.sun.insert(b.sun.end(), {static_cast<float>(li.x), static_cast<float>(li.y), static_cast<float>(li.z), 0.f});
   };
-  for (int j = 0; j <= n; ++j) for (int i = 0; i <= n; ++i) vert(o.x + i * step, o.z + j * step, 0);
-  const bool near = plan::Length(To(l.out.at, o + P2{20, 20})) < 45;
-  const auto at = [&](int i, int j) { return static_cast<uint32_t>(j * (n + 1) + i); };
+  constexpr uint32_t kNone = 0xffffffffu;
+  std::vector<uint32_t> name(static_cast<size_t>(g.all + 1) * static_cast<size_t>(g.all + 1), kNone);
+  const auto Name = [&](int i, int j) -> uint32_t& { return name[static_cast<size_t>(j) * static_cast<size_t>(g.all + 1) + static_cast<size_t>(i)]; };
+  /** Half of what two others are, so that nothing gapes where a square cut into many meets a whole one. */
+  const auto between = [&](uint32_t p, uint32_t q, double t) {
+    const uint32_t v = static_cast<uint32_t>(b.Verts());
+    const auto mix = [&](std::vector<float>& a, size_t k) { for (size_t c = 0; c < k; ++c) { const float x = a[p * k + c], y = a[q * k + c]; a.push_back(static_cast<float>(static_cast<double>(x) + (static_cast<double>(y) - static_cast<double>(x)) * t)); } };
+    mix(b.pos, 3); mix(b.nrm, 3); mix(b.uv0, 2); mix(b.uv1, 2); mix(b.col, 4); mix(b.sun, 4);
+    float* f = &b.nrm[v * 3];
+    const double len = Length({static_cast<double>(f[0]), static_cast<double>(f[1]), static_cast<double>(f[2])});
+    for (size_t c = 0; c < 3; ++c) f[c] = static_cast<float>(static_cast<double>(f[c]) / std::max(1e-9, len));
+    return v;
+  };
+  const std::function<uint32_t(int, int)> vertex = [&](int i, int j) {
+    if (Name(i, j) != kNone) return Name(i, j);
+    const int ci = i / m, cj = j / m, ri = i % m, rj = j % m;
+    uint32_t v;
+    if (ri && !rj && !(Steep(ci, cj) && Steep(ci, cj - 1))) v = between(vertex(ci * m, j), vertex((ci + 1) * m, j), static_cast<double>(ri) / m);
+    else if (!ri && rj && !(Steep(ci, cj) && Steep(ci - 1, cj))) v = between(vertex(i, cj * m), vertex(i, (cj + 1) * m), static_cast<double>(rj) / m);
+    else {
+      const V3 p = g.Put(i, j);
+      const Lattice::Node& q = g.High(i, j);
+      v = static_cast<uint32_t>(b.Verts());
+      vert(p, g.Faces(i, j), p.y, Rilled({static_cast<double>(q.along), static_cast<double>(q.down), q.who}, l.seed).run);
+    }
+    Name(i, j) = v;
+    return v;
+  };
+  const auto square = [&](uint32_t p, uint32_t q, uint32_t r, uint32_t s) { // cut the way that follows the ground
+    const auto y = [&](uint32_t k) { return static_cast<double>(b.pos[k * 3 + 1]); };
+    if (std::fabs(y(p) - y(r)) < std::fabs(y(q) - y(s))) b.idx.insert(b.idx.end(), {p, s, r, p, r, q});
+    else b.idx.insert(b.idx.end(), {p, s, q, q, s, r});
+  };
   for (int j = 0; j < n; ++j)
     for (int i = 0; i < n; ++i) {
       if (near) { // where the stairs go down
@@ -984,47 +1166,33 @@ Piece BuildSeaGround(const Level& l, const Daylight& day, int chunk, int detail)
         for (int c = 0; c < 4; ++c) hole = hole || l.InShaft(x + (c & 1) * step, z + (c >> 1) * step, .05);
         if (hole) continue;
       }
-      // cut the way that follows the ground
-      const uint32_t p = at(i, j), q = at(i + 1, j), r = at(i + 1, j + 1), s = at(i, j + 1);
-      const auto y = [&](uint32_t k) { return static_cast<double>(b.pos[k * 3 + 1]); };
-      if (std::fabs(y(p) - y(r)) < std::fabs(y(q) - y(s))) b.idx.insert(b.idx.end(), {p, s, r, p, r, q});
-      else b.idx.insert(b.idx.end(), {p, s, q, q, s, r});
+      if (!Steep(i, j)) { square(vertex(i * m, j * m), vertex((i + 1) * m, j * m), vertex((i + 1) * m, (j + 1) * m), vertex(i * m, (j + 1) * m)); continue; }
+      for (int y = j * m; y < (j + 1) * m; ++y) for (int x = i * m; x < (i + 1) * m; ++x) square(vertex(x, y), vertex(x + 1, y), vertex(x + 1, y + 1), vertex(x, y + 1));
     }
-  // at the bottom of a sharp cleft the slopes on either side disagree with what lies between them: that has the last word
-  for (size_t t = 0; t < b.idx.size(); t += 3) {
-    const auto corner = [&](size_t k) { const size_t v = b.idx[t + k] * 3; return V3{b.pos[v], b.pos[v + 1], b.pos[v + 2]}; };
-    const V3 c0 = corner(0), c1 = corner(1), c2 = corner(2);
-    V3 f = Cross({c1.x - c0.x, c1.y - c0.y, c1.z - c0.z}, {c2.x - c0.x, c2.y - c0.y, c2.z - c0.z});
-    const double fl = Length(f);
-    if (fl < 1e-9) continue;
-    f = {f.x / fl, f.y / fl, f.z / fl};
-    for (size_t k = 0; k < 3; ++k) {
-      float* m = &b.nrm[b.idx[t + k] * 3];
-      if (Dot(f, {m[0], m[1], m[2]}) > .03) continue;
-      const V3 s{m[0] + f.x * 1.3, m[1] + f.y * 1.3, m[2] + f.z * 1.3};
-      const double sl = Length(s);
-      m[0] = static_cast<float>(s.x / sl); m[1] = static_cast<float>(s.y / sl); m[2] = static_cast<float>(s.z / sl);
-    }
-  }
   // its edges hang down, so that no light comes through between two chunks drawn differently
   for (int e = 0; e < 4; ++e) {
+    std::vector<uint32_t> edge;
+    for (int k = 0; k <= g.all; ++k) { // always the same way round
+      const int t = e < 2 ? k : g.all - k, c = std::min(t / m, n - 1);
+      if (t % m && !Steep(e == 1 ? n - 1 : e == 3 ? 0 : c, e == 0 ? 0 : e == 2 ? n - 1 : c)) continue; // a whole square: only its corners
+      edge.push_back(vertex(e == 1 ? g.all : e == 3 ? 0 : t, e == 0 ? 0 : e == 2 ? g.all : t));
+    }
+    const V3 out_{e == 1 ? 1.0 : e == 3 ? -1.0 : 0.0, 0, e == 2 ? 1.0 : e == 0 ? -1.0 : 0.0}; // where the ground falls away inwards its own direction is no good here
     const uint32_t first = static_cast<uint32_t>(b.Verts());
-    for (int i = 0; i <= n; ++i) {
-      const int u = e == 0 ? i : e == 1 ? n : e == 2 ? n - i : 0, v = e == 0 ? 0 : e == 1 ? i : e == 2 ? n : n - i;
-      vert(o.x + u * step, o.z + v * step, 0);
-      vert(o.x + u * step, o.z + v * step, skirt);
-      const V3 out_{e == 1 ? 1.0 : e == 3 ? -1.0 : 0.0, 0, e == 2 ? 1.0 : e == 0 ? -1.0 : 0.0}; // where the ground falls away inwards its own direction is no good here
-      for (size_t k = b.Verts() - 2; k < b.Verts(); ++k) {
-        V3 f{b.nrm[k * 3], b.nrm[k * 3 + 1], b.nrm[k * 3 + 2]};
+    for (uint32_t from : edge)
+      for (int low = 0; low < 2; ++low) {
+        const size_t to = between(from, from, 0);
+        if (low) b.pos[to * 3 + 1] -= static_cast<float>(skirt);
+        V3 f{b.nrm[to * 3], b.nrm[to * 3 + 1], b.nrm[to * 3 + 2]};
         const double in = Dot(f, out_);
         if (in > .02) continue;
         f = {f.x - out_.x * (in - .02), f.y, f.z - out_.z * (in - .02)};
         const double len = Length(f);
-        for (size_t c = 0; c < 3; ++c) b.nrm[k * 3 + c] = static_cast<float>((c == 0 ? f.x : c == 1 ? f.y : f.z) / len);
+        for (size_t c = 0; c < 3; ++c) b.nrm[to * 3 + c] = static_cast<float>((c == 0 ? f.x : c == 1 ? f.y : f.z) / len);
       }
-    }
-    for (uint32_t i = 0; i < static_cast<uint32_t>(n); ++i) { const uint32_t p = first + i * 2; b.idx.insert(b.idx.end(), {p, p + 2, p + 1, p + 1, p + 2, p + 3}); }
+    for (uint32_t i = 0; i + 1 < edge.size(); ++i) { const uint32_t p = first + i * 2; b.idx.insert(b.idx.end(), {p, p + 2, p + 1, p + 1, p + 2, p + 3}); }
   }
+  Agree(b, 0);
   return out;
 }
 
@@ -1089,7 +1257,7 @@ Piece BuildSeaThings(const Level& l, const Daylight& day, int chunk) {
     static const double wide[] = {0, .55, .42, 0, 1.15, .9, 1.9, 1.15, .85, .62, 1.2, 1.0, .85, .42}, deep[] = {0, .55, .42, 0, 1.15, .7, 1.1, .8, .85, .62, .6, .9, .45, .42};
     if (wide[t.kind] <= 0) continue;
     const P2 g = l.Rise(t.at.x, t.at.z), u = P2{std::cos(t.turn), std::sin(t.turn)}, v = plan::Left(u);
-    const double nl = std::sqrt(1 + g.x * g.x + g.z * g.z), w = wide[t.kind] * t.size * 1.25, d = deep[t.kind] * t.size * 1.25, y = l.High(t.at.x, t.at.z);
+    const double nl = std::sqrt(1 + g.x * g.x + g.z * g.z), w = wide[t.kind] * t.size * 1.25, d = deep[t.kind] * t.size * 1.25, y = l.Fine(t.at.x, t.at.z);
     if (std::hypot(g.x, g.z) > .5) continue;
     for (int k = 0; k < 2; ++k) { // two across each other: no corners
       const P2 a = k ? (u + v) * .72 : u, c = k ? (v - u) * .72 : v;
@@ -1165,7 +1333,7 @@ void Print_(Buffer& b, const Level& l, const Daylight& day, const Print& o) {
   const auto place = [&](double x, double z) { return P2{o.at.x + (x * cs - z * -sn) * k, o.at.z + (x * -sn + z * cs) * k}; };
   const bool planks = o.y > l.High(o.at.x, o.at.z) + .1;
   const P2 g = planks ? P2{0, 0} : l.Rise(o.at.x, o.at.z);
-  const auto high = [&](P2 q) { return planks ? o.y : l.High(q.x, q.z); };
+  const auto high = [&](P2 q) { return planks ? o.y : l.Fine(q.x, q.z); };
   const double in = o.left ? 1 : -1; // where the arch is
   const drift::V3 lit = day.At({o.at.x, o.y, o.at.z}, {0, 1, 0});
   struct Part { double z, hx, hz; double deep; bool sole; };

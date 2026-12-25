@@ -12,6 +12,9 @@ namespace parts {
 
 /** One of metro::Thing, with its collision. `line`: the colour of what is painted; `shell`: of its seats, if not their own. */
 void StationThing(ChunkBuild& out, const plan::Prop& o, Tint line, const Tint* shell = nullptr);
+/** Is it a machine that still has its light, and what falls out of its pane; `up`: its floor. */
+bool Sells(const plan::Prop& o);
+void VendingLight(const plan::Prop& o, double up, glow::Field& out);
 /** A tube in a case under a ceiling at `top`; or a wide one. */
 void TubeFitting(Piece& p, const plan::Lamp& l, double top, bool wide);
 /** One flight of stairs, from the lower storey's floor. */

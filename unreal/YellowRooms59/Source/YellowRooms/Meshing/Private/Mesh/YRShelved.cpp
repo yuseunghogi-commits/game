@@ -90,8 +90,8 @@ std::vector<Good> Painted(int row) {
         if (H(k * 5 + l, 15) < .22) break;
       }
     } else switch (static_cast<int>(H(k, 18) * 6)) {
-      case 0: { Good& g = Put(Good::Turned, m, w, 0, w * 1.5 + .012, k); Round(g, -w * 1.5, 0, {w * .95, w, w * .98, w * .8, w * .6}); g.line.back().z = w * 1.5 - .004; Round(g, -w * 1.5 - .012, -w * 1.5 + .004, {w * .3, w, w}); Put(Good::Ball, m, .009, w * 1.5 + .009, w * 1.5 + .027, k); break; }
-      case 1: Put(Good::Ball, m, w * .8, 0, w * 1.6, k); break;
+      case 0: { Good& g = Put(Good::Turned, m, w, 0, w * 1.5 + .012, k); Round(g, -w * 1.5, 0, {w * .95, w, w * .98, w * .8, w * .6}); g.line.back().z = w * 1.5 - .004; Round(g, -w * 1.5 - .012, -w * 1.5 + .004, {w * .3, w, w}); Put(Good::Globe, m, .009, w * 1.5 + .009, w * 1.5 + .027, k); break; }
+      case 1: Put(Good::Globe, m, w * .8, 0, w * 1.6, k); break;
       case 2: for (int e = 0; e < 5; ++e) { const double c = a + w * (.15 + .62 * (e < 3 ? e : e - 2.5)), y = e < 3 ? 0 : w * .60; Put(Good::Box, c + w * .28, w * .28, y, y + w * .58, k); } break;
       case 3: { Good& g = Put(Good::Turned, m, w * .95, 0, .17, k); Round(g, -.17, 0, {w * .30, w * .34, w * .7, w * .95, w * .9, w * .55}); break; }
       case 4: Put(Good::House, m, w, 0, w * 1.7, k); break;
@@ -370,7 +370,7 @@ void GoodsRow(Piece& p, const Base& q, double x0, double x1, double room, double
       switch (g.kind) {
         case Good::Packet: case Good::Box: s.Cuboid(at, g, o.d, lid, left, right); break;
         case Good::Turned: s.Turned(at, g, o.seen ? g.y1 * .45 : -1, sides, round); break;
-        case Good::Ball: s.Sphere(at, g, std::max(sides, 8), round); break;
+        case Good::Globe: s.Sphere(at, g, std::max(sides, 8), round); break;
         default: s.House(at, g, o.d); break;
       }
     }

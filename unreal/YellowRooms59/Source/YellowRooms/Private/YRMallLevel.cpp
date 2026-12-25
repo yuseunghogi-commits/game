@@ -260,11 +260,20 @@ float UYRMallLevel::LampNow(int32 Lamp) const { return Dip * static_cast<float>(
 
 FVector2D UYRMallLevel::LampSize(int32 Lamp) const
 {
-	const int32 Sky = Mall->skyOf[static_cast<size_t>(Lamp)];
+	const int32 Sky = Mall->skyOf[static_cast<size_t>(Lamp)], Window = Mall->shutOf[static_cast<size_t>(Lamp)];
+	if (Window >= 0) // the tube over what a shop shows
+	{
+		const yr::mall::Pane Pane = yr::mall::PaneOf(Mall->shuts[static_cast<size_t>(Window)]);
+		return FVector2D((Pane.x1 - Pane.x0 - 0.1) * YRConv::M, 4.0);
+	}
+	const int32 Thing = Mall->thingOf[static_cast<size_t>(Lamp)];
+	if (Thing >= 0) return Map->lamps[static_cast<size_t>(Lamp)].side ? FVector2D(55.0, 90.0) : FVector2D(16.0, 16.0); // the pane of a machine; the lamp of a booth
 	if (Sky < 0) return Style.SourceCm;
 	const yr::mall::Sky& S = Mall->skies[static_cast<size_t>(Sky)];
 	return FVector2D(FMath::Min(600.0, S.l * YRConv::M), FMath::Min(600.0, S.w * YRConv::M));
 }
+
+bool UYRMallLevel::GivesWay(int32 Lamp) const { return Mall->shutOf[static_cast<size_t>(Lamp)] >= 0 || Mall->thingOf[static_cast<size_t>(Lamp)] >= 0; }
 
 FLinearColor UYRMallLevel::LampColour(int32 Lamp) const
 {

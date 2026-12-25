@@ -97,14 +97,14 @@ Image Books() {
 }
 
 Image Ground() {
-  // trodden earth: crumbs of it, stones pressed into it or lying on it, twigs, and what the trees let fall
+  // trodden earth: crumbs of it, stones pressed into it or lying on it, twigs
   const int S = Px(1024);
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = static_cast<double>(px) / S, v = static_cast<double>(py) / S;
     const double lie = Fbm(u, v, 4, 7, 631) - .5, grain = Grain(u, v, S, 632), crumbly = Smooth(.36, .62, Fbm(u, v, 6, 5, 636));
-    double k = .62 * (1 + .40 * lie + .16 * grain + .14 * (Fbm(u, v, 300, 2, 637) - .5));
-    Rgb c{196, 172, 138};
-    c = Mix(c, {168, 156, 138}, Smooth(.45, .70, Fbm(u, v, 3, 4, 633)));
+    double k = .62 * (1 + .15 * lie + .16 * grain + .14 * (Fbm(u, v, 300, 2, 637) - .5));
+    Rgb c{190, 173, 148};
+    c = Mix(c, {174, 162, 144}, Smooth(.35, .70, Fbm(u, v, 12, 4, 633)));
     double high = 0;
     for (int l = 0; l < 2; ++l) { // crumbs: the same earth, each with its own shade under it
       const Bit t = Stones(u, v, l ? 330 : 130, l ? .55 : .42, .46, 650 + 20 * static_cast<uint32_t>(l));
@@ -126,34 +126,8 @@ Image Ground() {
     }
     const double twig = Scratched(u, v, 9, .50, .85, .0010, 648);
     if (twig > 0) { c = Mix(c, {104, 84, 62}, .9 * twig); k = k * (1 - twig) + .62 * twig; high = std::max(high, 1.6 * twig); }
-    // fallen leaves: pointed, their edges uneven, each with its ribs, its spots and its own way of curling as it dried
-    double leafy = 0;
-    for (int l = 0; l < 2; ++l) {
-      const int n = l ? 17 : 11;
-      const uint32_t salt = 641 + 70 * static_cast<uint32_t>(l);
-      for (int dj = -1; dj <= 1; ++dj) for (int di = -1; di <= 1; ++di) {
-        const int i = static_cast<int>(std::floor(u * n)) + di, j = static_cast<int>(std::floor(v * n)) + dj, a = (i + n) % n, d = (j + n) % n;
-        if (Hash2(a, d, salt) > (l ? .30 : .36)) continue;
-        const double t = 2 * kPi * Hash2(a, d, salt + 3), size = .15 + .11 * Hash2(a, d, salt + 4), px0 = u * n - i - .2 - .6 * Hash2(a, d, salt + 1), py0 = v * n - j - .2 - .6 * Hash2(a, d, salt + 2);
-        const double x = (px0 * std::cos(t) + py0 * std::sin(t)) / size, y = (py0 * std::cos(t) - px0 * std::sin(t)) / size + (Hash2(a, d, salt + 5) - .5) * .5 * x * x; // its length being 2
-        if (std::abs(x) > 1.45 || std::abs(y) > .8) continue;
-        const double at = std::min(1.0, std::max(0.0, (x + 1) / 2)), wide = (.40 + .22 * Hash2(a, d, salt + 6)) * std::pow(std::sin(kPi * std::pow(at, .72)), .85) * (1 + .028 * std::sin(at * 74 + 5 * Hash2(a, d, salt + 7)) + .10 * (Fbm(u, v, 90, 2, 660) - .5));
-        const double texel = Texel() * n / size, in = std::abs(x) < 1 ? std::min(1.0, std::max(0.0, .5 + (wide - std::abs(y)) / texel)) : 0, stalk = x < -.9 && x > -1.4 ? Hair(std::abs(y), .035) * .8 : 0;
-        const double under = Smooth(.16, -.02, std::max(std::abs(y) - wide, std::abs(x) - 1)) * (1 - in);
-        k *= 1 - .24 * under;
-        if (in <= 0 && stalk <= 0) continue;
-        static const Rgb leaf[] = {{160, 100, 52}, {140, 82, 46}, {182, 142, 74}, {112, 82, 56}, {150, 122, 72}};
-        const Rgb own = leaf[static_cast<int>(Hash2(a, d, salt + 8) * 5) % 5];
-        const double ribs = std::abs(y) / .16 - x * 3.2 + (y > 0 ? .3 : 0), off = std::abs(ribs - std::floor(ribs) - .5), mid = 1 - Smooth(.012, .030, std::abs(y)), side = Smooth(.44, .49, off) * Smooth(1, .5, std::abs(y) / std::max(.05, wide));
-        const double spot = Smooth(.56, .70, Fbm(u + .1 * l, v, 60, 4, 661)), dry = Smooth(.55, 1.0, std::abs(y) / std::max(.05, wide) + .5 * Smooth(.6, 1, at));
-        c = Mix(c, Mix(own, {96, 66, 42}, .45 * spot + .35 * dry), std::max(in, stalk));
-        const double curl = std::abs(y) * std::abs(y) * (1.2 + 3 * Hash2(a, d, salt + 9)) + .25 * Smooth(.4, 1, at);
-        k = k * (1 - in) + in * (.68 + .16 * (Fbm(u, v, 120, 3, 662) - .5) + .10 * side + .16 * mid - .10 * dry);
-        leafy = std::max(leafy, std::max(in * (1.2 + size / n * 2400 * .20 * curl + .35 * side + .6 * mid), stalk));
-      }
-    }
     r = c.r * k; g = c.g * k; b = c.b * k;
-    Lay(14 * lie + .6 * grain + std::max(high, leafy), .95 - .10 * std::min(1.0, leafy));
+    Lay(14 * lie + .6 * grain + high, .95);
   });
 }
 

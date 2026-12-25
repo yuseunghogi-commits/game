@@ -4,6 +4,7 @@
 #include "YRDressing.h"
 #include "YRPlantRoom.h"
 #include "YRStationThing.h"
+#include "YRVending.h"
 
 #include <algorithm>
 #include <cmath>
@@ -234,19 +235,16 @@ struct Maker {
   }
   void Vending_() {
     static const Tint bodies[] = {{.30f, .07f, .06f}, {.07f, .15f, .20f}, {.46f, .44f, .37f}};
-    Writer m = Of(Surface::Gloss, bodies[o.look % 3]), k = Of(Surface::Gloss, {.05f, .05f, .05f}), g = Of(Surface::Display, {1, 1, 1});
-    const bool lit = o.look % 5 < 2;
-    Paint(g, {1, 1, 1}, lit ? 1 : .35);
-    g.a = 0;
-    Bar(m, b, -u, .06, -v + .03, u, o.h, v, true, 0);
-    const Base q = Fore(0, 0, v - .03);
-    const double x0 = -u + .04, x1 = u - .24, y0 = .62, y1 = o.h - .10;
-    Cell(g, q.At((x0 + x1) / 2, (y0 + y1) / 2, .008), q.Dir((x1 - x0) / 2, 0, 0), q.Dir(0, -(y1 - y0) / 2, 0), q.z, kDisplayVending, kDisplayCols, kDisplayRows, .60, .98);
-    Writer s1 = Of(Surface::Louvre, {.30f, .30f, .28f});
-    for (double e : {-1.0, 1.0}) { const Base h = parts::Hanging({b.At(e * u, 0, 0).x, b.At(e * u, 0, 0).z}, 0, {b.Dir(e, 0, 0).x, b.Dir(e, 0, 0).z}); Bar(s1, h, -v + .12, .30, 0, v - .12, .78, .006, false, 16); Bar(m, h, -v + .05, 1.0, 0, v - .05, o.h - .08, .010, true, 16); }
-    Bar(k, q, -u + .10, .22, 0, u - .34, .40, .006, false, 16);
-    Bar(k, q, u - .19, 1.18, 0, u - .06, 1.24, .008, false, 16);
-    if (lit) { Writer s = Of(Surface::WindowGlass, {.55f, .60f, .56f}); Bar(s, q, x0, y1 + .01, 0, x1, y1 + .06, .010, false, 16); }
+    Vendor m;
+    m.f = Fore(0, 0, v - .004);
+    m.w = o.w;
+    m.d = o.d - .02;
+    m.h = o.h;
+    m.body = bodies[o.look % 3];
+    m.lit = Sells(o) ? 1 : 0;
+    m.age = Sells(o) ? 0 : 1;
+    m.look = o.look;
+    VendingMachine(p, m);
   }
   void Coins_() { // lockers for luggage
     Writer c = Of(Surface::Metal, {.34f, .37f, .36f}), d = Of(Surface::Gloss, Line(), .9), i = Of(Surface::HoleDark, {1, 1, 1}), m = Of(Surface::Metal, {.60f, .58f, .50f});
@@ -270,7 +268,7 @@ struct Maker {
     Tube(m, b.At(0, .96, .17), b.At(0, .94, .06), .011, .010, 8);
     Tube(m, b.At(0, .64, .04), b.At(0, .42, .20), .018, .018, 8);
     Bar(g, b, -.27, .78, .16, .27, .86, v, false, 0);
-    BlindMirror(p, Fore(0, 1.52, -v + .01), .46, .60, {.55f, .54f, .50f});
+    LookingGlass(p, Fore(0, 1.52, -v + .01), .46, .60, {.55f, .54f, .50f});
   }
   void Stall_() {
     static const Tint c[] = {{.28f, .37f, .33f}, {.52f, .46f, .34f}};
@@ -337,6 +335,20 @@ struct Maker {
 
 } // namespace
 
+bool parts::Sells(const plan::Prop& o) { return o.kind == metro::Vending && o.look % 5 < 2; }
+void parts::VendingLight(const plan::Prop& o, double up, glow::Field& out) {
+  if (!Sells(o)) return;
+  const P2 ahead{std::sin(o.turn), -std::cos(o.turn)}, at = P2{o.x, o.z} + ahead * (o.d / 2 + .03);
+  glow::Source q;
+  q.at = {at.x, up + 1.12, at.z};
+  q.over = {0, .50, 0};
+  q.along = {std::cos(o.turn) * .27, 0, std::sin(o.turn) * .27};
+  q.power = glow::V3{.96, 1.0, .97} * 17.0;
+  q.face = {ahead.x, 0, ahead.z};
+  q.round = .10;
+  q.reach = 6;
+  out.lamps.push_back(q);
+}
 void parts::StationThing(ChunkBuild& out, const plan::Prop& o, Tint line, const Tint* shell) { Maker(out, o, line, shell).Make(); }
 
 void parts::TubeFitting(Piece& p, const plan::Lamp& l, double top, bool wide) {
@@ -385,14 +397,14 @@ void OnTheWall(Piece& p, const Level& L, int storey, int side, const plan::Chunk
           const Tint bar{.42f, .43f, .41f};
           const double luck = r();
           if (luck < .34) { Framed(p, b, .92, 1.38, .035, bar); Writer q = Of(p, Surface::Poster, {.80f, .76f, .66f}); const int cell = r.Int(kPosterCols * kPosterRows); Cell(q, b.At(0, 0, .012), b.Dir(.45, 0, 0), b.Dir(0, -.68, 0), b.z, cell, kPosterCols, kPosterRows, .98, .98); }
-          else { Framed(p, b, .92, 1.38, .035, bar); static const Tint gone[] = {{.72f, .70f, .62f}, {.62f, .66f, .64f}, {.70f, .60f, .46f}, {.50f, .49f, .45f}}; Writer q = Of(p, Surface::Plaster, gone[r.Int(4)]); Bar(q, b, -.45, -.68, 0, .45, .68, .010, false, 16); if (luck > .8) Leaflet(p, b.On(r.Range(-.1, .1), r.Range(-.2, .2), .0125), kSheetTorn, 0, {.66f, .62f, .52f}); }
+          else { Framed(p, b, .92, 1.38, .035, bar); static const Tint gone[] = {{.72f, .70f, .62f}, {.62f, .66f, .64f}, {.70f, .60f, .46f}, {.50f, .49f, .45f}}; Writer q = Of(p, Surface::Plaster, gone[r.Int(4)]); Bar(q, b, -.45, -.68, 0, .45, .68, .010, false, 16); if (luck > .8) { const double aside = r.Range(-.1, .1), up = r.Range(-.2, .2); Leaflet(p, b.On(aside, up, .0125), kSheetTorn, 0, {.66f, .62f, .52f}); } }
         }
       } else if (what == 6) { if (w.Find(r, 1.6, .85, 1.95, &t, .4)) { const Base b = w.At(t, 1.40); Framed(p, b, 1.5, .98, .035, {.42f, .43f, .41f}); Maker::LineMap(p, b.On(0, 0, .003), .73, .47, r); } }
       else if (what == 7) { if (!bottle && w.Find(r, .32, .85, 1.55, &t)) { bottle = true; Extinguisher(p, w.At(t, 1.15)); } }
       else if (what == 8) { if (!reel && r.Chance(.6) && w.Find(r, .74, .80, 1.56, &t)) { reel = true; HoseReel(p, w.At(t, 1.18), {.46f, .08f, .06f}); } }
       else if (what == 9) { const double vw = r.Range(.4, .7); if (w.Find(r, vw + .06, 2.18, 2.50, &t)) Vent(p, w.At(t, 2.34), vw, .26, {.46f, .47f, .44f}); }
       else if (what == 10) { if (w.Find(r, .5, 2.0, 2.5, &t, .4)) WallClock(p, w.At(t, 2.26), .19, {.20f, .20f, .19f}, r); }
-      else if (w.Find(r, .36, 1.25, 1.75, &t)) Leaflet(p, w.At(t, 1.5, .004).Roll(r.Range(-.05, .05)), r.Chance(.5) ? kSheetNotice : kSheetRules, 0, {.86f, .84f, .76f});
+      else if (w.Find(r, .36, 1.25, 1.75, &t)) { const double slant = r.Range(-.05, .05); Leaflet(p, w.At(t, 1.5, .004).Roll(slant), r.Chance(.5) ? kSheetNotice : kSheetRules, 0, {.86f, .84f, .76f}); }
     }
     return;
   }
@@ -402,7 +414,7 @@ void OnTheWall(Piece& p, const Level& L, int storey, int side, const plan::Chunk
     if (what <= 1) { const bool big = r.Chance(.4); const double bw = big ? .30 : .16, bh = big ? .40 : .20; if (w.Find(r, bw + .04, 1.35 - bh / 2, w.high - .03, &t)) JunctionBoxOn(p, w.At(t, 1.35), bw, bh, w.high - 1.35, r); }
     else if (what == 2) { if (!bottle && r.Chance(.5) && w.Find(r, .32, .85, 1.55, &t)) { bottle = true; Extinguisher(p, w.At(t, 1.15)); } }
     else if (what == 3) { const double vw = r.Range(.3, .6), y = w.high - .4; if (w.Find(r, vw + .06, y - .17, y + .17, &t)) Vent(p, w.At(t, y), vw, .26, {.40f, .41f, .39f}); }
-    else if (what == 4) { if (w.Find(r, .36, 1.25, 1.75, &t)) Leaflet(p, w.At(t, 1.5, .004).Roll(r.Range(-.05, .05)), r.Chance(.5) ? kSheetHours : kSheetNotice, 0, {.86f, .84f, .76f}); }
+    else if (what == 4) { if (w.Find(r, .36, 1.25, 1.75, &t)) { const double slant = r.Range(-.05, .05); Leaflet(p, w.At(t, 1.5, .004).Roll(slant), r.Chance(.5) ? kSheetHours : kSheetNotice, 0, {.86f, .84f, .76f}); } }
     else if (what == 5) { if (back && w.Find(r, .32, 0, .34, &t)) Bucket(p, w.Foot(t, .02), {.34f, .36f, .36f}); }
     else if (what == 6) { if (w.Find(r, .5, 0, .5, &t)) { const double a = r.Range(.22, .3), b = r.Range(.2, .26), h = r.Range(.18, .3); Carton(p, w.Foot(t, .02), a, b, h, r); } }
     else if (what == 7) { const double bw = r.Range(.8, 1.3); if (back && w.Find(r, bw, 1.15, 1.85, &t)) ToolBoardOn(p, w.At(t, 1.5), bw, .64, r); }
@@ -666,10 +678,12 @@ void parts::StairsLight(const Stairs& s, glow::Field& out, double candela, glow:
   std::vector<yr::Upright> all;
   StairsSolids(s, all);
   for (size_t k = 0; k < all.size(); ++k) out.Add(all[k], k < 2 ? glow::V3{.58, .58, .52} : glow::V3{.38, .37, .33});
-  for (int k = 0; k < 12; ++k) { // the ceiling, in steps
-    const double a = kStub + (kStairsLong - 2 * kStub) * k / 12, e = kStub + (kStairsLong - 2 * kStub) * (k + 1) / 12, y = std::max(LidAt(a), LidAt(e));
-    const P2 q = s.At((a + e) / 2, 0);
-    out.Add({q.x, q.z, s.turn, (e - a) / 2, s.wide / 2, y, y + .3}, {.5, .49, .44});
+  // the ceiling, as it leans
+  constexpr double kBends[] = {kStub, kStub + 14 * kTread, kStub + 14 * kTread + kRest, kStub + 28 * kTread + kRest};
+  const P2 along = s.At(1, 0) - s.At(0, 0);
+  for (int k = 0; k < 3; ++k) {
+    const double a = kBends[k], e = kBends[k + 1], w = s.wide / 2, y = LidAt(a);
+    out.Add(plan::Poly{s.At(a, -w), s.At(e, -w), s.At(e, w), s.At(a, w)}, y, y + .3, {.5, .49, .44}, along * ((LidAt(e) - y) / (e - a)), s.At(a, 0));
   }
   for (double x : kStairLamps) {
     glow::Source q;
@@ -709,6 +723,7 @@ void MetroLight(const Level& L, glow::Field& out) {
       const double thin = o.kind == Bin || (o.kind == Column && o.w > .58) ? .34 : .43; // what is round stays round
       out.Add({o.x, o.z, o.turn, o.w * thin, o.d * thin, up + o.h * legs, up + o.h * .94}, {.30, .29, .25}, true);
     }
+    for (const plan::Prop& o : m.props) VendingLight(o, up, out);
     for (const plan::Lamp& l : m.lamps) {
       if (l.power <= 0) continue;
       const int kind = m.shapes[static_cast<size_t>(m.TopAt({l.x, l.z}))].kind;

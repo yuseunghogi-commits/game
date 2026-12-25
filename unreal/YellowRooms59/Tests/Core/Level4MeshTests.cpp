@@ -42,7 +42,8 @@ TEST(nothing_lies_twice) { NothingLiesTwice(The().built); }
 TEST(floors_ceilings_and_walls_closed) { Closed(The().built, Glass); }
 TEST(collision_where_the_walls_are) { CollisionWhereTheWallsAre(The().built); }
 TEST(nothing_in_the_way_is_a_ghost) {
-  NothingInTheWayIsAGhost(The().built, [](P2 q, Surface) { // the hands of a bell or a lifted lid keep to their things; branches begin over one's head
+  NothingInTheWayIsAGhost(The().built, [](P2 q, Surface s) { // the hands of a bell or a lifted lid keep to their things; branches begin over one's head; grass gives way
+    if (s == Surface::Foliage) return true;
     for (const plan::Prop& p : The().level.map.props) if (p.kind == static_cast<int>(school::Thing::Tree) && std::hypot(p.x - q.x, p.z - q.z) < .5) return true;
     return false;
   });

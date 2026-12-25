@@ -119,12 +119,12 @@ TEST(windows_above) {
   }
 }
 
-/** Of the lamps only those that burn in the same age count together. */
+/** Of the lamps only those that burn in the same age count together, and none of the small ones in windows and machines: those give way. */
 static void LampsOfAge(int age) {
   const Level& l = Samples()[0];
   Plan m = l.map;
   m.lamps.clear();
-  for (size_t k = 0; k < l.map.lamps.size(); ++k) if ((l.skyOf[k] >= 0) == (age == 3) || l.map.lamps[k].zone == 2) m.lamps.push_back(l.map.lamps[k]);
+  for (size_t k = 0; k < l.map.lamps.size(); ++k) if (l.map.lamps[k].zone < 3 && ((l.skyOf[k] >= 0) == (age == 3) || l.map.lamps[k].zone == 2)) m.lamps.push_back(l.map.lamps[k]);
   WhatLampsLight(m, 9, 40, 40);
 }
 TEST(what_lamps_light) { LampsOfAge(0); }

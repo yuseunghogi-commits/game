@@ -101,13 +101,70 @@ int SidesOf(double r) { return r < .03 ? 5 : r < .06 ? 6 : r < .12 ? 8 : 10; }
 void Band(Writer& w, V3 q, V3 d, double half, double in, double out, int sides, double spin) {
   V3 a, c;
   Across(d, a, c, spin);
-  Lathe(w, Base{q, a, d, c}, {{in, -half}, {out, -half + .002}, {out, half - .002}, {in, half}}, sides);
+  const int n = RoundEnough(out, sides);
+  const double rows[4][4] = {{in, -half, .5, -.87}, {out, -half + .002, .87, -.5}, {out, half - .002, .87, .5}, {in, half, .5, .87}}; // r, along; which way it faces
+  for (const auto& o : rows) for (int k = 0; k <= n; ++k) {
+    const double t = 2 * kPi * k / n;
+    const V3 way = Add(Add(V3{0, 0, 0}, a, std::cos(t)), c, std::sin(t));
+    w.Push(Add(Add(q, way, o[0]), d, o[1]), Add(Add(V3{0, 0, 0}, way, o[2]), d, o[3]), o[1], out * t);
+  }
+  w.Net(static_cast<size_t>(n) + 1, 4);
 }
-void PipePiece(Piece& p, const Level& L, const pipes::Pipe& i) {
+double LengthOf(const pipes::Pipe& i) { return std::sqrt(Dot(Sub(Of(i.b), Of(i.a)), Sub(Of(i.b), Of(i.a)))); }
+/** Round one corner: where it is, which way one comes to it and goes on; how far before it and after it the elbow reaches. */
+struct Corner { V3 q{0, 0, 0}, d{1, 0, 0}, e{0, 1, 0}; double t = 0, turn = 0; int on = -1; };
+Corner CornerOf(const Level& L, const pipes::Pipe& i, bool end) {
+  Corner c;
+  c.on = end ? i.onB : i.onA;
+  if (c.on < 0) return c;
+  const pipes::Pipe& o = L.pipes[static_cast<size_t>(c.on)];
+  c.q = Of(end ? i.b : i.a);
+  const V3 far = Of(end ? i.a : i.b), oa = Of(o.a), ob = Of(o.b);
+  const bool atB = Dot(Sub(ob, c.q), Sub(ob, c.q)) < Dot(Sub(oa, c.q), Sub(oa, c.q));
+  c.d = Norm(Sub(c.q, far));
+  c.e = Norm(Sub(atB ? oa : ob, c.q));
+  c.turn = std::acos(std::clamp(Dot(c.d, c.e), -1.0, 1.0));
+  // half of a length that bends at both its ends, nearly all of one that only comes out of a wall
+  const auto Room = [](const pipes::Pipe& x, bool b) { const double l = LengthOf(x); return (b ? x.onA : x.onB) >= 0 ? l / 2 - .002 : l - .035; };
+  const double half = std::tan(c.turn / 2), most = std::min(Room(i, end), Room(o, atB));
+  c.t = c.turn < .02 || c.turn > 2.9 ? 0 : std::min(std::min(3 * i.r, 1.5 * i.r + .055) * half, most); // thick ones bend more sharply: round a corner there is not the room
+  if (c.t < 1.04 * i.r * half) c.t = 0;
+  return c;
+}
+/** A pipe led round a corner; `along`: how far its paint has come. */
+void Elbow(Writer& w, const Corner& c, double r, double along) {
+  const double R = c.t / std::tan(c.turn / 2);
+  const V3 in = Norm(Add(c.e, c.d, -Dot(c.d, c.e))), m = Cross(c.d, in), from = Add(c.q, c.d, -c.t); // towards the middle of the bend; square to both
+  const int around = RoundEnough(r, SidesOf(r)), n = std::max(3, static_cast<int>(std::ceil(c.turn / std::min(.3, 2 * std::acos(1 - .0008 / (R + r)))))); // as round as the pipe
+  for (int k = 0; k <= n; ++k) {
+    const double t = c.turn * k / n;
+    const V3 out = Add(Add({0, 0, 0}, in, -std::cos(t)), c.d, std::sin(t)), at = Add(Add(Add(from, in, R), out, R), {0, 0, 0});
+    for (int j = 0; j <= around; ++j) {
+      const double q = 2 * kPi * j / around;
+      const V3 o = Add(Add({0, 0, 0}, out, std::cos(q)), m, std::sin(q));
+      w.Push(Add(at, o, r), o, along + R * t, r * q);
+    }
+  }
+  w.Net(static_cast<size_t>(around) + 1, static_cast<size_t>(n) + 1);
+}
+/** Two plates bolted together, what seals them between; y of the frame along the pipe. */
+double FlangeOf(double r) { return r * 1.45 + .016; }
+void Flange(Writer& w, const Base& b, double r, bool blind) {
+  const double R = FlangeOf(r), neck = r * .30 + .012;
+  std::vector<Ring> o{{r, -.017 - neck}, {r * 1.10 + .002, -.020}, {R, -.016}, {R, -.0015}, {R - .005, 0}, {R, .0015}, {R, .016}};
+  if (blind) { o.push_back({R - .003, .019}); o.push_back({0, .019}); } else { o.push_back({r * 1.10 + .002, .020}); o.push_back({r, .017 + neck}); }
+  Lathe(w, b, o, 12);
+  const int n = r < .05 ? 4 : r < .085 ? 6 : 8;
+  const double size = std::min(.0125, .30 * (R - r)), ring = (R + r * 1.10) / 2 + .001;
+  Bolts(w, b.On(0, blind ? .019 : .0165, 0), ring, n, size, size * .75);
+  const Base back{b.At(0, -.0165, 0), b.x, b.Dir(0, -1, 0), b.Dir(0, 0, -1)};
+  Bolts(w, back, ring, n, size, size * .75);
+}
+void PipePiece(Piece& p, const Level& L, const pipes::Pipe& i, int own = -1) {
   const Metals m = MetalOf(i.look);
   Writer w = W(p, m.s);
   const V3 a = Of(i.a), b = Of(i.b), d = Norm(Sub(b, a));
-  const double l = std::sqrt(Dot(Sub(b, a), Sub(b, a)));
+  const double l = LengthOf(i);
   // its paint and what it was wrapped in follow the folded passage it runs through, if any
   const int fold = FoldAt(L.map, {(i.a.x + i.b.x) / 2, (i.a.z + i.b.z) / 2});
   V3 o = a, e = d;
@@ -120,69 +177,104 @@ void PipePiece(Piece& p, const Level& L, const pipes::Pipe& i) {
     spin = f.turn;
   }
   const double along = Dot(o, e);
-  Paint(w, m.t, .86 + .28 * Hash01(o.x + o.y + 0.004, o.z + 0.004, 5u));
+  const double shade = .86 + .28 * Hash01(o.x + o.y + 0.004, o.z + 0.004, 5u);
+  Paint(w, m.t, shade);
   const int sides = SidesOf(i.r);
-  Tube(w, a, b, i.r, i.r, sides, along, spin);
-  if (i.r >= .012) {
-    if (i.bendB) Ball(w, b, i.r * 1.06, sides, 4, spin); else Disc(w, b, d, i.r, sides, spin);
-    if (i.bendA) Ball(w, a, i.r * 1.06, sides, 4, spin); else Disc(w, a, {-d.x, -d.y, -d.z}, i.r, sides, spin);
+  const Corner ca = CornerOf(L, i, false), cb = CornerOf(L, i, true);
+  Tube(w, Add(a, d, ca.t), Add(b, d, -cb.t), i.r, i.r, sides, along + ca.t, spin);
+  const bool wrap = i.look == Look::Lagging || i.look == Look::Foil;
+  for (int k = 0; k < 2; ++k) {
+    const Corner& c = k ? cb : ca;
+    if (c.t > 0) {
+      if (own < c.on) { // whichever of the two comes first has the elbow
+        Paint(w, m.t, shade);
+        Elbow(w, c, i.r, k ? along + l - c.t : along + c.t);
+        if (wrap) Paint(w, {.30f, .29f, .26f});
+        for (double s : {-1.0, 1.0}) { // what joins it to the straight lengths: a socket, a weld, a band
+          const V3 q = s < 0 ? Add(c.q, c.d, -c.t) : Add(c.q, c.e, c.t), way = s < 0 ? c.d : c.e;
+          if (wrap) Band(w, q, way, .012, i.r - .003, i.r + .004, sides, spin);
+          else if (i.r < .035) Band(w, q, way, .013, i.r - .002, i.r * 1.15 + .002, sides, spin);
+          else Band(w, q, way, .006, i.r - .002, i.r + .0035, sides, spin);
+        }
+        Paint(w, m.t, shade);
+      }
+    } else if (i.r >= .012) {
+      const V3 q = k ? b : a, out = k ? d : V3{-d.x, -d.y, -d.z};
+      if (k ? i.bendB : i.bendA) Ball(w, q, i.r * 1.06, sides, 4, spin); else Disc(w, q, out, i.r, sides, spin);
+    }
   }
   if (i.r < .035 || l < .9) return;
-  // where two lengths are joined: a flange, or a band round the wrapping
-  const bool wrap = i.look == Look::Lagging || i.look == Look::Foil;
-  const double every = wrap ? 1.8 : 2.7, at0 = std::floor(along / every + 1e-6) * every - along;
+  // where two lengths are joined: a flange, or a band round the wrapping; not all pipes side by side at the same place
+  const double every = wrap ? 1.8 : 5.4;
+  const V3 beside = Add(o, e, -along);
+  const double at0 = std::floor(along / every + 1e-6) * every - along - every * std::round(8 * Hash01(beside.x + beside.y + .013, beside.z + .013, 9u)) / 8;
   if (wrap) Paint(w, {.30f, .29f, .26f});
-  for (double t = at0 + every * .5; t < l - .1234; t += every) { // no round numbers: every folded passage has to decide alike
-    if (t < .1234) continue;
+  const double clear = wrap ? .1234 : .1734;
+  for (double t = at0 + every * .5; t < l - cb.t - clear; t += every) { // no round numbers: every folded passage has to decide alike
+    if (t < ca.t + clear) continue;
     const V3 q = Add(a, d, t);
     if (wrap) { Band(w, q, d, .012, i.r - .003, i.r + .004, sides, spin); continue; }
-    Tube(w, Add(q, d, -.016), Add(q, d, .016), i.r * 1.45, i.r * 1.45, sides, 0, spin);
-    Disc(w, Add(q, d, -.016), {-d.x, -d.y, -d.z}, i.r * 1.45, sides, spin);
-    Disc(w, Add(q, d, .016), d, i.r * 1.45, sides, spin);
+    V3 s, u;
+    Across(d, s, u, spin);
+    Flange(w, Base{q, s, d, u}, i.r, false);
   }
 }
 
 void FittingPiece(Piece& p, const pipes::Fitting& f, double ceiling) {
   const V3 n{f.n.x, 0, f.n.z}, at = Of(f.at), s{-f.n.z, 0, f.n.x};
   const double spin = std::atan2(n.z, n.x);
+  Writer w = W(p, Surface::Metal);
   if (f.kind == pipes::Fitting::Hanger) { // a strap round the pipe on a rod from the slab; n runs along the pipe
-    Writer w = W(p, Surface::Metal);
     Paint(w, {.24f, .24f, .23f});
     Band(w, at, n, .015, f.size - .003, f.size + .006, SidesOf(f.size), 0);
-    Tube(w, {at.x, at.y + f.size, at.z}, {at.x, ceiling, at.z}, .005, .005, 4, 0, spin);
+    const Base b{at, s, {0, 1, 0}, n};
+    for (double e : {-.0085, .0085}) Bar(w, b, e - .003, f.size + .001, -.015, e + .003, f.size + .046, .015, true, 0); // its two ends, drawn together over the rod
+    Bolt(w, b.At(.0115, f.size + .030, 0), s, .008, .007);
+    Bolt(w, b.At(-.0115, f.size + .030, 0), {-s.x, 0, -s.z}, .008, .007);
+    Tube(w, {at.x, at.y + f.size + .012, at.z}, {at.x, ceiling, at.z}, .005, .005, 6, 0, spin);
+    Bar(w, Base{{at.x, ceiling, at.z}, s, {0, 1, 0}, n}, -.040, -.006, -.040, .040, 0, .040, false, 8);
+    Bolt(w, {at.x, ceiling - .006, at.z}, {0, -1, 0}, .011, .009, spin);
     return;
   }
-  Writer w = W(p, Surface::Metal);
   if (f.kind == pipes::Fitting::Cap) { // a plate bolted over the end of a pipe; n runs along it
     Paint(w, {.26f, .26f, .25f});
-    const int sides = SidesOf(f.size);
-    Tube(w, Add(at, n, -.03), Add(at, n, .012), f.size * 1.5, f.size * 1.5, sides, 0, spin);
-    Disc(w, Add(at, n, .012), n, f.size * 1.5, sides, spin);
-    Disc(w, Add(at, n, -.03), {-n.x, 0, -n.z}, f.size * 1.5, sides, spin);
+    Flange(w, Base{at, s, n, {0, -1, 0}}, f.size, true);
     return;
   }
-  if (f.kind == pipes::Fitting::Wheel) {
+  const V3 axis = Add(at, n, -f.on);
+  if (f.kind == pipes::Fitting::Wheel) { // a valve: its body in the pipe, a neck on it, a stem, a wheel
+    const double r = f.on, R = FlangeOf(r), half = R * 1.05;
+    const Base run{axis, n, s, Cross(n, s)}, up{axis, s, n, Cross(s, n)};
     Paint(w, {.30f, .31f, .30f});
-    Tube(w, at, Add(at, n, .10), .014, .014, 6);
-    Tube(w, Add(at, n, -.02), Add(at, n, .035), .035, .028, 7);
+    Lathe(w, run, {{r, -half - .040}, {r * 1.10 + .002, -half - .020}, {R, -half - .016}, {R, -half - .0015}, {R - .005, -half - .0015}, {R - .005, -half + .0015}, {R, -half + .0015}, {R, -half + .016}, {r * 1.25, -half + .022},
+      {r * 1.45, -half * .30}, {r * 1.50, 0}, {r * 1.45, half * .30}, {r * 1.25, half - .022}, {R, half - .016}, {R, half - .0015}, {R - .005, half - .0015}, {R - .005, half + .0015}, {R, half + .0015}, {R, half + .016}, {r * 1.10 + .002, half + .020}, {r, half + .040}}, 12);
+    // it may reach .14 m out from its pipe and no farther: people pass here
+    const double neck = r * 1.62 + .012, cap = r * 1.12, wheel = neck + std::clamp(.112 - (neck - r), .040, .118), gland = std::min(1.0, (wheel - neck - .016) / .060);
+    Lathe(w, up, {{r * .95, r}, {r * .85, neck - .016}, {cap, neck - .010}, {cap, neck}, {cap - .003, neck}, {cap - .003, neck + .002}, {cap, neck + .002}, {cap, neck + .012}, {r * .62, neck + .018}, {r * .44, neck + .018 + .026 * gland}, {r * .44, neck + .018 + .040 * gland}, {.012, neck + .020 + .040 * gland}}, 12);
+    Paint(w, {.36f, .35f, .33f});
+    const double size = std::min(.010, r * .16);
+    Bolts(w, up.On(0, neck + .012, 0), r * .90, 6, size, size * .8);
+    for (double e : {-1.0, 1.0}) Bolts(w, Base{run.At(0, e * (half + .0165), 0), run.x, run.Dir(0, e, 0), run.Dir(0, 0, e)}, (R + r * 1.10) / 2 + .001, r < .05 ? 4 : 6, size * 1.1, size * .8);
+    Tube(w, up.At(0, neck + .015, 0), up.At(0, wheel + .013, 0), .0075, .0075, 10, 0, spin);
     Paint(w, {.50f, .06f, .04f});
-    const V3 m = Add(at, n, .095);
-    constexpr int k = 10;
-    for (int i = 0; i < k; ++i) {
-      const auto On = [&](int j) { const double t = 2 * kPi * j / k; return Add(Add(m, s, f.size * std::cos(t)), {0, 1, 0}, f.size * std::sin(t)); };
-      Tube(w, On(i), On(i + 1), .008, .008, 4, 0, spin);
-      if (i % 5 < 1 || i % 5 == 3) Tube(w, m, On(i), .006, .006, 4, 0, spin);
-    }
+    const Base m = up.On(0, wheel, 0);
+    Hoop(w, m, f.size, .0085, 24, 8);
+    Lathe(w, m, {{.0076, -.013}, {.021, -.012}, {.024, -.006}, {.024, .006}, {.021, .012}, {.0076, .013}}, 14);
+    for (int k = 0; k < 5; ++k) { const double t = 2 * kPi * (k + .25) / 5; Tube(w, m.At(.018 * std::cos(t), .003, .018 * std::sin(t)), m.At(f.size * std::cos(t), 0, f.size * std::sin(t)), .0075, .0055, 8, 0, spin); }
+    Paint(w, {.40f, .39f, .36f});
+    Bolt(w, m.At(0, .013, 0), n, .0125, .009);
     return;
   }
+  // a gauge on a bent stub: up from the pipe, so that what is hot does not get to it
   Paint(w, {.34f, .33f, .30f});
-  Tube(w, at, Add(at, n, .05), .010, .010, 6);
-  Tube(w, Add(at, n, .045), Add(at, n, .075), f.size * .55, f.size * .55, 12);
-  Paint(w, {.80f, .78f, .70f});
-  Disc(w, Add(at, n, .076), n, f.size * .5, 12);
-  Paint(w, {.05f, .05f, .05f});
-  const V3 m = Add(at, n, .078);
-  Tube(w, m, Add(Add(m, s, f.size * .28), {0, 1, 0}, f.size * .22), .0022, .0022, 4);
+  const double r = f.size * .55, y = .040 + r;
+  std::vector<V3> way{Add(at, n, -.006), Add(at, n, .012)};
+  for (int k = 1; k <= 5; ++k) { const double t = kPi / 2 * k / 5; way.push_back(Add(Add(at, n, .012 + .022 * std::sin(t)), {0, 1, 0}, .022 * (1 - std::cos(t)))); }
+  way.push_back(Add(Add(at, n, .034), {0, 1, 0}, y));
+  Winding(w, way, std::vector<double>(way.size(), .0065), 8);
+  Lathe(w, Base{at, s, n, Cross(s, n)}, {{.015, -.003}, {.015, .006}, {.0065, .010}}, 12);
+  const Base dial{Add(Add(at, n, .064), {0, 1, 0}, y), s, {0, 1, 0}, n};
+  Gauge(p, dial, r, .12 + .5 * Hash01(f.on * 9 + f.size, at.y, 7u), {.34f, .33f, .30f});
 }
 
 /** What holds a wire: five shapes, seen from below against the slab. `d`: the way the wire runs. */
@@ -247,39 +339,120 @@ void LampPiece(ChunkBuild& out, const Level& L, int index, bool taken) {
 }
 
 // ------------------------------------------------------------------ what stands about
-void Lying(Writer& w, const Frame& f, double u0, double u1, double y, double v, double r, int sides) { // a drum on its side
-  Tube(w, f.At(u0, y, v), f.At(u1, y, v), r, r, sides);
-  Disc(w, f.At(u0, y, v), f.Dir(-1, 0, 0), r, sides);
-  Disc(w, f.At(u1, y, v), f.Dir(1, 0, 0), r, sides);
+/** A round door in a boiler's front, `b` at its middle and z out of the plate, hung on the side `hand` (-1, 1). */
+void FireDoor(Piece& p, const Base& b, double r, double hand) {
+  Writer m = W(p, Surface::Metal);
+  const Base out = b.Tip(kPi / 2);
+  Paint(m, {.22f, .22f, .21f});
+  Lathe(m, out, {{r + .040, 0}, {r + .040, .020}, {r + .032, .028}, {r + .004, .028}}, 28);
+  Paint(m, {.31f, .30f, .28f});
+  Bolts(m, out.On(0, .028, 0), r + .020, 12, .0075, .006);
+  Paint(m, {.15f, .15f, .145f});
+  Lathe(m, out, {{r, .010}, {r, .046}, {r - .012, .058}, {r * .60, .074}, {r * .36, .078}}, 28); // a little domed
+  for (double y : {-r * .44, r * .44}) Bar(m, b, std::min(hand * r * .16, hand * (r + .075)), y - .020, .052, std::max(hand * r * .16, hand * (r + .075)), y + .020, .088, false, 16);
+  Paint(m, {.30f, .29f, .27f});
+  Tube(m, b.At(hand * (r + .062), -r * .62, .070), b.At(hand * (r + .062), r * .62, .070), .013, .013, 8);
+  for (double y : {-r * .62, r * .62}) Ball(m, b.At(hand * (r + .062), y, .070), .015, 8, 4);
+  // what holds it shut: a lever over a catch
+  Tube(m, b.At(-hand * r * .72, 0, .060), b.At(-hand * r * .72, 0, .104), .016, .014, 8);
+  Bar(m, b, std::min(-hand * r * .66, -hand * (r + .055)), -.014, .094, std::max(-hand * r * .66, -hand * (r + .055)), .014, .112, false, 0);
+  Bar(m, b, std::min(-hand * (r + .022), -hand * (r + .046)), -.034, .028, std::max(-hand * (r + .022), -hand * (r + .046)), .034, .092, false, 16);
+  Tube(m, b.At(-hand * r * .72, -.012, .103), b.At(-hand * r * .72, -r * .62, .128), .010, .010, 8);
+  Ball(m, b.At(-hand * r * .72, -r * .62, .128), .019, 10, 6);
+  // the wheel that lets air in
+  Paint(m, {.24f, .23f, .21f});
+  Lathe(m, out, {{r * .38, .070}, {r * .38, .090}, {r * .35, .095}, {r * .10, .095}, {r * .10, .108}, {r * .06, .114}, {0, .115}}, 24);
+  Paint(m, {.02f, .02f, .02f});
+  for (int k = 0; k < 6; ++k) {
+    const double t = kPi * (k + .5) / 3, c = std::cos(t), s = std::sin(t), a = r * .15, e = r * .31, u = r * .030, v = r * .062;
+    m.Quad(b.At(c * a - s * u, s * a + c * u, .0955), b.At(c * a + s * u, s * a - c * u, .0955), b.At(c * e + s * v, s * e - c * v, .0955), b.At(c * e - s * v, s * e + c * v, .0955), b.z);
+  }
+}
+/** Two cocks and the glass between them that shows how high the water stands; z out, `h` between the cocks. */
+void WaterGlass(Piece& p, const Base& b, double h, double full) {
+  Writer g = W(p, Surface::Gloss);
+  Paint(g, kBrass, .80);
+  for (double y : {-h / 2, h / 2}) {
+    Tube(g, b.At(0, y, 0), b.At(0, y, .062), .011, .011, 8);
+    Lathe(g, b.On(0, y, .062), {{0, -.026}, {.016, -.024}, {.019, 0}, {.016, .024}, {0, .026}}, 12);
+    Tube(g, b.At(.014, y, .062), b.At(.052, y, .062), .006, .006, 6);
+    Ball(g, b.At(.054, y, .062), .010, 8, 5);
+  }
+  const double foot = -h / 2 + .024, top = h / 2 - .024, at = foot + (top - foot) * full;
+  Paint(g, {.20f, .24f, .22f});
+  Tube(g, b.At(0, foot, .062), b.At(0, at, .062), .0075, .0075, 10);
+  Paint(g, {.46f, .50f, .48f});
+  Tube(g, b.At(0, at, .062), b.At(0, top, .062), .0075, .0075, 10);
 }
 
 void BoilerPiece(Piece& p, const plan::Prop& o, Rng& r) {
   const bool lie = o.w >= o.d;
   const Frame f(o.x, o.z, o.turn + (lie ? 0 : kPi / 2) + (r.Chance(.5) ? kPi : 0));
   const double l = std::max(o.w, o.d) / 2, wide = std::min(o.w, o.d) / 2, rad = std::min(wide - .06, (o.h - .22) / 2), y = .2 + rad;
-  Writer shell = W(p, r.Chance(.55) ? Surface::PipeWrap : Surface::RustMetal), steel = W(p, Surface::Metal);
-  Paint(shell, shell.repeat == RepeatMetres(Surface::PipeWrap) ? Tint{.60f, .58f, .50f} : Tint{.8f, .76f, .74f});
-  Tube(shell, f.At(-l + .22, y, 0), f.At(l - .1, y, 0), rad, rad, 20);
-  Disc(shell, f.At(l - .1, y, 0), f.Dir(1, 0, 0), rad, 20);
+  const bool wrapped = r.Chance(.55);
+  Writer shell = W(p, wrapped ? Surface::PipeWrap : Surface::RustMetal), steel = W(p, Surface::Metal);
+  const Base axis{f.At(0, y, 0), f.Dir(0, 0, 1), f.Dir(1, 0, 0), f.Dir(0, 1, 0)}; // y along it, to its back
+  const double front = -l + .16, dish = rad * .20, back = l - .05 - dish;
+  Paint(shell, wrapped ? Tint{.60f, .58f, .50f} : Tint{.8f, .76f, .74f});
+  Lathe(shell, axis, {{rad, front + .10}, {rad, back}, {rad * .985, back + dish * .30}, {rad * .90, back + dish * .62}, {rad * .68, back + dish * .86}, {rad * .36, back + dish * .97}, {0, back + dish}}, 20); // its back is dished
   Paint(steel, {.17f, .17f, .165f});
-  const Base axis{f.At(0, y, 0), f.Dir(0, 0, 1), f.Dir(1, 0, 0), f.Dir(0, 1, 0)}; // y along it
-  for (double u = -l + .5; u < l - .2; u += .85) Lathe(steel, axis.On(0, u, 0), {{rad - .004, -.020}, {rad + .012, -.016}, {rad + .012, .016}, {rad - .004, .020}}, 20);
-  for (double u : {-l * .55, l * .55}) Block(steel, f, u - .12, 0, -rad * .8, u + .12, y - rad * .55, rad * .8);
-  // its front: a plate, two fire doors, gauges
-  Tube(steel, f.At(-l + .1, y, 0), f.At(-l + .24, y, 0), rad + .05, rad + .05, 20);
-  Disc(steel, f.At(-l + .1, y, 0), f.Dir(-1, 0, 0), rad + .05, 20);
-  Lathe(steel, axis.On(0, -l + .24, 0), {{rad + .05, 0}, {rad - .006, 0}}, 20);
-  Paint(steel, {.25f, .24f, .22f});
-  for (double v : {-rad * .42, rad * .42}) {
-    Tube(steel, f.At(-l + .03, y - rad * .22, v), f.At(-l + .1, y - rad * .22, v), rad * .33, rad * .33, 14);
-    Disc(steel, f.At(-l + .03, y - rad * .22, v), f.Dir(-1, 0, 0), rad * .33, 14);
-    Block(steel, f, -l + .005, y - rad * .22 - .02, v - rad * .25, -l + .03, y - rad * .22 + .02, v + rad * .25);
+  if (wrapped) {
+    for (double u = front + .34; u < back - .1; u += .85) {
+      Lathe(steel, axis.On(0, u, 0), {{rad - .004, -.020}, {rad + .008, -.017}, {rad + .008, .017}, {rad - .004, .020}}, 20);
+      Bar(steel, Base{axis.At(0, u, 0), f.Dir(1, 0, 0), f.Dir(0, 0, 1), f.Dir(0, -1, 0)}.On(0, rad, 0), -.024, -.030, -.024, .024, .030, .024, false, 0); // where it is drawn tight
+    }
+  } else { // plates, riveted over one another
+    Writer plate = W(p, Surface::RustMetal);
+    Paint(plate, {.70f, .66f, .64f});
+    const int seams = std::max(2, static_cast<int>(std::lround((back - front - .3) / 1.05))), studs = static_cast<int>(2 * kPi * rad / .115);
+    for (int k = 0; k <= seams; ++k) {
+      const double u = front + .30 + (back - .06 - front - .30) * k / seams;
+      Lathe(plate, axis.On(0, u, 0), {{rad - .003, -.066}, {rad + .009, -.063}, {rad + .009, .063}, {rad - .003, .066}}, 20);
+      for (double e : {-.034, .034}) Rivets(plate, axis.On(0, u + e, 0), rad + .009, studs, .013, e > 0 ? kPi / studs : 0);
+    }
   }
+  for (double u : {-l * .55, l * .55}) {
+    Block(steel, f, u - .10, .05, -rad * .78, u + .10, y - rad * .55, rad * .78);
+    Block(steel, f, u - .16, 0, -rad * .86, u + .16, .05, rad * .86);
+  }
+  // a way in at the back
+  Paint(steel, {.21f, .20f, .19f});
+  const Base rear = axis.On(0, back + dish * .93, 0);
+  const double hole = std::min(.24, rad * .30);
+  Lathe(steel, rear, {{hole, -.02}, {hole, .030}, {hole - .010, .038}, {hole * .55, .038}, {hole * .45, .050}, {0, .052}}, 28);
+  Paint(steel, {.33f, .32f, .30f});
+  Bolts(steel, rear.On(0, .038, 0), hole * .80, 10, .011, .010);
+  // its front: a plate, two fire doors, instruments
+  const Base face{f.At(front, y, 0), f.Dir(0, 0, 1), {0, 1, 0}, f.Dir(-1, 0, 0)}; // seen from before it: x to the right, z out
+  const Base out = face.Tip(kPi / 2);
+  Paint(steel, {.17f, .17f, .165f});
+  Lathe(steel, out, {{rad - .006, -.13}, {rad + .050, -.13}, {rad + .050, -.012}, {rad + .040, 0}, {0, 0}}, 20);
+  Paint(steel, {.30f, .29f, .27f});
+  Bolts(steel, out, rad + .012, std::max(16, static_cast<int>(2 * kPi * rad / .20)), .012, .010);
+  for (double e : {-1.0, 1.0}) FireDoor(p, face.On(e * rad * .42, -rad * .20, 0), rad * .30, e);
+  Rng own(o.look ^ 0x51u);
+  const double steam = own.Chance(.7) ? .04 : own.Range(.2, .6), high = rad * .56;
+  for (double e : {-1.0, 1.0}) {
+    const Base dial = face.On(e * .30, high, .062);
+    Paint(steel, {.36f, .35f, .32f});
+    Tube(steel, dial.At(0, 0, -.062), dial.At(0, 0, -.020), .014, .014, 8);
+    Gauge(p, dial, .078, e < 0 ? steam : steam * .8 + .03, kBrass);
+  }
+  WaterGlass(p, face.On(rad * .72, rad * .34, 0), std::min(.34, rad * .36), own.Range(.3, .8));
+  // the box that minded the fire
   Writer red = W(p, Surface::Metal);
   Paint(red, {.40f, .07f, .05f});
-  Block(red, f, -l + .02, y + rad * .38, -.16, -l + .1, y + rad * .38 + .24, .16);
-  Paint(steel, {.80f, .78f, .70f});
-  for (double v : {-.30, .30}) { Tube(steel, f.At(-l + .04, y + rad * .52, v), f.At(-l + .1, y + rad * .52, v), .075, .075, 12); Disc(steel, f.At(-l + .04, y + rad * .52, v), f.Dir(-1, 0, 0), .07, 12); }
+  Soft(red, face, -.150, rad * .36, 0, .150, rad * .36 + .22, .085, .006);
+  Paint(red, {.62f, .60f, .54f});
+  Bar(red, face, -.095, rad * .36 + .145, .085, .095, rad * .36 + .190, .0865, false, 16);
+  Writer knob = W(p, Surface::Gloss);
+  for (int k = 0; k < 3; ++k) {
+    Paint(knob, k == 0 ? Tint{.30f, .04f, .03f} : k == 1 ? Tint{.05f, .16f, .06f} : Tint{.06f, .06f, .06f});
+    Lathe(knob, face.On(-.085 + .085 * k, rad * .36 + .075, .085).Tip(kPi / 2), {{.017, 0}, {.017, .006}, {.012, .008}, {.012, .016}, {.009, .019}, {0, .020}}, 14);
+  }
+  Paint(steel, {.36f, .35f, .32f});
+  Tube(steel, face.At(0, rad * .36, .040), face.At(0, -rad * .46, .040), .011, .011, 8);
+  for (double t : {.10, .62}) Bar(steel, face, -.020, rad * (.36 - .82 * t) - .010, 0, .020, rad * (.36 - .82 * t) + .010, .054, false, 16);
 }
 
 void TankPiece(Piece& p, const plan::Prop& o, Rng& r) {
@@ -287,42 +460,104 @@ void TankPiece(Piece& p, const plan::Prop& o, Rng& r) {
   const double rad = o.w / 2 - .04, high = o.h, dome = std::min(.4, rad * .35), foot = .24;
   const int look = r.Int(3);
   Writer w = W(p, look == 0 ? Surface::RustMetal : look == 1 ? Surface::PipeWrap : Surface::Metal), steel = W(p, Surface::Metal);
-  Paint(w, look == 0 ? Tint{.85f, .8f, .78f} : look == 1 ? Tint{.70f, .68f, .60f} : Tint{.26f, .36f, .30f});
-  const int n = rad > 1.2 ? 26 : 20;
-  Tube(w, f.At(0, foot, 0), f.At(0, high - dome, 0), rad, rad, n);
-  Tube(w, f.At(0, high - dome, 0), f.At(0, high - dome * .35, 0), rad, rad * .72, n);
-  Tube(w, f.At(0, high - dome * .35, 0), f.At(0, high, 0), rad * .72, rad * .2, n);
-  Disc(w, f.At(0, high, 0), {0, 1, 0}, rad * .2, n);
-  Disc(w, f.At(0, foot, 0), {0, -1, 0}, rad, n);
-  Paint(steel, {.15f, .15f, .145f});
+  const Tint own = look == 0 ? Tint{.85f, .8f, .78f} : look == 1 ? Tint{.70f, .68f, .60f} : Tint{.26f, .36f, .30f};
+  Paint(w, own);
   const Base axis{f.At(0, 0, 0), f.Dir(1, 0, 0), {0, 1, 0}, f.Dir(0, 0, 1)};
-  for (double y = foot + .3; y < high - dome; y += .75) Lathe(steel, axis.On(0, y, 0), {{rad - .004, -.025}, {rad + .012, -.021}, {rad + .012, .021}, {rad - .004, .025}}, n);
-  for (int k = 0; k < 6; ++k) { const double t = kPi * k / 3; Block(steel, f, rad * .8 * std::cos(t) - .06, 0, rad * .8 * std::sin(t) - .06, rad * .8 * std::cos(t) + .06, foot + .02, rad * .8 * std::sin(t) + .06); }
+  std::vector<Ring> skin; // both its ends are dished
+  constexpr int bends = 7;
+  for (int k = 0; k <= bends; ++k) { const double t = kPi / 2 * k / bends; skin.push_back({rad * std::sin(t), foot + dome * .45 * (1 - std::cos(t))}); }
+  for (int k = 0; k <= bends; ++k) { const double t = kPi / 2 * k / bends; skin.push_back({rad * std::cos(t), high - dome + dome * std::sin(t)}); }
+  skin.back().r = 0;
+  Lathe(w, axis, skin, rad > 1.2 ? 26 : 20);
+  Paint(steel, {.15f, .15f, .145f});
+  const double low = foot + dome * .45 + .06, top = high - dome - .06;
+  const int rows = std::max(1, static_cast<int>(std::lround((top - low) / .75)));
+  for (int k = 0; k <= rows; ++k) {
+    const double y = low + (top - low) * k / rows;
+    if (look == 1) { Lathe(steel, axis.On(0, y, 0), {{rad - .004, -.020}, {rad + .008, -.017}, {rad + .008, .017}, {rad - .004, .020}}, 20); continue; }
+    Paint(w, own, .88); // plates over one another
+    Lathe(w, axis.On(0, y, 0), {{rad - .003, -.050}, {rad + .008, -.047}, {rad + .008, .047}, {rad - .003, .050}}, 20);
+    const int studs = static_cast<int>(2 * kPi * rad / .13);
+    Rivets(w, axis.On(0, y, 0), rad + .008, studs, .012);
+  }
+  // four legs on plates
+  for (int k = 0; k < 4; ++k) {
+    const double t = kPi * (k + .5) / 2, c = std::cos(t) * rad * .80, s = std::sin(t) * rad * .80;
+    Tube(steel, f.At(c, .02, s), f.At(c, low, s), .055, .055, 12);
+    Lathe(steel, axis.On(c, 0, s), {{.125, 0}, {.125, .016}, {.120, .020}, {.055, .020}}, 16);
+    Bolts(steel, axis.On(c, .020, s), .093, 4, .011, .012);
+  }
   // a manhole and a level glass on the side one is likely to see
   const double t = r.Int(4) * kPi / 2;
-  const V3 out = f.Dir(std::cos(t), 0, std::sin(t)), m{o.x + out.x * (rad - .03), 1.0, o.z + out.z * (rad - .03)};
-  Paint(steel, {.30f, .30f, .28f});
-  if (rad > .7) { Tube(steel, m, Add(m, out, .07), .26, .26, 14); Disc(steel, Add(m, out, .07), out, .26, 14); }
+  const V3 out = f.Dir(std::cos(t), 0, std::sin(t)), side = Norm(Cross({0, 1, 0}, out));
+  const auto Round = [&](double turn, double y) { const double c = std::cos(turn), s = std::sin(turn); const V3 n = Norm(Add({out.x * c, 0, out.z * c}, side, s)); return Base{{o.x + n.x * rad, y, o.z + n.z * rad}, Norm(Cross({0, 1, 0}, n)), {0, 1, 0}, n}; };
+  if (rad > .7) {
+    const Base door = Round(0, 1.0).Tip(kPi / 2);
+    Paint(steel, {.24f, .24f, .22f});
+    Lathe(steel, door, {{.235, -.05}, {.235, .014}, {.300, .014}, {.300, .036}, {.296, .040}, {.300, .044}, {.300, .064}, {.292, .070}, {.120, .070}, {.060, .076}, {0, .077}}, 28);
+    Paint(steel, {.34f, .33f, .31f});
+    Bolts(steel, door.On(0, .070, 0), .268, 16, .0125, .014);
+    for (double e : {-.075, .075}) Tube(steel, door.At(e, .072, 0), door.At(e, .112, 0), .009, .009, 8);
+    Tube(steel, door.At(-.084, .112, 0), door.At(.084, .112, 0), .009, .009, 8);
+  }
+  WaterGlass(p, Round(.62, 1.32), .62, r.Range(.15, .8));
+  Gauge(p, Round(-.58, 1.52).On(0, 0, .055), .070, r.Range(0, .5), {.30f, .30f, .29f});
+  Paint(steel, {.30f, .29f, .27f});
+  { const Base g = Round(-.58, 1.52); Tube(steel, g.At(0, 0, -.01), g.At(0, 0, .035), .012, .012, 8); }
 }
 
 void PumpPiece(Piece& p, const plan::Prop& o, Rng& r) {
   const Frame f(o.x, o.z, o.turn);
+  const double u = o.w / 2, v = o.d / 2, y = .38, R = .165;
   Writer m = W(p, Surface::Metal);
+  const Base up{f.At(0, 0, 0), f.Dir(1, 0, 0), {0, 1, 0}, f.Dir(0, 0, 1)}, axis{f.At(0, y, 0), f.Dir(0, 0, 1), f.Dir(1, 0, 0), f.Dir(0, 1, 0)}; // y of the other along its shaft
   Paint(m, {.19f, .19f, .18f});
-  Block(m, f, -o.w / 2, 0, -o.d / 2, o.w / 2, .12, o.d / 2);
+  Bar(m, up, -u, 0, -v, u, .12, v, false, 4);
   const Tint paint = r.Chance(.5) ? Tint{.14f, .27f, .33f} : Tint{.19f, .30f, .21f};
+  // the motor: ribs between two ends, a cowl over its fan
+  const double m0 = -.02, m1 = u - .06, back = m1 - .11;
   Paint(m, paint);
-  Lying(m, f, -.04, o.w / 2 - .06, .38, 0, .17, 12);
-  Paint(m, {.12f, .12f, .12f});
-  for (double u = .06; u < o.w / 2 - .12; u += .07) Tube(m, f.At(u, .38, 0), f.At(u + .012, .38, 0), .185, .185, 12);
-  Block(m, f, 0, .12, -.12, o.w / 2 - .12, .24, .12, false);
-  Tube(m, f.At(-.18, .38, 0), f.At(0, .38, 0), .03, .03, 8);
+  Lathe(m, axis, {{.040, m0 - .050}, {.118, m0 - .044}, {R - .012, m0 - .018}, {R, m0}, {R, m0 + .030}, {R - .016, m0 + .032}, {R - .016, back}}, 24);
+  for (int k = 0; k < 26; ++k) {
+    const double t = 2 * kPi * (k + .5) / 26;
+    if (std::cos(t - kPi / 2) > .90) continue; // the box is there
+    const Base rib{axis.At((R - .018) * std::cos(t), 0, (R - .018) * std::sin(t)), axis.Dir(-std::sin(t), 0, std::cos(t)), axis.Dir(std::cos(t), 0, std::sin(t)), axis.y};
+    Bar(m, rib, -.0028, 0, m0 + .030, .0028, .018, back + .002, false, 4 | 16 | 32);
+  }
+  Lathe(m, axis, {{R - .014, back}, {R + .008, back + .002}, {R + .008, m1 - .018}, {R - .010, m1}, {0, m1}}, 24);
+  Paint(m, {.03f, .03f, .03f});
+  for (int k = 0; k < 10; ++k) {
+    const double t = 2 * kPi * k / 10, c = std::cos(t), s = std::sin(t);
+    const auto At = [&](double q, double w) { return axis.At(c * q - s * w, m1 + .0006, s * q + c * w); };
+    m.Quad(At(.045, -.006), At(.045, .006), At(.130, .013), At(.130, -.013), axis.y);
+  }
+  Paint(m, paint, .92);
+  for (double x : {m0 + .05, back - .05}) for (double z : {-.115, .115}) { Bar(m, up, x - .022, .12, z - .030, x + .022, y - R * .72, z + .030, true, 4 | 8); Bar(m, up, x - .032, .12, z - .045, x + .032, .134, z + .045, false, 4); }
+  Soft(m, up, .10, y + R - .035, -.062, .27, y + R + .055, .062, .006);
+  Writer wire = W(p, Surface::CarTrim);
+  Paint(wire, {.03f, .03f, .03f});
+  { std::vector<V3> way; for (int k = 0; k <= 10; ++k) { const double t = k / 10.0; way.push_back(up.At(.27 + .075 * std::sin(kPi * t), (y + R + .01) * (1 - t) + .13 * t, .02 + .16 * t)); } Winding(wire, way, std::vector<double>(way.size(), .0075), 8); }
+  // the shaft and what couples it
+  Paint(m, {.36f, .35f, .32f});
+  Tube(m, axis.At(0, -.20, 0), axis.At(0, m0 - .045, 0), .020, .020, 12);
+  Paint(m, {.14f, .14f, .135f});
+  Lathe(m, axis, {{.020, -.150}, {.056, -.148}, {.056, -.118}, {.050, -.116}, {.050, -.108}, {.056, -.106}, {.056, -.078}, {.020, -.076}}, 18);
+  // the pump: a snail, its neck in front
   Paint(m, paint, .8);
-  Tube(m, f.At(-.34, .36, 0), f.At(-.18, .36, 0), .21, .21, 14);
-  Disc(m, f.At(-.34, .36, 0), f.Dir(-1, 0, 0), .21, 14);
-  Disc(m, f.At(-.18, .36, 0), f.Dir(1, 0, 0), .21, 14);
-  Block(m, f, -.36, .12, -.14, -.16, .22, .14, false);
-  Tube(m, f.At(-o.w * .3, .5, 0), f.At(-o.w * .3, .56, 0), .085, .085, 10);
+  Lathe(m, axis, {{.058, -.455}, {.058, -.400}, {.110, -.392}, {.176, -.376}, {.212, -.345}, {.222, -.310}, {.212, -.275}, {.176, -.244}, {.110, -.228}, {.062, -.222}, {.058, -.190}, {.021, -.188}}, 28);
+  Bar(m, up, -.39, .12, -.13, -.23, .24, .13, false, 4 | 8);
+  Paint(m, {.36f, .35f, .32f});
+  Bolts(m, Base{axis.At(0, -.244, 0), axis.x, axis.y, axis.z}, .176, 8, .010, .009);
+  for (double x : {-u + .05, u - .05}) for (double z : {-v + .05, v - .05}) Bolt(m, up.At(x, .12, z), {0, 1, 0}, .013, .012);
+  Paint(m, paint, .8);
+  // what comes in from the floor, and the neck what leaves goes up by
+  std::vector<V3> in;
+  for (int k = 0; k <= 7; ++k) { const double t = kPi / 2 * k / 7; in.push_back(axis.At(0, -.455 - .058 * std::sin(t), -.058 * (1 - std::cos(t)))); }
+  in.push_back(up.At(-.513, .12, 0));
+  Winding(m, in, std::vector<double>(in.size(), .036), 14);
+  Lathe(m, axis, {{.040, -.470}, {.074, -.468}, {.074, -.4555}, {.070, -.4555}, {.070, -.4535}, {.074, -.4535}, {.074, -.440}, {.058, -.438}}, 18);
+  Tube(m, up.At(-o.w * .3, y + .10, 0), up.At(-o.w * .3, .60, 0), .058, .052, 14);
+  Flange(m, up.On(-o.w * .3, .62, 0), .050, false);
 }
 
 void CabinetPiece(Piece& p, const plan::Prop& o, Rng& r) {
@@ -381,6 +616,10 @@ void BarrelPiece(Piece& p, const plan::Prop& o, Rng& r) {
   const Base axis{f.At(0, 0, 0), f.Dir(1, 0, 0), {0, 1, 0}, f.Dir(0, 0, 1)};
   for (double y : {.02, o.h * .34, o.h * .66}) Lathe(w, axis.On(0, y, 0), {{rad - .003, -.016}, {rad + .010, -.006}, {rad + .010, .006}, {rad - .003, .016}}, 16);
   Lathe(w, axis.On(0, o.h - .02, 0), {{rad - .003, -.016}, {rad + .010, -.008}, {rad + .012, .010}, {rad + .006, .016}, {rad - .004, .010}, {rad - .008, -.015}}, 16); // the rim, and down inside it to the lid
+  Paint(w, look == 0 ? Tint{.62f, .58f, .56f} : Tint{.30f, .29f, .27f});
+  const double t = r.Range(0, 6), c = std::cos(t) * rad * .70, e = std::sin(t) * rad * .70; // two bungs in it
+  Lathe(w, axis.On(c, o.h - .035, e), {{.040, 0}, {.040, .006}, {.034, .010}, {.034, .016}, {.028, .018}, {.025, .010}, {0, .010}}, 16);
+  Lathe(w, axis.On(-c, o.h - .035, -e), {{.022, 0}, {.022, .006}, {.017, .012}, {.013, .007}, {0, .007}}, 12);
 }
 
 void CratePiece(Piece& p, const plan::Prop& o, Rng& r) {
@@ -395,7 +634,7 @@ void CratePiece(Piece& p, const plan::Prop& o, Rng& r) {
 }
 
 // ------------------------------------------------------------------ what people left here
-constexpr Tint kSteel{.36f, .38f, .37f}, kDeal{.46f, .36f, .25f};
+constexpr Tint kDeal{.46f, .36f, .25f};
 
 void BenchPiece(Stock& k) {
   Writer t = k.Of(Surface::Timber, {.78f, .68f, .54f}), m = k.Of(Surface::Metal, {.17f, .24f, .22f}), g = k.Of(Surface::Metal, {.42f, .42f, .40f});
@@ -429,7 +668,7 @@ void LockerPiece(Stock& k) {
     const double a = side ? .008 : -u + .008, b = side ? u - .008 : -.008, x = (a + b) / 2;
     if (gone && side == 0) { // its door is gone
       Bar(d, k.b, a, h - .34, -v + .04, b, h - .325, v - .02, false, 0);
-      Clutter(k.p, k.Fore(-x, h - .325, 0), a - x + .02, b - x - .02, .26, .5, k.r);
+      Clutter(k.p, k.Fore(x, h - .325, 0), a - x + .02, b - x - .02, .26, .5, k.r);
       Writer c = k.Of(Surface::Cloth, {.17f, .22f, .28f});
       Soft(c, k.b, x - .13, .62, -.03, x + .13, h - .42, .10, .04);
       continue;
@@ -437,7 +676,7 @@ void LockerPiece(Stock& k) {
     Bar(m, k.b, a, .10, -v, b, h - .02, -v + .014, true, 0);
     for (double y : {h - .22, h - .26, h - .30, .24, .28, .32}) Bar(e, k.b, x - .09, y, -v - .001, x + .09, y + .012, -v + .002, false, 63 & ~16);
     Bar(e, k.b, (side ? a + .03 : b - .055), h * .55, -v - .018, (side ? a + .055 : b - .03), h * .55 + .10, -v, true, 0);
-    if (k.r.Chance(.35)) Leaflet(k.p, k.Fore(-x, h * .74, v + .002), k.r.Chance(.5) ? kSheetPostcard : kSheetPhoto, .16);
+    if (k.r.Chance(.35)) Leaflet(k.p, k.Fore(x, h * .74, -v - .002), k.r.Chance(.5) ? kSheetPostcard : kSheetPhoto, .16);
   }
   if (k.r.Chance(.5)) Clutter(k.p, k.Fore(0, h, 0), -u + .05, u - .05, .30, .5, k.r);
 }
@@ -657,7 +896,8 @@ void Thing(ChunkBuild& out, const plan::Prop& o) {
   const bool round = o.kind == static_cast<int>(pipes::Thing::Barrel) || o.kind == static_cast<int>(pipes::Thing::Tank) || o.kind == static_cast<int>(pipes::Thing::Spool);
   if (!round) { out.solid.push_back({o.x, o.z, o.turn, o.w / 2, o.d / 2, 0, high}); return; }
   // four boxes across each other make a figure of eight sides
-  for (int k = 0; k < 4; ++k) out.solid.push_back({o.x, o.z, o.turn + (k + .5) * kPi / 4, o.w * .5 * std::cos(kPi / 8), o.w * .5 * std::sin(kPi / 8), 0, high});
+  const int n = o.w > 1.2 ? 8 : 4; // half as many boxes as corners
+  for (int k = 0; k < n; ++k) out.solid.push_back({o.x, o.z, o.turn + (k + .5) * kPi / n, o.w * .5 * std::cos(kPi / (2 * n)), o.w * .5 * std::sin(kPi / (2 * n)), 0, high});
   if (o.kind == static_cast<int>(pipes::Thing::Tank) || r.Chance(.5)) { const int mark = r.Chance(.5) ? kStainRing : kStainRust; Mark(out.main, mark, {o.x, 0, o.z}, {o.w * .75, 0, 0}, {0, 0, o.w * .75}, {0, 1, 0}, r.Range(.6, 1)); }
 }
 
@@ -696,7 +936,7 @@ ChunkBuild BuildPipeChunk(const Level& L, int chunk, const pipes::Fuses& fuses) 
   for (int k : c.sides) OnTheWall(out.main, L, k, d.pipes, c.props);
   for (int k : c.props) Thing(out, L.map.props[static_cast<size_t>(k)]);
   for (int k : c.lamps) LampPiece(out, L, k, fuses.Has(k));
-  for (int k : d.pipes) PipePiece(out.main, L, L.pipes[static_cast<size_t>(k)]);
+  for (int k : d.pipes) PipePiece(out.main, L, L.pipes[static_cast<size_t>(k)], k);
   for (int k : d.fittings) { const pipes::Fitting& f = L.fittings[static_cast<size_t>(k)]; FittingPiece(out.main, f, L.map.HeightAt({f.at.x, f.at.z})); }
   for (const auto& w : d.wires) WirePiece(out.main, L, L.wires[static_cast<size_t>(w.first)], w.second);
   // what has dripped on the floor

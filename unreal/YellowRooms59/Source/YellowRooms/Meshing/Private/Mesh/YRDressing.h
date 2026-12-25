@@ -35,6 +35,8 @@ public:
   void Rails(const WallLook& f) { if (f.rail > 0) Rail(f.band - .012, f.band - .012 + f.rail, .020); }
   /** A free place for something `w` wide between two heights, at least `end` from the corners; it is taken from then on. */
   bool Find(Rng& r, double w, double y0, double y1, double* t, double end = .15);
+  /** The place right above something whose back is against this wall, if that is free; it is taken from then on. */
+  bool Over(const plan::Prop& o, double w, double y0, double y1, double* t);
   /** Where paper that would reach from y0 to y1 has to start instead, so that no rail runs behind it. */
   double Above(double y0, double y1) const {
     for (const Moulding& o : rails_) if (y0 < o.y1 && y1 > o.y0) { y1 += o.y1 + .02 - y0; y0 = o.y1 + .02; }
@@ -96,11 +98,19 @@ void WallShelf(Piece& p, const Base& b, double w, double deep, Tint wood, double
 void Clutter(Piece& p, const Base& b, double x0, double x1, double deep, double fill, Rng& r);
 /** A clock that has stopped. */
 void WallClock(Piece& p, const Base& b, double radius, Tint rim, Rng& r);
-/** A glass that has gone blind. */
-void BlindMirror(Piece& p, const Base& b, double w, double h, Tint rim);
+/** A rail with a towel or two over it, `w` wide. */
+void Towels(Piece& p, const Base& b, double w, Rng& r);
+/** A mirror in a frame. The silver behind its glass has begun to go, from the edges. */
+void LookingGlass(Piece& p, const Base& b, double w, double h, Tint rim);
 void Extinguisher(Piece& p, const Base& b);
 /** A hose on its drum. */
 void HoseReel(Piece& p, const Base& b, Tint t);
+/** How cloth is gathered: `deep` m to each side of its middle; `points` corners a fold, `rows` pieces one below another; `both`: it has a
+    back as well; `glow`: how bright what stands behind it (its alpha); `dark`: how much light is left at the bottom of a fold. */
+struct Pleats { int folds = 5; double deep = .02; uint32_t look = 1; bool both = false; int points = 10, rows = 6; float glow = 0, dark = .60f; };
+/** Cloth that hangs in folds from y1 down to y0, seen from in front. It is sewn into even gathers at its upper edge; further down every fold is as
+    wide and as full as it likes. It keeps between x0 and x1, and within `deep` of z = 0. */
+void Folds(Writer w, const Base& b, double x0, double x1, double y0, double y1, const Pleats& g);
 /** Curtains before a wall with no window in it, `h` high from the floor or a sill. */
 void Curtains(Piece& p, const Base& b, double w, double h, Tint cloth, Tint rod, double open);
 /** A mantel with a cold grate. `b` at its foot. */
@@ -109,6 +119,8 @@ void Fireplace(Piece& p, const Base& b, double w, double h, Tint stone, Tint woo
 void Riser(Piece& p, const Base& b, double high, double radius, Tint t);
 
 // ------------------------------------------------------------------ at the foot of a wall: `b` on the floor, z into the room
+/** The shade under something `w` x `d` that stands at b. */
+void Under(Piece& p, const Base& b, double w, double d, double strong = .6);
 void Suitcase(Piece& p, const Base& b, Tint hide, Rng& r);
 void Bucket(Piece& p, const Base& b, Tint t);
 /** Something long that leans: a broom, a rolled carpet. */

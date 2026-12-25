@@ -203,60 +203,6 @@ Image Hedge() {
   });
 }
 
-Image Crown() {
-  // 2 x 2 cut-outs: a mass of leaves, few of them, a hedge's upper edge, and wire netting
-  Sheet s(1024, 1024, {120, 132, 78}, 0);
-  const auto H = [](int a, int b, uint32_t q) { return Hash2(a, b, 960 + q); };
-  const auto Tone = [&](int k, uint32_t q) { const double t = H(k, 3, q), l = .70 + .46 * H(k, 4, q); return Rgb{(168 + 44 * t) * l, (192 + 22 * t) * l, (112 + 20 * t) * l}; };
-  for (int c0 = 0; c0 < 2; ++c0) {
-    Cell c(s, c0, 0, 2, 2);
-    Plant p{c};
-    const int twigs = c0 ? 11 : 26, on = c0 ? 11 : 17;
-    for (int k = 0; k < twigs; ++k) {
-      const double a = 6.283 * k * .381966 + .5 * H(k, 1, static_cast<uint32_t>(c0)), l = (c0 ? .24 : .19 + .10 * (k & 1)) + .16 * H(k, 2, static_cast<uint32_t>(c0));
-      const Pt from{.5 + .03 * std::cos(a + 2), .5 + .03 * std::sin(a + 2)}, to{.5 + l * std::cos(a), .5 + l * std::sin(a)}, mid{(from.x + to.x) / 2 + .05 * std::sin(a), (from.y + to.y) / 2 - .05 * std::cos(a)};
-      p.Stem(from, mid, to, .0045, {112, 96, 74});
-      for (int f = 0; f < on; ++f) {
-        const double t = (f + 1.0) / on, w = std::atan2(to.x - from.x, -(to.y - from.y)) + (f == on - 1 ? 0 : f & 1 ? .95 : -.95) + .8 * (H(k, f, 5) - .5), size = .054 + .026 * H(k, f, 6);
-        const Pt q = Bow(from, mid, to, t);
-        if (std::max({std::abs(q.x + std::sin(w) * size - .5), std::abs(q.y - std::cos(w) * size - .5)}) > .47) continue;
-        p.Leaf(q.x, q.y, w, size, size * .56, Tone(k * 40 + f, 7), .12 * (H(k, f, 8) - .5), 4);
-      }
-    }
-  }
-  { // shoots over the edge of a hedge: they rise from the middle of the cell
-    Cell c(s, 0, 1, 2, 2);
-    Plant p{c};
-    for (int k = 0; k < 64; ++k) {
-      const double x = .05 + .90 * (k + .5) / 64, lean = .5 * (H(k, 1, 11) - .5), high = .16 + .24 * H(k, 2, 11) * std::sin(kPi * x), foot = .60 + .12 * H(k, 7, 11);
-      const Pt a{x, foot}, e{std::min(.93, std::max(.07, x + lean * high)), foot - high}, m{x, foot - high * .5};
-      p.Stem(a, m, e, .0032, {120, 108, 76});
-      const int n = 3 + static_cast<int>(high * 14);
-      for (int f = 0; f < n; ++f) {
-        const double t = (f + .6) / n, size = .058 + .022 * H(k, f, 12), w = lean + (f & 1 ? 1.0 : -1.0) * (.9 - .4 * t);
-        const Pt q = Bow(a, m, e, t);
-        if (std::abs(q.x + std::sin(w) * size - .5) > .47) continue;
-        p.Leaf(q.x, q.y, w, size, size * .58, Tone(k * 40 + f, 13), 0, 4);
-      }
-      p.Leaf(e.x, e.y, lean, .05, .028, Tone(k, 14), 0, 4);
-    }
-    // dense below
-    for (int k = 0; k < 190; ++k) { const double x = .06 + .88 * H(k, 1, 15), y = .62 + .26 * H(k, 2, 15), w = 6.28 * H(k, 3, 15), size = .056 + .024 * H(k, 5, 15); if (std::abs(x + std::sin(w) * size - .5) < .47 && y - std::cos(w) * size < .97) p.Leaf(x, y, w, size, size * .58, Tone(k, 16), 0, 4); }
-  }
-  { // netting: eighteen meshes a side, with a hole someone has mended
-    const int S = 512;
-    for (int y = 0; y < S; ++y) for (int x = 0; x < S; ++x) {
-      const double u = (x + .5) / S * 18, v = (y + .5) / S * 18, a = u + v, b = u - v + 100;
-      const double da = std::abs(a - std::floor(a) - .5), db = std::abs(b - std::floor(b) - .5), d = std::min(.5 - da, .5 - db) / std::sqrt(2.0) * S / 18; // texels from a wire
-      const double in = 1 - Smooth(.9, 1.9, d);
-      float* p = &s.px[(static_cast<size_t>(y + 512) * 1024 + static_cast<size_t>(x + 512)) * 4];
-      const double k = (.66 + .5 * Hash2(static_cast<int>(a), static_cast<int>(b), 990)) * (da < db ? 1.05 : .85);
-      p[0] = static_cast<float>(206 * k); p[1] = static_cast<float>(208 * k); p[2] = static_cast<float>(204 * k); p[3] = static_cast<float>(in);
-    }
-  }
-  return s.Done(4);
-}
-
 Image Panes() {
   // 4 x 2: what is seen of a room from the street. Pale: the game gives the light its colour
   Sheet s(1024, 512, {20, 20, 22});

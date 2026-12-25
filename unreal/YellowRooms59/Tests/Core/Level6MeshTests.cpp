@@ -26,25 +26,24 @@ static int KindAt(P2 q) { const int s = Map().map.FloorAt(q); return s < 0 ? -1 
 static P2 In(const House& h, P2 q) { const P2 e{std::cos(h.turn), std::sin(h.turn)}, d = q - h.at; return {plan::Dot(d, e), plan::Cross(e, d)}; }
 
 TEST(buffers_and_surfaces) {
-  BuffersAndSurfaces(All(), yr::Layout::Suburb, {Surface::Siding, Surface::Shingle, Surface::Asphalt, Surface::Paving, Surface::Lawn, Surface::Hedge, Surface::Crown, Surface::Panes, Surface::Waysign, Surface::BrickWall, Surface::Timber,
+  BuffersAndSurfaces(All(), yr::Layout::Suburb, {Surface::Siding, Surface::Shingle, Surface::Asphalt, Surface::Paving, Surface::Lawn, Surface::Hedge, Surface::Bark, Surface::Crown, Surface::Panes, Surface::Waysign, Surface::BrickWall, Surface::Timber,
                                                  Surface::Foliage, Surface::Ground, Surface::CarPaint, Surface::BellPaper, Surface::WovenCarpet, Surface::Panelling, Surface::Parquet, Surface::FloorTile, Surface::Tile, Surface::Cloth, Surface::Books,
-                                                 Surface::Plate, Surface::KeyGlow, Surface::ShadeGlass, Surface::TubeLens}, 150000, 700);
+                                                 Surface::Plate, Surface::KeyGlow, Surface::ShadeGlass, Surface::TubeLens}, 230000, 700);
 }
 TEST(nothing_lies_twice) { NothingLiesTwice(All()); }
 TEST(rooms_are_closed_and_streets_are_laid) {
   Closed(All(), nullptr, 0, [](int k) { const int kind = Map().map.shapes[static_cast<size_t>(k)].kind; return kind == suburb::Lawn ? Walled::Bare : suburb::Outdoors(kind) ? Walled::Laid : Walled::Room; });
 }
 TEST(collision_where_the_walls_are) { CollisionWhereTheWallsAre(All()); }
-TEST(nothing_in_the_way_is_a_ghost) { // but for leaves, the twigs of the small trees in rooms, and what is behind a hedge
-  std::vector<P2> small;
-  for (const plan::Prop& o : Map().map.props) if (o.kind == static_cast<int>(suburb::Thing::Tree) && o.h < 3) small.push_back({o.x, o.z});
-  NothingInTheWayIsAGhost(All(), [&](P2 q, Surface s) { return s == Surface::Crown || s == Surface::Foliage || KindAt(q) < 0 || (s == Surface::Timber && std::any_of(small.begin(), small.end(), [&](P2 t) { return plan::Length(t - q) < 1; })); });
+TEST(nothing_in_the_way_is_a_ghost) { // but for leaves, thin twigs, and what is behind a hedge
+  NothingInTheWayIsAGhost(All(), [&](P2 q, Surface s) { return s == Surface::Crown || s == Surface::Foliage || s == Surface::Bark || KindAt(q) < 0; });
+  TwigsGiveWay(All());
 }
 TEST(lamps_and_lenses) { LampsAndLenses(All(), .02, .06); }
 TEST(folds_alike_inside) { FoldsAlikeInside(All(), 60); }
 TEST(a_chunk_is_quick) { AChunkIsQuick(All(), [](int k) { return BuildSuburbChunk(Map(), k); }); }
 TEST(light_pool_covers_the_view) { LightPoolCoversTheView(Map().map, 14, 56, 3, [](const yr::plan::Lamp& l) { return l.zone == 1; }); }
-TEST(each_level_has_its_own) { CHECK(!Used(Surface::Siding, yr::Layout::Mall) && !Used(Surface::Crown, yr::Layout::School) && !Used(Surface::Terrazzo, yr::Layout::Suburb) && !Used(Surface::Display, yr::Layout::Suburb), "surfaces"); }
+TEST(each_level_has_its_own) { CHECK(!Used(Surface::Siding, yr::Layout::Mall) && !Used(Surface::Hedge, yr::Layout::School) && !Used(Surface::Crown, yr::Layout::Inn) && !Used(Surface::Terrazzo, yr::Layout::Suburb) && !Used(Surface::Display, yr::Layout::Suburb), "surfaces"); }
 
 /** The lawn lies under all of the map, once, and nothing one walks on lies lower or much higher than the ground: where the road was mended, by a few millimetres. */
 TEST(the_ground) {
@@ -67,7 +66,7 @@ TEST(houses_and_fences_are_seen_where_they_stand) {
     const Buffer& b = c.main.surf[s];
     if (static_cast<Surface>(s) == Surface::Foliage) continue;
     for (size_t t = 0; t < b.Tris(); ++t) {
-      if (static_cast<Surface>(s) == Surface::Crown && (b.uv0[b.idx[t * 3] * 2] < .5f || b.uv0[b.idx[t * 3] * 2 + 1] < .5f)) continue; // leaves, but not wire
+      if (static_cast<Surface>(s) == Surface::Crown && (b.uv0[b.idx[t * 3] * 2] < .75f || b.uv0[b.idx[t * 3] * 2 + 1] > .5f)) continue; // leaves, but not wire (kCrownWire)
       const Tri q = TriAt(b, t);
       double lo[3] = {1e9, 1e9, 1e9}, hi[3] = {-1e9, -1e9, -1e9};
       for (int k = 0; k < 3; ++k) for (int c2 = 0; c2 < 3; ++c2) { lo[c2] = std::min(lo[c2], q.p[k][c2]); hi[c2] = std::max(hi[c2], q.p[k][c2]); }

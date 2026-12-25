@@ -389,6 +389,9 @@ const char* SurfaceName(Surface s) {
     case Surface::Slab: return "Slab";
     case Surface::Damask: return "Damask";
     case Surface::Oil: return "Oil";
+    case Surface::Bark: return "Bark";
+    case Surface::Rock: return "Rock";
+    case Surface::Mirror: return "Mirror";
     case Surface::Glass: return "Glass";
     case Surface::Mud: return "Mud";
     case Surface::Sea: return "Sea";
@@ -406,10 +409,10 @@ double RepeatMetres(Surface s) {
     case Surface::Metal: return 1.5;
     case Surface::Timber: return 1.12;
     case Surface::BlockWall: return 1.6;
-    case Surface::CarPaint: return 1.5;
+    case Surface::CarPaint: case Surface::CarGlass: return 1.5;
     case Surface::PeelPaint: return 3.6;
     case Surface::BrickWall: return 1.2;
-    case Surface::PipeWrap: return 0.8;
+    case Surface::PipeWrap: return 1.6;
     case Surface::BellPaper: return 0.6;
     case Surface::Panelling: return kPanelHigh;
     case Surface::Wood: return 1.2;
@@ -434,6 +437,8 @@ double RepeatMetres(Surface s) {
     case Surface::Slab: return 2.4;
     case Surface::Damask: return 1.2;
     case Surface::Oil: return .8;
+    case Surface::Bark: return 1.2;
+    case Surface::Rock: return 1.5;
     case Surface::Mud: return 2.5;
     case Surface::Sea: return 5.0;
     default: return 1.0;
@@ -464,7 +469,40 @@ double SheetMetres(int cell) {
   }
 }
 
+namespace {
+struct PrintGrid { int x, y, w, h, across, n; }; // texels of a sheet 2048 by 1024
+PrintGrid GridOf(Printed what) {
+  switch (what) {
+    case Printed::Can: return {0, 0, 256, 128, 4, 8};
+    case Printed::Bottle: return {0, 256, 256, 128, 4, 8};
+    case Printed::Bag: return {1024, 0, 256, 256, 4, 8};
+    case Printed::Bar: return {0, 512, 256, 64, 2, 16};
+    case Printed::Carton: return {512, 512, 128, 256, 4, 8};
+    case Printed::Header: return {1024, 512, 512, 128, 2, 3}; // drinks, tickets, snacks
+    case Printed::Key: return {1024, 768, 32, 32, 4, 16};
+    case Printed::Screen: return {1024, 896, 128, 64, 1, 2};
+    case Printed::Card: return {1152, 768, 64, 32, 4, 32};
+    case Printed::Notice: return {1408, 768, 128, 128, 1, 1};
+    case Printed::Blank: return {1408, 896, 128, 128, 1, 1};
+    case Printed::Decal: return {1536, 640, 512, 128, 1, 1};
+    case Printed::Speaker: return {1536, 768, 256, 256, 1, 1};
+    default: return {1792, 768, 256, 256, 1, 1};
+  }
+}
+} // namespace
+int PrintsOf(Printed what) { return GridOf(what).n; }
+SheetPlace PrintedAt(Printed what, int k) {
+  const PrintGrid g = GridOf(what);
+  const int at = (k % g.n + g.n) % g.n, x = g.x + at % g.across * g.w, y = g.y + at / g.across * g.h;
+  constexpr double kIn = .75; // of a texel
+  return {(x + kIn) / 2048, (y + kIn) / 1024, (x + g.w - kIn) / 2048, (y + g.h - kIn) / 1024};
+}
+
 bool Used(Surface s, Layout layout) {
+  if (s == Surface::Rock) return layout == Layout::Sea;
+  if (s == Surface::Mirror) return layout == Layout::Inn || layout == Layout::Mall || layout == Layout::Suburb || layout == Layout::Pools || layout == Layout::Court || layout == Layout::Metro || layout == Layout::Port;
+  if (s == Surface::Bark) return layout == Layout::Suburb || layout == Layout::School || layout == Layout::Mall || layout == Layout::Port || layout == Layout::Court;
+  if (layout == Layout::School && (s == Surface::Crown || s == Surface::Foliage)) return true; // the bare trees of its yards, and what they have let fall
   if (s == Surface::Glass) return layout == Layout::Metro || layout == Layout::Port || layout == Layout::Museum || layout == Layout::Mall || layout == Layout::Court;
   if (layout == Layout::Drift)
     switch (s) {
@@ -505,7 +543,7 @@ bool Used(Surface s, Layout layout) {
   if (layout == Layout::Metro)
     switch (s) {
       case Surface::HoleDark: case Surface::ConcreteFloor: case Surface::ConcreteWall: case Surface::ConcreteCeiling: case Surface::Metal: case Surface::Timber: case Surface::TubeLens: case Surface::BlockWall:
-      case Surface::Stain: case Surface::CarPaint: case Surface::CarGlass: case Surface::CarTrim: case Surface::PeelPaint: case Surface::BrickWall: case Surface::RustMetal: case Surface::WarmTube:
+      case Surface::Stain: case Surface::CarPaint: case Surface::CarTrim: case Surface::PeelPaint: case Surface::BrickWall: case Surface::RustMetal: case Surface::WarmTube:
       case Surface::Wood: case Surface::Plaster: case Surface::Tile: case Surface::Cloth: case Surface::Gloss: case Surface::FloorTile: case Surface::Louvre: case Surface::Ground: case Surface::WindowGlass:
       case Surface::Terrazzo: case Surface::Panels: case Surface::Display: case Surface::Poster: case Surface::Paving: case Surface::Mosaic: case Surface::Paper: return true;
       default: return false;
@@ -516,7 +554,7 @@ bool Used(Surface s, Layout layout) {
   if (s == Surface::Paper) return layout != Layout::Partitions && layout != Layout::Bays;
   switch (layout) {
     case Layout::Partitions: return s < Surface::ConcreteFloor || s == Surface::ConcreteWall; // the slab, where the floor has a hole
-    case Layout::Bays: return s >= Surface::ConcreteFloor && s < Surface::PeelPaint;
+    case Layout::Bays: return (s >= Surface::ConcreteFloor && s < Surface::PeelPaint) || s == Surface::Cloth || s == Surface::Gloss; // the last two are in and on its cars
     case Layout::Inn: return (s >= Surface::BellPaper && s <= Surface::Plate) || s == Surface::Books || s == Surface::Metal || s == Surface::Timber || s == Surface::KeyGlow || s == Surface::TubeLens || s == Surface::Stain;
     case Layout::School:
       switch (s) {
@@ -551,7 +589,7 @@ bool Used(Surface s, Layout layout) {
         case Surface::PeelPaint: case Surface::PipeWrap: case Surface::RustMetal: case Surface::WarmTube: case Surface::BellPaper: case Surface::WovenCarpet: case Surface::Panelling: case Surface::Parquet:
         case Surface::Picture: case Surface::Wood: case Surface::Plaster: case Surface::Tile: case Surface::Cloth: case Surface::Gloss: case Surface::ShadeGlass: case Surface::FloorTile:
         case Surface::Louvre: case Surface::Books: case Surface::WindowGlass: case Surface::Terrazzo: case Surface::Panels: case Surface::Moss: case Surface::SignBox: case Surface::Siding: case Surface::Shingle:
-        case Surface::Paving: case Surface::Lawn: case Surface::Hedge: case Surface::Panes:
+        case Surface::Paving: case Surface::Lawn: case Surface::Foliage: case Surface::Crown: case Surface::Bark: case Surface::Hedge: case Surface::Panes:
         // and what is only behind its windows
         case Surface::HoleDark: case Surface::Wallpaper: case Surface::Baseboard: case Surface::Carpet: case Surface::CeilingTile: case Surface::CeilingGrid: case Surface::TrofferLens:
         case Surface::Ground: case Surface::CarTrim: case Surface::Slab: case Surface::Damask: return true;
@@ -844,7 +882,7 @@ bool Sunlit(Surface s) {
   switch (s) {
     case Surface::Timber: case Surface::Panelling: case Surface::Parquet: case Surface::Wood: case Surface::Plaster: case Surface::Cloth: case Surface::Gloss: case Surface::Plate:
     case Surface::FloorTile: case Surface::Louvre: case Surface::Books: case Surface::Ground: case Surface::Chalk: case Surface::WindowGlass: return true;
-    case Surface::PoolTile: case Surface::Mosaic: case Surface::Ripple: case Surface::Paper: return true;
+    case Surface::PoolTile: case Surface::Mosaic: case Surface::Ripple: case Surface::Paper: case Surface::Bark: case Surface::Crown: case Surface::Foliage: return true;
     default: return false;
   }
 }

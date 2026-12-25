@@ -4,6 +4,7 @@
 #include "Mesh/YRMetroMesh.h"
 #include "YRDressing.h"
 #include "YRPlantRoom.h"
+#include "YRPlants.h"
 #include "YRShelved.h"
 #include "YRStationThing.h"
 
@@ -170,15 +171,13 @@ struct Maker {
     for (double z : {-v, v - .05}) Bar(g, b, -u, o.h - .05, z, u, o.h, z + .05, false, 4);
     for (double x : {-u, u - .05}) Bar(g, b, x, o.h - .05, -v + .05, x + .05, o.h, v - .05, false, 4);
     Bar(e, b, -u + .05, o.h - .09, -v + .05, u - .05, o.h - .045, v - .05, false, 4);
-    // what grows in it has not been watered for a while, and has not minded
-    const int n = std::max(2, static_cast<int>(o.w * 3));
+    // what grows in it has not been watered for a while, and has mostly not minded
+    static const Potted kinds[5] = {Potted::Sword, Potted::Broad, Potted::Strap, Potted::Palm, Potted::Fig};
     const bool dead = r.Chance(.18);
+    const int one = r.Int(5), n = std::max(1, static_cast<int>(std::lround(o.w * (one == 0 ? 2.6 : 1.5))));
     for (int k = 0; k < n; ++k) {
-      Writer w = Of(Surface::Foliage, dead ? Tint{.50f, .38f, .20f} : Tint{.28f, .42f, .22f}, r.Range(.7, 1.0));
-      const Base q = b.On(-u + .15 + (k + .5) * (o.w - .3) / n, o.h - .06, r.Range(-v * .3, v * .3)).Turned(r.Range(0, kPi));
-      const double h = r.Range(.4, .75), s = h * .5;
-      const int cell = dead ? kLeafDead : r.Chance(.5) ? kLeafFrond : r.Chance(.5) ? kLeafFern : kLeafPalm;
-      for (int j = 0; j < 2; ++j) { const Base c = q.Turned(j * kPi / 2).Tip(r.Range(-.2, .2)); Cell(w, c.At(0, h / 2, 0), c.Dir(s, 0, 0), c.Dir(0, -h / 2, 0), c.z, cell, kLeafCols, kLeafRows, .96, .96); }
+      const double x = -u + .16 + (k + .5) * (o.w - .32) / n, z = r.Range(-.35, .35) * (v - .15), h = r.Range(.82, 1.15) * (one == 0 ? .62 : one == 4 ? 1.35 : .95), shade = r.Range(.86, 1.0), luck = r();
+      HousePlant(p, b.At(x, o.h - .047, z), h, kinds[one], dead ? Health::Dead : luck < .3 ? Health::Tired : Health::Fresh, Toned(dead ? Tint{1, .94f, .84f} : Tint{.88f, .96f, .84f}, shade), static_cast<uint32_t>(luck * 4294967295.0), Faces::One);
     }
   }
   void Sofa_() { // its back is behind it, +z
@@ -291,7 +290,8 @@ struct Maker {
         if (r.Chance(.45)) { x += r.Range(.3, .7); continue; }
         const double w = r.Range(.35, .6), h = r.Range(.18, .38);
         static const Tint hides[] = {{.30f, .20f, .12f}, {.12f, .16f, .22f}, {.34f, .10f, .09f}, {.17f, .17f, .16f}, {.46f, .38f, .25f}};
-        Writer c = Of(r.Chance(.7) ? Surface::Cloth : Surface::Timber, hides[r.Int(5)]);
+        const bool cloth = r.Chance(.7);
+        Writer c = Of(cloth ? Surface::Cloth : Surface::Timber, hides[r.Int(5)]);
         if (x + w > u - .05) break;
         Soft(c, b, x, y, -v * .7, x + w, y + h, v * .7, .03);
         x += w + r.Range(.04, .2);
@@ -479,7 +479,7 @@ ChunkBuild BuildPortChunk(const Level& L, int storey, int chunk) {
     double turn = st.turn;
     if (s.p.size() == 4) { P2 e = s.p[1] - s.p[0]; if (plan::Length(s.p[3] - s.p[0]) > plan::Length(e)) e = s.p[3] - s.p[0]; turn = std::atan2(e.z, e.x); }
     if (s.kind == Duct && storey) continue; // the belt is all there is to stand on
-    LayFlat(out.main, m, k, false, {f.floor, f.ground, static_cast<float>(f.wet)}, {f.over, f.lid, .25f}, turn, nullptr, 0);
+    LayFlat(out.main, m, k, false, {f.floor, f.ground, static_cast<float>(f.wet)}, {f.over, f.lid, f.over == Surface::Metal ? 1.f : .25f}, turn, nullptr, 0); // of concrete: how wet; of a duct's sheet: its coat stays on
     if (s.kind == Doorway || s.kind == Duct || s.kind == Rail || s.kind == Stub || s.kind == port::Tube) continue;
     const bool ways = s.kind == port::Passage, large = s.kind == Hall || s.kind == Spine || s.kind == port::Pier || s.kind == Claim;
     if (large) { AgeFloor(out.main, m, k, 60, .3); Litter(out.main, m, k, 120, {kSheetReceipt, kSheetCard, kSheetNews, kSheetTag}, 1333); continue; }
@@ -572,6 +572,7 @@ void PortLight(const Level& L, int tone, glow::Field& out) {
       for (const plan::Poly& q : m.Showing(static_cast<int>(k))) { out.Add(q, up + o.height, up + o.height + .1, Tone(f.lid, .85)); if (!(s && o.kind == Duct)) out.Add(q, up - .1, up, Tone(f.ground, .8)); }
     }
     for (const plan::Prop& o : m.props) if (o.kind != metro::Rope && o.kind != Post && o.kind != port::Arch && o.kind != metro::Seats && !(o.kind == Carts && o.h > .8)) { const double legs = o.kind == LowTable || o.kind == metro::Table ? .84 : o.kind == Sofa ? .3 : 0; const double thin = o.kind == metro::Bin || (o.kind == port::Pillar && m.shapes[static_cast<size_t>(std::max(0, m.TopAt({o.x, o.z})))].kind != Sorting) ? .34 : .43; /* what is round stays round */ out.Add({o.x, o.z, o.turn, o.w * thin, o.d * thin, up + o.h * legs, up + o.h * .94}, {.42, .42, .39}, true); }
+    for (const plan::Prop& o : m.props) VendingLight(o, up, out);
     for (const plan::Lamp& l : m.lamps) {
       if (l.power <= 0) continue;
       const int kind = m.shapes[static_cast<size_t>(m.TopAt({l.x, l.z}))].kind;

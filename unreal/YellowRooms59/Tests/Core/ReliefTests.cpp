@@ -131,6 +131,8 @@ TEST(surface_files) {
     CHECK(SurfaceSize(s, 1024) == 1024, "%s: no larger than asked", s.name);
     CHECK(s.metres / most < .0015, "%s: finer than 1.5 mm", s.name);
   }
+  for (const SurfaceArt& s : Sheets()) CHECK(SurfaceSize(s, 4096) == 4096 && SurfaceSize(s, 1024) == 1024, "%s: each leaf in full", s.name);
+  CHECK(Fine().size() == all.size() + Sheets().size(), "all that is drawn in full");
   const std::vector<SurfaceFile> f = SurfaceFiles(0, 256);
   CHECK(f.size() == 3, "%zu files", f.size());
   if (f.size() != 3) return;
@@ -145,6 +147,35 @@ TEST(surface_files) {
   CHECK(l.linear && l.At(0, 0, 0) == 255 && l.At(0, 0, 1) > 128, "and open, and dull");
 }
 
+/** The sheets of leaves: the one that comes with the project, and how its leaves lie, all three of a size; and drawn finer they are the same leaves. */
+TEST(sheets_of_leaves) {
+  const std::vector<SurfaceArt>& all = Sheets();
+  for (size_t k = 0; k < all.size(); ++k) {
+    const char* n = all[k].name;
+    const Image usual = all[k].draw();
+    const SurfaceMaps m = DrawSurface(all[k], usual.w), fine = DrawSurface(all[k], usual.w * 2);
+    CHECK(m.colour.w == usual.w && m.colour.px == usual.px && m.colour.channels == 4, "%s: the one that comes with the project", n);
+    for (const SurfaceMaps* q : {&m, &fine}) {
+      const size_t want = static_cast<size_t>(q->colour.w) * q->colour.h * 3;
+      CHECK(q->normal.px.size() == want && q->lie.px.size() == want && q->normal.w == q->colour.w && q->lie.h == q->colour.h && q->normal.linear && q->lie.linear, "%s: three pictures of a size", n);
+    }
+    CHECK(fine.colour.w == 2 * usual.w && fine.colour.h == 2 * usual.h, "%s: twice as fine", n);
+    if (fine.colour.w != 2 * usual.w || fine.colour.h != 2 * usual.h) continue;
+    double off = 0, cover[2] = {};
+    for (int y = 0; y < usual.h; ++y) for (int x = 0; x < usual.w; ++x) {
+      double a = 0;
+      for (int j = 0; j < 4; ++j) a += fine.colour.At(2 * x + j % 2, 2 * y + j / 2, 3) / 4.0;
+      off += std::abs(a - usual.At(x, y, 3)) / 255 / usual.w / usual.h; cover[0] += usual.At(x, y, 3) / 255.0 / usual.w / usual.h; cover[1] += a / 255 / usual.w / usual.h;
+    }
+    std::printf("    %s: %d by %d covers %.3f, %.3f when drawn finer, %.3f of it elsewhere\n", n, usual.w, usual.h, cover[0], cover[1], off);
+    CHECK(off < .2 * cover[0] && std::abs(cover[1] / cover[0] - 1) < .06, "%s: the same leaves", n);
+    const std::vector<SurfaceFile> f = SurfaceFiles(static_cast<int>(Surfaces().size() + k), 256);
+    CHECK(f.size() == 3, "%s: %zu files", n, f.size());
+    Image back;
+    for (const SurfaceFile& q : f) CHECK(DecodeOwnPng(q.bytes, back) && back.w == 256 && back.channels == (&q == &f[0] ? 4 : 3) && back.linear == (&q != &f[0]), "%s", q.name.c_str());
+  }
+}
+
 /** The script that sets the project up in the editor goes by its own list of names. */
 TEST(script_knows_every_surface) {
   std::ifstream in(std::string(YR_PROJECT) + "/Content/Python/yr_setup.py");
@@ -156,9 +187,53 @@ TEST(script_knows_every_surface) {
   if (from == std::string::npos || to == std::string::npos) return;
   std::vector<std::string> have;
   for (size_t a = s.find('"', from); a < to; a = s.find('"', a + 1)) { const size_t b = s.find('"', a + 1); have.push_back(s.substr(a + 1, b - a - 1)); a = b; }
-  const std::vector<SurfaceArt>& all = Surfaces();
+  const std::vector<SurfaceArt>& all = Fine();
   CHECK(have.size() == all.size(), "%zu names, %zu surfaces", have.size(), all.size());
   for (size_t k = 0; k < have.size() && k < all.size(); ++k) CHECK(have[k] == all[k].name, "%s, %s", have[k].c_str(), all[k].name);
+}
+
+/** How much of a coat is gone (LOOSE_CODE in the script, with the script's own numbers): a little of it, most of that where it is damp,
+    and next to nothing where a surface asks for its coat to stay. */
+TEST(coats_hold_where_it_is_dry) {
+  std::ifstream in(std::string(YR_PROJECT) + "/Content/Python/yr_setup.py");
+  std::stringstream text;
+  text << in.rdbuf();
+  const std::string s = text.str();
+  const Image wet = Wet();
+  const auto Damp = [&](double x, double y, double metres) { // the puddle map laid over so many metres
+    const double u = x / metres - std::floor(x / metres), v = y / metres - std::floor(y / metres);
+    return wet.At(std::min(wet.w - 1, static_cast<int>(u * wet.w)), std::min(wet.h - 1, static_cast<int>(v * wet.h)), 0) / 255.0;
+  };
+  struct Q { const char* name; Image img; double repeat, least, most; } all[] = {{"PAINT_COAT", PeelPaint(), kPeelRepeat, .03, .20}, {"RUST_COAT", Metal(), kMetalRepeat, .01, .12}};
+  for (const Q& q : all) {
+    double least = 0, from = 0, to = 0, ring = 0, luck = 0;
+    const size_t at = s.find("\n" + std::string(q.name) + " = ((");
+    CHECK(at != std::string::npos, "%s is in the script", q.name);
+    if (at == std::string::npos) continue;
+    CHECK(std::sscanf(s.c_str() + at + std::string(q.name).size() + 6, "%lf, %lf, %lf, %lf), (%lf", &least, &from, &to, &ring, &luck) == 5, "%s: its numbers", q.name);
+    int n = 0, gone = 0, dry = 0, goneDry = 0, kept = 0, worst = 0;
+    for (int j = 0; j < 100; ++j) for (int i = 0; i < 100; ++i) { // all of the 25 m after which the damp repeats, a quarter of a metre at a time
+      int here = 0;
+      for (int b = 0; b < 5; ++b) for (int a = 0; a < 5; ++a) {
+        const double x = i * .25 + a * .05 + .013, y = j * .25 + b * .05 + .021, d = Damp(x, y, 25), t = std::min(1.0, std::max(0.0, (d - from) / (to - from)));
+        const double loose = least + .92 * t * t * (3 - 2 * t) + (Damp(x, y, 2) - .5) * luck, u = x / q.repeat - std::floor(x / q.repeat), v = y / q.repeat - std::floor(y / q.repeat);
+        const double order = q.img.At(std::min(q.img.w - 1, static_cast<int>(u * q.img.w)), std::min(q.img.h - 1, static_cast<int>(v * q.img.h)), 3) / 255.0;
+        ++n;
+        here += order < loose;
+        dry += d < from;
+        goneDry += d < from && order < loose;
+        kept += order < loose - .6;
+      }
+      gone += here;
+      worst = std::max(worst, here);
+    }
+    const double of = static_cast<double>(gone) / n, ofDry = static_cast<double>(goneDry) / dry, ofKept = static_cast<double>(kept) / n;
+    std::printf("    %s: %.1f %% gone, %.1f %% where it is dry (%.0f %% of it), %.2f %% where it is to stay\n", q.name, of * 100, ofDry * 100, 100.0 * dry / n, ofKept * 100);
+    CHECK(of > q.least && of < q.most, "%s: %.3f gone", q.name, of);
+    CHECK(ofDry < of * .5 && dry > n / 2, "%s: %.3f gone where it is dry", q.name, ofDry);
+    CHECK(ofKept < .02, "%s: %.3f gone where it is to stay", q.name, ofKept);
+    CHECK(worst == 25, "%s: nowhere is all of it gone", q.name);
+  }
 }
 
 /** Two triangles; `u` and `v` are where the picture goes to the right and down. */

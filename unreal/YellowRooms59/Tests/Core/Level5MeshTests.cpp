@@ -56,6 +56,34 @@ static double Overhead(int age) { // m2 of ceiling that are open to the sky
   return sum;
 }
 
+/** m2 of a wall that a shop window is let into: what it shows stands behind the wall's face. */
+static double LetIn(int side) {
+  static const std::vector<double> all = [] {
+    const mall::Level& L = Map();
+    std::vector<double> open(L.map.sides.size(), 0.0);
+    int astray = 0;
+    for (const mall::Shut& s : L.shuts) {
+      if (s.kind != mall::Closed::Window || s.deep < .04) continue;
+      const mall::Pane g = mall::PaneOf(s);
+      const P2 right{s.n.z, -s.n.x};
+      int on = 0;
+      for (size_t k = 0; k < open.size(); ++k) {
+        const plan::Side& w = L.map.sides[k];
+        if (w.shape != s.shape || w.y0 > 0 || plan::Dot(w.n, s.n) < .9999 || std::abs(plan::Dot(s.at - w.a, w.n)) > 1e-3) continue;
+        const P2 e = plan::Unit(w.b - w.a);
+        const double a = plan::Dot(s.at + right * g.x0 - w.a, e), b = plan::Dot(s.at + right * g.x1 - w.a, e);
+        if (std::min(a, b) < -1e-6 || std::max(a, b) > plan::Length(w.b - w.a) + 1e-6) continue;
+        open[k] += (g.x1 - g.x0) * (mall::kPaneHead - mall::kPaneFoot);
+        ++on;
+      }
+      astray += on != 1;
+    }
+    CHECK(astray == 0, "%d windows are let into no wall, or into two", astray);
+    return open;
+  }();
+  return all[static_cast<size_t>(side)];
+}
+
 template <int Age> static void Age_() {
   const Built& all = In(Age);
   std::vector<Surface> needed{Surface::Terrazzo, Surface::Panels, Surface::Foliage, Surface::Goods, Surface::Display, Surface::SignBox, Surface::Inlay, Surface::Poster, Surface::Water, Surface::ConcreteFloor, Surface::BlockWall,
@@ -63,13 +91,14 @@ template <int Age> static void Age_() {
   if (Age > 1) needed.push_back(Surface::Moss);
   if (Age > 0) needed.push_back(Surface::Timber);
   if (Age == 2) needed.erase(std::find(needed.begin(), needed.end(), Surface::Water)); // the fountains are dry
-  constexpr size_t kMost[] = {1160000, 950000, 345000, 170000}; // the shelves empty as it grows older
+  constexpr size_t kMost[] = {1600000, 1350000, 730000, 800000}; // the shelves empty as it grows older, and at last green comes up everywhere
   BuffersAndSurfaces(all, yr::Layout::Mall, needed, kMost[Age], 500);
   NothingLiesTwice(all);
-  Closed(all, nullptr, Overhead(Age));
+  Closed(all, LetIn, Overhead(Age));
   CollisionWhereTheWallsAre(all, [](P2 q) { return Map().map.shapes[static_cast<size_t>(Map().map.FloorAt(q))].kind == mall::WayOut; }); // the escalator
-  NothingInTheWayIsAGhost(all, [](P2, Surface s) { return s == Surface::Foliage; });
-  LampsAndLenses(all, .02, .06, [](const plan::Lamp& l) { return Map().skyOf[static_cast<size_t>(&l - Map().map.lamps.data())] >= 0; });
+  NothingInTheWayIsAGhost(all, [](P2 q, Surface s) { return s == Surface::Foliage || s == Surface::Bark || Map().map.FloorAt(q) < 0; }); // leaves and twigs give way; what stands in a window is behind its glass
+  TwigsGiveWay(all);
+  LampsAndLenses(all, .02, .06, [](const plan::Lamp& l) { const size_t k = static_cast<size_t>(&l - Map().map.lamps.data()); return Map().skyOf[k] >= 0 || Map().thingOf[k] >= 0; }); // the day, and what shines of itself
   FoldsAlikeInside(all, 60);
   AChunkIsQuick(all, [&](int k) { return BuildMallChunk(Map(), k, Age); }, Age < 2 ? 80 : 45, Age < 2 ? 500 : 170);
 }
@@ -78,12 +107,12 @@ TEST(worn) { Age_<1>(); }
 TEST(left_behind) { Age_<2>(); }
 TEST(in_ruins) { Age_<3>(); }
 TEST(each_level_has_its_own) { CHECK(!Used(Surface::Chalk, yr::Layout::Mall) && !Used(Surface::Moss, yr::Layout::School) && !Used(Surface::Terrazzo, yr::Layout::Pipes) && !Used(Surface::Display, yr::Layout::Inn), "surfaces"); }
-TEST(light_pool_covers_the_view) { // the lamps of the first ages, and those of the last
+TEST(light_pool_covers_the_view) { // the lamps of the first ages, and those of the last; those in windows, machines and booths give way to them
   for (int age : {1, 3}) {
     plan::Plan m = Map().map;
     std::vector<plan::Lamp> kept;
     std::vector<int> to(m.lamps.size(), -1);
-    for (size_t k = 0; k < m.lamps.size(); ++k) if ((Map().skyOf[k] >= 0) == (age == 3) || m.lamps[k].zone == 2) { to[k] = static_cast<int>(kept.size()); kept.push_back(m.lamps[k]); }
+    for (size_t k = 0; k < m.lamps.size(); ++k) if (m.lamps[k].zone < 3 && ((Map().skyOf[k] >= 0) == (age == 3) || m.lamps[k].zone == 2)) { to[k] = static_cast<int>(kept.size()); kept.push_back(m.lamps[k]); }
     m.lamps = kept;
     for (plan::Chunk& c : m.chunks) { std::vector<int> l; for (int k : c.lamps) if (to[static_cast<size_t>(k)] >= 0) l.push_back(to[static_cast<size_t>(k)]); c.lamps = l; }
     LightPoolCoversTheView(m, 8, 40, 5);

@@ -15,7 +15,7 @@
 int32 UYRArtTools::WriteSurfaceMaps(const FString& Folder, int32 Most)
 {
 #if WITH_EDITOR
-	const std::vector<yrart::SurfaceArt>& All = yrart::Surfaces();
+	const std::vector<yrart::SurfaceArt>& All = yrart::Fine();
 	const int32 Count = static_cast<int32>(All.size());
 	const int32 Side = FMath::Clamp(static_cast<int32>(FMath::RoundUpToPowerOfTwo(static_cast<uint32>(FMath::Max(Most, 1)))), 512, 4096);
 	IFileManager::Get().MakeDirectory(*Folder, true);

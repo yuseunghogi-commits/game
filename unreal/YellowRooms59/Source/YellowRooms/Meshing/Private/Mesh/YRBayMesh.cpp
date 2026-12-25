@@ -873,7 +873,6 @@ RegionBuild BuildBayRegion(const World& w, int region) {
   for (const Pillar& pl : c.pillars) ColumnPiece(p, w, reg, pl);
   for (const Crate& k : c.crates) CratePiece(p, k);
   for (const Car& k : c.cars) {
-    CarPiece(p, k);
     const bays::CarSize z = SizeOf(k.kind); // hardly any light gets under it
     FloorMark(p, kStainShade, k.x, k.z, z.length + 0.35, (z.width + 0.25) / (z.length + 0.35), CarTurn(k), 1);
   }
@@ -889,6 +888,7 @@ RegionBuild BuildBayRegion(const World& w, int region) {
   }
   SetLensBrightness(p.surf[static_cast<size_t>(Surface::TubeLens)], out.lenses, bright);
   Settle(p);
+  for (const Car& k : c.cars) CarPiece(p, k); // they touch nothing but the floor, and have been through that by themselves
   return out;
 }
 

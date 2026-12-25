@@ -35,8 +35,6 @@ double Noise(P2 p, int n, uint32_t seed) {
   return Mix(Mix(at(0, 0), at(1, 0), u), Mix(at(0, 1), at(1, 1), u), v);
 }
 
-namespace {
-
 struct Border {
   int a = 0, b = 0;
   P2 mid, n, t;          // in the bent plane where the flats are cells: its middle, from a to b, and along it
@@ -48,35 +46,97 @@ struct Border {
   double Long() const { return t1 - t0; }
 };
 
+struct Terrain {
+  uint32_t seed = 0;
+  std::vector<Border> borders;
+  std::vector<int> of;   // which border two flats have, -1 for none
+  P2 calm{-1e9, -1e9};   // round here the ground is level
+};
+
+namespace {
+
+/** The plane where the flats are cells: that of the level, bent. */
+P2 BentBy(uint32_t seed, P2 p) {
+  return {p.x + 15 * (Noise(p, 15, seed + 1) - .5) + 5 * (Noise(p, 41, seed + 2) - .5), p.z + 15 * (Noise(p, 15, seed + 3) - .5) + 5 * (Noise(p, 41, seed + 4) - .5)};
+}
+/** The flat a place (in that plane) belongs to, and how far off (squared) those round it are. */
+int NearestOf(const std::vector<Flat>& flats, P2 q, int* who, double* far) {
+  const int i = static_cast<int>(std::floor(q.x / kCell)), j = static_cast<int>(std::floor(q.z / kCell));
+  int best = 0;
+  for (int k = 0; k < 25; ++k) {
+    who[k] = Wrap(j + k / 5 - 2, kAcross) * kAcross + Wrap(i + k % 5 - 2, kAcross);
+    const P2 d = To(q, flats[static_cast<size_t>(who[k])].at);
+    far[k] = plan::Dot(d, d);
+    if (far[k] < far[best]) best = k;
+  }
+  return best;
+}
+double OffWall(P2 p) { return std::fabs(Round(p.x - Level::WallX(p.z))); }
+
+/** The height of the flats, the banks and the beds; `in`: where in a bank that is. */
+double LandOf(const std::vector<Flat>& flats, const Terrain& lay, P2 p, Bank* in) {
+  const uint32_t seed = lay.seed;
+  const double flat = .03 + .20 * (Noise(p, 23, seed + 5) - .5) + .06 * (Noise(p, 90, seed + 6) - .5);
+  const double shore = Smooth((OffWall(p) - 13) / 11);
+  const double level = 1 - Smooth((plan::Length(To(lay.calm, p)) - 13) / 6);
+  double deep = 0;
+  if (shore > 0) {
+    const P2 q = BentBy(seed, p);
+    int who[25];
+    double far[25];
+    const int k = NearestOf(flats, q, who, far);
+    const double wide = .8 + .45 * Noise(p, 34, seed + 7);
+    const size_t n = flats.size();
+    for (int m = 0; m < 25; ++m) {
+      if (m == k || flats[static_cast<size_t>(who[m])].island == flats[static_cast<size_t>(who[k])].island) continue;
+      const double d = (far[m] - far[k]) / (2 * kCell);
+      const int at = lay.of[static_cast<size_t>(who[k]) * n + static_cast<size_t>(who[m])];
+      const double half = (at < 0 ? 3.0 : lay.borders[static_cast<size_t>(at)].half) * wide;
+      if (d > half + kGentle) continue;
+      double bank = kBank, t = 0;
+      if (at >= 0) {
+        const Border& o = lay.borders[static_cast<size_t>(at)];
+        t = plan::Dot(To(o.mid, q), o.t);
+        for (const Border::Ramp& g : o.ramps) {
+          if (g.ofA != (who[k] == o.a)) continue;
+          bank = std::max(bank, Mix(kBank, kGentle, Smooth((1 - std::fabs(t - g.at) / kRampHalf) * 1.9)));
+        }
+      }
+      const double down = (half + bank - d) / bank, down1 = Smooth(down);
+      if (down1 <= deep) continue;
+      deep = down1;
+      if (in && down < 1) *in = {t, down, at < 0 ? 0 : 2 * at + (who[k] == lay.borders[static_cast<size_t>(at)].a)};
+      else if (in) in->who = -1;
+    }
+  }
+  const double bed = -kDeep + .34 * (Noise(p, 52, seed + 8) - .5) + .12 * (Noise(p, 140, seed + 9) - .5);
+  return Mix(Mix(flat, .05, level), bed, deep * shore);
+}
+/** The top of a dam's stones at a place, or far below. */
+double DamOf(const Crossing& c, uint32_t seed, P2 at) {
+  const P2 d = To(c.at, at), e = Dir(c.turn);
+  const double along = plan::Dot(d, e), across = std::fabs(plan::Cross(e, d));
+  if (std::fabs(along) > c.span / 2 + .5 || across > 3) return -99;
+  return Mix(-.20 + .10 * (Noise(at, 300, seed + 10) - .5), -kDeep - .3, Smooth((across - 1.0) / 1.7));
+}
+
 struct Maker {
   Level& L;
   Rng r;
   uint32_t seed;
   const std::function<void(int, const std::function<void(int)>&)>& each;
-  std::vector<Border> borders;
-  std::vector<int> of;   // which border two flats have, -1 for none
-  P2 calm{-1e9, -1e9};   // round here the ground is level
+  Terrain lay;
+  std::vector<Border>& borders = lay.borders;
+  std::vector<int>& of = lay.of;
+  P2& calm = lay.calm;
 
-  Maker(Level& l, uint32_t s, const std::function<void(int, const std::function<void(int)>&)>& e) : L(l), r(Hash(s, 9, 900)), seed(s), each(e) {}
+  Maker(Level& l, uint32_t s, const std::function<void(int, const std::function<void(int)>&)>& e) : L(l), r(Hash(s, 9, 900)), seed(s), each(e) { lay.seed = s; }
 
   // ---------------------------------------------------------------- flats and channels
-  P2 Bent(P2 p) const {
-    return {p.x + 15 * (Noise(p, 15, seed + 1) - .5) + 5 * (Noise(p, 41, seed + 2) - .5), p.z + 15 * (Noise(p, 15, seed + 3) - .5) + 5 * (Noise(p, 41, seed + 4) - .5)};
-  }
+  P2 Bent(P2 p) const { return BentBy(seed, p); }
   P2 Unbent(P2 q) const { P2 p = q; for (int k = 0; k < 12; ++k) { const P2 o = Bent(p); p = p + (q - o); } return p; }
   int Number(int i, int j) const { return Wrap(j, kAcross) * kAcross + Wrap(i, kAcross); }
-  /** The flat a place belongs to, and how far off (squared) those round it are. */
-  int Nearest(P2 q, int* who, double* far) const {
-    const int i = static_cast<int>(std::floor(q.x / kCell)), j = static_cast<int>(std::floor(q.z / kCell));
-    int best = 0;
-    for (int k = 0; k < 25; ++k) {
-      who[k] = Number(i + k % 5 - 2, j + k / 5 - 2);
-      const P2 d = To(q, L.flats[static_cast<size_t>(who[k])].at);
-      far[k] = plan::Dot(d, d);
-      if (far[k] < far[best]) best = k;
-    }
-    return best;
-  }
+  int Nearest(P2 q, int* who, double* far) const { return NearestOf(L.flats, q, who, far); }
   void Flats() {
     L.flats.clear();
     for (int j = 0; j < kAcross; ++j)
@@ -146,63 +206,24 @@ struct Maker {
   }
   int IslandOf(int flat) const { return L.flats[static_cast<size_t>(flat)].island; }
   bool Parts(const Border& o) const { return IslandOf(o.a) != IslandOf(o.b); }
-  static double FromWall(P2 p) { return std::fabs(Round(p.x - Level::WallX(p.z))); }
+  static double FromWall(P2 p) { return OffWall(p); }
 
-  double LandAt(P2 p) const {
-    const double flat = .03 + .20 * (Noise(p, 23, seed + 5) - .5) + .06 * (Noise(p, 90, seed + 6) - .5);
-    const double shore = Smooth((FromWall(p) - 13) / 11);
-    const double level = 1 - Smooth((plan::Length(To(calm, p)) - 13) / 6);
-    double deep = 0;
-    if (shore > 0) {
-      const P2 q = Bent(p);
-      int who[25];
-      double far[25];
-      const int k = Nearest(q, who, far);
-      const double wide = .8 + .45 * Noise(p, 34, seed + 7);
-      const size_t n = L.flats.size();
-      for (int m = 0; m < 25; ++m) {
-        if (m == k || IslandOf(who[m]) == IslandOf(who[k])) continue;
-        const double d = (far[m] - far[k]) / (2 * kCell);
-        const int at = of[static_cast<size_t>(who[k]) * n + static_cast<size_t>(who[m])];
-        const double half = (at < 0 ? 3.0 : borders[static_cast<size_t>(at)].half) * wide;
-        if (d > half + kGentle) continue;
-        double bank = kBank;
-        if (at >= 0 && !borders[static_cast<size_t>(at)].ramps.empty()) {
-          const Border& o = borders[static_cast<size_t>(at)];
-          const P2 e = To(o.mid, q);
-          const double t = plan::Dot(e, o.t);
-          for (const Border::Ramp& g : o.ramps) {
-            if (g.ofA != (who[k] == o.a)) continue;
-            bank = std::max(bank, Mix(kBank, kGentle, Smooth((1 - std::fabs(t - g.at) / kRampHalf) * 1.9)));
-          }
-        }
-        deep = std::max(deep, Smooth((half + bank - d) / bank));
-      }
-    }
-    const double bed = -kDeep + .34 * (Noise(p, 52, seed + 8) - .5) + .12 * (Noise(p, 140, seed + 9) - .5);
-    return Mix(Mix(flat, .05, level), bed, deep * shore);
-  }
   void Heights() {
     L.high.assign(static_cast<size_t>(kGrid) * kGrid, 0);
     each(kGrid / 8, [&](int band) {
       for (int j = band * 8; j < band * 8 + 8; ++j)
-        for (int i = 0; i < kGrid; ++i) L.high[static_cast<size_t>(j) * kGrid + static_cast<size_t>(i)] = static_cast<float>(LandAt({i * kSize / kGrid, j * kSize / kGrid}));
+        for (int i = 0; i < kGrid; ++i) L.high[static_cast<size_t>(j) * kGrid + static_cast<size_t>(i)] = static_cast<float>(LandOf(L.flats, lay, {i * kSize / kGrid, j * kSize / kGrid}, nullptr));
     });
     for (const Crossing& c : L.crossings) if (c.how == Over::Dam) Dam(c);
   }
   /** Stones heaped up from bank to bank. */
   void Dam(const Crossing& c) {
-    const P2 e = Dir(c.turn);
     const double reach = c.span / 2 + 3;
     for (double x = -reach - 4; x <= reach + 4; x += .5)
       for (double z = -reach - 4; z <= reach + 4; z += .5) {
         const P2 at = In({std::floor((c.at.x + x) * 2) / 2, std::floor((c.at.z + z) * 2) / 2});
-        const P2 d = To(c.at, at);
-        const double along = plan::Dot(d, e), across = std::fabs(plan::Cross(e, d));
-        if (std::fabs(along) > c.span / 2 + .5 || across > 3) continue;
-        const double top = -.20 + .10 * (Noise(at, 300, seed + 10) - .5), t = Smooth((across - 1.0) / 1.7);
         float& h = L.high[static_cast<size_t>(Wrap(static_cast<int>(at.z * 2 + .5), kGrid)) * kGrid + static_cast<size_t>(Wrap(static_cast<int>(at.x * 2 + .5), kGrid))];
-        h = std::max(h, static_cast<float>(Mix(top, -kDeep - .3, t)));
+        h = std::max(h, static_cast<float>(DamOf(c, seed, at)));
       }
   }
 
@@ -790,6 +811,7 @@ struct Maker {
     if (!Trails()) return false;
     Adrift();
     if (!Mend()) return false;
+    L.lay = std::make_shared<const Terrain>(lay);
     Things();
     return true;
   }
@@ -816,6 +838,19 @@ double Level::High(double x, double z) const {
   const double a = u - fu, b = v - fv;
   const auto at = [&](int p, int q) { return static_cast<double>(high[static_cast<size_t>(q) * kGrid + static_cast<size_t>(p)]); };
   return (at(i, j) * (1 - a) + at(i1, j) * a) * (1 - b) + (at(i, j1) * (1 - a) + at(i1, j1) * a) * b;
+}
+double Level::Fine(double x, double z, Bank* in) const {
+  if (!lay) return High(x, z);
+  const P2 p = In({x, z});
+  Bank bank;
+  double h = LandOf(flats, *lay, p, &bank);
+  for (const Crossing& c : crossings) {
+    if (c.how != Over::Dam) continue;
+    const double top = DamOf(c, lay->seed, p);
+    if (top > h) { h = top; bank.who = -1; }
+  }
+  if (in) *in = bank;
+  return h;
 }
 P2 Level::Rise(double x, double z) const {
   constexpr double d = .3;

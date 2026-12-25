@@ -73,8 +73,8 @@ bool Build(Level& out, uint32_t seed, const Each& each);
 uint64_t PrintOf(const Level& l);
 
 inline int Mod(int n) { return ((n % kStoreys) + kStoreys) % kStoreys; }
-/** What one walks into in one storey of a well, its floor at 0. */
-std::vector<Upright> WellSolids(const Well& w, int storey);
+/** What one walks into in one storey of a well, its floor at 0. `flights`: the two flights with their rails as well. */
+std::vector<Upright> WellSolids(const Well& w, int storey, bool flights = true);
 /** Is every landing with a door to be reached from every other? `cut`: this flight upwards is missing in every well
     (-1: none), `well`, `flight`: and this one. */
 bool AllJoined(const Level& l, int cut = -1, int well = -1, int flight = -1);

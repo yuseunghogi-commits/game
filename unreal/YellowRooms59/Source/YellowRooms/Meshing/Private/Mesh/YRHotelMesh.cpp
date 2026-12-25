@@ -137,18 +137,25 @@ void Upright(ChunkBuild& out, const Level& L, int side) {
       }
     }
   }
-  if (pillar && s.y0 <= 0) { // a ring at its foot and under the ceiling
+  if (pillar && s.y0 <= 0) { // a foot, a panel in each of its sides, a rail round it, and under the ceiling a head that spreads
     Writer w = W(out.main, Surface::Wood), g = W(out.main, Surface::Plaster);
-    Paint(w, f.wood, .9);
-    Paint(g, f.topT, .92);
     const Base b = Hanging((s.a + s.b) * .5, 0, s.n);
-    for (int k = 0; k < 2; ++k) {
-      Writer& q = k ? g : w;
-      const double y0 = k ? high - .30 : 1.08, y1 = k ? high : 1.14, d = k ? .06 : .028, half = l / 2 + d * .42;
-      Bar(q, b, -half, y0, -.02, half, y1, d, false, 1 | 2 | 16);
+    const auto Out = [&](double d) { return l / 2 + d * .414; }; // where it meets the next of its eight sides
+    struct Step { double y0, y1, d; float k; };
+    const Step wood[] = {{0, .17, .036, .78f}, {.17, .20, .022, .86f}, {1.03, 1.06, .012, .95f}, {1.06, 1.12, .034, 1.02f}, {1.12, 1.14, .022, .95f}};
+    for (const Step& k : wood) { Paint(w, f.wood, k.k); Bar(w, b, -Out(k.d), k.y0, -.02, Out(k.d), k.y1, k.d, false, k.y0 > 0 ? 1 | 2 | 16 : 1 | 2 | 4 | 16); }
+    if (l > .16) { Paint(w, f.wood, 1.06); Panel(w, b.On(0, .615, 0), l / 2 - .042, .345, .012); }
+    const double under = high - .30, wide = .080, deep = .058, rise = .15;
+    const Step stone[] = {{under - .10, under - .075, .014, .98f}, {under - .030, under, .024, .96f}, {under + rise, high, wide + .010, .90f}};
+    for (const Step& k : stone) { Paint(g, f.topT, k.k); Bar(g, b, -Out(k.d), k.y0, -.02, Out(k.d), k.y1, k.d, false, k.y1 >= high ? 1 | 2 | 8 | 16 : 1 | 2 | 16); }
+    Paint(g, f.topT, .94);
+    constexpr int kSteps = 6;
+    for (int k = 0; k <= kSteps; ++k) {
+      const double a = kPi / 2 * k / kSteps, d = wide - deep * std::cos(a), y = under + rise * std::sin(a);
+      const V3 q = Norm(b.Dir(0, -std::sin(a) / rise, std::cos(a) / deep));
+      for (double x : {-1.0, 1.0}) g.Push(b.At(x * Out(d), y, d), q, x * Out(d) + from, -y, static_cast<float>(1 - .22 * std::sin(a)));
     }
-    Paint(w, f.wood, .8);
-    Bar(w, b, -l / 2 - .012, 0, -.02, l / 2 + .012, .22, .03, false, 1 | 2 | 4 | 16);
+    g.Net(2, kSteps + 1);
   }
   WallSolid(out, m, s);
 }
@@ -517,9 +524,11 @@ void OnTheWall(Piece& p, const Level& L, int side, const hotel::Dressing& d, con
   AgeWall(p, w, r, age);
   double t = 0;
   // what a room is given first, then what turns up along any wall
+  if (o.kind == hotel::Bath)
+    for (int k : props) { const plan::Prop& q = L.map.props[static_cast<size_t>(k)]; if (static_cast<hotel::Thing>(q.kind) == hotel::Thing::Basin && w.Over(q, .50, 1.16, 1.88, &t)) LookingGlass(p, w.Hang(t, 1.52), .42, .58, {.62f, .60f, .52f}); }
   if (room && w.l > 2.2) {
     if (r.Chance(.24)) { const double cw = r.Range(1.2, 1.7), h = f.dado ? 1.2 : 1.55, y = 2.36 - h; if (w.Find(r, cw + .4, y - .02, 2.46, &t, .3)) { static const Tint cloths[] = {{.40f, .11f, .12f}, {.17f, .27f, .19f}, {.52f, .38f, .18f}, {.22f, .26f, .36f}}; const double open = r.Chance(.7) ? 0 : r.Range(.08, .3); Curtains(p, w.At(t, y), cw, h, r.Chance(.5) ? c.cloth : cloths[r.Int(4)], kBrass, open); } }
-    if (r.Chance(o.kind == hotel::Lounge ? .4 : .10)) { const double fw = r.Range(1.3, 1.6); if (w.Find(r, fw + .3, 0, 1.75, &t, .3)) { Fireplace(p, w.Foot(t, 0), fw, 1.12, {.62f, .58f, .50f}, c.wood, r); if (r.Chance(.6)) BlindMirror(p, w.Hang(t, 1.52 + .2), .8, .56, c.wood); } }
+    if (r.Chance(o.kind == hotel::Lounge ? .4 : .10)) { const double fw = r.Range(1.3, 1.6); if (w.Find(r, fw + .3, 0, 1.75, &t, .3)) { Fireplace(p, w.Foot(t, 0), fw, 1.12, {.62f, .58f, .50f}, c.wood, r); if (r.Chance(.6)) LookingGlass(p, w.Hang(t, 1.52 + .2), .8, .56, c.wood); } }
   }
   Gaps(p, w, r, age);
   for (int k = std::max(1, static_cast<int>(w.l / (staff || room ? 1.7 : 2.6))); k > 0; --k) {
@@ -539,17 +548,17 @@ void OnTheWall(Piece& p, const Level& L, int side, const hotel::Dressing& d, con
       continue;
     }
     if (o.kind == hotel::Bath) {
-      if (x < .3) { if (w.Find(r, .56, 1.12, 1.9, &t)) BlindMirror(p, w.Hang(t, 1.52), .42, .56, {.62f, .60f, .52f}); }
-      else if (x < .5) { if (w.Find(r, .7, .75, 1.7, &t)) Hooks(p, w.Hang(t, 1.62), .5, {.60f, .58f, .50f}, .6, r); }
-      else if (x < .7) { if (w.Find(r, .12, 0, w.high - .02, &t)) Riser(p, w.Foot(t, 0), w.high, .022, {.66f, .60f, .46f}); }
-      else if (x < .85) { if (w.Find(r, .34, w.high - .5, w.high - .2, &t)) Vent(p, w.Hang(t, w.high - .36), .28, .2, {.60f, .57f, .48f}); }
+      if (x < .30) { const double tw = r.Range(.5, .8); if (w.Find(r, tw + .1, .62, 1.30, &t)) Towels(p, w.Hang(t, 1.20), tw, r); }
+      else if (x < .40) { if (w.Find(r, .7, .75, 1.7, &t)) Hooks(p, w.Hang(t, 1.62), .5, {.60f, .58f, .50f}, .5, r); }
+      else if (x < .58) { if (w.Find(r, .12, 0, w.high - .02, &t)) Riser(p, w.Foot(t, 0), w.high, .022, {.66f, .60f, .46f}); }
+      else if (x < .76) { if (w.Find(r, .34, w.high - .5, w.high - .2, &t)) Vent(p, w.Hang(t, w.high - .36), .28, .2, {.60f, .57f, .48f}); }
       else if (w.Find(r, .5, 1.3, 1.8, &t)) WallShelf(p, w.Hang(t, 1.45), .42, .14, {.62f, .60f, .52f}, .8, r);
       continue;
     }
     if (x < .34) { const bool tall = r.Chance(.5); const double fw = r.Range(.32, .62), fh = tall ? r.Range(.44, .66) : r.Range(.30, .46), y = std::max(1.62, f.band + .12 + fh / 2); if (paper && y + fh / 2 < std::min(f.rail, w.high) - .15 && w.Find(r, fw, y - fh / 2, y + fh / 2, &t)) Faded(p, L, s, t, y, fw, fh); }
     else if (x < .44) { if (w.Find(r, .10, 1.16, 1.30, &t, .08)) Switch(p, w.Hang(t, 1.23), {.80f, .72f, .52f}); }
     else if (x < .52) { if (w.Find(r, .12, .24, .38, &t)) Outlet(p, w.At(t, .31, f.dado ? .004 : 0), {.80f, .72f, .52f}); }
-    else if (room && x < .62) { const double gw = r.Range(.5, .8), gh = r.Range(.6, .95); if (w.Find(r, gw + .1, 1.62 - gh / 2 - .05, 1.62 + gh / 2 + .05, &t)) BlindMirror(p, w.Hang(t, 1.62), gw, gh, c.wood); }
+    else if (room && x < .62) { const double gw = r.Range(.5, .8), gh = r.Range(.6, .95); if (w.Find(r, gw + .1, 1.62 - gh / 2 - .05, 1.62 + gh / 2 + .05, &t)) LookingGlass(p, w.Hang(t, 1.62), gw, gh, c.wood); }
     else if (room && x < .72) { const double bw = r.Range(.5, .9); if (w.Find(r, bw + .1, .72, 1.76, &t)) Hooks(p, w.Hang(t, 1.68), bw, c.wood, .55, r); }
     else if (room && x < .82) { if (w.Find(r, .72, 0, .55, &t)) Suitcase(p, w.Foot(t, .01), r.Chance(.5) ? Tint{.30f, .18f, .11f} : Tint{.22f, .26f, .22f}, r); }
     else if (room && x < .88) { const double bw = r.Range(.6, 1.0); if (w.Find(r, bw + .1, 1.42, 1.96, &t)) WallShelf(p, w.Hang(t, 1.58), bw, .20, c.wood, .75, r); }

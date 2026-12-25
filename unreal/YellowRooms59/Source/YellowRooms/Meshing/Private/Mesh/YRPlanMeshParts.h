@@ -83,6 +83,8 @@ struct Base {
   /** Turned about its own x, y towards z. */
   Base Tip(double t) const { Base q = *this; q.y = Dir(0, std::cos(t), std::sin(t)); q.z = Dir(0, -std::sin(t), std::cos(t)); return q; }
 };
+/** All that is drawn of one piece, in a frame, into another. */
+void Into(Piece& to, const Piece& from, const Base& b);
 /** On the floor at (x, z): x along `turn`, z across it. */
 Base Standing(double x, double z, double turn, double off = 0);
 /** On a wall at `at`, seen from in front: x to the right, z out of it. */
@@ -94,9 +96,29 @@ void Bar(Writer& w, const Base& b, double x0, double y0, double z0, double x1, d
 void Glazing(Piece& p, const Base& b, double x0, double y0, double x1, double y1, double z, bool back = true);
 /** A box with its edges taken off by `r` and shaded round, but for its underside. */
 void Soft(Writer& w, const Base& b, double x0, double y0, double z0, double x1, double y1, double z1, double r);
+/** A stuffed box: its edges are round by `r`, its faces swell by up to `crown`; no underside. `cord`: sewn round the edge of its top. */
+void Puffed(Writer& w, const Base& b, double x0, double y0, double z0, double x1, double y1, double z1, double r, double crown, bool cord = false);
+/** A block with one outline all along it from x0 to x1, the same before and behind: `cut` is half its depth and its height, from its foot upwards. */
+void Shaped(Writer& w, const Base& b, double x0, double x1, const std::vector<plan::P2>& cut);
+/** What is spread over a bed from z0 to z1 and hangs down at its sides: `half` wide on top, which lies at y1, its hems at y0. */
+void Spread(Writer& w, const Base& b, double half, double y0, double y1, double z0, double z1, uint32_t look);
+/** A pillow round the middle of the frame, flat in its x and z: thin where it is sewn, its corners pulled out. */
+void Pillow(Writer& w, const Base& b, double wide, double deep, double high);
 /** Something turned: its outline from below, round the outside, to the top (and on down the inside); `wave` makes every other corner stand out. */
 struct Ring { double r, y, wave = 0; };
 void Lathe(Writer& w, const Base& b, const std::vector<Ring>& outline, int sides);
+/** The head of a bolt, six-sided, `r` from its middle to a corner, standing `high` along n. */
+void Bolt(Writer& w, V3 at, V3 n, double r, double high, double spin = 0);
+/** `n` of them about the frame's own y, `ring` from it, standing along it. */
+void Bolts(Writer& w, const Base& b, double ring, int n, double r, double high, double start = 0);
+/** A rivet's low round head. */
+void Rivet(Writer& w, V3 at, V3 n, double r);
+/** `n` of them round a drum about the frame's own y, `ring` thick. */
+void Rivets(Writer& w, const Base& b, double ring, int n, double r, double start = 0);
+/** A ring about the frame's own y, `ring` from it to the middle of what it is made of, which is `r` thick. */
+void Hoop(Writer& w, const Base& b, double ring, double r, int round, int about);
+/** An instrument with a needle, z out of what it is on; `at`: where that stands, 0 to 1. */
+void Gauge(Piece& p, const Base& b, double r, double at, Tint rim);
 /** A sheet `thick` strong pressed into shape: `at` are points of its front in the frame, `across` to a row, that side in front from where
     across x along the rows points. Its back and its worn round rim go with it. */
 void Moulded(Writer& w, const Base& b, const std::vector<V3>& at, int across, double thick);

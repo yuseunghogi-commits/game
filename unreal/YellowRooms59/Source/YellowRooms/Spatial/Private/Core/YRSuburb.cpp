@@ -1121,7 +1121,6 @@ struct Builder {
         const P2 n = Normal(h, static_cast<Face>(f)), q = o.a - h.at;
         if (std::abs(std::abs(plan::Dot(n, o.n)) - 1) < .01 && std::abs(plan::Dot(q, n) - (f < 2 ? h.d : h.w) / 2) < .4) { const P2 e = f < 2 ? P2{std::cos(h.turn), std::sin(h.turn)} : plan::Left(P2{std::cos(h.turn), std::sin(h.turn)}); doors.push_back({f, plan::Dot(q, e)}); }
       }
-      int n = 0;
       for (int f = 0; f < 4; ++f) {
         if (h.joined[f]) continue;
         const double l = f < 2 ? h.w : h.d;
@@ -1130,7 +1129,6 @@ struct Builder {
           for (int k = 0; k < count; ++k) {
             const double t = -l / 2 + l * (k + .5) / count, wide = .8 + .5 * (((h.look >> 11) + static_cast<uint32_t>(f)) & 1u);
             const uint32_t x = Hash(h.look, static_cast<uint32_t>(f * 64 + floor * 16 + k), 71);
-            ++n;
             if (x % 100u < (f < 2 ? 10u : 22u)) continue;
             bool clash = false;
             if (!floor) for (const auto& o : doors) clash = clash || (o.first == f && std::abs(o.second - t) < wide / 2 + (h.garage && std::abs(o.second - h.garageU) < .01 && f == Front ? 1.55 : .72));

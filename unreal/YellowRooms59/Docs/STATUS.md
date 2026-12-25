@@ -63,36 +63,36 @@ See `Docs/test-results.log`.
 | Suite | Tests | Checks | Failures |
 |---|---|---|---|
 | `yr_core_tests` (same tests as the 5.4 project) | 24 | 3,892 | 0 |
-| `yr_mesh_tests` (Level 0) | 20 | 29,500 | 0 |
+| `yr_mesh_tests` (Level 0) | 20 | 30,271 | 0 |
 | `yr_level_tests` (Level 0) | 8 | 455 | 0 |
-| `yr_level05_tests` (Level 0.5 and the corridor to it) | 19 | 6,335,460 | 0 |
-| `yr_level05_mesh_tests` (Level 0.5) | 9 | 28,077 | 0 |
+| `yr_level05_tests` (Level 0.5 and the corridor to it) | 19 | 6,334,775 | 0 |
+| `yr_level05_mesh_tests` (Level 0.5) | 9 | 28,131 | 0 |
 | `yr_level1_tests` (Level 1) | 12 | 80,549 | 0 |
-| `yr_level1_mesh_tests` (Level 1) | 21 | 159,787 | 0 |
-| `yr_level2_tests` (Level 2) | 13 | 126,750 | 0 |
-| `yr_level2_mesh_tests` (Level 2) | 10 | 122,821 | 0 |
+| `yr_level1_mesh_tests` (Level 1) | 21 | 165,549 | 0 |
+| `yr_level2_tests` (Level 2) | 14 | 126,759 | 0 |
+| `yr_level2_mesh_tests` (Level 2) | 10 | 127,580 | 0 |
 | `yr_level3_tests` (Level 3) | 17 | 175,257 | 0 |
-| `yr_level3_mesh_tests` (Level 3) | 14 | 17,174 | 0 |
+| `yr_level3_mesh_tests` (Level 3) | 14 | 9,624 | 0 |
 | `yr_level4_tests` (Level 4) | 19 | 486,572 | 0 |
-| `yr_level4_mesh_tests` (Level 4) | 16 | 4,254 | 0 |
-| `yr_level5_tests` (Level 5) | 21 | 187,488 | 0 |
-| `yr_level5_mesh_tests` (Level 5) | 13 | 4,866,519 | 0 |
+| `yr_level4_mesh_tests` (Level 4) | 16 | 4,274 | 0 |
+| `yr_level5_tests` (Level 5) | 21 | 207,552 | 0 |
+| `yr_level5_mesh_tests` (Level 5) | 13 | 7,926,921 | 0 |
 | `yr_level6_tests` (Level 6) | 21 | 933,172 | 0 |
-| `yr_level6_mesh_tests` (Level 6) | 18 | 945,788 | 0 |
+| `yr_level6_mesh_tests` (Level 6) | 18 | 940,055 | 0 |
 | `yr_level7_tests` (Level 7) | 19 | 534 | 0 |
-| `yr_level7_mesh_tests` (Level 7) | 16 | 2,324 | 0 |
-| `yr_level8_tests` (Level 8: everything) | 10 | 1,041 | 0 |
+| `yr_level7_mesh_tests` (Level 7) | 16 | 2,326 | 0 |
+| `yr_level8_tests` (Level 8: everything) | 11 | 1,049 | 0 |
 | `yr_level9_tests` (Level 9: everything) | 9 | 1,609 | 0 |
 | `yr_level10_tests` (Level 10: everything) | 10 | 17,363 | 0 |
 | `yr_level11_tests` (Level 11: everything) | 14 | 21,919 | 0 |
 | `yr_level12_tests` (Level 12: everything) | 13 | 8,206 | 0 |
 | `yr_level13_tests` (Level 13) | 20 | 44,604 | 0 |
-| `yr_level13_mesh_tests` (Level 13) | 18 | 17,064 | 0 |
-| `yr_shape_tests` (shapes the levels share) | 7 | 116,562 | 0 |
-| `yr_relief_tests` (relief, roughness and shade of the surfaces) | 6 | 658 | 0 |
-| `yr_asset_tests` (pictures and sounds) | 20 | 3,208 | 0 |
+| `yr_level13_mesh_tests` (Level 13) | 19 | 17,630 | 0 |
+| `yr_shape_tests` (shapes the levels share) | 12 | 186,920 | 0 |
+| `yr_relief_tests` (relief, roughness and shade of the surfaces) | 8 | 745 | 0 |
+| `yr_asset_tests` (pictures and sounds) | 22 | 3,512 | 0 |
 
-- The full run is 437 tests with 14,738,607 checks; none failed.
+- The full run is 449 tests with 17,887,805 checks; none failed.
 - What measures how long something takes counts the time the program itself works, or leaves room: other programs run beside it.
 - All suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
 - The mesher is also clean under `-Wconversion -Wfloat-conversion`; the generator has a few warnings there (sizes turned into fractions, bytes cut from larger numbers), all meant.
@@ -1006,14 +1006,32 @@ The user asked for it as realistic as possible, and not to hold back for the lap
 
 What was done (how it works: `ARCHITECTURE.md`, from "Surfaces" on):
 
-- **Surfaces**: 46 of them at 2K to 4K with relief, roughness and shade in their hollows, drawn on the PC by `yr_setup.run()`. Thirty-four were drawn anew to be
+- **Surfaces**: 50 of them at 2K to 4K with relief, roughness and shade in their hollows, drawn on the PC by `yr_setup.run()`. Most were drawn anew to be
   looked at from close by: carpets are single loops and tufts of twisted yarn, wood has rings, knots and pores, asphalt and bare ground are stones and crumbs with a few
-  old leaves, concrete keeps the marks of its boards and its trowel, old paint cracks into plates that fall one by one, bricks have folds and burnt pores,
-  boards lose their paint along the grain. Their mean colour was held to what it was (within 4 %, rust 8 %), so no level gets brighter or darker by it.
+  old leaves, concrete keeps the marks of its boards and its trowel, bricks have folds and burnt pores, boards lose their paint along the grain, the lagging of
+  pipes is wound cloth under paint, the sea bed has ripples, prints of worms and shells, its banks run down in rills. The mean colour was held to what it was, so
+  no level gets brighter or darker by it.
+- **Paint that comes off**: painted walls and painted metal are two materials, one over the other. Where the wall is damp the paint cracks into plates, curls up at
+  their edges and shows the plaster under it; metal rusts where it was chipped, and rust runs down from there. A picture alone cannot do that: it would repeat.
+- **Mirrors** (`Surface::Mirror`): over washbasins, in the inn, in shops. With real light they show the room; without it they stay a dull grey, since only what is
+  on the screen could be shown. Old ones are blind at the edges. The player has no body, so one does not see oneself.
 - **Shapes**: round things are round (nowhere more than .8 mm off, unless they would need more than 72 sides), edges are taken off, and nothing has a missing side: frames,
   casings, drawers, hems and undersides were gone over level by level. What is soft has truly round edges. Books and goods are things with a depth instead of one painted strip a shelf; coats, shirts
-  and dresses hang in folds; shoes stand in pairs; towels, bedding and curtains are folded cloth; sacks are tied, bags have straps, the museum's figures
+  and dresses hang in folds, curtains in folds that differ; shoes stand in pairs; towels and bedding are folded cloth; sofas are stuffed; sacks are tied, bags have straps, the museum's figures
   stand under a veil in folds, the wreckage on the sea bed lies between real stones.
+- **Cars** (Levels 1, 6, 9): built anew from one closed skin each: doors, bonnet and boot with their gaps, lamps with reflectors, wheel arches, tyres and rims, mirrors, wipers.
+  One sees through their dusty panes (`M_YRDustyGlass`) to the seats, the wheel and the belts. No make in particular; the number plates are blank. The panes of
+  cars had no material at all in Level 9 until now, and the cars there stood in the mud as if washed: they are caked in silt up to where they once sank in, with weed over
+  it, their panes are blind and the paint comes off its rust.
+- **Plants** (Levels 4, 5, 6, 11, 13): trees grow from a trunk over boughs to twigs and carry leaves in sprays, seen against the light they glow; hedges are leaves and not a
+  box with a picture of leaves; ivy creeps in shoots with a stem and keeps clear of windows; potted plants are six kinds in four states, from fresh to dead; leaves
+  have fallen under trees and drifted against walls. In Level 13 the moss is a thick carpet with cushions, and creeps up the walls, the benches and the urns.
+- **Shops** (Level 5): 948 windows were a pane with one of six painted pictures behind it. Now they are let into the wall, up to 0.62 m deep, and dressed with what is sold there:
+  clothes on forms, shoes, books, toys, cakes, crockery, records, a furnished corner. Each has a lamp of its own: all burn in the first age, most in the second. From age to age they lose things; in the
+  last ages some are boarded up, their panes broken, with weeds between what was left. Vending machines and ticket booths (Levels 5, 10, 11) are things to look into, with cans on
+  their spirals and a lit front. The mall's machines had stood with their fronts to the wall.
+- **Pipes** (Level 2): pipes go round corners in swept elbows, are bolted together at flanges, and have valves and dials; boilers are riveted plates with a door, a water glass and
+  lagging; tanks have man-lids, pumps a base, barrels their rings.
 - **Level 0**: a metal angle where ceiling meets wall, a baseboard with its edge taken off, ceiling panels that hang a little uneven, sprinklers,
   smoke detectors, louvred intakes and sockets here and there, holes that show the layers of the floor they are broken through, round arches.
 - **Level 13**: the moss swells over the ground and stops at the paths; closed windows have panes.

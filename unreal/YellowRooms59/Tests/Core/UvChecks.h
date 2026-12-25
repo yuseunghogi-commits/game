@@ -42,5 +42,17 @@ inline int UvMoved(const yr::mesh::Buffer& was) {
   }
   return bad + Crooked(was);
 }
+/**
+ * What is painted (metal, plaster) says with its vertex colour's fourth number how far the coat may come off: 1 as the damp has it, 0
+ * hardly at all. Corners that say anything else were given a number meant for another surface.
+ */
+inline int CoatsUnclear(const yr::mesh::Piece& p) {
+  int bad = 0;
+  for (const yr::mesh::Surface s : {yr::mesh::Surface::Metal, yr::mesh::Surface::PeelPaint}) {
+    const yr::mesh::Buffer& b = p.surf[static_cast<size_t>(s)];
+    for (size_t k = 3; k < b.col.size(); k += 4) bad += b.col[k] != 0.f && b.col[k] != 1.f;
+  }
+  return bad;
+}
 
 } // namespace uvchecks

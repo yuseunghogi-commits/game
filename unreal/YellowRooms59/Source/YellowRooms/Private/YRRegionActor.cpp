@@ -1,5 +1,6 @@
 #include "YRRegionActor.h"
 
+#include "Async/ParallelFor.h"
 #include "ProceduralMeshComponent.h"
 #include "YRCollisionSet.h"
 #include "YRConvert.h"
@@ -48,17 +49,28 @@ int32 AYRRegionActor::NumOwnedComponents() const
 
 void AYRRegionActor::Upload(UProceduralMeshComponent* Mesh, const yr::mesh::Piece& Piece, UYRMaterialLibrary* Library, bool bKeepLens)
 {
+	TArray<int32> Shown;
+	TArray<UMaterialInterface*> Materials;
 	for (int32 S = 0; S < yr::mesh::kSurfaces; ++S)
 	{
-		const yr::mesh::Buffer& B = Piece.surf[static_cast<size_t>(S)];
 		UMaterialInterface* Material = Library ? Library->Get(static_cast<Surface>(S)) : nullptr;
-		if (B.Empty() || (!Material && static_cast<Surface>(S) == Surface::Stain)) { Mesh->ClearMeshSection(S); continue; }
-		FSection Sec;
-		ToSection(B, Sec);
-		ShowSection(Mesh, S, Sec, Material);
+		if (Piece.surf[static_cast<size_t>(S)].Empty() || !CanShow(S, Material)) { Mesh->ClearMeshSection(S); continue; }
+		Shown.Add(S);
+		Materials.Add(Material);
+	}
+	// a hall with cars in it has 90,000 corners: turned into the engine's form side by side
+	TArray<FSection> Sections;
+	Sections.SetNum(Shown.Num());
+	const bool bFlip = UYRSettings::Get().bFlipWinding;
+	ParallelFor(Shown.Num(), [&](int32 K) { ToSection(Piece.surf[static_cast<size_t>(Shown[K])], Sections[K], false, bFlip); });
+	for (int32 K = 0; K < Shown.Num(); ++K)
+	{
+		const int32 S = Shown[K];
+		FSection& Sec = Sections[K];
+		ShowSection(Mesh, S, Sec, Materials[K]);
 		if (bKeepLens && S == static_cast<int32>(LensSurface))
 		{
-			Lens = B;
+			Lens = Piece.surf[static_cast<size_t>(S)];
 			LensVerts = MoveTemp(Sec.V); LensNormals = MoveTemp(Sec.N);
 			LensUV0 = MoveTemp(Sec.UV0); LensUV1 = MoveTemp(Sec.UV1);
 		}

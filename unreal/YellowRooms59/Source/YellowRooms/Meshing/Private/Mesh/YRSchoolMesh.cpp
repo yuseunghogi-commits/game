@@ -1,6 +1,7 @@
 #include "Mesh/YRSchoolMesh.h"
 
 #include "YRFurniture.h"
+#include "YRPlants.h"
 
 namespace yr {
 namespace mesh {
@@ -62,7 +63,7 @@ Finish FinishOf(const Level& L, int shape) {
     case school::Gym: w.band = 1.9; f.under = {Surface::Parquet, {.86f, .64f, .40f}}; break;
     case school::Yard:
       w.lowT = {.56f, .50f, .42f}; w.midT = {.86f, .80f, .68f}; w.band = .8; w.rail = 0; w.skirt = 0; w.trim = kStone;
-      f.under = {Surface::Ground, {.78f, .72f, .62f}};
+      f.under = {Surface::Ground, {.80f, .77f, .70f}};
       f.over = {Surface::WindowGlass, kSky};
       break;
     case school::Doorway:
@@ -628,33 +629,16 @@ struct Maker : Stock {
     Bar(g, b, -.085, .36, -.195, .085, .54, -.165, false, 32);
     Bar(g, b, -.10, .20, -.215, .10, .24, -.17, false, 32);
   }
-  void TreePiece() { // bare, in a ring of stone
-    Writer s = Of(Surface::Plaster, kStone, .9), g = Of(Surface::Ground, {.55f, .48f, .40f}), w = Of(Surface::Timber, {.30f, .25f, .21f});
-    Lathe(s, b, {{u, 0}, {u, .30}, {u - .10, .30}, {u - .10, .24}}, 12);
-    Disc(g, b.At(0, .24, 0), {0, 1, 0}, u - .10, 12);
-    const std::function<void(V3, V3, double, double, int)> Grow = [&](V3 at, V3 dir, double l, double t, int left) {
-      V3 q = at;
-      const int parts = left > 2 ? 3 : 2;
-      double thick = t;
-      for (int k = 0; k < parts; ++k) {
-        const double jx = r.Range(-.12, .12), jz = r.Range(-.12, .12);
-        dir = Norm({dir.x + jx, dir.y + .05, dir.z + jz});
-        const V3 n = Add(q, dir, l / parts);
-        if (n.y > o.h) return;
-        Tube(w, q, n, thick, thick * .86, left > 2 ? 8 : left > 1 ? 5 : 3, r() * 3);
-        q = n;
-        thick *= .86;
-      }
-      if (left == 0) return;
-      const int n = left > 2 ? 4 : 3;
-      const double from = r.Range(0, 6);
-      for (int k = 0; k < n; ++k) {
-        const double a = from + k * 2 * kPi / n + r.Range(-.4, .4), out = r.Range(.55, 1.0), len = l * r.Range(.52, .74);
-        const V3 d1 = Norm({dir.x * .6 + std::cos(a) * out, dir.y * .75, dir.z * .6 + std::sin(a) * out});
-        Grow(q, d1, len, thick * .62, left - 1);
-      }
-    };
-    Grow(b.At(0, .22, 0), {.03, 1, .02}, o.h * .42, .15, 4);
+  void TreePiece() { // bare, in a ring of stone, its leaves below it
+    Writer s = Of(Surface::Plaster, kStone, .9), g = Of(Surface::Ground, {.55f, .48f, .40f});
+    Lathe(s, b, {{u, 0}, {u, .30}, {u - .10, .30}, {u - .10, .24}}, 24);
+    Disc(g, b.At(0, .24, 0), {0, 1, 0}, u - .10, 24);
+    Growing t;
+    t.kind = Growing::Kind::Bare;
+    t.high = o.h - .24; t.thick = .11; t.low = .34; t.wide = .34; t.bark = {.60f, .55f, .49f}; t.leaf = {.60f, .55f, .50f};
+    t.look = static_cast<uint32_t>(r() * 4294967295.0);
+    Tree(p, b.On(0, .24, 0), t);
+    for (int k = 0; k < 4; ++k) { const double a = kPi / 2 * k + r.Range(-.3, .3); Fallen(p, b.At(.20 * std::cos(a), .2445 + .001 * k, .20 * std::sin(a)), .15, r.Range(0, 6), {.86f, .76f, .66f}); }
   }
   void Heap() { // desks and chairs somebody piled up
     for (int k = 0; k < 2; ++k) {
@@ -699,7 +683,7 @@ struct Maker : Stock {
       const int what = r.Int(3);
       const Tint its = things[r.Int(5)];
       Writer c = Of(Surface::Cloth, its);
-      if (what == 0) { Rng own(static_cast<uint32_t>((x + 9) * 1e5 + y * 1e7)); Shoes(p, b.On(x, y, own.Range(-.01, .01)).Turned(own.Chance(.5) ? kPi : 0), std::min(.205, o.d - .08), false, own.Chance(.4) ? Tint{.62f, .61f, .57f} : its, 1, own); }
+      if (what == 0) { Rng own(static_cast<uint32_t>((x + 9) * 1e5 + y * 1e7)); const double ahead = own.Range(-.01, .01); const bool round = own.Chance(.5), pale = own.Chance(.4); Shoes(p, b.On(x, y, ahead).Turned(round ? kPi : 0), std::min(.205, o.d - .08), false, pale ? Tint{.62f, .61f, .57f} : its, 1, own); }
       else if (what == 1) { const double h = r.Range(.10, .17); Soft(c, b, x - cw * .38, y, -v + .05, x + cw * .38, y + h, v - .06, .03); }
       else { Writer q = Of(Surface::Timber, {.60f, .50f, .36f}, r.Range(.8, 1.05)); const double h = r.Range(.07, .15); Bar(q, b, x - cw * .36, y, -v + .04, x + cw * .36, y + h, v - .06, false, 4 | 32); }
     }
@@ -900,6 +884,42 @@ void Bird(Piece& p, const Base& b, double size) { Drawn(p, b, 0, 0, size, size, 
 double HourHand(double minutes) { return std::fmod(6 + minutes / 60, 12) / 12 * 2 * kPi; }
 double MinuteHand(double minutes) { return std::fmod(minutes, 60) / 60 * 2 * kPi; }
 
+/** Grass and weeds along the walls of a yard, where nobody treads, and what its trees had on: under them, and where the wind has left it. */
+static void YardGrowth(Piece& p, const Level& L, int shape) {
+  const plan::Shape& s = L.map.shapes[static_cast<size_t>(shape)];
+  Rng r(Hash(static_cast<uint32_t>(shape), 5, 611));
+  P2 lo{1e9, 1e9}, hi{-1e9, -1e9};
+  for (P2 q : s.p) { lo.x = std::min(lo.x, q.x); lo.z = std::min(lo.z, q.z); hi.x = std::max(hi.x, q.x); hi.z = std::max(hi.z, q.z); }
+  static const Tint dry[3] = {{.86f, .76f, .66f}, {.98f, .86f, .72f}, {.70f, .62f, .54f}};
+  for (int k = static_cast<int>(plan::Area(s.p) / 26); k > 0; --k) { // darker where it dries last
+    const double x = r.Range(lo.x, hi.x), z = r.Range(lo.z, hi.z), a = r.Range(0, 2 * kPi), long_ = r.Range(1.2, 2.8), wide = long_ * r.Range(.5, .9), strong = r.Range(.25, .55);
+    if (L.map.TopAt({x, z}) != shape || L.map.Clear({x, z}, long_) < long_) continue;
+    Mark(p, kStainPatch, {x, .0012, z}, {long_ * std::cos(a), 0, long_ * std::sin(a)}, {-wide * std::sin(a), 0, wide * std::cos(a)}, {0, 1, 0}, strong);
+  }
+  Leaffall leaves(p);
+  const auto Lies = [&](P2 q, double size, double luck) {
+    if (L.map.TopAt(q) != shape) return;
+    const double clear = L.map.Clear(q, .9), turn = 6.2832 * luck;
+    const Tint t = dry[static_cast<int>(luck * 997) % 3];
+    if (clear > .24 && clear < .48) leaves.Sweep({q.x, .0045, q.z}, std::min(.34, clear * .74), .045 * size, turn, t);
+    else if (clear > .32 * size * 1.42) leaves.Lay({q.x, .0045, q.z}, .32 * size, turn, t);
+  };
+  for (const plan::Prop& o : L.map.props) if (o.kind == static_cast<int>(Thing::Tree) && o.shape == shape)
+    for (int k = 0; k < 90; ++k) {
+      const double a = r.Range(0, 2 * kPi), far = std::sqrt(r()), near = r.Range(.25, 1), out = .72 + 4.6 * far * near, size = r.Range(.7, 1.4), luck = r();
+      Lies({o.x + out * std::cos(a), o.z + out * std::sin(a)}, size, luck);
+    }
+  const int tries = static_cast<int>(plan::Area(s.p) * 4);
+  for (int k = 0; k < tries; ++k) {
+    const double x = r.Range(lo.x, hi.x), z = r.Range(lo.z, hi.z), size = r.Range(.7, 1.3), luck = r(), clear = L.map.TopAt({x, z}) == shape ? L.map.Clear({x, z}, .9) : 0;
+    if (clear <= .05) continue;
+    if (clear < .62 ? k % 9 == 0 : k % 43 == 0) { Lies({x, z}, size, luck); continue; }
+    if (clear > .30 && (clear > .55 || k % 4)) continue;
+    const bool weeds = luck < .2;
+    Tuft(p, OfFoliage(weeds ? kLeafWeeds : kLeafGrass), {x, 0, z}, (weeds ? .22 : .13 + .13 * r()) * size, 3, .34, weeds ? Tint{.84f, .86f, .70f} : Tint{.92f, .84f, .58f}, r);
+  }
+}
+
 ChunkBuild BuildSchoolChunk(const Level& L, int chunk, int minutes) {
   ChunkBuild out;
   out.chunk = chunk;
@@ -917,6 +937,7 @@ ChunkBuild BuildSchoolChunk(const Level& L, int chunk, int minutes) {
       const bool yard = s.kind == school::Yard, store = s.kind == school::Store;
       if (!yard) AgeCeiling(out.main, L.map, k, 30, .45);
       AgeFloor(out.main, L.map, k, yard ? 30 : 22, .38);
+      if (yard) YardGrowth(out.main, L, k);
       Litter(out.main, L.map, k, yard ? 60 : store ? 9 : s.kind == school::Hall ? 22 : 14, {kSheetNote, kSheetNote, kSheetMusic, kSheetCard, kSheetCrumpled, kSheetReceipt}, 342);
     }
     tag.To(k);

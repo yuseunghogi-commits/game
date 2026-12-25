@@ -201,6 +201,8 @@ protected:
 	virtual float LampNow(int32 Lamp) const;
 	/** How large it is (cm, along its length and across). */
 	virtual FVector2D LampSize(int32 Lamp) const { return Style.SourceCm; }
+	/** Lit only as far as the others leave a light for it, while there are few (without real light). */
+	virtual bool GivesWay(int32 Lamp) const { return false; }
 	/** Does it hang in a shade of glass, and light what is above it too? */
 	virtual bool HasGlass(int32 Lamp) const { return false; }
 	/** The colour of its light. */

@@ -340,7 +340,7 @@ TEST(the_first_case_starts_everything) {
     CHECK(p.g.Go(b.x, b.z, .5, 8) && p.Is("sorting"), "now one can go in (%s)", p.st->Doing().c_str());
   }
   Kept(*p.st, *twin, "in the sorting hall");
-  Meshes(*p.st, Layout::Port, 0, 1, 230000);
+  Meshes(*p.st, Layout::Port, 0, 1, 260000);
   // floors that carry
   const Moving& m = p.l.walks[0];
   const P2 e = plan::Unit(m.b - m.a), from = m.a + e * 2;
@@ -482,7 +482,7 @@ TEST(nowhere_can_one_fall_out) {
 TEST(shapes_with_their_light) {
   const std::unique_ptr<Stage> st = Laid(20190513);
   Wants(*st, "at the start", 220);
-  Meshes(*st, Layout::Port, 60, 5, 230000);
+  Meshes(*st, Layout::Port, 60, 5, 260000);
   const Level& l = Samples()[0];
   for (int k : {0, 5, 11}) {
     const P2 q = l.gates[static_cast<size_t>(k)].At(3, 0);

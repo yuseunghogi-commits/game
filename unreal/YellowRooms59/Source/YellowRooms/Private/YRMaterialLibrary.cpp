@@ -76,6 +76,8 @@ namespace
 		case Surface::Paving: return FLinearColor(0.27f, 0.26f, 0.23f);
 		case Surface::Lawn: return FLinearColor(0.045f, 0.06f, 0.02f);
 		case Surface::Hedge: return FLinearColor(0.035f, 0.055f, 0.018f);
+		case Surface::Bark: return FLinearColor(0.07f, 0.055f, 0.04f);
+		case Surface::Rock: return FLinearColor(0.16f, 0.16f, 0.14f);
 		case Surface::Crown: return FLinearColor(0.07f, 0.11f, 0.035f);
 		case Surface::Panes: return FLinearColor(0.10f, 0.10f, 0.11f);
 		case Surface::Waysign: return FLinearColor(0.35f, 0.38f, 0.32f);
@@ -93,6 +95,7 @@ namespace
 		case Surface::Damask: return FLinearColor(0.57f, 0.56f, 0.53f);
 		case Surface::Oil: return FLinearColor(0.75f, 0.735f, 0.70f);
 		case Surface::Glass: return FLinearColor(0.6f, 0.66f, 0.63f);
+		case Surface::Mirror: return FLinearColor(0.36f, 0.39f, 0.38f);
 		default: return FLinearColor::Gray;
 		}
 	}
@@ -138,11 +141,17 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 				M = D;
 			}
 		}
-		else if (S == yr::mesh::Surface::Glass && !bOwn) // among the engine's own lamps: it mirrors what the engine finds, and no light or mist comes with its mesh
+		else if ((S == yr::mesh::Surface::Glass || S == yr::mesh::Surface::CarGlass) && !bOwn) // among the engine's own lamps: it mirrors what the engine finds, and no light or mist comes with its mesh
 		{
 			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, this);
 			D->SetScalarParameterValue(TEXT("Mirror"), 0.f);
 			D->SetScalarParameterValue(TEXT("MistPerM"), 0.f);
+			M = D;
+		}
+		else if (S == yr::mesh::Surface::Mirror && !bOwn)
+		{
+			UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, this);
+			D->SetScalarParameterValue(TEXT("Silver"), YRRealLight::Runs() ? 1.f : 0.f); // where nothing finds what stands before it, the glass is blind
 			M = D;
 		}
 		else if (bLit || bAdrift)
@@ -282,7 +291,8 @@ UMaterialInstanceDynamic* UYRMaterialLibrary::NewOwn(yr::mesh::Surface S)
 	const int32 K = static_cast<int32>(S);
 	if (!OwnFrom.IsValidIndex(K) || !OwnFrom[K]) return nullptr;
 	UMaterialInstanceDynamic* M = UMaterialInstanceDynamic::Create(OwnFrom[K], this);
-	if (S == yr::mesh::Surface::Glass) M->SetScalarParameterValue(TEXT("Mirror"), YRRealLight::Runs() ? 0.f : 1.f); // else it works out itself how bright what it mirrors is
+	if (S == yr::mesh::Surface::Glass || S == yr::mesh::Surface::CarGlass) M->SetScalarParameterValue(TEXT("Mirror"), YRRealLight::Runs() ? 0.f : 1.f); // else it works out itself how bright what it mirrors is
+	if (S == yr::mesh::Surface::Mirror) M->SetScalarParameterValue(TEXT("Silver"), YRRealLight::Runs() ? 1.f : 0.f);
 	Breathe(M);
 	Own.Add(M);
 	return M;

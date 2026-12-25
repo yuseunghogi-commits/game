@@ -711,7 +711,7 @@ void OnTheWall(Piece& p, const Level& L, int side, const Look& look, const std::
     else if (x < .84) { const double hw = r.Range(.8, 1.7); if (w.Find(r, hw + .1, .74, 1.62, &t)) Hooks(p, w.At(t, 1.48), hw, Near(d.line, 1.6), .28, r); }
     else if (x < .90) { if (w.Find(r, 1.1, 1.22, 1.98, &t)) NoticeBoard(p, w.At(t, 1.60), 1.0, .68, Near(d.line, 1.4), cork, r, {kSheetNotice, kSheetNote, kSheetHours, kSheetRules, kSheetMenu, kSheetCard}); }
     else if (x < .95) { if (w.Find(r, .32, 0, 1.5, &t)) { Broom(p, w.Foot(t, 0), {.52f, .42f, .28f}); if (w.Find(r, .32, 0, .34, &t)) Bucket(p, w.Foot(t, .02), d.cloth); } }
-    else if (w.Find(r, .72, .95, 1.85, &t)) BlindMirror(p, w.At(t, 1.42), .55, .75, kSteel);
+    else if (w.Find(r, .72, .95, 1.85, &t)) LookingGlass(p, w.At(t, 1.42), .55, .75, kSteel);
   }
 }
 /** Where dry floors let the water go: small gratings, and a mark round each. */

@@ -286,7 +286,7 @@ TEST(somebody_walks_beside) {
 TEST(shapes_with_their_light) {
   const std::unique_ptr<Stage> st = Laid(20190512);
   Wants(*st, "at the start", 420);
-  Meshes(*st, Layout::Sea, 60, 5, 120000);
+  Meshes(*st, Layout::Sea, 60, 5, 230000);
   const int c = 7 * mesh::kSeaAcross + 7;
   for (int look = 0; look < mesh::kSeaDetail; ++look) { const std::string bad = Wrong(st->Part(c, look), Layout::Sea); CHECK(bad.empty(), "ground as %d: %s", look, bad.c_str()); }
   const mesh::Piece a = st->Part(c, 1), b = st->Part(c, 1);

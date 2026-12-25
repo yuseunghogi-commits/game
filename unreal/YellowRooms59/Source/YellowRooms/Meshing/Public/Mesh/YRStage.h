@@ -115,8 +115,9 @@ namespace mesh {
 
 /** Cut every side longer than this in half, and again: light is only known at corners. Where `worth` is given, sides
     between `finest` and `longest` are cut only if it says so; it is asked by the numbers of the two corners. What is
-    narrower than .05 m is then cut only a third as fine. */
-void Refine(Buffer& b, double longest, double finest = 0, const std::function<bool(uint32_t, uint32_t)>& worth = {});
+    narrower than .05 m is then cut only a third as fine. `ends` says for any side over 2 cm at which share of it, from the
+    first corner, something begins that hides the rest: there it is cut before anything else; 0: nowhere. */
+void Refine(Buffer& b, double longest, double finest = 0, const std::function<bool(uint32_t, uint32_t)>& worth = {}, const std::function<double(uint32_t, uint32_t)>& ends = {});
 /** `lens`: how bright a lamp's own glass is, against a white surface lit to 1. `longest`: no side is longer, and none is
     cut below `finest`, which the edges of shadows are (m). */
 struct Shining { double lens = 60; double longest = 2.1; double finest = .22; glow::V3 more{}; };

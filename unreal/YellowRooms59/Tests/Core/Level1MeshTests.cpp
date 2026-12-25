@@ -76,7 +76,7 @@ static bool InAny(const std::vector<Box>& bs, double x, double y, double z, doub
   return false;
 }
 
-/** Triangles that face away from their normal, or nearly: they would be left out when drawn. Curved sheets have it bend along. */
+/** Triangles that face away from their normal, or nearly: they would be left out when drawn. Curved sheets (those of the cars) have it bend along, a tread's grooves most of all. */
 static int BadWinding(const Buffer& b, bool curved = false) {
   int bad = 0;
   for (size_t t = 0; t + 2 < b.idx.size(); t += 3) {
@@ -85,7 +85,7 @@ static int BadWinding(const Buffer& b, bool curved = false) {
     if (curved) for (size_t k = 1; k < 3; ++k) for (size_t i = 0; i < 3; ++i) N[i] += b.nrm[b.idx[t + k] * 3 + i];
     const double ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
     const double cx = uy * vz - uz * vy, cy = uz * vx - ux * vz, cz = ux * vy - uy * vx, len = std::sqrt(cx * cx + cy * cy + cz * cz);
-    if (len < 1e-12 || (cx * N[0] + cy * N[1] + cz * N[2]) / len < (curved ? 0.75 : 0.5)) ++bad;
+    if (len < 1e-12 || (cx * N[0] + cy * N[1] + cz * N[2]) / len < (curved ? 0.15 : 0.5)) ++bad;
   }
   return bad;
 }
@@ -121,23 +121,26 @@ TEST(buffers_and_surfaces) {
     int bad = 0, badEngine = 0;
     for (const RegionBuild& b : q.built) {
       size_t n = 0;
-      for (const Piece* p : {&b.main, &b.moving})
+      for (const Piece* p : {&b.main, &b.moving}) {
+        CHECK(uvchecks::CoatsUnclear(*p) == 0, "%s region %d: painted corners that do not say how whole their coat is", q.name.c_str(), b.region);
         for (int s = 0; s < kSurfaces; ++s) {
           const Buffer& f = p->surf[s];
           CHECK(Consistent(f), "%s region %d %s", q.name.c_str(), b.region, SurfaceName(static_cast<Surface>(s)));
           CHECK(uvchecks::UvMoved(f) == 0, "%s region %d %s: texture coordinates", q.name.c_str(), b.region, SurfaceName(static_cast<Surface>(s)));
           CHECK(f.Empty() || Used(static_cast<Surface>(s), Layout::Bays), "%s region %d uses %s", q.name.c_str(), b.region, SurfaceName(static_cast<Surface>(s)));
-          const bool curved = static_cast<Surface>(s) == Surface::CarPaint || static_cast<Surface>(s) == Surface::CarGlass || static_cast<Surface>(s) == Surface::CarTrim;
+          const Surface of = static_cast<Surface>(s);
+          const bool curved = of == Surface::CarPaint || of == Surface::CarGlass || of == Surface::CarTrim || of == Surface::Cloth || of == Surface::Gloss;
           bad += BadWinding(f, curved);
           badEngine += BadWinding(EngineFrame(f), curved);
           n += f.Tris();
         }
+      }
       tris += n;
       most = std::max(most, n);
     }
     std::printf("    %s: %zu triangles, at most %zu in a region\n", q.name.c_str(), tris, most);
     CHECK(bad == 0 && badEngine == 0, "%s: %d and %d triangles face away from their normal", q.name.c_str(), bad, badEngine);
-    CHECK(tris < 900000 && most < 45000, "%s: triangle budget", q.name.c_str());
+    CHECK(tris < 2800000 && most < 160000, "%s: triangle budget", q.name.c_str());
   }
   // the first two levels share no surface but the dark (in Level 0's holes, behind Level 1's way out) and the concrete (of the slab those holes are broken through)
   for (int s = 0; s < kSurfaces; ++s) if (Used(static_cast<Surface>(s), Layout::Bays) || Used(static_cast<Surface>(s), Layout::Partitions)) CHECK((Used(static_cast<Surface>(s), Layout::Bays) != Used(static_cast<Surface>(s), Layout::Partitions)) == (static_cast<Surface>(s) != Surface::HoleDark && static_cast<Surface>(s) != Surface::ConcreteWall), "%s", SurfaceName(static_cast<Surface>(s)));
@@ -556,7 +559,7 @@ TEST(cars_stand_where_they_should) {
         double low = 9, top = 0;
         size_t tris = 0;
         std::string look = std::to_string(static_cast<int>(c.kind));
-        for (const Surface s : {Surface::CarPaint, Surface::CarGlass, Surface::CarTrim, Surface::Metal}) {
+        for (const Surface s : {Surface::CarPaint, Surface::CarGlass, Surface::CarTrim, Surface::Cloth, Surface::Gloss}) {
           const Buffer &x = Surf(one, s), &y = Surf(none, s);
           tris += x.Tris() - y.Tris();
           bad += !Consistent(x) || x.Verts() < y.Verts();
@@ -578,7 +581,7 @@ TEST(cars_stand_where_they_should) {
   std::printf("    %d cars of %zu kinds, %zu different to look at, at most %d triangles each\n", cars, kinds.size(), looks.size(), most);
   CHECK(cars > 80 && kinds.size() == static_cast<size_t>(CarKind::Count) && looks.size() > 12, "%d cars, %zu kinds, %zu looks", cars, kinds.size(), looks.size());
   CHECK(out == 0 && floating == 0 && bad == 0, "%d corners outside, %d floating or cut off, %d bad buffers", out, floating, bad);
-  CHECK(most < 9000, "%d triangles in one car", most);
+  CHECK(most < 32000, "%d triangles in one car", most);
 }
 
 /** Halls differ from one another, and none is one tone from end to end. */
@@ -849,7 +852,7 @@ TEST(deterministic_and_quick) {
   }
   std::printf("    a region takes %.2f ms on average, %.2f ms at most\n", sum / w.grid.Count(), worst);
   CHECK(differ == 0, "%d buffers differ between two builds", differ);
-  CHECK(worst < 40, "a region takes %.1f ms", worst);
+  CHECK(worst < 12, "a region takes %.1f ms", worst); // the game waits for it; a car is made once and kept (YRCarMesh.cpp)
 }
 
 int main(int argc, char** argv) {

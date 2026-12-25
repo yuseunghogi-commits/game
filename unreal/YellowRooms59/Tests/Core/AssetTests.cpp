@@ -1,6 +1,7 @@
 // Tests for the source-art generator (Source/YellowRooms/Art): valid files, seamless tiling and looping,
 // restrained colour (no saturated yellow), determinism.
 #include "YRAssetGen.h"
+#include "YRRelief.h"
 #include "Mesh/YRRegionMesh.h"
 #include "../../Source/YellowRooms/Meshing/Private/Mesh/YRShelved.h"
 
@@ -31,13 +32,13 @@ static const std::vector<Named>& All() {
                                  {"slab", ConcreteCeiling(), true}, {"marks", ColumnMarks(), false}, {"metal", Metal(), true},
                                  {"timber", Timber(), true}, {"wet", Wet(), true},
                                  {"blocks", BlockWall(), true}, {"stains", Stains(), false}, {"dust", CarDust(), true},
-                                 {"peel", PeelPaint(), true}, {"brick", BrickWall(), true}, {"wrap", PipeWrap(), true}, {"rust", RustMetal(), true},
+                                 {"peel", PeelPaint(), true}, {"bare", BarePlaster(), true}, {"brick", BrickWall(), true}, {"wrap", PipeWrap(), true}, {"rust", RustMetal(), true},
                                  {"bells", BellPaper(), true}, {"woven", WovenCarpet(), true}, {"panels", Panelling(), true}, {"wood", Wood(), true},
                                  {"parquet", Parquet(), true}, {"plaster", Plaster(), true}, {"tile", Tile(), true}, {"cloth", Cloth(), true}, {"pictures", Pictures(), false},
                                  {"cement", FloorTile(), true}, {"louvre", Louvre(), true}, {"books", Books(), true}, {"ground", Ground(), true}, {"chalk", ChalkSheet(), false}, {"haze", WindowHaze(), false},
                                  {"terrazzo", Terrazzo(), true}, {"grid", Panels(), true}, {"moss", Moss(), true}, {"foliage", Foliage(), false}, {"goods", Goods(), false}, {"displays", Displays(), false},
                                  {"signs", SignBoxes(), false}, {"inlays", Inlays(), false}, {"posters", Posters(), false}, {"water", Water(), true},
-                                 {"siding", Siding(), true}, {"shingle", Shingle(), true}, {"asphalt", Asphalt(), true}, {"paving", Paving(), true}, {"lawn", Lawn(), true}, {"hedge", Hedge(), true},
+                                 {"siding", Siding(), true}, {"shingle", Shingle(), true}, {"asphalt", Asphalt(), true}, {"paving", Paving(), true}, {"lawn", Lawn(), true}, {"hedge", Hedge(), true}, {"bark", Bark(), true},
                                  {"crown", Crown(), false}, {"panes", Panes(), false}, {"waysigns", Waysigns(), false},
                                  {"pooltile", PoolTile(), true}, {"mosaic", Mosaic(), true}, {"waterlight", WaterLight(), true},
                                  {"mossbed", MossBed(), true}, {"limewall", LimeWall(), true}, {"drape", Drape(), true},
@@ -151,20 +152,29 @@ TEST(colours_are_restrained) {
     }
 }
 
-/** Paint comes off here and there: most of the wall keeps it, and no part of the repeat stands out. */
-TEST(old_paint_mostly_holds) {
-  const Image p = PeelPaint();
-  int bare = 0, most = 0, least = 1 << 30;
-  for (int cj = 0; cj < 4; ++cj)
-    for (int ci = 0; ci < 4; ++ci) {
-      int here = 0;
-      for (int y = 0; y < 256; ++y) for (int x = 0; x < 256; ++x) here += p.At(ci * 256 + x, cj * 256 + y, 0) - p.At(ci * 256 + x, cj * 256 + y, 2) > 14; // bare plaster is browner
-      bare += here;
-      most = std::max(most, here);
-      least = std::min(least, here);
-    }
-  std::printf("    %.0f%% bare, %.0f%% to %.0f%% from one part to another\n", bare / 10485.76, least / 655.36, most / 655.36);
-  CHECK(bare > 0.02 * 1048576 && bare < 0.25 * 1048576 && most < 0.45 * 65536, "%.3f, %.3f", bare / 1048576.0, most / 65536.0);
+/** Paint and metal keep in a fourth channel what lets go of its coat first. How much is gone at some dampness is only right if every
+    number is there as often as any other; and what goes next must lie beside what is gone, not anywhere. */
+TEST(coats_come_off_in_their_order) {
+  struct Q { const char* name; Image img; } all[] = {{"PeelPaint", PeelPaint()}, {"Metal", Metal()}};
+  for (const Q& q : all) {
+    CHECK(q.img.channels == 4, "%s: %d channels", q.name, q.img.channels);
+    if (q.img.channels != 4) continue;
+    const int n = q.img.w * q.img.h;
+    std::vector<int> count(256, 0);
+    for (int k = 0; k < n; ++k) ++count[q.img.px[static_cast<size_t>(k) * 4 + 3]];
+    int below = 0;
+    double off = 0;
+    for (int v = 0; v < 256; ++v) { below += count[static_cast<size_t>(v)]; if (v >= 3) off = std::max(off, std::abs(static_cast<double>(below) / n - (v - 2) / 253.0)); }
+    // what is gone at a third: how much of it has all its neighbours gone too
+    int gone = 0, inner = 0;
+    const auto Gone = [&](int x, int y) { return q.img.At((x + q.img.w) % q.img.w, (y + q.img.h) % q.img.h, 3) < 85; };
+    for (int y = 0; y < q.img.h; ++y) for (int x = 0; x < q.img.w; ++x) if (Gone(x, y)) { ++gone; inner += Gone(x - 1, y) && Gone(x + 1, y) && Gone(x, y - 1) && Gone(x, y + 1); }
+    std::printf("    %s: at most %.1f %% off even, %.0f %% of what goes first goes together\n", q.name, off * 100, 100.0 * inner / std::max(1, gone));
+    CHECK(off < .05, "%s: the order is uneven by %.3f", q.name, off);
+    CHECK(inner > gone * .5, "%s: only %d of %d go with their neighbours", q.name, inner, gone);
+  }
+  CHECK(BarePlaster().channels == 3 && RustMetal().channels == 3, "what lies below is whole");
+  CHECK(kPeelRepeat / kBareRepeat == 2, "the script lays the plaster twice into the paint"); // PAINT_COAT's last number
 }
 
 /** Paint covers most of a line but not all of it, and where it is gone the floor shows, unbroken. */
@@ -382,27 +392,64 @@ TEST(picture_sheet) {
   }
 }
 
-/** Cells of the mall's sheets: none empty, none like another, none reaching into the next. */
+/** Leaves: each cell shows some that keep to it, so that nothing of the next one shows at its edge, and none is like another; and they lie every way, as leaves do. */
+TEST(leaves) {
+  using namespace yr::mesh;
+  struct Half { const char* name; const SurfaceMaps& map; int cols, rows, first, count; };
+  const SurfaceMaps plants = DrawSurface(Sheets()[0], 1024), crown = DrawSurface(Sheets()[1], 1024);
+  for (const Half& q : {Half{"plants", plants, kLeafCols, kLeafRows, 0, 8}, Half{"fronds", plants, kFrondCols, kFrondRows, 16, 16}, Half{"crowns", crown, kCrownCols, kCrownRows, 0, 8}}) {
+    const Image& m = q.map.colour, &n = q.map.normal;
+    const int cw = m.w / q.cols, ch = m.h / q.rows;
+    CHECK(m.channels == 4 && cw * q.cols == m.w && ch * q.rows == m.h, "%s: cells of whole texels, with a cover", q.name);
+    CHECK(n.w == m.w && n.h == m.h && n.px.size() == m.px.size() / 4 * 3, "%s: how its leaves lie", q.name);
+    if (n.w != m.w || n.h != m.h || n.px.size() != m.px.size() / 4 * 3) continue;
+    std::vector<std::vector<double>> small;
+    for (int c = q.first; c < q.first + q.count; ++c) {
+      std::vector<double> s(12 * 12 * 4, 0.0);
+      double cover = 0, sides = 0, top = 0, off = 0, lean[2] = {}, steep = 0;
+      for (int y = 0; y < ch; ++y) for (int x = 0; x < cw; ++x) {
+        const int px = c % q.cols * cw + x, py = c / q.cols * ch + y;
+        const double a = m.At(px, py, 3) / 255.0;
+        cover += a / (cw * ch);
+        if (x < 2 || x >= cw - 2) sides = std::max(sides, a);
+        if (y < 2) top = std::max(top, a);
+        for (int k = 0; k < 4; ++k) s[static_cast<size_t>((y * 12 / ch * 12 + x * 12 / cw) * 4 + k)] += (k < 3 ? a * m.At(px, py, k) : a * 255) * 144.0 / (cw * ch);
+        double v[3], l = 0;
+        for (int k = 0; k < 3; ++k) { v[k] = (n.At(px, py, k) - 127.5) / 127.5; l += v[k] * v[k]; }
+        off = std::max(off, v[2] <= 0 ? 9.0 : std::abs(std::sqrt(l) - 1));
+        if (a > .5) { lean[0] += v[0] / (cw * ch); lean[1] += v[1] / (cw * ch); steep += std::hypot(v[0], v[1]) / (cw * ch); }
+      }
+      const bool wire = &q.map == &crown && c == kCrownWire, hangs = &q.map == &plants && c == kLeafIvy, twigs = &q.map == &crown && c == kCrownTwigs;
+      std::printf("    %s %d: covers %.2f, leans %+.2f %+.2f of %.2f, at its sides %.2f, at its top %.2f\n", q.name, c, cover, lean[0] / cover, lean[1] / cover, steep / cover, sides, top);
+      CHECK(cover > (twigs ? .02 : .06) && cover < .80, "%s: cell %d covers %.2f", q.name, c, cover);
+      CHECK(wire || (sides < .4 && (hangs || top < .4)), "%s: cell %d reaches its edge (%.2f, %.2f)", q.name, c, sides, top);
+      CHECK(off < .02, "%s: cell %d has directions of length one, towards the eye (%.3f)", q.name, c, off);
+      CHECK(steep > .04 * cover && std::hypot(lean[0], lean[1]) < .35 * cover, "%s: cell %d lies every way, and none of them on the whole", q.name, c);
+      for (size_t o = 0; o < small.size(); ++o) { double d = 0; for (size_t k = 0; k < s.size(); ++k) d += std::abs(s[k] - small[o][k]) / static_cast<double>(s.size()); CHECK(d > 3, "%s: cells %zu and %d look alike (%.1f)", q.name, static_cast<size_t>(q.first) + o, c, d); }
+      small.push_back(s);
+    }
+  }
+}
+
+/** Cells of the mall's sheets: none empty, none like another. */
 TEST(mall_sheets) {
   using namespace yr::mesh;
-  const struct { const char* name; Image img; int cols, rows; double differ; bool apart; } all[] = {
-      {"plants", Foliage(), kLeafCols, kLeafRows, 6, true}, {"figures", Inlays(), kInlayCols, kInlayRows, 8, false}, {"windows", Displays(), kDisplayCols, kDisplayRows, 6, false}, {"posters", Posters(), kPosterCols, kPosterRows, 6, false}, {"signs", SignBoxes(), kSignCols, kSignRows, 3, false}};
+  const struct { const char* name; Image img; int cols, rows; double differ; } all[] = {
+      {"figures", Inlays(), kInlayCols, kInlayRows, 8}, {"posters", Posters(), kPosterCols, kPosterRows, 6}, {"signs", SignBoxes(), kSignCols, kSignRows, 3}};
   for (const auto& q : all) {
     const int cw = q.img.w / q.cols, ch = q.img.h / q.rows;
     CHECK(cw * q.cols == q.img.w, "%s: cells of whole texels", q.name);
     std::vector<std::vector<double>> small;
     for (int c = 0; c < q.cols * q.rows; ++c) {
       std::vector<double> s(12 * 12, 0.0);
-      double least = 255, most = 0, rim = 0;
+      double least = 255, most = 0;
       for (int y = 0; y < ch; ++y) for (int x = 0; x < cw; ++x) {
         const int px = c % q.cols * cw + x, py = c / q.cols * q.img.h / q.rows + y;
         const double v = q.img.channels == 4 ? q.img.At(px, py, 3) : (q.img.At(px, py, 0) + q.img.At(px, py, 1) + q.img.At(px, py, 2)) / 3.0;
         s[static_cast<size_t>(y * 12 / ch * 12 + x * 12 / cw)] += v * 144.0 / (cw * ch);
         least = std::min(least, v); most = std::max(most, v);
-        if (q.apart && (x < 2 || x >= cw - 2) && y < ch * 3 / 4) rim = std::max(rim, v);
       }
       CHECK(most - least > 90, "%s: cell %d shows something", q.name, c);
-      CHECK(!q.apart || rim < 255 * .5 || c == kLeafIvy, "%s: cell %d reaches into the next (%.0f)", q.name, c, rim);
       for (size_t o = 0; o < small.size(); ++o) { double d = 0; for (size_t k = 0; k < s.size(); ++k) d += std::abs(s[k] - small[o][k]) / static_cast<double>(s.size()); CHECK(d > q.differ, "%s: cells %zu and %d look alike (%.1f)", q.name, o, c, d); }
       small.push_back(s);
     }
@@ -416,6 +463,52 @@ TEST(mall_sheets) {
     for (int x = 1; x < 8; ++x) { least = std::min<int>(least, signs.At(x0 + x, y, 0)); most = std::max<int>(most, signs.At(x0 + x, y, 0)); }
     CHECK(most - least < 16, "%s: its margin is plain", ShopName(k));
   }
+}
+
+/** The sheet of what is printed on things: where the mesher looks for each (PrintedAt) is where it was drawn, none lies over another, and none is like another. */
+TEST(wrappers_sheet) {
+  using namespace yr::mesh;
+  const Image m = Displays();
+  CHECK(m.w == 2048 && m.h == 1024 && m.channels == 3, "%d by %d, %d channels", m.w, m.h, m.channels);
+  const auto tone = [&](int x, int y, int c) { return static_cast<double>(m.At(x, y, c)); };
+  std::vector<int> owner(static_cast<size_t>(m.w * m.h), 0);
+  std::vector<std::vector<double>> small;
+  std::vector<double> aspect;
+  int places = 0, over = 0, plain = 0, alike = 0, astray = 0;
+  for (int w = 0; w <= static_cast<int>(Printed::Prices); ++w)
+    for (int k = 0; k < PrintsOf(static_cast<Printed>(w)); ++k) {
+      const SheetPlace q = PrintedAt(static_cast<Printed>(w), k);
+      const int x0 = static_cast<int>(std::lround(q.x0 * m.w - .75)), y0 = static_cast<int>(std::lround(q.y0 * m.h - .75)), x1 = static_cast<int>(std::lround(q.x1 * m.w + .75)), y1 = static_cast<int>(std::lround(q.y1 * m.h + .75));
+      CHECK(x0 >= 0 && y0 >= 0 && x1 <= m.w && y1 <= m.h && x1 - x0 >= 32 && y1 - y0 >= 32, "print %d of kind %d lies at %d %d to %d %d", k, w, x0, y0, x1, y1);
+      ++places;
+      for (int y = y0; y < y1; ++y) for (int x = x0; x < x1; ++x) over += owner[static_cast<size_t>(y * m.w + x)]++ != 0;
+      double least = 255, most = 0;
+      std::vector<double> s(8 * 8 * 3, 0.0);
+      const double texels = (x1 - x0) * (y1 - y0) / 64.0;
+      for (int y = y0; y < y1; ++y) for (int x = x0; x < x1; ++x) {
+        const double v = (tone(x, y, 0) + tone(x, y, 1) + tone(x, y, 2)) / 3;
+        least = std::min(least, v); most = std::max(most, v);
+        for (int c = 0; c < 3; ++c) s[static_cast<size_t>(((y - y0) * 8 / (y1 - y0) * 8 + (x - x0) * 8 / (x1 - x0)) * 3 + c)] += tone(x, y, c) / texels;
+      }
+      if (static_cast<Printed>(w) == Printed::Blank) CHECK(least > 225, "the plain one is white all over (%.0f)", least);
+      else plain += most - least < 45;
+      const double shape = static_cast<double>(x1 - x0) / (y1 - y0);
+      for (size_t o = 0; o < small.size(); ++o) {
+        if (std::abs(aspect[o] - shape) > .01) continue;
+        double d = 0;
+        for (size_t c = 0; c < s.size(); ++c) d += std::abs(s[c] - small[o][c]) / static_cast<double>(s.size());
+        alike += d < 1.2; // the little cards differ by one letter
+      }
+      small.push_back(s);
+      aspect.push_back(shape);
+      // no edge of a neighbour runs through it: right inside its sides it is as it is a little further in
+      double jump = 0;
+      for (int y = y0 + 2; y < y1 - 2; ++y) for (int c = 0; c < 3; ++c) jump += (std::abs(tone(x0, y, c) - tone(x0 + 1, y, c)) + std::abs(tone(x1 - 1, y, c) - tone(x1 - 2, y, c))) / (6.0 * (y1 - y0 - 4));
+      astray += jump > 32;
+    }
+  std::printf("    %d places\n", places);
+  CHECK(places == 106 && over == 0, "%d places, %d texels belong to two", places, over);
+  CHECK(plain == 0 && alike == 0 && astray == 0, "%d show nothing, %d pairs look alike, %d have something else at their edge", plain, alike, astray);
 }
 
 /** What lies about and hangs on walls, and what is seen where a wall has lost its skin: each cell shows one thing that keeps to it, none like another, on paper that has aged. */
@@ -445,18 +538,10 @@ TEST(paper_sheet) {
   }
 }
 
-/** The estate's: leaves that keep to their cells, windows and boards of which none is like another. */
+/** The estate's: windows and boards of which none is like another. */
 TEST(suburb_sheets) {
   using namespace yr::mesh;
-  const Image crown = Crown(), panes = Panes(), ways = Waysigns();
-  CHECK(crown.channels == 4, "cover");
-  for (int c = 0; c < kCrownCols * kCrownRows; ++c) {
-    const int cw = crown.w / kCrownCols, ch = crown.h / kCrownRows;
-    double cover = 0, rim = 0;
-    for (int y = 0; y < ch; ++y) for (int x = 0; x < cw; ++x) { const int a = crown.At(c % kCrownCols * cw + x, c / kCrownCols * ch + y, 3); cover += a / 255.0 / (cw * ch); if (x < 2 || y < 2 || x >= cw - 2 || y >= ch - 2) rim = std::max(rim, static_cast<double>(a)); }
-    std::printf("    crown %d covers %.2f\n", c, cover);
-    CHECK(cover > .15 && cover < .80 && (c == kCrownWire || rim < 100), "cell %d covers %.2f, %.0f at its edge", c, cover, rim);
-  }
+  const Image panes = Panes(), ways = Waysigns();
   const struct { const char* name; const Image& img; int cols, rows; double differ; } all[] = {{"windows", panes, kPaneCols, kPaneRows, 6}, {"boards", ways, kWayCols, kWayRows, 3}};
   for (const auto& q : all) {
     const int cw = q.img.w / q.cols, ch = q.img.h / q.rows;
@@ -547,7 +632,7 @@ TEST(repeats_match_mesher) {
         RepeatMetres(Surface::Plaster) == kPlasterRepeat && RepeatMetres(Surface::Tile) == kTileRepeat && RepeatMetres(Surface::Cloth) == kClothRepeat, "Level 3's repeats");
   CHECK(RepeatMetres(Surface::FloorTile) == kFloorTileRepeat && RepeatMetres(Surface::Louvre) == kLouvreRepeat && RepeatMetres(Surface::Books) == kBooksRepeat && RepeatMetres(Surface::Ground) == kGroundRepeat, "Level 4's repeats");
   CHECK(RepeatMetres(Surface::Terrazzo) == kTerrazzoRepeat && RepeatMetres(Surface::Panels) == kPanelsRepeat && RepeatMetres(Surface::Moss) == kMossRepeat && RepeatMetres(Surface::Goods) == kGoodsRepeat && RepeatMetres(Surface::Water) == kWaterRepeat, "Level 5's repeats");
-  CHECK(RepeatMetres(Surface::Siding) == kSidingRepeat && RepeatMetres(Surface::Shingle) == kShingleRepeat && RepeatMetres(Surface::Asphalt) == kAsphaltRepeat && RepeatMetres(Surface::Paving) == kPavingRepeat && RepeatMetres(Surface::Lawn) == kLawnRepeat && RepeatMetres(Surface::Hedge) == kHedgeRepeat, "Level 6's repeats");
+  CHECK(RepeatMetres(Surface::Siding) == kSidingRepeat && RepeatMetres(Surface::Shingle) == kShingleRepeat && RepeatMetres(Surface::Asphalt) == kAsphaltRepeat && RepeatMetres(Surface::Paving) == kPavingRepeat && RepeatMetres(Surface::Lawn) == kLawnRepeat && RepeatMetres(Surface::Bark) == kBarkRepeat && RepeatMetres(Surface::Hedge) == kHedgeRepeat, "Level 6's repeats");
   CHECK(RepeatMetres(Surface::PoolTile) == kPoolTileRepeat && RepeatMetres(Surface::Mosaic) == kMosaicRepeat, "Level 7's repeats");
   CHECK(RepeatMetres(Surface::MossBed) == kMossBedRepeat && RepeatMetres(Surface::LimeWall) == kLimeRepeat && RepeatMetres(Surface::Drape) == kDrapeRepeat, "Level 13's repeats");
   CHECK(RepeatMetres(Surface::PileCarpet) == kPileRepeat, "Level 0.5's repeat");
@@ -594,7 +679,7 @@ TEST(shelved_things_are_where_they_are_painted) {
     const std::vector<Good>& row = GoodsOf(j);
     const auto Wide = [](const Good& g, double y) { // half its width at a height over the board
       if (y < g.y0 || y > g.y1) return -1.0;
-      if (g.kind == Good::Ball) { const double r = g.half, h = y - (g.y0 + g.y1) / 2; return std::sqrt(std::max(0.0, r * r - h * h)); }
+      if (g.kind == Good::Globe) { const double r = g.half, h = y - (g.y0 + g.y1) / 2; return std::sqrt(std::max(0.0, r * r - h * h)); }
       if (g.kind != Good::Turned) return g.half;
       for (size_t k = 0; k + 1 < g.line.size(); ++k) if (y >= g.line[k].z && y <= g.line[k + 1].z) { const double d = g.line[k + 1].z - g.line[k].z; return d > 1e-9 ? g.line[k].x + (g.line[k + 1].x - g.line[k].x) * (y - g.line[k].z) / d : std::max(g.line[k].x, g.line[k + 1].x); }
       return -1.0;

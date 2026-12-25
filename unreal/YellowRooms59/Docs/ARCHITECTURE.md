@@ -299,7 +299,7 @@ A further level of this kind needs: a builder that fills a `Plan` (`YRPlanKit` h
 
 ## Surfaces: relief, roughness, shade
 
-- **Drawn on the PC.** `Art/YRRelief` draws each of the 46 surfaces that repeat as three pictures: colour; relief (`_N`); and how open to the
+- **Drawn on the PC.** `Art/YRRelief` draws each of the 50 surfaces that repeat, and the two sheets of leaves, as three pictures: colour; relief (`_N`); and how open to the
   light, how rough and how high each spot is (`_S`). They are 2K, or 4K where a tile is two metres or more across. Together they are
   nearly 3 GB, too much for the repository or the ZIP, so `yr_setup.run()` has the editor draw them once (`UYRArtTools`, several cores) into
   `Saved/YRArt` and imports them from there. `yr_setup.run(2048)` is quicker and smaller.
@@ -308,6 +308,16 @@ A further level of this kind needs: a builder that fills a `Plan` (`YRPlanKit` h
 - **Which way relief turns** is given by the picture's own directions: `Writer` works out a tangent from the texture coordinates of each face
   (`mesh::Tangents`), and `YRUpload.h` hands it to the engine.
 - Everything else (trim, lenses, plain colours) uses `T_YRFlat_N` and `T_YRFlat_S`, so there is one master for both.
+- **Two layers.** Painted walls (`M_YRPeel`) and painted metal (`M_YRPainted`; `M_YROwnPeel` and `M_YROwnPainted` in Levels 8 to 12) are paint over plaster or rust. The
+  paint's picture has a fourth channel, how soon each spot lets go; a second picture, 25 m across, says how damp the wall is there (`WetTex`). Where the damp is stronger
+  than what holds the paint, the lower layer shows, with a lip and a shadow along the edge. The shader's function was compared in numbers with
+  the one the previews use. A corner's alpha of 1 ("stays") keeps the paint on, for signs and things that are looked after.
+- **Leaves** (`Surface::Foliage`, `Crown`) are cut out of sheets of 4 x 4 and 4 x 2 shoots, drawn leaf by leaf (`YRAssetGenLeaves`), and let light through (`THROUGH_CODE`). `YRPlants` makes trees,
+  hedges, ivy, potted plants and fallen leaves out of them.
+- **Mirrors** (`Surface::Mirror`, `M_YRMirror`, `M_YROwnMirror`) are metal with film, blind spots and a worn edge. The scalar `Silver` is set by
+  `UYRMaterialLibrary`: 1 where real light runs, 0 where nothing could be seen in them but the screen.
+- **Car glass** (`M_YRDustyGlass`) is a pane with dust on it: the corner's colour is the dust's and its alpha how much lies there, a picture (`T_YRCarDust`) says where drops ran.
+- **Wrappers.** `T_YRDisplays` holds the labels of cans, bottles, bags, bars and cartons, keys, price cards and stickers (106 places, `mesh::PrintedAt`). No names of real makes.
 
 ## Real light (Levels 0 to 7 and 13)
 
@@ -336,9 +346,11 @@ What makes it look like light:
   most of it comes from, and the fourth number of `Buffer::sun` how much of it comes straight from lamps. With these the material can shade the
   relief (`LEANS_CODE`) and let lamps shine on what is smooth (`SHEEN_CODE`), without a single engine light.
 - **Edges of shadows.** `Refine` cuts a side in half where the light at its middle is not what lies between its ends, down to 0.22 m; bars
-  thinner than 0.05 m only down to 0.66 m.
-- **The light in a room** (`glow::Probes`) is worked out on a lattice of points with 42 rays each and several bounces, and a corner takes from those
-  points that can see it, and less the more it is shut in by what stands beside it (`Nook`).
+  thinner than 0.05 m only down to 0.66 m. A side that goes on behind something else is cut first at the very place where that begins, so that the dark
+  behind it does not run out into the open as a row of teeth.
+- **The light in a room** (`glow::Probes`) is worked out on a lattice of points 1.5 m apart with 42 rays each and several bounces, and a corner takes from those
+  points that can see it, and less the more it is shut in by what stands beside it (`Nook`). Where few of them can, in narrow places, a second lattice three times as fine is asked.
+- **Flights of stairs** are blocks that lean (`Block::lean`), so that light goes over and under them as it should.
 - **Walls hold light.** Every side of a wall is a slab for the light 0.1 m thick, closed in the corners (`glow::Walls`). Between and above rooms lies
   bright nothing, so a gap shows as a white spot: `Tests/Core` looks for them.
 - **Things with gaps** (shelves, chairs) are boxes for the light too, but *loose*: light that starts inside gets out, at half its strength.

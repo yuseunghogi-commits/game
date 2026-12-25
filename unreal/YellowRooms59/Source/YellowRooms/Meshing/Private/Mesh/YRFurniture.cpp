@@ -36,7 +36,7 @@ void Dresser(Household& k, bool glass) {
     const Base m = k.Fore(0, h + .06 + gh / 2, v - .055).Tip(.07);
     Paint(w, k.wood);
     for (double s : {-1.0, 1.0}) Bar(w, k.b, s * (gw / 2 + .05) - .018, h, v - .075, s * (gw / 2 + .05) + .018, h + gh * .75, v - .045, true, 4);
-    BlindMirror(k.p, m, gw, gh, k.wood);
+    LookingGlass(k.p, m, gw, gh, k.wood);
     Bar(w, m, -gw / 2 - .035, -gh / 2 - .035, -.012, gw / 2 + .035, gh / 2 + .035, 0, true, 32);
   }
   Clutter(k.p, k.Fore(0, h, v - (glass ? .20 : .14)), -u + .05, u - .05, .20, .45, k.r);
@@ -95,7 +95,7 @@ void Sideboard(Household& k) {
   for (int i = 0; i < n; ++i) {
     const double x0 = -u + .03 + (2 * u - .06) * i / n, x1 = -u + .03 + (2 * u - .06) * (i + 1) / n;
     k.Drawers(w, x0, x1, h - .20, h - .045, 1);
-    Panel(w, k.Fore(-(x0 + x1) / 2, .17 + (h - .39) / 2, v - .016), (x1 - x0) / 2 - .02, (h - .39) / 2, .010);
+    Panel(w, k.Fore((x0 + x1) / 2, .17 + (h - .39) / 2, -v + .016), (x1 - x0) / 2 - .02, (h - .39) / 2, .010);
   }
   k.v += .016;
   // plates in piles, a tureen, glasses upside down

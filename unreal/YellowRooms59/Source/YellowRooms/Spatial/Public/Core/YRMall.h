@@ -32,8 +32,13 @@ struct Opening { plan::P2 a, b, n; double w = 1, h = 2.2; int from = 0, to = 0; 
 struct Sign { plan::P2 at, n; double y = 3.2, w = 2.4; int name = 0; int shape = 0; };
 constexpr int kNames = 24;
 enum class Closed : int { Roller, Window, Boards, Posters };
-/** A shop that is never open, seen from the way before it. */
-struct Shut { plan::P2 at, n; double w = 3; Closed kind = Closed::Roller; int look = 0; int shape = 0; };
+/** A shop that is never open, seen from the way before it. A window is let into the wall: `deep` behind its face is room for what it shows, and `lamp` lights that. */
+struct Shut { plan::P2 at, n; double w = 3; Closed kind = Closed::Roller; int look = 0; int shape = 0; double deep = 0; int lamp = -1; };
+/** What shows the goods of a window, along it from its middle, to the right for whoever stands before it; a wide one has a door at its other end (-1 left, 1 right). */
+struct Pane { double x0 = 0, x1 = 0; int door = 0; };
+Pane PaneOf(const Shut& s);
+/** Its posts are so wide; it is glazed between these heights, stands out so far, and is let into the wall no farther than kPaneDeep. */
+constexpr double kPanePost = 0.10, kPaneFoot = 0.38, kPaneHead = 2.72, kPaneOut = 0.14, kPaneDeep = 0.62;
 /** A window in the ceiling, dark at night and bright in the last age; `hole`: only torn open by then. */
 struct Sky { plan::P2 at; double turn = 0, l = 3, w = 1.8; int shape = 0; int lamp = -1; bool hole = false; };
 /** A piece of the painted line that leads to a handle. */
@@ -68,6 +73,8 @@ struct Level {
   std::vector<Medal> medals;
   std::vector<Dressing> dressing;
   std::vector<int> skyOf;  // by lamp: index of its sky, -1 for a lamp
+  std::vector<int> shutOf; // by lamp: index of the window it lights, -1 for any other
+  std::vector<int> thingOf; // by lamp: index of the machine or booth (map.props) that shines there, -1 for any other
   std::vector<int> tradeOf; // by shape: Trade of a shop, -1 for none
   plan::Pose start;
   plan::P2 middle;         // of the Well
@@ -92,6 +99,8 @@ uint32_t Print(const Level& level);
 /** How a lamp of the plan is at that age: one of yr::TubeLight's styles when it fails, -1 burning steadily, kOut without light. */
 constexpr int kOut = -2;
 int StyleAt(const Level& level, int lamp, int age);
+/** Is there still light in a machine that sells things, or in the booth of a cinema? `look` is the thing's own. */
+bool Shines(uint32_t look, int age);
 /** Share of a lamp's power at that age and time (s): out, burning, or failing. Windows in the ceiling only light the last age. */
 double Burns(const Level& level, int lamp, int age, double time);
 

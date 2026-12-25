@@ -33,6 +33,9 @@ struct Block {
   V3 shine{};            // and gives by itself (as bright as a white surface under that much light)
   bool clear = false;    // light goes through it: it only shines (a window)
   bool loose = false;    // a thing with gaps in it (shelves, a chair): what is inside gets some light all the same
+  plan::P2 lean{}, from{}; // how much higher both its faces are for every metre from `from` in x and in z: the flights of a staircase
+  double Higher(double x, double z) const { return lean.x * (x - from.x) + lean.z * (z - from.z); }
+  Box3 Room() const;
 };
 
 /** A lamp: its tube goes from at - along to at + along; a window is as wide as that, and as high as at - over to at + over. */
@@ -54,7 +57,7 @@ public:
   double faint = .05;    // what one lamp gives less than this is left out
   double around = .8;    // of the light thrown back, how much meets the like again: white rooms fill with it, dark ones do not
   void Add(const Upright& u, V3 tone, bool loose = false);
-  void Add(const plan::Poly& p, double y0, double y1, V3 tone);
+  void Add(const plan::Poly& p, double y0, double y1, V3 tone, plan::P2 lean = {}, plan::P2 from = {});
   void Finish();
 
   /** For whoever asks about many places near each other: what could stand between a cubic metre of places and each lamp
@@ -76,7 +79,10 @@ public:
   bool Clear(V3 a, V3 b) const;
   /** What a ray meets before `far`: the block (-1: nothing), how far, and the face's normal. */
   int Ray(V3 o, V3 d, double* far, V3* n) const;
-  bool Within(V3 p) const;
+  /** Is that inside something? `loose`: inside a loose thing counts as well. */
+  bool Within(V3 p, bool loose = true) const;
+  /** Which share of the way from a to b one gets before something solid begins that hides the rest: 1 all of it. */
+  double Until(V3 a, V3 b) const;
   /** What comes back along a ray. */
   using Lit = std::unordered_map<uint64_t, V3>;
   V3 Seen(V3 o, V3 d, double far, Lit* known = nullptr) const;
@@ -120,7 +126,7 @@ private:
   std::vector<Ends> more_; // how much longer it is for every metre further back
 };
 
-/** The light in the air, in the six directions, on a lattice; worked out where it is asked for. One for each thread. */
+/** The light in the air, in the six directions, on a lattice, and in narrow places on a finer one; worked out where it is asked for. One for each thread. */
 class Probes {
 public:
   static constexpr double kApart = 1.5, kApartUp = 1.15;
@@ -139,11 +145,11 @@ public:
   /** All of it: straight from lamps, and what the room gives back and `more` besides (always the same), less in nooks.
       `lamps`: how much of it comes straight from them, 0 to 1. */
   V3 All(V3 p, V3 n, V3 more = {}, V3* way = nullptr, double* lamps = nullptr);
-  size_t Count() const { return all_.size(); }
+  size_t Count() const { return all_.size() + small_.size(); }
 
 private:
   struct Probe { V3 side[6]; bool in = true; };
-  std::unordered_map<uint64_t, Probe> all_;
+  std::unordered_map<uint64_t, Probe> all_, small_; // a third as far apart
   Field::Lit lit_;
   Field::Shafts shafts_;
   struct Close { int block; Box3 box; };
@@ -153,7 +159,16 @@ private:
   std::unordered_map<uint64_t, uint16_t> open_; // above: asked; below: seen
   struct Own { V3 at; Probe probe; };
   std::unordered_map<uint64_t, std::vector<Own>> own_; // for places from where none of the lattice is to be seen: closets, corners
-  const Probe& Get(int i, int j, int k);
+  /** What several of them give together: `w` how much each counted for, `seen` the share of those in question that could be seen. */
+  struct Mix {
+    V3 light, lean;
+    double w = 0, seen = 0;
+    void Add(const Probe& o, V3 n, double t);
+  };
+  static V3 Place(int i, int j, int k, bool fine) { const double by = fine ? kApart / 3 : kApart; return {i * by, (j + .4) * (fine ? kApartUp / 2 : kApartUp), k * by}; }
+  const Probe& Get(int i, int j, int k, bool fine);
+  /** The eight round `q`, for a surface at `p` facing `n`. */
+  Mix Eight(V3 p, V3 n, V3 q, bool fine);
   const Probe& Beside(V3 q); // one made at `q`, or close to it and in sight
   void Fill(Probe& p, V3 at);
 };

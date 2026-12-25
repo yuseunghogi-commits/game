@@ -134,6 +134,40 @@ TEST(light_and_its_shadows) {
   CHECK(!f.Clear({0, 1, 0}, {2, 1, 0}) && f.Clear({0, 1, 0}, {-2, 1, 1}), "one sees round no corner");
 }
 
+/** A flight of stairs stops the light as the slope it is, not as the box round it. */
+TEST(blocks_may_lean) {
+  constexpr double kUp = .6;
+  glow::Field f;
+  f.Add(plan::Poly{{0, 0}, {4, 0}, {4, 2}, {0, 2}}, 1.0, 1.2, {.5, .5, .5}, {kUp, 0}, {0, 0});
+  f.Add(plan::Poly{{10, 0}, {10, 2}, {14, 2}, {14, 0}}, 1.0, 1.2, {.5, .5, .5}, {-kUp, 0}, {14, 0}); // the other way, and its outline the other way round
+  f.Finish();
+  const auto Under = [](double x) { return x < 5 ? 1 + kUp * x : 1 + kUp * (14 - x); };
+  int wrong = 0, ray = 0, level = 0;
+  for (double from : {0.0, 10.0})
+    for (double x = from + .1; x < from + 4; x += .1) {
+      for (double y = 0; y < 5; y += .05) {
+        const double in = std::min(y - Under(x), Under(x) + .2 - y);
+        if (std::fabs(in) > 1e-6) wrong += f.Within({x, y, 1}) != (in > 0);
+      }
+      double far = 10;
+      V3 n;
+      const bool down = f.Ray({x, 6, 1}, {0, -1, 0}, &far, &n) >= 0 && std::fabs(6 - far - Under(x) - .2) < 1e-6 && n.y > 0 && std::fabs(std::fabs(n.x / n.y) - kUp) < 1e-6 && (n.x < 0) == (from == 0.0);
+      far = 10;
+      const bool up = f.Ray({x, 0, 1}, {0, 1, 0}, &far, &n) >= 0 && std::fabs(far - Under(x)) < 1e-6 && n.y < 0;
+      ray += !down || !up;
+      level += std::fabs(f.Until({x, 5, 1}, {x, 0, 1}) - (5 - Under(x) - .2) / 5) > 1e-6;
+    }
+  CHECK(wrong == 0 && ray == 0 && level == 0, "%d points on the wrong side of a slope, %d rays that miss its faces, %d ends in the wrong place", wrong, ray, level);
+  CHECK(f.Clear({.1, 1.31, 1}, {3.9, 1.31 + 3.8 * kUp, 1}), "one sees along it, right over it");
+  CHECK(!f.Clear({.1, 1.16, 1}, {3.9, 1.16 + 3.8 * kUp, 1}), "not through it");
+  CHECK(!f.Clear({.1, 2.2, 1}, {3.9, 2.2, 1}) && f.Until({.1, 2.2, 1}, {3.9, 2.2, 1}) < (10.0 / 6 + .01) / 3.8, "nor level across it");
+  CHECK(f.Until({0, 6, 1}, {4, 6, 1}) == 1, "nothing in the way: all of it");
+  for (const glow::Block& b : f.blocks) {
+    const drift::Box3 r = b.Room();
+    CHECK(std::fabs(r.lo.y - 1) < 1e-9 && std::fabs(r.hi.y - 1.2 - 4 * kUp) < 1e-9, "the box round it holds all of it (%.2f to %.2f)", r.lo.y, r.hi.y);
+  }
+}
+
 TEST(cut_finer_where_it_matters) {
   using namespace yr::mesh;
   Buffer b;
@@ -161,6 +195,20 @@ TEST(cut_finer_where_it_matters) {
   b = was;
   Refine(b, 2.1, .7, [&](uint32_t i, uint32_t j) { return Pos(b, i).x + Pos(b, j).x < 3; });
   CHECK(b.Tris() < all * 2 / 3 && Longest() <= 2.1 + 1e-6 && std::fabs(Area() - 24) < 1e-3 && Holes() == 0, "only where it is worth it: %zu instead of %zu, sides up to %.2f, %d gaps", b.Tris(), all, Longest(), Holes());
+  // where something hides the rest from x = 2.3 on, every side that goes on under it is cut right there
+  b = was;
+  const auto hidden = [&](double x) { return x > 2.3 + 1e-4; };
+  Refine(b, 2.1, .7, [](uint32_t, uint32_t) { return false; }, [&](uint32_t i, uint32_t j) {
+    const double p = Pos(b, i).x, q = Pos(b, j).x;
+    return hidden(p) == hidden(q) || std::fabs(p - 2.3) < 1e-4 || std::fabs(q - 2.3) < 1e-4 ? 0 : (2.3 - p) / (q - p);
+  });
+  int across = 0;
+  for (size_t t = 0; t < b.idx.size(); t += 3) {
+    double lo = 1e9, hi = -1e9;
+    for (size_t k = 0; k < 3; ++k) { const double x = Pos(b, b.idx[t + k]).x; lo = std::min(lo, x); hi = std::max(hi, x); }
+    across += lo < 2.3 - 1e-3 && hi > 2.3 + 1e-3;
+  }
+  CHECK(across == 0 && std::fabs(Area() - 24) < 1e-3 && Holes() == 0, "%d faces lie on both sides of where something begins, %.3f m2, %d gaps", across, Area(), Holes());
 }
 
 // ------------------------------------------------------------------------------------------------ the map
@@ -316,7 +364,7 @@ TEST(the_ring_is_broken) {
     CHECK(p.st->Doing().find("of") != std::string::npos, "%s", p.st->Doing().c_str());
     p.StandAt(r, -.4, -vl, feet, {1, 0}, 0);
     const P2 out = r.At(kHalfU + 7, -vl);
-    Meshes(*p.st, Layout::Stairs, 0, 1, 260000);
+    Meshes(*p.st, Layout::Stairs, 0, 1, 340000);
     p.g.Go(out.x, out.z, .2, 14);
     CHECK(p.st->PastWayOut(), "seed %u: and out at the door (%s)", seed, p.st->Doing().c_str());
     LeftAs(*p.st, yr::court::Scene::Stairs, static_cast<int>(p.l.cans[1].look % mesh::kCanLooks));
@@ -340,7 +388,7 @@ TEST(what_is_put_down_stays) {
 TEST(shapes_with_their_light) {
   const std::unique_ptr<Stage> st = Laid(20190512);
   Wants(*st, "at the start", 90);
-  Meshes(*st, Layout::Stairs, 40, 5, 260000);
+  Meshes(*st, Layout::Stairs, 40, 5, 340000);
   const mesh::Piece a = st->Part(3, 0), b = st->Part(3, 0);
   bool same = true;
   for (size_t s = 0; s < a.surf.size(); ++s) same = same && a.surf[s].pos == b.surf[s].pos && a.surf[s].sun == b.surf[s].sun && a.surf[s].idx == b.surf[s].idx;

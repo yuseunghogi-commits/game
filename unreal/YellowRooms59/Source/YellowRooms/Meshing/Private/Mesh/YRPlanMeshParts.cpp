@@ -20,19 +20,13 @@ void Tube(Writer& w, V3 a, V3 b, double r0, double r1, int sides, double along, 
   if (l < 1e-6) return;
   V3 p, q;
   Across(d, p, q, spin);
-  const double lean = (r0 - r1) / l;
-  for (int k = 0; k < sides; ++k) {
-    V3 c[4], n[4];
-    for (int i = 0; i < 4; ++i) {
-      const double t = 2 * kPi * (k + (i == 1 || i == 2)) / sides + kPi / sides;
-      const V3 o = Add({p.x * std::cos(t), p.y * std::cos(t), p.z * std::cos(t)}, q, std::sin(t));
-      c[i] = i < 2 ? Add(a, o, r0) : Add(b, o, r1);
-      n[i] = Norm(Add(o, d, lean));
-      const double span = 2 * kPi * std::max(r0, r1) / sides;
-      w.Push(c[i], n[i], (i < 2 ? 0 : l) + along, (k + (i == 1 || i == 2)) * span);
-    }
-    w.Close(c[0], c[1], c[2], Norm(Add(n[0], n[1])));
+  const double lean = (r0 - r1) / l, span = 2 * kPi * std::max(r0, r1) / sides;
+  for (int end = 0; end < 2; ++end) for (int k = 0; k <= sides; ++k) {
+    const double t = 2 * kPi * k / sides + kPi / sides;
+    const V3 o = Add({p.x * std::cos(t), p.y * std::cos(t), p.z * std::cos(t)}, q, std::sin(t));
+    w.Push(Add(end ? b : a, o, end ? r1 : r0), Norm(Add(o, d, lean)), (end ? l : 0) + along, k * span);
   }
+  w.Net(static_cast<size_t>(sides) + 1, 2);
 }
 void Winding(Writer& w, const std::vector<V3>& way, const std::vector<double>& r, int sides) {
   const size_t n = way.size();
@@ -72,16 +66,31 @@ void Ball(Writer& w, V3 m, double r, int around, int up, double spin) {
   around = RoundEnough(r, around);
   up = std::max(up, around / 2);
   const auto Dir = [&](int i, int j) { const double t = 2 * kPi * i / around + spin, e = kPi * j / up - kPi / 2; return V3{std::cos(e) * std::cos(t), std::sin(e), std::cos(e) * std::sin(t)}; };
-  for (int j = 0; j < up; ++j)
-    for (int i = 0; i < around; ++i) {
-      const V3 n[4] = {Dir(i, j), Dir(i + 1, j), Dir(i + 1, j + 1), Dir(i, j + 1)};
-      for (int k = 0; k < 4; ++k) w.Push(Add(m, n[k], r), n[k], (i + (k == 1 || k == 2)) * r, (j + (k > 1)) * r);
-      const V3 mid = Norm(Add(Add(n[0], n[1]), Add(n[2], n[3])));
-      const V3 p0 = Add(m, n[0], r), p1 = Add(m, n[1], r), p2 = Add(m, n[2], r), p3 = Add(m, n[3], r);
-      if (j) w.Close(p0, p1, p2, mid); else w.Close(p0, p2, p3, mid);
-    }
+  for (int j = 0; j <= up; ++j) for (int i = 0; i <= around; ++i) { const V3 n = Dir(i, j); w.Push(Add(m, n, r), n, i * r, j * r); }
+  w.Net(static_cast<size_t>(around) + 1, static_cast<size_t>(up) + 1);
 }
-
+void Into(Piece& to, const Piece& from, const Base& b) {
+  for (size_t s = 0; s < from.surf.size(); ++s) {
+    const Buffer& f = from.surf[s];
+    if (f.Empty()) continue;
+    Buffer& t = to.surf[s];
+    const size_t first = t.Verts(), more = f.Verts();
+    t.pos.resize((first + more) * 3);
+    t.nrm.resize((first + more) * 3);
+    for (size_t k = 0; k < more; ++k) {
+      const V3 p = b.At(f.pos[k * 3], f.pos[k * 3 + 1], f.pos[k * 3 + 2]), n = b.Dir(f.nrm[k * 3], f.nrm[k * 3 + 1], f.nrm[k * 3 + 2]);
+      float *at = &t.pos[(first + k) * 3], *way = &t.nrm[(first + k) * 3];
+      at[0] = static_cast<float>(p.x); at[1] = static_cast<float>(p.y); at[2] = static_cast<float>(p.z);
+      way[0] = static_cast<float>(n.x); way[1] = static_cast<float>(n.y); way[2] = static_cast<float>(n.z);
+    }
+    t.uv0.insert(t.uv0.end(), f.uv0.begin(), f.uv0.end());
+    t.uv1.insert(t.uv1.end(), f.uv1.begin(), f.uv1.end());
+    t.col.insert(t.col.end(), f.col.begin(), f.col.end());
+    const size_t was = t.idx.size();
+    t.idx.resize(was + f.idx.size());
+    for (size_t k = 0; k < f.idx.size(); ++k) t.idx[was + k] = f.idx[k] + static_cast<uint32_t>(first);
+  }
+}
 Base Standing(double x, double z, double turn, double off) {
   Base b;
   b.o = {x, 0, z};
@@ -146,6 +155,125 @@ void Soft(Writer& w, const Base& b, double x0, double y0, double z0, double x1, 
   w.Close(b.At(cx[0], y1, cz[0]), b.At(cx[1], y1, cz[1]), b.At(cx[2], y1, cz[2]), b.Dir(0, 1, 0));
 }
 
+void Puffed(Writer& w, const Base& b, double x0, double y0, double z0, double x1, double y1, double z1, double r, double crown, bool cord) {
+  const double h[3] = {(x1 - x0) / 2, (y1 - y0) / 2, (z1 - z0) / 2}, mid[3] = {(x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2};
+  r = std::max(1e-3, std::min(r, .98 * std::min(h[0], std::min(h[1], h[2]))));
+  const int kBend = r > .03 ? 3 : 2, kFlat = crown > .02 ? 5 : 3; // steps over half an edge, and across what lies between
+  // where the lines of a face run, from its middle: close together over the edges, at even angles
+  const auto Lines = [&](int axis) {
+    std::vector<double> at;
+    const double in = h[axis] - r;
+    for (int k = kBend; k > 0; --k) at.push_back(-in - r * std::tan(kPi / 4 * k / kBend));
+    for (int k = 0; k <= kFlat; ++k) at.push_back(in * (2.0 * k / kFlat - 1));
+    for (int k = 1; k <= kBend; ++k) at.push_back(in + r * std::tan(kPi / 4 * k / kBend));
+    return at;
+  };
+  for (int face = 0; face < 5; ++face) { // up, then round its sides
+    const int n = face == 0 ? 1 : face < 3 ? 0 : 2, s = n == 0 ? 2 : 0, t = n == 1 ? 2 : 1;
+    const double way = face == 2 || face == 4 ? -1 : 1, swell = face ? crown * .3 : crown;
+    const std::vector<double> ls = Lines(s), lt = Lines(t);
+    for (double q : lt) for (double o : ls) {
+      double c[3], in[3], d[3];
+      c[n] = way * h[n]; c[s] = o; c[t] = q;
+      double l = 0;
+      for (int k = 0; k < 3; ++k) { in[k] = std::clamp(c[k], -(h[k] - r), h[k] - r); d[k] = c[k] - in[k]; l += d[k] * d[k]; }
+      l = std::sqrt(l);
+      for (int k = 0; k < 3; ++k) d[k] /= l;
+      const double a = o / h[s], e = q / h[t], fa = 1 - a * a, fe = 1 - e * e;
+      double at[3];
+      for (int k = 0; k < 3; ++k) at[k] = mid[k] + in[k] + r * d[k];
+      at[n] += way * swell * fa * fe;
+      const double up = std::abs(d[n]);
+      d[s] += up * swell * 2 * a / h[s] * fe;
+      d[t] += up * swell * 2 * e / h[t] * fa;
+      const V3 m = Norm(b.Dir(d[0], d[1], d[2]));
+      w.Push(b.At(at[0], at[1], at[2]), m, (n == 0 ? at[2] : at[0]) + b.off, (n == 1 ? at[2] : -at[1]) + b.off);
+    }
+    w.Net(ls.size(), lt.size());
+  }
+  if (!cord) return;
+  std::vector<V3> path; // along the middle of the edge
+  const double lie = r * (1 - std::sqrt(.5)) - .002, y = y1 - lie, u = h[0] - lie, v = h[2] - lie, bend = r * .9;
+  for (int c = 0; c < 4; ++c) for (int k = 0; k <= 3; ++k) {
+    const double turn = kPi / 2 * (c + k / 3.0), cx = (c == 0 || c == 3 ? 1 : -1) * (u - bend), cz = (c < 2 ? 1 : -1) * (v - bend);
+    path.push_back(b.At(mid[0] + cx + bend * std::cos(turn), y, mid[2] + cz + bend * std::sin(turn)));
+  }
+  path.push_back(path.front());
+  Winding(w, path, std::vector<double>(path.size(), .0055), 6);
+}
+
+void Shaped(Writer& w, const Base& b, double x0, double x1, const std::vector<P2>& cut) {
+  const size_t n = cut.size();
+  const auto Dim = [](double y) { return y < .06 ? .72f : 1.f; }; // it stands in its own shade
+  for (double s : {-1.0, 1.0}) {
+    double along = 0;
+    for (size_t k = 0; k < n; ++k) {
+      const P2 way = cut[k + 1 < n ? k + 1 : k] - cut[k ? k - 1 : k];
+      const V3 m = Norm(b.Dir(0, -way.x, s * way.z));
+      if (k) along += plan::Length(cut[k] - cut[k - 1]);
+      for (double x : {x0, x1}) w.Push(b.At(x, cut[k].z, s * cut[k].x), m, x + b.off, -along + b.off, Dim(cut[k].z));
+    }
+    w.Net(2, n);
+  }
+  for (double x : {x0, x1}) {
+    const V3 m = b.Dir(x == x0 ? -1 : 1, 0, 0);
+    for (size_t k = 0; k < n; ++k) for (double s : {-1.0, 1.0}) w.Push(b.At(x, cut[k].z, s * cut[k].x), m, s * cut[k].x + b.off, -cut[k].z + b.off, Dim(cut[k].z));
+    w.Net(2, n);
+  }
+}
+
+void Spread(Writer& w, const Base& b, double half, double y0, double y1, double z0, double z1, uint32_t look) {
+  constexpr int kHang = 3, kTurn = 3, kTop = 9; // steps down a side, over its edge, and across the top
+  constexpr double kRound = .045;
+  const auto Luck = [&](int k) { return Hash01(look % 9973u, k, 151); };
+  const auto Lumps = [&](double x, double z, double fine) { return std::sin(fine * (3.1 * x + 2.3 * z) + 6 * Luck(1)) * std::sin(fine * (1.7 * x - 3.7 * z) + 6 * Luck(2)); };
+  const int rows = std::max(4, static_cast<int>(std::ceil((z1 - z0) / .075)) + 1);
+  std::vector<V3> at;
+  for (int j = 0; j < rows; ++j) {
+    const double z = z0 + (z1 - z0) * j / (rows - 1), lip = j == 0 || j == rows - 1 ? .010 : 0; // its ends lie down on what is under it
+    const auto Side = [&](double way) { // from the hem up to where the top begins
+      std::vector<V3> q;
+      for (int k = 0; k < kHang; ++k) {
+        const double t = static_cast<double>(k) / kHang, down = 1 - t, y = y0 + (y1 - kRound - y0) * t + down * .012 * std::sin(5.1 * z + 6 * Luck(way > 0 ? 3 : 4));
+        const double fold = std::sin(19 * z + 6 * Luck(way > 0 ? 5 : 6)) * .55 + std::sin(33 * z + 6 * Luck(way > 0 ? 7 : 8)) * .30;
+        q.push_back({way * (half + .006 + down * (.010 + .013 * fold) - lip), y, z});
+      }
+      for (int k = 0; k < kTurn; ++k) { const double a = kPi / 2 * k / kTurn; q.push_back({way * (half - kRound + (kRound + .006) * std::cos(a) - lip), y1 - kRound + kRound * std::sin(a) - lip * std::sin(a), z}); }
+      return q;
+    };
+    const std::vector<V3> right = Side(1), left = Side(-1);
+    at.insert(at.end(), right.begin(), right.end());
+    for (int k = 0; k <= kTop; ++k) {
+      const double x = (half - kRound) * (1 - 2.0 * k / kTop), in = 1 - std::pow(std::abs(x) / half, 4);
+      at.push_back({x, y1 - lip + in * (.010 + .007 * Lumps(x, z, 2.2) + .0045 * Lumps(x + .3, z, 5.3)), z});
+    }
+    at.insert(at.end(), left.rbegin(), left.rend());
+  }
+  Moulded(w, b, at, 2 * (kHang + kTurn) + kTop + 1, .008);
+}
+
+void Pillow(Writer& w, const Base& b, double wide, double deep, double high) {
+  constexpr int n = 11;
+  const auto At = [&](double s, double t, double way) {
+    const double fs = std::max(0.0, 1 - s * s), ft = std::max(0.0, 1 - t * t);
+    return V3{wide / 2 * s * (1 - .085 * ft), way * high / 2 * std::pow(fs * ft, .40) * (1 - .05 * std::cos(5 * s + 2 * t)), deep / 2 * t * (1 - .085 * fs)};
+  };
+  // its lines are closer together where it curves most
+  const auto Line = [](int k) { return std::sin(kPi / 2 * (2.0 * k / (n - 1) - 1)); };
+  for (double way : {1.0, -1.0}) {
+    for (int j = 0; j < n; ++j) for (int i = 0; i < n; ++i) {
+      const double s = Line(i), t = Line(j), e = .02;
+      const V3 q = At(s, t, way), ds = Sub(At(std::min(1.0, s + e), t, way), At(std::max(-1.0, s - e), t, way)), dt = Sub(At(s, std::min(1.0, t + e), way), At(s, std::max(-1.0, t - e), way));
+      V3 m = Cross(dt, ds);
+      if (m.y * way < 0) m = {-m.x, -m.y, -m.z};
+      if (Dot(m, m) < 1e-16) m = {0, way, 0};
+      m = Norm(m);
+      w.Push(b.At(q.x, q.y, q.z), Norm(b.Dir(m.x, m.y, m.z)), q.x + b.off, q.z + b.off, static_cast<float>(1 - .16 * std::pow(std::max(std::abs(s), std::abs(t)), 6)));
+    }
+    w.Net(n, n);
+  }
+}
+
 void Lathe(Writer& w, const Base& b, const std::vector<Ring>& o, int sides) {
   const size_t n = o.size();
   if (n < 2) return;
@@ -179,27 +307,81 @@ void Lathe(Writer& w, const Base& b, const std::vector<Ring>& o, int sides) {
       at.x = std::max(0.0, at.x);
       out = parts == 1 ? (t < .5 ? m[0] : m[1]) : t <= 0 ? m[0] : t >= 1 ? m[1] : plan::Unit(P2{d.z, -d.x});
     };
-    for (int s = 0; s < parts; ++s) {
-      const double q0 = static_cast<double>(s) / parts, q1 = static_cast<double>(s + 1) / parts;
-      P2 at[2], out[2];
-      On(q0, at[0], out[0]);
-      On(q1, at[1], out[1]);
-      for (int k = 0; k < sides; ++k) {
-        V3 c[4], mid{0, 0, 0};
-        for (int i = 0; i < 4; ++i) {
-          const int q = k + (i == 1 || i == 2), end = i > 1;
-          const double t = 2 * kPi * q / sides, wave = o[j].wave + (o[j + 1].wave - o[j].wave) * (end ? q1 : q0), r = at[end].x * (1 + (q & 1 ? -wave : wave));
-          c[i] = b.At(r * std::cos(t), at[end].z, r * std::sin(t));
-          const V3 v = b.Dir(out[end].x * std::cos(t), out[end].z, out[end].x * std::sin(t));
-          mid = Add(mid, v);
-          w.Push(c[i], v, q * 2 * kPi * std::max(o[j].r, o[j + 1].r) / sides, along + l * (end ? q1 : q0));
-        }
-        // the ring may shrink to a point at either end
-        if (at[0].x > 1e-6) w.Close(c[0], c[1], c[2], Norm(mid)); else w.Close(c[0], c[2], c[3], Norm(mid));
+    for (int s = 0; s <= parts; ++s) {
+      const double q = static_cast<double>(s) / parts, wave = o[j].wave + (o[j + 1].wave - o[j].wave) * q;
+      P2 at, out;
+      On(q, at, out);
+      for (int k = 0; k <= sides; ++k) {
+        const double t = 2 * kPi * k / sides, r = at.x * (1 + (k & 1 ? -wave : wave));
+        w.Push(b.At(r * std::cos(t), at.z, r * std::sin(t)), b.Dir(out.x * std::cos(t), out.z, out.x * std::sin(t)), k * 2 * kPi * std::max(o[j].r, o[j + 1].r) / sides, along + l * q);
       }
     }
+    w.Net(static_cast<size_t>(sides) + 1, static_cast<size_t>(parts) + 1); // it may shrink to a point at either end
     along += l;
   }
+}
+
+void Bolt(Writer& w, V3 at, V3 n, double r, double high, double spin) {
+  V3 p, q, c[6];
+  Across(n, p, q, spin);
+  for (int k = 0; k < 6; ++k) c[k] = Add(Add(at, p, r * std::cos(kPi * k / 3)), q, r * std::sin(kPi * k / 3));
+  for (int k = 0; k < 6; ++k) {
+    const V3 a = c[k], b = c[(k + 1) % 6], out = Norm(Sub(Add(a, b), Add(at, at)));
+    w.Push(a, out, k * r, 0); w.Push(b, out, (k + 1) * r, 0); w.Push(Add(b, n, high), out, (k + 1) * r, high); w.Push(Add(a, n, high), out, k * r, high);
+    w.Close(a, b, Add(b, n, high), out);
+  }
+  for (int k : {0, 3}) {
+    for (int i = 0; i < 4; ++i) { const int j = (k + i) % 6; w.Push(Add(c[j], n, high), n, r * std::cos(kPi * j / 3), r * std::sin(kPi * j / 3)); }
+    w.Close(c[k], c[k + 1], c[(k + 2) % 6], n);
+  }
+}
+void Bolts(Writer& w, const Base& b, double ring, int n, double r, double high, double start) {
+  for (int k = 0; k < n; ++k) { const double t = start + 2 * kPi * (k + .5) / n; Bolt(w, b.At(ring * std::cos(t), 0, ring * std::sin(t)), b.y, r, high); }
+}
+void Rivet(Writer& w, V3 at, V3 n, double r) {
+  V3 p, q;
+  Across(n, p, q, 0);
+  constexpr int around = 8;
+  constexpr double shape[3][4] = {{1, 0, .88, .47}, {.70, .38, .55, .84}, {0, .55, 0, 1}}; // out, up; which way it faces
+  for (const auto& s : shape) for (int k = 0; k <= around; ++k) {
+    const double t = 2 * kPi * k / around;
+    const V3 o = Add({p.x * std::cos(t), p.y * std::cos(t), p.z * std::cos(t)}, q, std::sin(t));
+    w.Push(Add(Add(at, o, r * s[0]), n, r * s[1]), Norm(Add({o.x * s[2], o.y * s[2], o.z * s[2]}, n, s[3])), r * t, r * (1 - s[0]));
+  }
+  w.Net(around + 1, 3);
+}
+void Rivets(Writer& w, const Base& b, double ring, int n, double r, double start) {
+  for (int k = 0; k < n; ++k) { const double t = start + 2 * kPi * (k + .5) / n; Rivet(w, b.At(ring * std::cos(t), 0, ring * std::sin(t)), b.Dir(std::cos(t), 0, std::sin(t)), r); }
+}
+void Hoop(Writer& w, const Base& b, double ring, double r, int round, int about) {
+  round = RoundEnough(ring + r, round);
+  about = RoundEnough(r, about);
+  for (int i = 0; i <= round; ++i) for (int j = 0; j <= about; ++j) {
+    const double t = 2 * kPi * i / round, q = 2 * kPi * j / about, at = ring + r * std::cos(q);
+    w.Push(b.At(at * std::cos(t), r * std::sin(q), at * std::sin(t)), b.Dir(std::cos(q) * std::cos(t), std::sin(q), std::cos(q) * std::sin(t)), ring * t, r * q);
+  }
+  w.Net(static_cast<size_t>(about) + 1, static_cast<size_t>(round) + 1);
+}
+void Gauge(Piece& p, const Base& b, double r, double at, Tint rim) {
+  Writer g = W(p, Surface::Gloss);
+  Paint(g, rim);
+  Lathe(g, b.Tip(kPi / 2), {{r * .94, -.024}, {r, -.018}, {r, .010}, {r - .004, .016}, {r - .010, .016}, {r - .012, .009}}, 24);
+  Paint(g, {.80f, .78f, .70f});
+  Disc(g, b.At(0, 0, .009), b.z, r - .011, 24);
+  Paint(g, {.05f, .05f, .05f});
+  const double in = r - .014;
+  const auto Stroke = [&](double t, double from, double to, double w0, double w1, double z) { // a flat stroke outwards
+    const double c = std::cos(t), s = std::sin(t);
+    const V3 q[4] = {b.At(c * from - s * w0, s * from + c * w0, z), b.At(c * from + s * w0, s * from - c * w0, z), b.At(c * to + s * w1, s * to - c * w1, z), b.At(c * to - s * w1, s * to + c * w1, z)};
+    for (int k = 0; k < 4; ++k) g.Push(q[k], b.z, k > 1 ? to : from, k % 3 ? -w0 : w0); // measured on the dial, not in the world: it is the same wherever it hangs
+    g.Close(q[0], q[1], q[2], b.z);
+  };
+  const auto Turn = [](double v) { return kPi * (1.25 - 1.5 * v); }; // from the lower left over the top to the lower right
+  for (int k = 0; k <= 10; ++k) Stroke(Turn(k / 10.0), in * (k % 5 ? .84 : .74), in * .96, in * (k % 5 ? .012 : .022), in * (k % 5 ? .012 : .022), .0094);
+  Stroke(Turn(at), -in * .20, in * .80, in * .030, in * .008, .0110);
+  Disc(g, b.At(0, 0, .0114), b.z, in * .09, 10);
+  Paint(g, {.45f, .05f, .03f});
+  Stroke(Turn(.86), in * .74, in * .96, in * .020, in * .020, .0098); // as far as it may go
 }
 
 void Sheet(Writer& w, const V3 (&p)[4]) {
@@ -422,14 +604,24 @@ void DressWall(ChunkBuild& out, const plan::Plan& m, int side, const WallLook& f
   const auto Run = [&](Tint t, double y0, double y1, double deep, float shade) {
     if (y0 < s.y0 || y1 > s.y1) return;
     const bool ea = TurnsAway(m, s.a, e * -1, s.n, (y0 + y1) / 2), eb = TurnsAway(m, s.b, e, s.n, (y0 + y1) / 2);
-    const double t0 = ea ? -deep : 0, t1 = l + (eb ? deep : 0);
     Writer w = W(out.main, Surface::Wood);
     Paint(w, t, shade);
     const auto P = [&](double u, double y, double z) { return V3{s.a.x + e.x * u + n.x * z, y, s.a.z + e.z * u + n.z * z}; };
-    Face(w, {P(t0, y0, deep), P(t1, y0, deep), P(t1, y1, deep), P(t0, y1, deep)}, n, {from + t0, -y0, from + t1, -y0, from + t1, -y1, from + t0, -y1}, one);
-    Face(w, {P(t0, y1, 0), P(t1, y1, 0), P(t1, y1, deep), P(t0, y1, deep)}, {0, 1, 0}, {from + t0, 0, from + t1, 0, from + t1, deep, from + t0, deep}, one);
-    if (ea) Face(w, {P(t0, y0, 0), P(t0, y0, deep), P(t0, y1, deep), P(t0, y1, 0)}, {-x.x, 0, -x.z}, {0, -y0, deep, -y0, deep, -y1, 0, -y1}, one);
-    if (eb) Face(w, {P(t1, y0, 0), P(t1, y0, deep), P(t1, y1, deep), P(t1, y1, 0)}, x, {0, -y0, deep, -y0, deep, -y1, 0, -y1}, one);
+    const auto Length = [&](double a, double b) { // of it, from one end or hole to the next
+      const bool ca = a > 0 || ea, cb = b < l || eb;
+      const double t0 = a > 0 ? a : ea ? -deep : 0, t1 = b < l ? b : l + (eb ? deep : 0);
+      Face(w, {P(t0, y0, deep), P(t1, y0, deep), P(t1, y1, deep), P(t0, y1, deep)}, n, {from + t0, -y0, from + t1, -y0, from + t1, -y1, from + t0, -y1}, one);
+      Face(w, {P(t0, y1, 0), P(t1, y1, 0), P(t1, y1, deep), P(t0, y1, deep)}, {0, 1, 0}, {from + t0, 0, from + t1, 0, from + t1, deep, from + t0, deep}, one);
+      if (ca) Face(w, {P(t0, y0, 0), P(t0, y0, deep), P(t0, y1, deep), P(t0, y1, 0)}, {-x.x, 0, -x.z}, {0, -y0, deep, -y0, deep, -y1, 0, -y1}, one);
+      if (cb) Face(w, {P(t1, y0, 0), P(t1, y0, deep), P(t1, y1, deep), P(t1, y1, 0)}, x, {0, -y0, deep, -y0, deep, -y1, 0, -y1}, one);
+    };
+    double at = 0;
+    for (const WallHole& h : holes) {
+      if (h.y0 > y1 || h.y1 < y0) continue;
+      if (h.t0 > at + .01) Length(at, h.t0);
+      at = std::max(at, h.t1);
+    }
+    if (at < l - .01) Length(at, l);
   };
   if (f.skirt > 0) Run(f.trim, 0, f.skirt, .016, .8f);
   if (f.rail > 0) Run(f.trim, f.band - .012, f.band - .012 + f.rail, .020, 1.1f);

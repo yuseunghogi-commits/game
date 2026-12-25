@@ -27,6 +27,9 @@ struct Set {
   Base Left(double half, double y, double deep) const { Base q = b.On(-half, y, -deep); q.x = b.Dir(0, 0, -1); q.z = b.Dir(1, 0, 0); return q; }
   Base Right(double half, double y, double deep) const { Base q = b.On(half, y, -deep); q.x = b.Dir(0, 0, 1); q.z = b.Dir(-1, 0, 0); return q; }
   Base Back(double x, double y, double deep) const { return b.On(x, y, -deep); }
+  /** Into how many pieces something so long is cut where it runs into the depth: pressing bends the lines of a picture at the
+      edges of each, by less the shorter they are. */
+  static int Parts(double l) { return std::max(1, static_cast<int>(std::ceil(l / .30))); }
   /** A flat face in pieces short enough to be pressed: `u` across from `o`, `v` away from there. */
   void Lay(Writer w, V3 o, V3 u, V3 v, V3 n, double u0, double v0, int cols, int rows, float dark0 = 1, float dark1 = 1) {
     const double lu = std::sqrt(Dot(u, u)), lv = std::sqrt(Dot(v, v));
@@ -41,27 +44,28 @@ struct Set {
     Writer w = Of(s, c);
     w.a = alpha;
     const V3 up = b.Dir(0, y1 - y0, 0), along = b.Dir(0, 0, -deep);
-    const int n = static_cast<int>(std::ceil(deep / .8));
     const float k0 = y0 < .01 ? .72f : 1;
     // v = -height, as everywhere
-    const auto One = [&](V3 o, V3 u, V3 nn, double u0, int cols) {
-      const double lu = std::sqrt(Dot(u, u));
-      for (int i = 0; i < cols; ++i) {
-        const double a = static_cast<double>(i) / cols, e = static_cast<double>(i + 1) / cols;
-        Face(w, {Add(o, u, a), Add(o, u, e), Add(Add(o, u, e), up), Add(Add(o, u, a), up)}, nn, {u0 + lu * a, -y0, u0 + lu * e, -y0, u0 + lu * e, -y1, u0 + lu * a, -y1}, {k0, k0, 1, 1});
+    const auto One = [&](V3 o, V3 u, V3 nn, double u0, bool away) {
+      const double lu = std::sqrt(Dot(u, u)), high = y1 - y0;
+      const int cols = away ? Parts(lu) : 1, rows = away ? Parts(high / 1.6) : 1;
+      for (int i = 0; i < cols; ++i) for (int j = 0; j < rows; ++j) {
+        const double a = static_cast<double>(i) / cols, e = static_cast<double>(i + 1) / cols, lo = static_cast<double>(j) / rows, hi = static_cast<double>(j + 1) / rows, v0 = -y0 - high * lo, v1 = -y0 - high * hi;
+        const float s0 = k0 + (1 - k0) * static_cast<float>(lo), s1 = k0 + (1 - k0) * static_cast<float>(hi);
+        Face(w, {Add(Add(o, u, a), up, lo), Add(Add(o, u, e), up, lo), Add(Add(o, u, e), up, hi), Add(Add(o, u, a), up, hi)}, nn, {u0 + lu * a, v0, u0 + lu * e, v0, u0 + lu * e, v1, u0 + lu * a, v1}, {s0, s0, s1, s1});
       }
     };
-    One(b.At(-half, y0, 0), along, b.x, b.off, n);
-    One(b.At(half, y0, 0), along, b.Dir(-1, 0, 0), b.off + 1.3, n);
-    One(b.At(-half, y0, -deep), b.Dir(2 * half, 0, 0), b.z, b.off + deep, 3);
+    One(b.At(-half, y0, 0), along, b.x, b.off, true);
+    One(b.At(half, y0, 0), along, b.Dir(-1, 0, 0), b.off + 1.3, true);
+    One(b.At(-half, y0, -deep), b.Dir(2 * half, 0, 0), b.z, b.off + deep, false);
   }
   void Flats(const Coat& under, const Coat& over, double half, double deep, double high) {
     Writer f = Of(under.s, under.t), c = Of(over.s, over.t);
     f.a = under.a;
     c.a = over.a;
-    const int n = static_cast<int>(std::ceil(deep / .8));
-    Lay(f, b.At(-half, 0, 0), b.Dir(2 * half, 0, 0), b.Dir(0, 0, -deep), {0, 1, 0}, b.off, b.off, 3, n, 1, .8f);
-    Lay(c, b.At(-half, high, 0), b.Dir(2 * half, 0, 0), b.Dir(0, 0, -deep), {0, -1, 0}, b.off, b.off, 3, n, 1, .85f);
+    const int m = Parts(2 * half), n = Parts(deep);
+    Lay(f, b.At(-half, 0, 0), b.Dir(2 * half, 0, 0), b.Dir(0, 0, -deep), {0, 1, 0}, b.off, b.off, m, n, 1, .8f);
+    Lay(c, b.At(-half, high, 0), b.Dir(2 * half, 0, 0), b.Dir(0, 0, -deep), {0, -1, 0}, b.off, b.off, m, n, 1, .85f);
   }
   /** A board along the foot of all three walls, or higher up. */
   void Run(Surface s, Tint c, double half, double deep, double y0, double y1, double out) {
@@ -85,10 +89,10 @@ struct Set {
   }
   /** On the wall at x = `side` * half, from `d0` to `d1` into the room; seen from inside. */
   void Side(Writer w, double side, double half, double d0, double d1, double y0, double y1) {
-    const int n = std::max(1, static_cast<int>(std::ceil((d1 - d0) / .8)));
-    for (int i = 0; i < n; ++i) {
-      const double p = d0 + (d1 - d0) * i / n, q = d0 + (d1 - d0) * (i + 1) / n;
-      Face(w, {b.At(side * half, y0, -p), b.At(side * half, y0, -q), b.At(side * half, y1, -q), b.At(side * half, y1, -p)}, b.Dir(-side, 0, 0), {p + b.off, -y0, q + b.off, -y0, q + b.off, -y1, p + b.off, -y1}, kOne);
+    const int n = Parts(d1 - d0), m = Parts((y1 - y0) / 1.6);
+    for (int i = 0; i < n; ++i) for (int j = 0; j < m; ++j) {
+      const double p = d0 + (d1 - d0) * i / n, q = d0 + (d1 - d0) * (i + 1) / n, lo = y0 + (y1 - y0) * j / m, hi = y0 + (y1 - y0) * (j + 1) / m;
+      Face(w, {b.At(side * half, lo, -p), b.At(side * half, lo, -q), b.At(side * half, hi, -q), b.At(side * half, hi, -p)}, b.Dir(-side, 0, 0), {p + b.off, -lo, q + b.off, -lo, q + b.off, -hi, p + b.off, -hi}, kOne);
     }
   }
   /** Something flat across the room, facing the window. */
@@ -98,7 +102,7 @@ struct Set {
   }
   /** Something flat that lies: its upper side, or its underside. */
   void Level(Writer w, double x0, double x1, double d0, double d1, double y, bool up = true) {
-    Lay(w, b.At(x0, y, -d0), b.Dir(x1 - x0, 0, 0), b.Dir(0, 0, d0 - d1), {0, up ? 1.0 : -1.0, 0}, b.off, b.off + d0, std::max(1, static_cast<int>(std::ceil((x1 - x0) / 1.2))), std::max(1, static_cast<int>(std::ceil((d1 - d0) / .8))));
+    Lay(w, b.At(x0, y, -d0), b.Dir(x1 - x0, 0, 0), b.Dir(0, 0, d0 - d1), {0, up ? 1.0 : -1.0, 0}, b.off, b.off + d0, Parts(x1 - x0), Parts(d1 - d0));
   }
   /** A ring that lies, `wide` from its inner edge to its outer one. */
   void Round(Writer w, double x, double d, double y, double r0, double r1, int sides, double long_ = 1) {

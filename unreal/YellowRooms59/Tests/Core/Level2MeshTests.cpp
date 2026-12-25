@@ -112,13 +112,14 @@ TEST(buffers_and_surfaces) {
       n += b.Tris();
     }
     CHECK(c.main.collision.empty(), "collision comes as turned boxes");
+    CHECK(uvchecks::CoatsUnclear(c.main) == 0, "chunk %d: painted corners that do not say how whole their coat is", c.chunk);
     all += n;
     most = std::max(most, n);
     boxes = std::max(boxes, c.solid.size());
   }
   std::printf("    %zu triangles, at most %zu and %zu collision boxes in a chunk\n", all, most, boxes);
   CHECK(bad == 0 && engine == 0, "%d and %d triangles face away from their normal", bad, engine);
-  CHECK(most < 175000 && boxes < 260, "budget: %zu triangles, %zu boxes", most, boxes);
+  CHECK(most < 300000 && boxes < 260, "budget: %zu triangles, %zu boxes", most, boxes);
   for (Surface s : {Surface::PeelPaint, Surface::BrickWall, Surface::PipeWrap, Surface::RustMetal, Surface::WarmTube, Surface::TubeLens, Surface::Metal, Surface::Timber, Surface::Stain, Surface::CarTrim}) {
     bool any = false;
     for (const ChunkBuild& c : The().built) any |= !Surf(c.main, s).Empty();

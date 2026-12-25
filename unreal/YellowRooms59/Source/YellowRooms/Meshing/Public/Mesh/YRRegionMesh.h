@@ -48,7 +48,7 @@ enum class Surface : uint8_t {
   BlockWall,      // painted blockwork: walls put in between the columns; tinted like ConcreteWall
   Stain,          // darkens what lies behind it: oil, cracks, runs of water and rust; UV0 picks from a 4 x 4 sheet, vertex colour red = strength
   CarPaint,       // bodies, under their dust
-  CarGlass,       // panes and lamps
+  CarGlass,       // their panes: seen through, but for the dust on them (its colour in the mesh; alpha: how much of the pane it covers)
   CarTrim,        // tyres, plastic, covers
   KeyGlow,        // the keypad's keys and display: characters of the ColumnMark sheet that glow in the vertex colour
   // Level 2 (which also uses the concrete, metal, timber, stains and tubes of Level 1)
@@ -120,6 +120,10 @@ enum class Surface : uint8_t {
   Oil,            // brushed paint: what is painted comes with the mesh
   // Levels 10 to 12
   Glass,          // clear panes: one sees through them, and a little of what is in front of them in them. Each side is a face of its own
+  // Wherever something grows that has wood
+  Bark,           // of trees, its furrows along u, tinted
+  Rock,           // stone out of the sea, tinted
+  Mirror,         // silver behind glass; vertex colour alpha = how sound the silver is: it goes from the edges first
   Count
 };
 constexpr int kSurfaces = static_cast<int>(Surface::Count);
@@ -139,7 +143,7 @@ Surface LensSurface(Layout layout);
 constexpr int kMarkCols = 8, kMarkRows = 4, kMarkDigits = 12, kMarkBlank = 22, kMarkCross = 23, kMarkEnter = 24, kMarkSolid = 25;
 /** Cells of the Stain sheet. */
 constexpr int kStainCols = 4, kStainRows = 4;
-constexpr int kStainOil = 0, kStainRust = 3, kStainCrack = 4, kStainTyres = 6, kStainRun = 7, kStainRustRun = 8, kStainSoot = 9, kStainShade = 10, kStainPatch = 11, kStainRing = 12, kStainScuff = 13;
+constexpr int kStainOil = 0, kStainRust = 3, kStainCrack = 4, kStainTyres = 6, kStainRun = 7, kStainRustRun = 8, kStainSoot = 9, kStainShade = 10, kStainPatch = 11, kStainRing = 12, kStainScuff = 13, kStainAlgae = 14, kStainMoss = 15;
 
 struct Buffer {
   std::vector<float> pos;  // xyz
@@ -175,10 +179,19 @@ constexpr int kChalkCols = 4, kChalkRows = 4;
 constexpr int kChalkDay = 0, kChalkWriting = 5, kChalkSums = 6, kChalkSmear = 7, kChalkDrawing = 8, kDrawings = 6, kChalkMap = 14, kChalkBird = 15;
 
 /** Cells of the sheets of Level 5. */
-constexpr int kLeafCols = 4, kLeafRows = 2;
-constexpr int kLeafFrond = 0, kLeafPalm = 1, kLeafIvy = 2, kLeafGrass = 3, kLeafTwig = 4, kLeafDead = 5, kLeafFern = 6, kLeafFallen = 7;
+constexpr int kLeafCols = 4, kLeafRows = 4; // the upper half of the sheet
+constexpr int kLeafIvy = 0, kLeafGrass = 1, kLeafTwig = 2, kLeafWeeds = 3, kLeafFallen = 4, kLeafHeap = 5, kLeafDeadTwig = 6, kLeafCreeper = 7;
+/** The lower half: single leaves and fronds laid out flat, in cells half as wide. */
+constexpr int kFrondCols = 8, kFrondRows = 4;
+constexpr int kFrondBroad = 16, kFrondBroadDead = 19, kFrondPalm = 20, kFrondPalmDead = 22, kFrondBroadToo = 23, kFrondFern = 24, kFrondFernDead = 27, kFrondSword = 28, kFrondStrap = 30;
 constexpr int kGoodsRows = 4; // packets; jars and bottles; boxes; pots and toys
-constexpr int kDisplayCols = 4, kDisplayRows = 2, kDisplays = 6, kDisplayVending = 6, kDisplayBooth = 7;
+/** What the sheet of wrappers (T_YRDisplays) shows: round cans and bottles, on bags, bars and boxes; what a machine that sells
+    them has on its front; what hangs in a ticket booth. Blank: nothing, for what is all of one colour. */
+enum class Printed : uint8_t { Can, Bottle, Bag, Bar, Carton, Header, Key, Screen, Card, Notice, Blank, Decal, Speaker, Prices };
+struct SheetPlace { double x0, y0, x1, y1; }; // in parts of the sheet, from its upper left corner
+int PrintsOf(Printed what);
+/** Where the k-th of them is (any k: they come round again), a little within its edges. */
+SheetPlace PrintedAt(Printed what, int k = 0);
 constexpr int kSignCols = 2, kSignRows = 12;
 constexpr double kSignAspect = 6; // a name is six times as long as it is high
 constexpr int kInlayCols = 4, kInlayRows = 2;
@@ -186,8 +199,8 @@ constexpr int kInlayCols = 4, kInlayRows = 2;
 constexpr int kInlayLeaf = 4, kInlayBolt = 5, kInlayStripe = 6, kInlayRing = 7;
 constexpr int kPosterCols = 4, kPosterRows = 3;
 /** Cells of the sheets of Level 6. */
-constexpr int kCrownCols = 2, kCrownRows = 2;
-constexpr int kCrownFull = 0, kCrownSparse = 1, kCrownFringe = 2, kCrownWire = 3; // the last one: netting, for fences
+constexpr int kCrownCols = 4, kCrownRows = 2;
+constexpr int kCrownFull = 0, kCrownSparse = 1, kCrownFringe = 2, kCrownWire = 3 /* netting, for fences */, kCrownMaple = 4, kCrownFir = 5, kCrownTwigs = 6, kCrownIvy = 7;
 constexpr int kPaneCols = 4, kPaneRows = 2;
 constexpr int kPaneBare = 7; // nothing drawn before it
 constexpr int kWayCols = 2, kWayRows = 9, kWayTwins = 16, kWaySwings = 17; // the names of the streets come first

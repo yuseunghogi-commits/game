@@ -363,26 +363,35 @@ Image ColumnMarks() {
 }
 
 Image Metal() {
-  // rolled on long ago and dulled since: a skin like orange peel, scratches, and chips with a rim of rust
+  // Sheet steel, painted with a roller long ago and dulled since: a skin like orange peel, scratches, chips where it was knocked.
+  // The fourth channel says where rust comes through it first (0) and where last: from the chips it spreads under the paint and
+  // blisters it. How much there is the material decides, as it does for PeelPaint; what shows then is RustMetal.
   const int S = Px(256);
-  return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
+  const auto In = [](double p) { return p - std::floor(p); };
+  const auto Weak = [&](double p, double q) { p = In(p); q = In(q); return .50 * Fbm(p, q, 6, 4, 103) + .32 * Fbm(p, q, 22, 4, 114) + .18 * Fbm(p, q, 95, 3, 116); };
+  std::vector<double> all; // sorted: a place rusts when as many others have
+  for (int k = 0; k < 8192; ++k) { const double p = Hash2(k, 1, 117), q = Hash2(k, 2, 117); all.push_back(Weak(p, q)); }
+  std::sort(all.begin(), all.end());
+  std::vector<uint8_t> key(static_cast<size_t>(S) * S);
+  Image out = Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
     const double cloud = Fbm(u, v, 6, 5, 101) - .5, peel = Fbm(u, v, 240, 2, 102) - .5, dust = Grain(u, v, S, 107), wiped = Streak(u + .02 * (Fbm(u, v, 5, 3, 108) - .5), v, 60, 4, 109) - .5;
     const double line = Scratched(u, v, 11, .70, .95, .0005, 110), deep = Scratched(u, v, 7, .45, .7, .0007, 111);
-    // chips lie together where things were knocked against it
-    Bit chip = Pores(u, v, 58, .60, .30, 112);
-    const double knocked = Fbm(u, v, 5, 4, 113);
-    if (chip.kind > 3.2 * (knocked - .50)) chip.in = chip.dome = 0;
-    const double field = Fbm(u, v, 9, 6, 103), off = Smooth(.672, .690, field + .05 * (Fbm(u, v, 70, 3, 114) - .5)), halo = Smooth(.60, .69, field);
-    const double bare = std::max(off, chip.in), old = Fbm(u, v, 60, 4, 105);
-    double k = 1 + .10 * cloud + .04 * peel + .10 * dust + .05 * wiped + .10 * line - .05 * halo;
-    const double kr = (.72 + .62 * (old - .3)) * (1 + .5 * dust);
-    r = 178 * k; g = (182 - 5 * halo) * k; b = (180 - 14 * halo) * k;
-    r += (142 * kr - r) * .86 * bare; g += (102 * kr - g) * .86 * bare; b += (70 * kr - b) * .86 * bare;
-    const double mark = deep * (1 - bare);
+    Bit chip = Pores(u, v, 58, .60, .30, 112); // they lie together
+    if (chip.kind > 2.0 * (Fbm(u, v, 5, 4, 113) - .52)) chip.in = chip.dome = 0;
+    double order = 1 - static_cast<double>(std::lower_bound(all.begin(), all.end(), Weak(u, v)) - all.begin()) / static_cast<double>(all.size());
+    order *= 1 - .55 * chip.dome;
+    key[static_cast<size_t>(y) * S + x] = To8(3 + 252 * order);
+    const double blister = (1 - Smooth(.05, .45, order)) * (Fbm(u, v, 120, 3, 118) - .35); // it lifts before it goes
+    const double old = Fbm(u, v, 60, 4, 105), kr = (.72 + .62 * (old - .3)) * (1 + .5 * dust);
+    double k = 1 + .10 * cloud + .04 * peel + .10 * dust + .05 * wiped + .10 * line;
+    r = 178 * k; g = 181 * k; b = 178 * k;
+    r += (128 * kr - r) * .86 * chip.in; g += (92 * kr - g) * .86 * chip.in; b += (66 * kr - b) * .86 * chip.in;
+    const double mark = deep * (1 - chip.in);
     r *= 1 - .24 * mark; g *= 1 - .27 * mark; b *= 1 - .30 * mark;
-    Lay(.05 * peel + .25 * cloud + .02 * dust - .05 * line - .10 * deep - .16 * bare + .45 * off * (old - .5), .40 + .20 * (Fbm(u, v, 7, 4, 106) - .5) + .10 * wiped + .46 * bare + .10 * line);
+    Lay(.05 * peel + .25 * cloud + .02 * dust - .05 * line - .10 * deep - .16 * chip.in + .55 * blister, .40 + .20 * (Fbm(u, v, 7, 4, 106) - .5) + .10 * wiped + .46 * chip.in + .10 * line + .12 * blister);
   });
+  return Keyed(std::move(out), key);
 }
 
 Image Timber() {
@@ -441,35 +450,71 @@ Image BlockWall() {
 }
 
 Image PeelPaint() {
-  // Many coats of gloss on plaster. Damp got behind it: the coat has split into plates, and plate by plate it lets go, its edge
-  // standing off the wall before it falls.
+  // Many coats of gloss on plaster. Damp got behind it: the coat has split into plates, large ones and here and there small ones, and
+  // plate by plate it lets go. In the picture all of them are still on. Its fourth channel says in which order they fall, 0 first: the
+  // material takes off as many as a place calls for (PEEL_CODE in yr_setup.py), so that no two walls lose the same ones. Under them is
+  // BarePlaster.
+  const int S = Px(1024);
+  const auto In = [](double p) { return p - std::floor(p); };
+  const auto Damp = [&](double p, double q) { p = In(p); q = In(q); return .52 * Fbm(p, q, 9, 3, 141) + .48 * Fbm(p, q, 30, 3, 142); };
+  const auto Splits = [&](double p, double q) { return Fbm(In(p), In(q), 11, 3, 176) > .49; };
+  std::vector<double> all; // how damp it is behind the plates, sorted: each falls when as many others have
+  for (int k = 0; k < 4096; ++k) all.push_back(Damp(Hash2(k, 1, 177), Hash2(k, 2, 177)) + .07 * (Hash2(k, 3, 177) - .5));
+  std::sort(all.begin(), all.end());
+  std::vector<uint8_t> key(static_cast<size_t>(S) * S);
+  Image out = Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
+    const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
+    const double wu = u + .0120 * (Fbm(u, v, 30, 5, 155) - .5), wv = v + .0120 * (Fbm(u, v, 30, 5, 156) - .5);
+    const Plate big = Packed(wu, wv, 58, 143, .9);
+    double edge = big.edge, mx = wu - big.x, my = wv - big.y;
+    if (Splits(mx, my)) { // this one has broken up further
+      const Plate little = Packed(wu, wv, 142, 144, .9);
+      edge = Splits(wu - big.nx, wv - big.ny) ? little.edge : std::min(little.edge, big.edge);
+      mx = wu - little.x; my = wv - little.y;
+    }
+    const double luck = Hash2(static_cast<int>(In(mx) * 8192 + .5) % 8192, static_cast<int>(In(my) * 8192 + .5) % 8192, 157);
+    const double order = 1 - static_cast<double>(std::lower_bound(all.begin(), all.end(), Damp(mx, my) + .07 * (luck - .5)) - all.begin()) / static_cast<double>(all.size());
+    key[static_cast<size_t>(y) * S + x] = To8(3 + 252 * order);
+    const double mm = edge * 1000 * kPeelRepeat; // from the edge of its plate
+    // those that are next have come loose already: the gaps between them are open, their edges stand off the wall
+    const double loose = 1 - Smooth(.10, .55, order), crack = Hair(edge, .00010 + .00020 * loose) * (.10 + .90 * loose), lip = 1 - Smooth(0, 7, mm);
+    double k = 1 + .08 * (Fbm(u, v, 5, 5, 145) - .5) + .04 * Grain(u, v, S, 146) + .03 * (Streak(u, v, 7, 640, 158) - .5); // the brush went along it
+    const double run = .6 * Streak(u + .003 * (Fbm(u, v, 7, 3, 159) - .5), v, 14, 1, 147) + .4 * Streak(u, v, 84, 2, 148);
+    k *= 1 - .06 * Smooth(.50, .95, run);
+    const Bit fly = Drops(u, v, 120, .10, .22, 160); // spots, and what stuck to it when it was wet
+    k *= 1 - .22 * fly.in * fly.tone;
+    k *= 1 - .50 * crack;
+    k *= 1 + .05 * lip * loose;
+    r = 208 * k; g = 206 * k; b = 198 * k;
+    const double sag = Fbm(u, v, 70, 3, 151) - .5; // it was laid on thick, and has run
+    Lay(1.1 + 1.5 * lip * (.25 + .75 * loose) - .7 * crack + .10 * sag + .06 * (Streak(u, v, 7, 640, 158) - .5) + .10 * fly.dome,
+        .33 + .16 * (Fbm(u, v, 9, 4, 154) - .5) + .30 * crack + .10 * loose);
+  });
+  return Keyed(std::move(out), key);
+}
+
+Image BarePlaster() {
+  // What was under the paint: lime and sand, floated smooth long ago. Traces of the first coat are left in its hollows, damp has
+  // drawn salts to the surface, and it has cracked as old plaster does.
   const int S = Px(1024);
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
-    const auto Damp = [](double p, double q) { p -= std::floor(p); q -= std::floor(q); return .46 * Fbm(p, q, 7, 3, 141) + .54 * Fbm(p, q, 26, 3, 142); };
-    const double at = Damp(u, v);
-    const double wu = u + .0120 * (Fbm(u, v, 30, 5, 155) - .5), wv = v + .0120 * (Fbm(u, v, 30, 5, 156) - .5);
-    // large plates, each split again where it is worst
-    const Plate big = Packed(wu, wv, 62, 143, .9), little = at > .55 ? Packed(wu, wv, 150, 144, .9) : Plate();
-    const bool split = at > .575;
-    const Plate& p = split ? little : big;
-    const auto Fallen = [&](double from, double to) { const double d = Damp(from, to); return d + .05 * (Hash2(static_cast<int>(from * 8192), static_cast<int>(to * 8192), 157) - .5) > .618; };
-    const bool gone = Fallen(wu - p.x, wv - p.y), beyond = Fallen(wu - p.nx, wv - p.ny);
-    const double mm = p.edge * 1000 * kPeelRepeat; // from the edge of its plate
-    const double bare = gone ? (beyond ? 1.0 : std::min(1.0, .5 + p.edge / Texel())) : (beyond ? std::max(0.0, .5 - p.edge / Texel()) : 0.0);
-    const double worst = Smooth(.50, .62, at), crack = (1 - bare) * std::max(Hair(big.edge, .00014 + .00016 * worst) * Smooth(.485, .56, at), at > .55 ? Hair(little.edge, .00010 + .00014 * worst) * Smooth(.553, .605, at) : 0.0);
-    const double lip = !gone ? (1 - Smooth(0, beyond ? 9 : 5, mm)) * (beyond ? 1 : .55 * worst) : 0, shade = gone && !beyond ? 1 - Smooth(0, 5, mm) : 0;
-    double k = 1 + .09 * (Fbm(u, v, 5, 5, 145) - .5) + .04 * Grain(u, v, S, 146) + .025 * (Streak(u, v, 7, 640, 158) - .5); // the brush went along it
-    const double run = .6 * Streak(u + .003 * (Fbm(u, v, 7, 3, 159) - .5), v, 14, 1, 147) + .4 * Streak(u, v, 84, 2, 148);
-    k *= 1 - .13 * Smooth(.55, .85, run);
-    k *= 1 - .52 * crack;
-    k *= 1 + .05 * lip;
-    const Bit pit = Pores(u, v, 260, .35, .36, 160);
-    const double plaster = .62 + .26 * (Fbm(u, v, 9, 6, 149) - .5) + .16 * (Fbm(u, v, 320, 2, 161) - .5) + .16 * Grain(u, v, S, 150) - .14 * pit.in;
-    const double t = (1 - bare) * k + bare * plaster * (1 - .42 * shade);
-    r = 208 * t; g = (206 - 6 * bare) * t; b = (198 - 18 * bare) * t;
-    Lay((1 - bare) * (1.1 + 1.7 * lip - .6 * crack + .05 * (Fbm(u, v, 200, 2, 151) - .5) + .05 * (Streak(u, v, 7, 640, 158) - .5)) + bare * (.5 * (Fbm(u, v, 60, 3, 152) - .5) + .2 * Grain(u, v, S, 150) - .4 * pit.dome) + 1.6 * (Fbm(u, v, 6, 3, 153) - .5),
-        (1 - bare) * (.34 + .16 * (Fbm(u, v, 9, 4, 154) - .5) + .25 * crack) + bare * .92);
+    const double broad = Fbm(u, v, 6, 6, 1301) - .5, mid = Fbm(u, v, 34, 4, 1302) - .5, grain = Grain(u, v, S, 1303);
+    const double wu = u + .030 * (Fbm(u, v, 5, 3, 1304) - .5), wv = v + .030 * (Fbm(u, v, 5, 3, 1305) - .5);
+    const double sweep = Fbm(wu + wv * 2 - std::floor(wu + wv * 2), wv * 3 - wu - std::floor(wv * 3 - wu), 16, 3, 1306) - .5; // of the float
+    const Bit pit = Pores(u, v, 150, .40, .40, 1307), sand = Stones(u, v, 300, .55, .42, 1308), key = Strewn(u, v, 19, .10, .30, 1309, true);
+    const Plate p = Packed(wu + .012 * (Fbm(u, v, 18, 4, 1310) - .5), wv + .012 * (Fbm(u, v, 18, 4, 1311) - .5), 6, 1312, .95);
+    const double split = Hair(p.edge, .00030) * Smooth(.46, .60, Fbm(u, v, 5, 3, 1313));
+    double k = .93 + .26 * broad + .16 * mid + .22 * grain + .10 * sweep;
+    k *= 1 + sand.in * .16 * (sand.tone - .5);
+    k *= 1 - .26 * pit.in * pit.dome - .50 * split;
+    k *= 1 - .20 * key.in; // keyed for a coat that never came
+    Rgb c{188, 177, 160};
+    c = Mix(c, {177, 161, 141}, Smooth(.50, .72, Fbm(u, v, 8, 5, 1314)));                                // where it stayed damp
+    c = Mix(c, {211, 208, 199}, .75 * Smooth(.60, .72, Fbm(u, v, 13, 6, 1315)));                          // salts
+    c = Mix(c, {201, 203, 190}, .55 * Smooth(.10, -.16, mid + .9 * sweep) * Smooth(.45, .62, Fbm(u, v, 10, 4, 1316))); // the first coat
+    r = c.r * k; g = c.g * k; b = c.b * k;
+    Lay(.55 * sweep + .9 * broad + .45 * mid + .22 * grain + .16 * sand.dome - 1.1 * std::sqrt(pit.dome) * pit.in - .8 * split - .9 * key.in, .90 - .06 * Smooth(.52, .72, Fbm(u, v, 8, 5, 1314)));
   });
 }
 
@@ -511,18 +556,28 @@ Image BrickWall() {
 }
 
 Image PipeWrap() {
-  // canvas wound round the pipe and painted over: u along the pipe, the turns 0.1 m wide
-  const int S = Px(512), turns = 8;
+  // canvas wound round the pipe and painted over: u along the pipe, the turns 0.1 m wide. No turn was drawn as tight as the
+  // last, the edge of each lies on the one before; the paint has crazed, and water has dried on it with a brown rim.
+  const int S = Px(512), turns = 16;
+  const double weaving = std::max(0.0, 1 - Texel() * kWrapRepeat / .0009); // threads 1.6 mm apart: at the small size there is nothing to see of them
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const double u = static_cast<double>(x) / S, v = static_cast<double>(y) / S;
-    const double t = u * turns + v + 0.10 * (Fbm(u, v, 6, 3, 161) - 0.5), e = t - std::floor(t);
-    const double weave = std::sin(2 * kPi * u * 128) * std::sin(2 * kPi * v * 128);
-    double k = 1 + 0.035 * weave + 0.16 * (Fbm(u, v, 6, 5, 162) - 0.5) + 0.10 * Grain(u, v, S, 163);
-    k *= 1 - 0.30 * (1 - Smooth(0.0, 0.07, e)) + 0.06 * Smooth(0.86, 0.98, e); // the edge of each turn lies on the last
-    const double dirt = Smooth(0.52, 0.80, Fbm(u, v, 5, 5, 164));
-    k *= 1 - 0.34 * dirt;
-    r = 208 * k; g = (204 - 8 * dirt) * k; b = (192 - 22 * dirt) * k;
-    Lay(1.3 * e * Smooth(0, .03, e) + .16 * weave + 1.1 * (Fbm(u, v, 14, 3, 165) - .5) + .10 * Grain(u, v, S, 163), .62 + .22 * dirt);
+    const double t = u * turns + v + .22 * (Fbm(u, v, 7, 3, 161) - .5), e = t - std::floor(t);
+    const int turn = ((static_cast<int>(std::floor(t)) % turns) + turns) % turns;
+    const double on = Smooth(0, 1, v), own = Hash2(turn, 3, 166) * (1 - on) + Hash2((turn + turns - 1) % turns, 3, 166) * on - .5; // once round the pipe each turn has become the next
+    const double slack = Fbm(u, v, 26, 3, 165) - .5, grain = Grain(u, v, S, 163);
+    const double weave = weaving * std::sin(2 * kPi * u * 1000) * std::sin(2 * kPi * v * 1000);
+    const double wet = Fbm(u, v, 8, 5, 164), stain = Smooth(.625, .650, wet), rim = Smooth(.615, .630, wet) * (1 - Smooth(.630, .665, wet));
+    const Plate c = Packed(u, v, 54, 167, .95);
+    const double crack = Hair(std::fabs(c.edge), .0004) * Smooth(.50, .62, Fbm(u, v, 9, 4, 168));
+    const Bit knock = Pores(u, v, 34, .30, .22, 169); // down to the plaster under it
+    const double lap = Smooth(.86, 1.0, e), under = 1 - Smooth(0.0, .055, e), thread = Hair(std::fabs(e - .985) / turns, .0007) * Smooth(.45, .6, Fbm(u, v, 40, 3, 170));
+    double k = 1 + .045 * own + .10 * (Fbm(u, v, 5, 5, 162) - .5) + .05 * slack + .05 * grain + .03 * weave;
+    k *= 1 - .24 * under + .05 * lap - .10 * crack - .12 * thread;
+    k *= 1 - .04 * stain - .07 * rim;
+    r = 206 * k; g = (202 - 3 * stain - 7 * rim) * k; b = (190 - 9 * stain - 19 * rim) * k;
+    r += (188 * k - r) * .8 * knock.in; g += (178 * k - g) * .8 * knock.in; b += (160 * k - b) * .8 * knock.in;
+    Lay(1.3 * e * Smooth(0, .03, e) + .35 * own + .9 * slack + 1.0 * (Fbm(u, v, 9, 3, 171) - .5) + .10 * weave + .05 * grain - .18 * crack - .7 * knock.dome + .15 * thread, .58 + .10 * stain + .24 * knock.in + .10 * (Fbm(u, v, 12, 4, 172) - .5));
   });
 }
 
@@ -546,7 +601,7 @@ Image RustMetal() {
 
 Image Stains() {
   // what multiplies the surface behind it: white leaves it as it is
-  const int S = 1024, cells = 4;
+  const int S = 2048, cells = 4;
   const Crack crack[2] = {Crack(151), Crack(163)};
   return Make(S, S, false, [&](int x, int y, double& r, double& g, double& b) {
     const int c = x * cells / S, q = y * cells / S, cell = q * cells + c;
@@ -587,8 +642,17 @@ Image Stains() {
         m = std::max(m, (0.35 + 0.4 * Hash2(k, 6, seed)) * (1 - Smooth(0.4 * wide, wide, Segment(u, v, ax, ay, ax + l, ay + slope))) * (0.4 + 1.1 * Fbm(u, v, 40, 2, seed + 8)));
       }
       cr = cg = cb = 0.13;
+    } else if (cell == 14) { // a green film where it never quite dries
+      const double d = std::hypot(du, dv) / 0.46 + 0.9 * (soft - 0.5);
+      m = 0.80 * (1 - Smooth(0.10, 1.0, d)) * (0.45 + 1.1 * fine) * (0.7 + 0.6 * Fbm(u, v, 60, 2, seed + 2)); cr = 0.36; cg = 0.42; cb = 0.17;
+    } else { // moss that comes in from its foot: whole there, then in ragged islands, and a green film between them
+      const double way = v + 1.1 * (soft - 0.5), field = 0.55 * Fbm(u, v, 6, 5, seed + 3) + 0.45 * Fbm(u, v, 19, 4, seed + 4), from = 0.76 - 0.50 * Smooth(0.10, 1.05, way);
+      const double moss = Smooth(from, from + 0.035, field), deep = Smooth(from + 0.02, from + 0.20, field), leaf = Fbm(u, v, 80, 2, seed + 6);
+      const double film = 0.62 * Smooth(0.05, 0.95, way) * (0.4 + 1.2 * fine), tuft = moss * (0.80 + 0.12 * deep + 0.30 * (leaf - 0.5));
+      m = std::max(film, tuft) * Smooth(0, 0.20, std::min(u, 1 - u) + 0.10 * (field - 0.5));
+      cr = 0.34 - 0.20 * moss; cg = 0.38 - 0.17 * moss; cb = 0.17 - 0.145 * moss;
     }
-    m = std::min(1.0, std::max(0.0, m)) * Smooth(0.012, 0.045, cell == 9 ? std::min(u, std::min(1 - u, v)) + (1 - v < 0.012 ? -1 : 0) : cell == 7 || cell == 8 ? std::min(std::min(u, 1 - u), std::min(1 - v, v * 3)) : rim);
+    m = std::min(1.0, std::max(0.0, m)) * Smooth(0.012, 0.045, cell == 9 || cell == 15 ? std::min(u, std::min(1 - u, v)) + (1 - v < 0.012 ? -1 : 0) : cell == 7 || cell == 8 ? std::min(std::min(u, 1 - u), std::min(1 - v, v * 3)) : rim);
     r = 255 * ToSrgb(1 - m * (1 - cr)); g = 255 * ToSrgb(1 - m * (1 - cg)); b = 255 * ToSrgb(1 - m * (1 - cb));
   });
 }

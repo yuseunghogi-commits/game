@@ -1058,7 +1058,7 @@ struct Builder {
               Run({p.x, i.y, p.z}, {s.x, i.y, s.z}, i.rad, i.look, hang0, hang1);
               if (hang0) Run({p.x, i.y, p.z}, {p.x, kTunnelHeight + .02, p.z}, i.rad, i.look, false, false);
               if (hang1) Run({s.x, i.y, s.z}, {s.x, kTunnelHeight + .02, s.z}, i.rad, i.look, false, false);
-              if (r0 + r1 > 2.5 && i.rad > .03) L.fittings.push_back({Fitting::Hanger, {m.x, i.y, m.z}, e, i.rad});
+              if (r0 + r1 > 2.5 && i.rad > .03) L.fittings.push_back({Fitting::Hanger, {m.x, i.y, m.z}, e, i.rad, i.rad});
             }
             from = -1;
           }
@@ -1140,7 +1140,7 @@ struct Builder {
         if (l > 1.5 && rad > .025) {
           const double t = r.Range(.3, .7);
           const P2 m = a + (b - a) * t;
-          if (rad > .04 && r.Chance(.16)) L.fittings.push_back({r.Chance(.7) ? Fitting::Wheel : Fitting::Gauge, {m.x + w.n.x * rad, y, m.z + w.n.z * rad}, w.n, rad * 1.9 + .03});
+          if (rad > .04 && r.Chance(.16)) L.fittings.push_back({r.Chance(.7) ? Fitting::Wheel : Fitting::Gauge, {m.x + w.n.x * rad, y, m.z + w.n.z * rad}, w.n, rad * 1.9 + .03, rad});
         }
       }
       if (ends) { Run({b.x, y, b.z}, {b.x - w.n.x * (off + .03), y, b.z - w.n.z * (off + .03)}, rad, look, false, false); return; }
@@ -1206,8 +1206,8 @@ struct Builder {
       }
       one.assign(L.pipes.begin() + static_cast<std::ptrdiff_t>(from), L.pipes.end());
       L.pipes.resize(from);
-      fit.push_back({Fitting::Wheel, V(.7, .56, wall - .11), {0, -1}, .10});
-      fit.push_back({Fitting::Gauge, V(-1.0, 1.1, wall - .10), {0, -1}, .08});
+      fit.push_back({Fitting::Wheel, V(.7, .56, wall - .11), {0, -1}, .10, .04});
+      fit.push_back({Fitting::Gauge, V(-1.0, 1.1, wall - .10), {0, -1}, .08, .035});
     }
     for (const plan::Fold& f : L.map.folds) {
       auto To = [&](V3 q) { const P2 w = plan::FromFold(f, {q.x, q.z}); return V3{w.x, q.y, w.z}; };
@@ -1269,7 +1269,34 @@ struct Builder {
         }
         if (done) continue;
         if (q.y > 2.2 && !folded) { const double top = L.map.HeightAt(at0); Set(q, true); Run(q, {q.x, (top > 0 ? top : high) + .02, q.z}, p.r, p.look, false, false); continue; }
-        L.fittings.push_back({Fitting::Cap, q, dir, p.r});
+        L.fittings.push_back({Fitting::Cap, q, dir, p.r, p.r});
+      }
+  }
+  /** Which length goes on round each corner. */
+  void Join() {
+    struct End { double key; int k, e; };
+    const auto Of = [&](int k, int e) { const Pipe& p = L.pipes[static_cast<size_t>(k)]; return e ? p.b : p.a; };
+    const auto Key = [](V3 q) { return q.x + .6180339887 * q.y + 1.4142135624 * q.z; }; // two that are one have nearly the same, and hardly any others do
+    std::vector<End> ends;
+    ends.reserve(L.pipes.size() * 2);
+    for (int k = 0; k < static_cast<int>(L.pipes.size()); ++k) for (int e = 0; e < 2; ++e) ends.push_back({Key(Of(k, e)), k, e});
+    std::sort(ends.begin(), ends.end(), [](const End& a, const End& b) { return a.key != b.key ? a.key < b.key : a.k != b.k ? a.k < b.k : a.e < b.e; });
+    for (int k = 0; k < static_cast<int>(L.pipes.size()); ++k)
+      for (int e = 0; e < 2; ++e) {
+        Pipe& p = L.pipes[static_cast<size_t>(k)];
+        int& on = e ? p.onB : p.onA;
+        if (!(e ? p.bendB : p.bendA) || on >= 0) continue;
+        const V3 q = Of(k, e);
+        const double key = Key(q);
+        for (auto it = std::lower_bound(ends.begin(), ends.end(), key - 2e-4, [](const End& a, double v) { return a.key < v; }); it != ends.end() && it->key < key + 2e-4 && on < 0; ++it) {
+          if (it->k == k) continue;
+          Pipe& s = L.pipes[static_cast<size_t>(it->k)];
+          const V3 v = Of(it->k, it->e);
+          int& back = it->e ? s.onB : s.onA;
+          if (back >= 0 || s.r != p.r || std::abs(v.x - q.x) + std::abs(v.y - q.y) + std::abs(v.z - q.z) > 1e-4) continue;
+          on = it->k;
+          back = k;
+        }
       }
   }
   void Sort() {
@@ -1317,6 +1344,7 @@ bool Build(Level& level, uint32_t seed) {
   b.OverRooms();
   b.InFolds();
   b.Finish();
+  b.Join();
   level.map.Group();
   b.Sort();
   return true;

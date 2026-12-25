@@ -20,7 +20,7 @@ const std::array<BookSpine, kBooksInARow>& SpinesOf(int row);
 
 /** Something in the picture of goods. */
 struct Good {
-  enum Kind : uint8_t { Packet, Box, Turned, Ball, House };
+  enum Kind : uint8_t { Packet, Box, Turned, Globe, House };
   Kind kind = Packet;
   double x = 0, half = 0, y0 = 0, y1 = 0; // its middle and half its width, its foot and its top over the board (m)
   std::vector<plan::P2> line;             // of something turned: how far out and how high, from its foot to its top

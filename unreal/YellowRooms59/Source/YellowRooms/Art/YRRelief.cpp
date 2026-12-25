@@ -11,21 +11,34 @@ const std::vector<SurfaceArt>& Surfaces() {
       {"ConcreteFloor", ConcreteFloor, kFloorRepeat, 1.0}, {"RoadPaint", RoadPaint, kFloorRepeat, 1.0}, {"ConcreteWall", ConcreteWall, kConcreteRepeat, 1.0},
       {"ConcreteCeiling", ConcreteCeiling, kConcreteRepeat, 1.0}, {"Metal", Metal, kMetalRepeat, 1.0}, {"Timber", Timber, kTimberRepeat, .9},
       {"BlockWall", BlockWall, kBlockRepeat, 1.0}, {"CarDust", CarDust, kDustRepeat, 1.0},
-      {"PeelPaint", PeelPaint, kPeelRepeat, 1.0}, {"BrickWall", BrickWall, kBrickRepeat, .9}, {"PipeWrap", PipeWrap, kWrapRepeat, .9}, {"RustMetal", RustMetal, kRustRepeat, .9},
+      {"PeelPaint", PeelPaint, kPeelRepeat, 1.0}, {"BarePlaster", BarePlaster, kBareRepeat, 1.0}, {"BrickWall", BrickWall, kBrickRepeat, .9}, {"PipeWrap", PipeWrap, kWrapRepeat, .9}, {"RustMetal", RustMetal, kRustRepeat, .9},
       {"BellPaper", BellPaper, kBellRepeat, 1.0}, {"WovenCarpet", WovenCarpet, kWovenRepeat, .6}, {"Panelling", Panelling, kPanelRepeat, 1.0}, {"Wood", Wood, kWoodRepeat, 1.0},
       {"Parquet", Parquet, kParquetRepeat, 1.0}, {"Plaster", Plaster, kPlasterRepeat, 1.0}, {"Tile", Tile, kTileRepeat, 1.0}, {"Cloth", Cloth, kClothRepeat, .8},
       {"FloorTile", FloorTile, kFloorTileRepeat, 1.0}, {"Louvre", Louvre, kLouvreRepeat, .9}, {"Books", Books, kBooksRepeat, .8}, {"Ground", Ground, kGroundRepeat, .8},
       {"Terrazzo", Terrazzo, kTerrazzoRepeat, 1.0}, {"Panels", Panels, kPanelsRepeat, .8}, {"Moss", Moss, kMossRepeat, .7},
       {"Siding", Siding, kSidingRepeat, 1.0}, {"Shingle", Shingle, kShingleRepeat, .9}, {"Asphalt", Asphalt, kAsphaltRepeat, .8}, {"Paving", Paving, kPavingRepeat, .9},
-      {"Lawn", Lawn, kLawnRepeat, .45}, {"Hedge", Hedge, kHedgeRepeat, .6},
+      {"Lawn", Lawn, kLawnRepeat, .45}, {"Hedge", Hedge, kHedgeRepeat, .6}, {"Bark", Bark, kBarkRepeat, 1.0},
       {"PoolTile", PoolTile, kPoolTileRepeat, 1.0}, {"Mosaic", Mosaic, kMosaicRepeat, 1.0},
-      {"PileCarpet", PileCarpet, kPileRepeat, .6}, {"Mud", Mud, kMudRepeat, .8}, {"Slab", Slab, kSlabRepeat, 1.0},
+      {"PileCarpet", PileCarpet, kPileRepeat, .6}, {"Mud", Mud, kMudRepeat, .8}, {"MudBank", MudBank, kMudBankRepeat, .8}, {"Rock", Rock, kRockRepeat, 1.0}, {"Slab", Slab, kSlabRepeat, 1.0},
       {"Damask", Damask, kDamaskRepeat, 1.0}, {"Oil", Oil, kOilRepeat, 1.0},
       {"MossBed", MossBed, kMossBedRepeat, .7}, {"LimeWall", LimeWall, kLimeRepeat, 1.0}, {"Drape", Drape, kDrapeRepeat, .8}};
   return all;
 }
 
-int SurfaceSize(const SurfaceArt& s, int most) { return std::min(most, s.metres >= 2.0 ? 4096 : 2048); }
+const std::vector<SurfaceArt>& Sheets() {
+  static const std::vector<SurfaceArt> all = {{"Foliage", Foliage, 0, 1.0}, {"Crown", Crown, 0, 1.0}};
+  return all;
+}
+const std::vector<SurfaceArt>& Fine() {
+  static const std::vector<SurfaceArt> all = [] {
+    std::vector<SurfaceArt> v = Surfaces();
+    v.insert(v.end(), Sheets().begin(), Sheets().end());
+    return v;
+  }();
+  return all;
+}
+
+int SurfaceSize(const SurfaceArt& s, int most) { return std::min(most, s.metres <= 0 || s.metres >= 2.0 ? 4096 : 2048); }
 
 namespace {
 
@@ -67,8 +80,17 @@ Image FlatNormal() { return One(128, 128, 255); }
 Image FlatLie() { return One(255, 180, 128); }
 
 SurfaceMaps DrawSurface(const SurfaceArt& s, int size) {
-  Side() = size;
   SurfaceMaps m;
+  if (s.metres <= 0) { // four cells across
+    Side() = size / 4;
+    m.colour = s.draw();
+    Side() = 0;
+    for (Image* i : {&m.normal, &m.lie}) { i->w = m.colour.w; i->h = m.colour.h; i->channels = 3; i->linear = true; }
+    m.normal.px.swap(m.colour.nrm);
+    m.lie.px.swap(m.colour.lie);
+    return m;
+  }
+  Side() = size;
   m.colour = s.draw();
   Side() = 0;
   const int n = m.colour.w;
@@ -109,7 +131,7 @@ SurfaceMaps DrawSurface(const SurfaceArt& s, int size) {
 }
 
 std::vector<SurfaceFile> SurfaceFiles(int k, int most) {
-  const std::vector<SurfaceArt>& all = Surfaces();
+  const std::vector<SurfaceArt>& all = Fine();
   std::vector<SurfaceFile> out;
   if (k < 0 || k >= static_cast<int>(all.size())) return out;
   const SurfaceArt& s = all[static_cast<size_t>(k)];

@@ -142,7 +142,8 @@ struct Maker {
   void Pedestal_() {
     const double top = std::min(1.12, o.h - .5);
     static const Tint stones[] = {{.62f, .59f, .52f}, {.27f, .25f, .23f}, {.40f, .24f, .19f}, {.70f, .68f, .62f}};
-    Writer s = Of(r.Chance(.6) ? Surface::Slab : Surface::Wood, stones[r.Int(4)]);
+    const bool slab = r.Chance(.6);
+    Writer s = Of(slab ? Surface::Slab : Surface::Wood, stones[r.Int(4)]);
     Bar(s, b, -u, 0, -v, u, .12, v, false, 4);
     Bar(s, b, -u + .04, .12, -v + .04, u - .04, top - .07, v - .04, true, 4 | 8);
     Bar(s, b, -u + .005, top - .07, -v + .005, u - .005, top, v - .005, false, 0);
@@ -271,7 +272,8 @@ struct Maker {
     for (double y0 : {.115, 1.235}) for (double x = -u + .09; x < u - .07; x += r.Range(.055, .16)) {
       if (r.Chance(.2)) continue;
       static const Tint gilt[] = {{.50f, .36f, .14f}, {.18f, .11f, .07f}, {.40f, .26f, .14f}, {.55f, .49f, .38f}};
-      Writer f = Of(r.Chance(.5) ? Surface::Gloss : Surface::Wood, gilt[r.Int(4)]);
+      const bool gloss = r.Chance(.5);
+      Writer f = Of(gloss ? Surface::Gloss : Surface::Wood, gilt[r.Int(4)]);
       const double h = r.Range(.5, .98), d = r.Range(.5, .88), z = -v + .02;
       Bar(f, b, x - .018, y0, z, x + .018, y0 + h, z + d, true, 0);
     }

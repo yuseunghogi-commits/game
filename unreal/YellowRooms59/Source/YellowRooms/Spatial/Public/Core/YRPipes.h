@@ -27,11 +27,11 @@ struct Way { plan::P2 a, b; double w = 2; int zone = 0, na = 0, nb = 0; bool who
 struct Room { plan::P2 at; double w = 0, d = 0, turn = 0, height = 3; int kind = 0, zone = 0, shape = 0; bool round = false; };
 
 struct V3 { double x = 0, y = 0, z = 0; };
-/** A straight length of pipe; `bendA`/`bendB`: an elbow at that end. */
-struct Pipe { V3 a, b; double r = 0.05; Look look = Look::Grey; bool bendA = false, bendB = false; };
+/** A straight length of pipe; `bendA`/`bendB`: an elbow at that end; `onA`/`onB`: the length it goes on in from there, -1 for none. */
+struct Pipe { V3 a, b; double r = 0.05; Look look = Look::Grey; bool bendA = false, bendB = false; int onA = -1, onB = -1; };
 /** Something fixed to a pipe or a wall, facing n. */
-/** `n`: out of the wall; of a hanger along its pipe, of a cap the way the pipe would have gone on. */
-struct Fitting { enum Kind : uint8_t { Wheel, Gauge, Hanger, Cap } kind = Wheel; V3 at; plan::P2 n; double size = 0.1; };
+/** `n`: out of the wall; of a hanger along its pipe, of a cap the way the pipe would have gone on. `on`: how thick the pipe is it sits on. */
+struct Fitting { enum Kind : uint8_t { Wheel, Gauge, Hanger, Cap } kind = Wheel; V3 at; plan::P2 n; double size = 0.1, on = 0.04; };
 
 constexpr int kBracketShapes = 5;
 /** A wire under the ceiling from one end to the other, on brackets of one shape all the way. */

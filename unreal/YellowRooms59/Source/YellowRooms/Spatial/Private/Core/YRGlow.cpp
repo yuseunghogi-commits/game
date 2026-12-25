@@ -21,7 +21,7 @@ void Field::Add(const Upright& u, V3 tone, bool loose) {
   b.loose = loose;
   blocks.push_back(b);
 }
-void Field::Add(const plan::Poly& p, double y0, double y1, V3 tone) {
+void Field::Add(const plan::Poly& p, double y0, double y1, V3 tone, plan::P2 lean, plan::P2 from) {
   Block b;
   b.p = p;
   double round = 0; // whoever comes with it turned the other way means the same: inside out nothing would ever meet it
@@ -29,8 +29,20 @@ void Field::Add(const plan::Poly& p, double y0, double y1, V3 tone) {
   if (round < 0) std::reverse(b.p.begin(), b.p.end());
   b.y0 = y0;
   b.y1 = y1;
+  b.lean = lean;
+  b.from = from;
   b.tone = tone;
   blocks.push_back(b);
+}
+
+Box3 Block::Room() const {
+  Box3 o{{1e18, 1e18, 1e18}, {-1e18, -1e18, -1e18}};
+  for (const plan::P2& q : p) {
+    const double up = Higher(q.x, q.z);
+    o.lo = {std::min(o.lo.x, q.x), std::min(o.lo.y, y0 + up), std::min(o.lo.z, q.z)};
+    o.hi = {std::max(o.hi.x, q.x), std::max(o.hi.y, y1 + up), std::max(o.hi.z, q.z)};
+  }
+  return o;
 }
 
 /** Long walls at an angle have large boxes round them, which every ray near them has to look into: cut them up. */
@@ -70,11 +82,7 @@ void Field::Finish() {
   Chop();
   std::vector<Box3> boxes;
   boxes.reserve(blocks.size());
-  for (const Block& b : blocks) {
-    Box3 o{{1e18, b.y0, 1e18}, {-1e18, b.y1, -1e18}};
-    for (const plan::P2& q : b.p) { o.lo.x = std::min(o.lo.x, q.x); o.lo.z = std::min(o.lo.z, q.z); o.hi.x = std::max(o.hi.x, q.x); o.hi.z = std::max(o.hi.z, q.z); }
-    boxes.push_back(drift::Grown(o, 1e-5));
-  }
+  for (const Block& b : blocks) boxes.push_back(drift::Grown(b.Room(), 1e-5));
   tree_.Build(boxes);
   double x1 = -1e18, z1 = -1e18;
   x0_ = z0_ = 1e18;
@@ -99,11 +107,12 @@ void Field::Finish() {
 double Field::Meets(const Block& b, V3 o, V3 d, double far, V3* n) const {
   double t0 = 0, t1 = far;
   V3 in{};
-  if (std::fabs(d.y) < 1e-12) { if (o.y < b.y0 || o.y > b.y1) return -1; }
+  const double oy = o.y - b.Higher(o.x, o.z), dy = d.y - b.lean.x * d.x - b.lean.z * d.z;
+  if (std::fabs(dy) < 1e-12) { if (oy < b.y0 || oy > b.y1) return -1; }
   else {
-    double a = (b.y0 - o.y) / d.y, c = (b.y1 - o.y) / d.y;
+    double a = (b.y0 - oy) / dy, c = (b.y1 - oy) / dy;
     if (a > c) std::swap(a, c);
-    if (a > t0) { t0 = a; in = {0, d.y > 0 ? -1.0 : 1.0, 0}; }
+    if (a > t0) { t0 = a; const double s = (dy > 0 ? -1 : 1) / std::sqrt(1 + b.lean.x * b.lean.x + b.lean.z * b.lean.z); in = {-b.lean.x * s, s, -b.lean.z * s}; }
     t1 = std::min(t1, c);
     if (t0 > t1) return -1;
   }
@@ -206,14 +215,32 @@ double Field::Share(V3 p, const Source& s, int end, const Shafts& all, Shafts::S
   return (three + rim(1) + rim(3) + rim(5) + Sees(s.at)) / 7.0;
 }
 
-bool Field::Within(V3 p) const {
+bool Field::Within(V3 p, bool loose) const {
   bool in = false;
   tree_.Near({p, p}, [&](int k) {
     const Block& b = blocks[static_cast<size_t>(k)];
-    in = !b.clear && p.y > b.y0 && p.y < b.y1 && plan::Inside(b.p, {p.x, p.z});
+    if (b.clear || (b.loose && !loose)) return true;
+    const double y = p.y - b.Higher(p.x, p.z);
+    in = y > b.y0 && y < b.y1 && plan::Inside(b.p, {p.x, p.z});
     return !in;
   });
   return in;
+}
+
+double Field::Until(V3 a, V3 b) const {
+  const V3 e = b - a;
+  const double all = Length(e);
+  if (all < 1e-6) return 1;
+  const V3 d = e * (1 / all);
+  double far = all;
+  tree_.Along(a, d, &far, [&](int k) {
+    const Block& o = blocks[static_cast<size_t>(k)];
+    if (o.clear || o.loose) return true;
+    const double t = Meets(o, a, d, far, nullptr);
+    if (t >= 0 && t < far) far = t;
+    return true;
+  });
+  return far / all;
 }
 
 V3 Field::Direct(V3 p, V3 n, V3* led, Shafts* soft, double near) const {
@@ -321,12 +348,12 @@ plan::Poly Walls::Of(size_t k, double in, double thick) const {
 
 // ---------------------------------------------------------------------------------------------------- the light in the air
 
-const Probes::Probe& Probes::Get(int i, int j, int k) {
-  const uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(i + 4096)) << 40) ^ (static_cast<uint64_t>(static_cast<uint32_t>(j + 4096)) << 20) ^ static_cast<uint64_t>(static_cast<uint32_t>(k + 4096));
-  const auto found = all_.find(key);
-  if (found != all_.end()) return found->second;
-  Probe& p = all_[key];
-  const V3 at{i * kApart, (j + .4) * kApartUp, k * kApart};
+const Probes::Probe& Probes::Get(int i, int j, int k, bool fine) {
+  const uint64_t key = (static_cast<uint64_t>(static_cast<uint32_t>(i + 16384)) << 42) ^ (static_cast<uint64_t>(static_cast<uint32_t>(j + 16384)) << 21) ^ static_cast<uint64_t>(static_cast<uint32_t>(k + 16384));
+  const auto made = (fine ? small_ : all_).try_emplace(key);
+  Probe& p = made.first->second;
+  if (!made.second) return p;
+  const V3 at = Place(i, j, k, fine);
   if (field.Within(at)) p.in = false;
   else Fill(p, at);
   return p;
@@ -357,40 +384,56 @@ void Probes::Fill(Probe& p, V3 at) {
   for (int s = 0; s < 6; ++s) p.side[s] = p.side[s] * (1 / std::max(1e-9, weight[s]));
 }
 
-V3 Probes::At(V3 p, V3 n, V3* led) {
-  const V3 q = p + n * .22;
-  const double fx = q.x / kApart, fy = q.y / kApartUp - .4, fz = q.z / kApart;
+Probes::Mix Probes::Eight(V3 p, V3 n, V3 q, bool fine) {
+  const double by = fine ? kApart / 3 : kApart, fx = q.x / by, fy = q.y / (fine ? kApartUp / 2 : kApartUp) - .4, fz = q.z / by;
   const int i = static_cast<int>(std::floor(fx)), j = static_cast<int>(std::floor(fy)), k = static_cast<int>(std::floor(fz));
   const double a = fx - i, b = fy - j, c = fz - k;
-  V3 sum{}, lean{};
-  double w = 0;
   // which of the eight are to be seen from here is asked once for every hand's breadth
   const auto step = [](double v) { return static_cast<uint64_t>(static_cast<int64_t>(std::floor(v * 4)) & 0xfffff); };
-  uint16_t& open = open_[(step(q.x) << 43) | (step(q.y) << 23) | (step(q.z) << 3) | static_cast<uint64_t>((i & 1) * 4 + (j & 1) * 2 + (k & 1))];
-  const double nn[3] = {n.x * n.x, n.y * n.y, n.z * n.z};
-  const auto take = [&](const Probe& o, double t) {
-    sum = sum + (o.side[n.x > 0 ? 0 : 1] * nn[0] + o.side[n.y > 0 ? 2 : 3] * nn[1] + o.side[n.z > 0 ? 4 : 5] * nn[2]) * t;
-    // half of what two opposite directions differ by is what a lean towards the brighter one brings
-    if (led) lean = lean + V3{Tone(o.side[0]) - Tone(o.side[1]), Tone(o.side[2]) - Tone(o.side[3]), Tone(o.side[4]) - Tone(o.side[5])} * (.5 * t);
-    w += t;
-  };
-  for (int pass = 0; pass < 2 && w <= 0; ++pass) for (int m = 0; m < 8; ++m) { // those that count for little only where there are no others
+  uint16_t& open = open_[(fine ? 1ull << 63 : 0) | (step(q.x) << 43) | (step(q.y) << 23) | (step(q.z) << 3) | static_cast<uint64_t>((i & 1) * 4 + (j & 1) * 2 + (k & 1))];
+  Mix o;
+  double all = 0;
+  for (int pass = 0; pass < 2 && o.w <= 0; ++pass) for (int m = 0; m < 8; ++m) { // those that count for little only where there are no others
     const int di = m & 1, dj = (m >> 1) & 1, dk = m >> 2;
-    const V3 at{(i + di) * kApart, (j + dj + .4) * kApartUp, (k + dk) * kApart}, to = at - p;
+    const V3 at = Place(i + di, j + dj, k + dk, fine), to = at - p;
     // what is behind the surface does not light it, though one may see it from here through a door
     const double before = std::min(1.0, (Dot(to, n) / std::max(1e-6, Length(to)) + .1) / .3);
     if (before <= 0) continue;
     const double t = ((di ? a : 1 - a) * (dj ? b : 1 - b) * (dk ? c : 1 - c) + .0015) * before;
+    if (!pass) all += t;
     if ((t < .03) != (pass == 1)) continue;
-    const Probe& o = Get(i + di, j + dj, k + dk);
-    if (!o.in) continue;
     const unsigned bit = 1u << m;
     if (!(open & bit << 8)) open = static_cast<uint16_t>(open | bit << 8 | (field.Clear(q, at) ? bit : 0));
-    if (open & bit) take(o, t);
+    if (!(open & bit)) continue;
+    const Probe& one = Get(i + di, j + dj, k + dk, fine);
+    if (one.in) o.Add(one, n, t);
   }
-  if (w <= 0) take(Beside(q), 1);
-  if (led) *led = *led + lean * (1 / w);
-  return sum * (1 / w);
+  o.seen = all > 0 ? std::min(1.0, o.w / all) : 0;
+  return o;
+}
+
+void Probes::Mix::Add(const Probe& o, V3 n, double t) {
+  light = light + (o.side[n.x > 0 ? 0 : 1] * (n.x * n.x) + o.side[n.y > 0 ? 2 : 3] * (n.y * n.y) + o.side[n.z > 0 ? 4 : 5] * (n.z * n.z)) * t;
+  // half of what two opposite directions differ by is what a lean towards the brighter one brings
+  lean = lean + V3{Tone(o.side[0]) - Tone(o.side[1]), Tone(o.side[2]) - Tone(o.side[3]), Tone(o.side[4]) - Tone(o.side[5])} * (.5 * t);
+  w += t;
+}
+
+V3 Probes::At(V3 p, V3 n, V3* led) {
+  const V3 q = p + n * .22;
+  Mix wide = Eight(p, n, q, false);
+  // where walls hide most of the lattice (a narrow way, a closet), what is left of it would light all the wall alike up to a hard edge
+  const double k = std::min(1.0, std::max(0.0, (wide.seen - .3) / .4)), much = wide.w > 0 ? k * k * (3 - 2 * k) : 0;
+  if (much < 1) {
+    Mix close = Eight(p, n, q, true);
+    if (close.w <= 0) { close = {}; close.Add(Beside(q), n, 1); }
+    const double x = much > 0 ? much / wide.w : 0, y = (1 - much) / close.w;
+    wide.light = wide.light * x + close.light * y;
+    wide.lean = wide.lean * x + close.lean * y;
+    wide.w = 1;
+  }
+  if (led) *led = *led + wide.lean * (1 / wide.w);
+  return wide.light * (1 / wide.w);
 }
 
 V3 Probes::Nook(V3 p, V3 n) {
@@ -411,10 +454,7 @@ V3 Probes::Nook(V3 p, V3 n) {
   if (found.second) {
     const V3 lo{static_cast<double>(i), static_cast<double>(j), static_cast<double>(l)}, r{kNear, kNear, kNear};
     field.tree_.Near({lo - r, lo + V3{1, 1, 1} + r}, [&](int k) {
-      const Block& q = field.blocks[static_cast<size_t>(k)];
-      Box3 o{{1e18, q.y0, 1e18}, {-1e18, q.y1, -1e18}};
-      for (const plan::P2& e : q.p) { o.lo.x = std::min(o.lo.x, e.x); o.lo.z = std::min(o.lo.z, e.z); o.hi.x = std::max(o.hi.x, e.x); o.hi.z = std::max(o.hi.z, e.z); }
-      near.push_back({k, o});
+      near.push_back({k, field.blocks[static_cast<size_t>(k)].Room()});
       return true;
     });
   }

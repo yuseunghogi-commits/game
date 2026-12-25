@@ -3,7 +3,14 @@
 #include "PlanMeshChecks.h"
 
 #include "../../Source/YellowRooms/Meshing/Private/Mesh/YRCloth.h"
+#include "../../Source/YellowRooms/Meshing/Private/Mesh/YRDressing.h"
+#include "../../Source/YellowRooms/Meshing/Private/Mesh/YRMeshParts.h"
+#include "../../Source/YellowRooms/Meshing/Private/Mesh/YRShopWindow.h"
+#include "../../Source/YellowRooms/Meshing/Private/Mesh/YRVending.h"
+#include "DoubledChecks.h"
 
+#include "Core/YRBays.h"
+#include "Core/YRMall.h"
 #include "Core/YRMetro.h"
 #include "Core/YRMuseum.h"
 #include "Core/YRPort.h"
@@ -19,11 +26,11 @@ constexpr double kHalfTurn = 3.14159265358979323846;
 /** Somewhere in the world, turned any way about the upright: mistakes that show only there would hide in the plain frame. */
 Base Somewhere(Rng& r) { return Standing(r.Range(20, 300), r.Range(20, 300), r.Range(0, 2 * kHalfTurn)).On(0, r.Range(-1, 3), 0); }
 
-/** Every corner of a piece in the frame it was made in. */
-std::vector<V3> Corners(const Piece& p, const Base& b) {
+/** Every corner of a piece in the frame it was made in; `solid`: without the marks it leaves around it. */
+std::vector<V3> Corners(const Piece& p, const Base& b, bool solid = false) {
   std::vector<V3> all;
   for (const Buffer& f : p.surf)
-    for (size_t k = 0; k < f.Verts(); ++k) {
+    for (size_t k = 0; k < f.Verts() && !(solid && &f == &p.surf[static_cast<size_t>(Surface::Stain)]); ++k) {
       const V3 d = Sub({f.pos[k * 3], f.pos[k * 3 + 1], f.pos[k * 3 + 2]}, b.o);
       all.push_back({Dot(d, b.x), Dot(d, b.y), Dot(d, b.z)});
     }
@@ -100,6 +107,76 @@ TEST(soft_boxes_are_round_at_their_edges) {
   std::printf("    at most %.2f mm from round, at most %zu triangles\n", far * 1000, most);
   CHECK(far < .002, "%.2f mm", far * 1000);
   CHECK(most < 900, "%zu", most);
+}
+
+/** What is stuffed: whole but for the side it lies on, fuller in its middle than at its rim, and no larger than it says. */
+TEST(cushions_and_bedclothes) {
+  Rng r(77);
+  for (int t = 0; t < 60; ++t) {
+    const Base b = Somewhere(r);
+    const double wide = r.Range(.3, .9), deep = r.Range(.3, .8), high = r.Range(.08, .2), crown = r.Range(.01, .05);
+    const bool cord = r.Chance(.5);
+    {
+      Piece p;
+      Writer w = W(p, Surface::Cloth);
+      Puffed(w, b, -wide / 2, 0, -deep / 2, wide / 2, high, deep / 2, .03, crown, cord);
+      const Extent e = Of(Corners(p, b));
+      PieceIsSound(p, "a cushion");
+      CHECK(e.hi.y > high + crown * .5 && e.hi.y < high + crown + .02 && e.hi.x < wide / 2 + crown * .5 + .012 && e.lo.z > -deep / 2 - crown * .5 - .012, "a cushion %.2f by %.2f by %.2f ends at %.3f %.3f %.3f", wide, deep, high, e.hi.x, e.hi.y, -e.lo.z);
+    }
+    {
+      Piece p;
+      Writer w = W(p, Surface::Cloth);
+      Pillow(w, b, wide, deep, high);
+      const Extent e = Of(Corners(p, b));
+      PieceIsSound(p, "a pillow");
+      CHECK(e.hi.x < wide / 2 + .03 && e.lo.x > -wide / 2 - .03 && e.hi.y - e.lo.y < high + .03 && e.hi.y - e.lo.y > high * .6, "a pillow %.2f wide and %.2f high is %.3f and %.3f", wide, high, e.hi.x - e.lo.x, e.hi.y - e.lo.y);
+    }
+    {
+      Piece p;
+      Writer w = W(p, Surface::Cloth);
+      const double half = r.Range(.45, .95), y0 = .16, y1 = r.Range(.45, .62), z0 = -r.Range(.3, .6), z1 = r.Range(.7, 1.0);
+      Spread(w, b, half, y0, y1, z0, z1, static_cast<uint32_t>(t));
+      const Extent e = Of(Corners(p, b));
+      PieceIsSound(p, "bedclothes");
+      CHECK(e.lo.y > .02 && e.lo.y < y0 + .12 && e.hi.y > y1 - .02 && e.hi.y < y1 + .12 && e.hi.x > half - .02 && e.hi.x < half + .12, "bedclothes hang from %.2f to %.2f, %.2f to each side", e.hi.y, e.lo.y, e.hi.x);
+    }
+  }
+}
+
+/** Folds hang where they are told to: between their ends, no deeper than they may be, and none like the next. */
+TEST(curtains_hang_in_folds) {
+  Rng r(91);
+  int alike = 0, pairs = 0;
+  for (int t = 0; t < 80; ++t) {
+    const Base b = Somewhere(r);
+    Pleats g;
+    g.folds = 2 + r.Int(9);
+    g.deep = r.Range(.012, .05);
+    g.look = static_cast<uint32_t>(r.Int(1000000));
+    g.both = r.Chance(.5);
+    g.points = 6 + 2 * r.Int(3);
+    g.rows = 1 + r.Int(6);
+    const double x0 = r.Range(-1, 0), x1 = x0 + g.folds * r.Range(.07, .25), y0 = r.Range(0, .5), y1 = y0 + r.Range(.8, 2.4);
+    Piece p;
+    Folds(W(p, Surface::Cloth), b, x0, x1, y0, y1, g);
+    PieceIsSound(p, "a curtain");
+    const std::vector<V3> all = Corners(p, b);
+    const Extent e = Of(all);
+    CHECK(all.size() == static_cast<size_t>((g.folds * g.points + 1) * (g.rows + 1) * (g.both ? 2 : 1)), "%zu corners", all.size());
+    CHECK(std::abs(e.lo.x - x0) < 1e-4 && std::abs(e.hi.x - x1) < 1e-4 && e.lo.y > y0 - 1e-4 && e.lo.y < y0 + .012 && std::abs(e.hi.y - y1) < 1e-4, "from %.3f to %.3f, and %.3f to %.3f up", e.lo.x, e.hi.x, e.lo.y, e.hi.y);
+    CHECK(e.hi.z < g.deep + 1e-4 && e.lo.z > -g.deep - 1e-4 && e.hi.z > g.deep * .5, "%.4f to %.4f deep of %.4f", e.lo.z, e.hi.z, g.deep);
+    // how far apart the folds are at its foot: they do not repeat
+    std::vector<double> front;
+    const size_t wide = static_cast<size_t>(g.folds * g.points + 1), foot = wide * static_cast<size_t>(g.rows);
+    for (int k = 0; k < g.folds; ++k) {
+      size_t best = foot + static_cast<size_t>(k * g.points);
+      for (size_t i = best; i <= foot + static_cast<size_t>((k + 1) * g.points); ++i) if (all[i].z > all[best].z) best = i;
+      front.push_back(all[best].x);
+    }
+    for (size_t k = 2; k < front.size(); ++k, ++pairs) alike += std::abs((front[k] - front[k - 1]) - (front[k - 1] - front[k - 2])) < 1e-4;
+  }
+  CHECK(pairs > 200 && alike < pairs / 50, "%d of %d folds stand as far from the next as from the last", alike, pairs);
 }
 
 TEST(sheets_are_pressed_into_shape) {
@@ -234,6 +311,183 @@ TEST(veiled_figures_stand_on_their_feet) {
   }
   std::printf("    at most %zu triangles\n", most);
   CHECK(most < 16000, "%zu", most);
+}
+
+/** Cars, each alone: whole, inside the floor and under the height they are said to take up, on their four wheels; and one can look through them. */
+TEST(cars_are_whole_and_seen_through) {
+  size_t most = 0;
+  int out = 0, high = 0, seen = 0, dusty = 0, corners = 0;
+  std::map<int, double> panes[2];
+  for (int kind = 0; kind < static_cast<int>(CarKind::Count); ++kind)
+    for (uint32_t n = 0; n < 12; ++n) {
+      Car c;
+      c.kind = static_cast<CarKind>(kind);
+      c.look = Hash(n, static_cast<uint32_t>(kind), 4021);
+      c.nose = n % 2 ? 1 : -1;
+      c.x = 40 + 3 * n; c.z = 90 - 2 * n;
+      Piece p;
+      CarPiece(p, c);
+      PieceIsSound(p, "car");
+      const double twice = doubled::Area(p);
+      CHECK(twice < 4e-3, "kind %d look %u: %.4f m2 lie in one place", kind, n, twice);
+      CHECK(uvchecks::CoatsUnclear(p) == 0, "kind %d look %u", kind, n);
+      most = std::max(most, Triangles(p));
+      const Rect f = CarRect(c);
+      const double top = bays::SizeOf(c.kind).height, t = bays::CarTurn(c), ct = std::cos(t) * c.nose, st = std::sin(t) * c.nose;
+      double crown = 0;
+      int wheels = 0; // which of them reach the floor
+      for (int s = 0; s < kSurfaces; ++s) {
+        const Buffer& b = p.surf[s];
+        for (size_t k = 0; k < b.Verts(); ++k) {
+          const double x = b.pos[k * 3], y = b.pos[k * 3 + 1], z = b.pos[k * 3 + 2];
+          out += !f.Contains(x, z, .03) || y > top + .02 || y < -.005;
+          crown = std::max(crown, y);
+          if (y < .012) wheels |= 1 << ((((x - c.x) * ct + (z - c.z) * st > 0) ? 1 : 0) + ((-(x - c.x) * st + (z - c.z) * ct > 0) ? 2 : 0));
+          ++corners;
+        }
+      }
+      high += crown < .93 * top;
+      const Buffer& g = p.surf[static_cast<int>(Surface::CarGlass)];
+      if (c.kind == CarKind::Covered) { CHECK(g.Empty(), "a pane in a cover"); continue; }
+      CHECK(wheels == 15, "kind %d look %u stands on wheels %d", kind, n, wheels);
+      // every pane has its two sides; how much dust is on them
+      double side[2] = {0, 0}, dust = 0;
+      for (size_t k = 0; k < g.Tris(); ++k) {
+        const uint32_t* i = &g.idx[k * 3];
+        const auto at = [&](uint32_t q) { return V3{g.pos[q * 3], g.pos[q * 3 + 1], g.pos[q * 3 + 2]}; };
+        const V3 q = Cross(Sub(at(i[1]), at(i[0])), Sub(at(i[2]), at(i[0])));
+        const double area = std::sqrt(Dot(q, q)) / 2;
+        const V3 m = at(i[0]), away{m.x - c.x, .3, m.z - c.z};
+        const double facing = g.nrm[i[0] * 3] * away.x + g.nrm[i[0] * 3 + 1] * away.y + g.nrm[i[0] * 3 + 2] * away.z;
+        side[facing > 0 ? 0 : 1] += area;
+        dust += area * g.col[i[0] * 4 + 3];
+      }
+      panes[0][kind] += side[0] / 12; panes[1][kind] += side[1] / 12;
+      dust /= side[0] + side[1];
+      dusty += dust < .05 || dust > .75;
+      // a line from before the car to behind it, between its front seats: nothing in the way but glass
+      if (c.kind == CarKind::Van) continue;
+      const double y = c.kind == CarKind::Estate || c.kind == CarKind::Hatchback ? 1.20 : 1.17;
+      const V3 from{c.x + ct * 5, y, c.z + st * 5}, way{-ct * 10, 0, -st * 10};
+      int through = 0, blocked = 0;
+      for (int s = 0; s < kSurfaces; ++s) {
+        const Buffer& b = p.surf[s];
+        for (size_t k = 0; k < b.Tris(); ++k) {
+          const auto at = [&](size_t q) { const uint32_t i = b.idx[k * 3 + q]; return V3{b.pos[i * 3], b.pos[i * 3 + 1], b.pos[i * 3 + 2]}; };
+          const V3 a = at(0), e = Sub(at(1), a), h = Sub(at(2), a), q = Cross(way, h);
+          const double det = Dot(e, q);
+          if (std::abs(det) < 1e-12) continue;
+          const V3 r = Sub(from, a), w = Cross(r, e);
+          const double u = Dot(r, q) / det, v = Dot(way, w) / det, l = Dot(h, w) / det;
+          if (u < 0 || v < 0 || u + v > 1 || l < 0 || l > 1) continue;
+          (s == static_cast<int>(Surface::CarGlass) ? through : blocked) += 1;
+        }
+      }
+      seen += blocked == 0 && through >= 4;
+      if (blocked || through < 4) std::printf("    kind %d look %u: %d in the way, %d faces of glass\n", kind, n, blocked, through);
+    }
+  std::printf("    at most %zu triangles; panes from outside and from inside:", most);
+  for (int k = 0; k < static_cast<int>(CarKind::Covered); ++k) { std::printf(" %.2f/%.2f", panes[0][k], panes[1][k]); CHECK(panes[0][k] > (k == static_cast<int>(CarKind::Van) ? 1.2 : 2.0) && panes[1][k] > .8 * panes[0][k] - .4, "kind %d: %.2f and %.2f m2 of glass", k, panes[0][k], panes[1][k]); }
+  std::printf(" m2\n");
+  CHECK(corners > 100000 && out == 0 && high == 0, "%d corners: %d outside, %d too low", corners, out, high);
+  CHECK(seen == 36 && dusty == 0, "%d of 36 can be seen through, %d with too little or too much dust", seen, dusty);
+  CHECK(most < 32000, "%zu triangles in a car", most);
+}
+
+/** m2 of what glows of its own. */
+double Glowing(const Piece& p) {
+  double sum = 0;
+  for (const Surface of : {Surface::Display, Surface::SignBox, Surface::TubeLens, Surface::WarmTube}) {
+    const Buffer& b = p.surf[static_cast<size_t>(of)];
+    for (size_t t = 0; t < b.Tris(); ++t) {
+      const auto at = [&](size_t k) { const uint32_t i = b.idx[t * 3 + k]; return V3{b.pos[i * 3], b.pos[i * 3 + 1], b.pos[i * 3 + 2]}; };
+      const V3 q = Cross(Sub(at(1), at(0)), Sub(at(2), at(0)));
+      sum += std::sqrt(Dot(q, q)) / 2 * b.col[b.idx[t * 3] * 4 + 3];
+    }
+  }
+  return sum;
+}
+
+/** What a shop shows stands in the box behind its pane: whatever it sells, however wide and deep the box, in every age. And it empties with the years. */
+TEST(shop_windows_keep_behind_their_glass) {
+  Rng r(312);
+  size_t most = 0;
+  double far = 0, worst = 0;
+  for (int what = 0; what < static_cast<int>(Wares::Count); ++what) {
+    size_t left[4] = {0, 0, 0, 0};
+    for (int t = 0; t < 10; ++t) {
+      Vitrine v;
+      v.b = Somewhere(r);
+      const double wide = r.Range(1.1, 4.4), mid = r.Range(-.6, .6);
+      v.x0 = mid - wide / 2; v.x1 = mid + wide / 2;
+      v.back = t < 2 ? .004 : -r.Range(.05, .62);
+      v.look = static_cast<uint32_t>(r.Int(1000000));
+      for (v.age = 0; v.age < 4; ++v.age) {
+        Piece p;
+        FillWindow(p, v, static_cast<Wares>(what));
+        PieceIsSound(p, "a shop window");
+        CHECK(p.collision.empty() && uvchecks::CoatsUnclear(p) == 0, "kind %d", what);
+        const Extent e = Of(Corners(p, v.b, true));
+        const double out = std::max({v.x0 - e.lo.x, e.hi.x - v.x1, e.hi.y - mall::kPaneHead, mall::kPaneFoot - e.lo.y, v.back - .012 - e.lo.z, e.hi.z - v.glass + .003});
+        far = std::max(far, out);
+        CHECK(out < 1e-3, "kind %d in age %d, %.2f wide, back %.2f: %.3f to %.3f, %.3f to %.3f high, %.3f to %.3f deep", what, v.age, wide, v.back, e.lo.x - v.x0, e.hi.x - v.x1, e.lo.y, e.hi.y, e.lo.z, e.hi.z);
+        const Extent shades = Of(Corners(p, v.b)); // what they darken: it would show in the room behind the wall
+        CHECK(shades.lo.z > v.back - .012 && shades.hi.z < v.glass, "kind %d in age %d, back %.2f: shades from %.3f to %.3f", what, v.age, v.back, shades.lo.z, shades.hi.z);
+        const double twice = doubled::Area(p);
+        worst = std::max(worst, twice);
+        CHECK(twice < .004, "kind %d in age %d: %.4f m2 lie in one place", what, v.age, twice);
+        const size_t n = Triangles(p);
+        most = std::max(most, n);
+        left[v.age] += n;
+      }
+    }
+    CHECK(left[0] >= left[1] && left[1] > left[3] && left[2] > left[3], "kind %d: %zu, %zu, %zu, %zu triangles in the four ages", what, left[0], left[1], left[2], left[3]);
+  }
+  std::printf("    at most %zu triangles, %.1f mm out of its box, %.4f m2 in one place\n", most, far * 1000, worst);
+  CHECK(most < 90000, "%zu triangles in a window", most);
+}
+
+/** Machines and booths: in their box, whole, to be looked into, and shining when they are said to. */
+TEST(machines_and_booths_keep_to_their_boxes) {
+  Rng r(77);
+  size_t most[2] = {0, 0};
+  double worst = 0;
+  for (int t = 0; t < 72; ++t) {
+    Vendor m;
+    m.f = Somewhere(r);
+    m.age = t % 4;
+    m.lit = m.age < 3 && t % 3 ? 1 : 0;
+    m.look = static_cast<uint32_t>(r.Int(1000000));
+    Piece p;
+    VendingMachine(p, m);
+    PieceIsSound(p, "a machine");
+    CHECK(uvchecks::CoatsUnclear(p) == 0, "a machine's coat");
+    Extent e = Of(Corners(p, m.f, true));
+    CHECK(e.lo.x > -m.w / 2 - .012 && e.hi.x < m.w / 2 + .012 && e.lo.y > -1e-3 && e.hi.y < m.h + .012 && e.lo.z > -m.d - .012 && e.hi.z < (m.age < 3 ? .065 : .10), "machine %u in age %d: %.3f to %.3f, %.3f to %.3f high, %.3f to %.3f deep", m.look, m.age, e.lo.x, e.hi.x, e.lo.y, e.hi.y, e.lo.z, e.hi.z);
+    double twice = doubled::Area(p);
+    worst = std::max(worst, twice);
+    CHECK(twice < .004, "machine %u in age %d: %.4f m2 lie in one place", m.look, m.age, twice);
+    CHECK((Glowing(p) > .15) == (m.lit > 0), "machine %u in age %d shines %.3f m2, lit %.0f", m.look, m.age, Glowing(p), m.lit);
+    most[0] = std::max(most[0], Triangles(p));
+    Kiosk k;
+    k.b = Somewhere(r);
+    k.age = t % 4;
+    k.lit = k.age < 3 && t % 3 ? 1 : 0;
+    k.look = static_cast<uint32_t>(r.Int(1000000));
+    Piece q;
+    TicketBooth(q, k);
+    PieceIsSound(q, "a booth");
+    CHECK(uvchecks::CoatsUnclear(q) == 0, "a booth's coat");
+    e = Of(Corners(q, k.b, true)); // the door at its back stands ajar, and later wide open: into it
+    CHECK(e.lo.x > -k.w / 2 - .09 && e.hi.x < k.w / 2 + .09 && e.lo.y > -1e-3 && e.hi.y < k.h + .01 && e.lo.z > -k.d / 2 - .12 && e.hi.z < k.d / 2 + .12, "booth %u in age %d: %.3f to %.3f, %.3f to %.3f high, %.3f to %.3f deep", k.look, k.age, e.lo.x, e.hi.x, e.lo.y, e.hi.y, e.lo.z, e.hi.z);
+    twice = doubled::Area(q);
+    worst = std::max(worst, twice);
+    CHECK(twice < .004, "booth %u in age %d: %.4f m2 lie in one place", k.look, k.age, twice);
+    CHECK((Glowing(q) > .02) == (k.lit > 0), "booth %u in age %d shines %.3f m2, lit %.0f", k.look, k.age, Glowing(q), k.lit);
+    most[1] = std::max(most[1], Triangles(q));
+  }
+  std::printf("    at most %zu triangles a machine and %zu a booth, %.4f m2 in one place\n", most[0], most[1], worst);
+  CHECK(most[0] < 40000 && most[1] < 12000, "%zu, %zu triangles", most[0], most[1]);
 }
 
 /** The wall over an opening and the walls beside it lie in one plane: a step between them shows as a dark line round every doorway. */

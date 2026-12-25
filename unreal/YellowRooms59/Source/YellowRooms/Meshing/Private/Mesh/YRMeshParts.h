@@ -19,6 +19,13 @@ inline V3 Cross(V3 a, V3 b) { return {a.y * b.z - a.z * b.y, a.z * b.x - a.x * b
 inline double Dot(V3 a, V3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
 inline V3 Norm(V3 a) { const double l = std::sqrt(Dot(a, a)); return l > 0 ? V3{a.x / l, a.y / l, a.z / l} : a; }
 
+/** Less than a fiftieth of a millimetre from edge to edge, as where a net runs into one point: nobody misses such a triangle,
+    and far from the start the engine's rounding could turn it over. */
+inline bool Thin(V3 a, V3 b, V3 c) {
+  const V3 p = Sub(b, a), q = Sub(c, a), s = Sub(c, b), way = Cross(p, q);
+  return Dot(way, way) <= std::max({Dot(p, p), Dot(q, q), Dot(s, s)}) * 4e-10;
+}
+
 /** How many sides something round needs, `r` thick, so that its outline is nowhere more than .8 mm off: at least the `sides` asked for.
     Fewer than five of them mean something that is not round. */
 inline int RoundEnough(double r, int sides) {
@@ -105,8 +112,8 @@ struct Writer {
       const uint32_t k[4] = {first + j * wide + i, first + j * wide + i + 1, first + (j + 1) * wide + i + 1, first + (j + 1) * wide + i};
       for (int half = 0; half < 2; ++half) {
         const uint32_t p = k[0], q = k[half + 1], s = k[half + 2];
-        const V3 o = At(b.pos, p), way = Cross(Sub(At(b.pos, q), o), Sub(At(b.pos, s), o)), n0 = At(b.nrm, p), n1 = At(b.nrm, q), n2 = At(b.nrm, s);
-        if (Dot(way, way) < 1e-18) continue; // where the net runs into one point
+        const V3 o = At(b.pos, p), e = At(b.pos, q), f = At(b.pos, s), way = Cross(Sub(e, o), Sub(f, o)), n0 = At(b.nrm, p), n1 = At(b.nrm, q), n2 = At(b.nrm, s);
+        if (Thin(o, e, f)) continue;
         const double out = Dot(way, V3{n0.x + n1.x + n2.x, n0.y + n1.y + n2.y, n0.z + n1.z + n2.z});
         most += out;
         if (whole || out >= 0) b.idx.insert(b.idx.end(), {p, q, s});

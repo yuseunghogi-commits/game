@@ -75,7 +75,7 @@ public:
         if (v.x > -far && v.x < kSize + far && v.z > -far && v.z < kSize + far) ground_.Add(v);
       }
     ground_.Finish();
-    ground_.land = [this](double x, double z) { return L.InShaft(x, z) ? -1e9 : L.High(x, z); };
+    ground_.land = [this](double x, double z) { return L.InShaft(x, z) ? -1e9 : L.Fine(x, z); };
     walker_.steep = kSteep;
     for (int c = 0; c < kChunks; ++c) {
       bool wet = false;
@@ -216,7 +216,7 @@ public:
     }
     Loose();
     const P2 here{walker_.at.x, walker_.at.z};
-    const double land = L.InShaft(here.x, here.z) ? 10 : L.High(here.x, here.z), deep = water_ - land;
+    const double land = L.InShaft(here.x, here.z) ? 10 : L.Fine(here.x, here.z), deep = water_ - land;
     const bool onLand = walker_.standing && std::fabs(walker_.at.y - land) < .08;
     if (!adrift_ && deep > kWade && (onLand || walker_.at.y < water_ - kWade)) { adrift_ = true; way_.clear(); Sound("Splash", walker_.at, true, .7f, 1); }
     if (adrift_) Carried(w, dt);
@@ -383,7 +383,7 @@ private:
     p.at = q;
     p.turn = turn;
     p.left = left;
-    p.y = L.High(q.x, q.z);
+    p.y = L.Fine(q.x, q.z);
     p.heel = strange ? .9f : .8f;
     p.toe = strange ? .8f : .75f;
     p.size = strange ? .94f : 1.f;
@@ -481,7 +481,7 @@ private:
     walker_.vel.z += (go.z - walker_.vel.z) * grip;
     P2 to = here + P2{walker_.vel.x, walker_.vel.z} * dt;
     if (L.High(to.x, to.z) > water_ + .05) { to = here; walker_.vel.x *= .5; walker_.vel.z *= .5; } // against the bank
-    const double bed = L.High(to.x, to.z), y = std::max(bed, water_ - kChin + .03 * std::sin(clock_ * 1.7));
+    const double bed = L.Fine(to.x, to.z), y = std::max(bed, water_ - kChin + .03 * std::sin(clock_ * 1.7));
     walker_.at = {to.x, walker_.at.y + (y - walker_.at.y) * std::min(1.0, dt * 3), to.z};
     walker_.vel.y = 0;
     here = to;

@@ -62,6 +62,18 @@ bool WallSpace::Find(Rng& r, double w, double y0, double y1, double* t, double e
   }
   return false;
 }
+bool WallSpace::Over(const plan::Prop& o, double w, double y0, double y1, double* t) {
+  if (y1 > high - .02 || y1 > s.y1 || s.y0 > 0) return false;
+  double t0 = 1e9, t1 = -1e9, near = 1e9;
+  for (P2 q : o.Foot()) { const double k = plan::Dot(q - s.a, e); t0 = std::min(t0, k); t1 = std::max(t1, k); near = std::min(near, plan::Dot(q - s.a, s.n)); }
+  const double c = (t0 + t1) / 2;
+  if (std::abs(near) > .15 || std::abs(t1 - t0 - o.w) > .02 || c - w / 2 < .05 || c + w / 2 > l - .05) return false;
+  for (const Busy& b : busy_) if (c + w / 2 > b.t0 && c - w / 2 < b.t1 && y1 + .04 > b.y0 && y0 - .04 < b.y1) return false;
+  busy_.push_back({c - w / 2, c + w / 2, y0, y1});
+  out_ = Before(y0, y1);
+  *t = c;
+  return true;
+}
 Base WallSpace::At(double t, double y, double off, double grain) const { return Hanging(Spot(t, off), y, s.n, grain); }
 Base WallSpace::Foot(double t, double off) const { return Hanging(Spot(t, off), 0, s.n, t); }
 
@@ -227,6 +239,58 @@ void Hooks(Piece& p, const Base& b, double w, Tint wood, double worn, Rng& r) {
     }
   }
 }
+void Towels(Piece& p, const Base& b, double w, Rng& r) {
+  Writer g = Of(p, Surface::Gloss, kBrass, .95), c = Of(p, Surface::Cloth, {1, 1, 1});
+  constexpr double rail = .0085, thick = .0055, out = .070, turn = rail + thick, bend = turn * kPi / 2;
+  Tube(g, b.At(-w / 2, 0, out), b.At(w / 2, 0, out), rail, rail, 10);
+  for (double e : {-1.0, 1.0}) {
+    Lathe(g, b.On(e * w / 2, 0, 0).Tip(kPi / 2), {{.026, 0}, {.026, .005}, {.012, .010}, {.0075, .016}, {.0075, out}}, 14);
+    Ball(g, b.At(e * w / 2, 0, out), .0125, 10, 6);
+  }
+  static const Tint stuff[] = {{.80f, .78f, .70f}, {.62f, .70f, .62f}, {.74f, .58f, .54f}, {.55f, .62f, .68f}, {.78f, .70f, .50f}};
+  const int n = w > .62 && r.Chance(.6) ? 2 : 1;
+  for (int k = 0; k < n; ++k) {
+    const Tint t = stuff[r.Int(5)];
+    const double wide = std::min(w / n - .05, r.Range(.30, .42)), slack = (w / n - wide) / 2 - .02, x0 = w * ((k + .5) / n - .5) + r.Range(-slack, slack);
+    const double front = r.Range(.36, .54), back = front - r.Range(.03, .16), wave = r.Range(.004, .008), phase = r.Range(0, 6), skew = r.Range(-.012, .012);
+    // `s`: how far along it from the top of the rail, to the front; `u`: across it, -1 to 1; `in`: 0 outside, 1 inside
+    const auto On = [&](double s, double u, double in) {
+      const double q = turn - in * thick, over = std::abs(s) < bend ? s / turn : s < 0 ? -kPi / 2 : kPi / 2, down = std::max(0.0, std::abs(s) - bend), far = down / front;
+      const double sag = wave * far * std::sin(u * 3.4 + phase) + (s > 0 ? .010 * far : 0);
+      return b.At(x0 + u * wide / 2 * (1 - .035 * far) + (s > 0 ? skew : -skew) * far, q * std::cos(over) - down, out + q * std::sin(over) + (s > 0 ? sag : .35 * sag));
+    };
+    const auto Facing = [&](double s, double u, double in) {
+      const V3 a = Sub(On(s + .002, u, in), On(s - .002, u, in)), e = Sub(On(s, std::min(1.0, u + .05), in), On(s, std::max(-1.0, u - .05), in));
+      const V3 o = Norm(Cross(e, a)); // outwards: across it and then forward over the rail
+      return in > .5 ? o : V3{-o.x, -o.y, -o.z};
+    };
+    constexpr int across = 9;
+    const auto Length_ = [&](double s0, double s1, int rows, double in, Tint tone) {
+      Paint(c, tone, in > .5 ? .55 : 1);
+      for (int j = 0; j < rows; ++j) for (int i = 0; i < across; ++i) {
+        const double s = s0 + (s1 - s0) * j / (rows - 1), u = 2.0 * i / (across - 1) - 1;
+        c.Push(On(s, u, in), Facing(s, u, in), x0 + u * wide / 2, -s);
+      }
+      c.Net(across, static_cast<size_t>(rows));
+    };
+    const Tint band{t.r * .55f, t.g * .52f, t.b * .50f};
+    const double s0 = -(back + bend), s1 = front + bend;
+    Length_(s0, -bend, 4, 0, t); Length_(-bend, bend, 9, 0, t); Length_(bend, s1 - .110, 5, 0, t);
+    Length_(s1 - .110, s1 - .095, 2, 0, band); Length_(s1 - .095, s1 - .080, 2, 0, t); Length_(s1 - .080, s1 - .050, 2, 0, band); Length_(s1 - .050, s1, 2, 0, t);
+    Length_(s0, -bend, 3, 1, t); Length_(bend, s1, 4, 1, t); // the insides, seen from beside it
+    Paint(c, t, .86);
+    for (double u : {-1.0, 1.0}) { // its two selvedges
+      const int rows = 22;
+      for (int j = 0; j < rows; ++j) for (double in : {0.0, 1.0}) c.Push(On(s0 + (s1 - s0) * j / (rows - 1), u, in), b.Dir(u, 0, 0), in * thick, -(s0 + (s1 - s0) * j / (rows - 1)));
+      c.Net(2, static_cast<size_t>(rows));
+    }
+    for (double s : {s0, s1}) { // and hems
+      for (double in : {0.0, 1.0}) for (int i = 0; i < across; ++i) { const double u = 2.0 * i / (across - 1) - 1; c.Push(On(s, u, in), b.Dir(0, -1, 0), x0 + u * wide / 2, in * thick); }
+      c.Net(across, 2);
+    }
+    Shade(p, b.On(x0, -front * .55, 0), wide + .10, front * 1.1, .30);
+  }
+}
 void Clutter(Piece& p, const Base& b, double x0, double x1, double deep, double fill, Rng& r) {
   static const Tint glaze[] = {{.66f, .72f, .68f}, {.42f, .20f, .13f}, {.78f, .70f, .52f}, {.22f, .30f, .34f}, {.86f, .84f, .78f}, {.34f, .40f, .24f}};
   static const Tint spine[] = {{.34f, .11f, .10f}, {.15f, .23f, .19f}, {.17f, .19f, .29f}, {.46f, .34f, .18f}, {.52f, .48f, .40f}, {.24f, .15f, .11f}};
@@ -290,13 +354,25 @@ void WallClock(Piece& p, const Base& b, double radius, Tint rim, Rng& r) {
   const double at = r.Range(0, 12);
   for (int e = 0; e < 2; ++e) { const Base o = b.On(0, 0, .035 + .002 * e).Roll(-(e ? at * 2 * kPi : at * kPi / 6)); Bar(k, o, -.006 + .002 * e, -.03, 0, .006 - .002 * e, radius * (e ? .72 : .46), .0012, true, 63 & ~32); }
 }
-void BlindMirror(Piece& p, const Base& b, double w, double h, Tint rim) {
+void LookingGlass(Piece& p, const Base& b, double w, double h, Tint rim) {
   Framed(p, b, w, h, .035, rim);
-  Writer g = Of(p, Surface::Gloss, {.40f, .44f, .43f});
-  Bar(g, b, -w / 2, -h / 2, .002, w / 2, h / 2, .010, false, 63 & ~32);
-  const Base q = b.On(0, 0, .0072); // the silver has gone from its edges
-  Mark(p, kStainRing, q.o, q.Dir(w * .62, 0, 0), q.Dir(0, -h * .62, 0), q.z, .8);
-  Mark(p, kStainSoot, q.On(0, -h * .24, 0).o, q.Dir(w / 2, 0, 0), q.Dir(0, -h * .26, 0), q.z, .8);
+  Writer g = Of(p, Surface::Mirror, {1, 1, 1});
+  const double ground = .013, sound = std::min(.075, std::min(w, h) * .2), z = .010; // its edge is ground at a slant; so far in the silver may have gone
+  const auto Holds = [&](double x, double y) { return static_cast<float>(std::clamp(std::min(w / 2 - std::abs(x), h / 2 - std::abs(y)) / sound, 0.0, 1.0)); };
+  const auto Put = [&](double x, double y, V3 n) { g.a = Holds(x, y); g.Vert(b.At(x, y, z), n); };
+  const double xs[4] = {-w / 2 + ground, -w / 2 + sound, w / 2 - sound, w / 2 - ground}, ys[4] = {-h / 2 + ground, -h / 2 + sound, h / 2 - sound, h / 2 - ground};
+  for (double y : ys) for (double x : xs) Put(x, y, b.z);
+  g.Net(4, 4);
+  const double u = w / 2, v = h / 2;
+  const struct { double x, y; } outer[4] = {{-u, -v}, {u, -v}, {u, v}, {-u, v}}, inner[4] = {{xs[0], ys[0]}, {xs[3], ys[0]}, {xs[3], ys[3]}, {xs[0], ys[3]}};
+  for (int e = 0; e < 4; ++e) {
+    const int f = (e + 1) % 4;
+    const V3 n = Norm(b.Dir(e == 1 ? .09 : e == 3 ? -.09 : 0, e == 2 ? .09 : e == 0 ? -.09 : 0, 1));
+    Put(outer[e].x, outer[e].y, n); Put(outer[f].x, outer[f].y, n); Put(inner[f].x, inner[f].y, n); Put(inner[e].x, inner[e].y, n);
+    g.Close(b.At(outer[e].x, outer[e].y, z), b.At(outer[f].x, outer[f].y, z), b.At(inner[f].x, inner[f].y, z), n);
+  }
+  const Base q = b.On(0, 0, z + .0012); // what splashed on it, and was never wiped off
+  Mark(p, kStainSoot, q.On(0, -h * .30, 0).o, q.Dir(w / 2, 0, 0), q.Dir(0, -h * .20, 0), q.z, .35);
 }
 void Extinguisher(Piece& p, const Base& b) {
   Writer m = Of(p, Surface::Gloss, {.52f, .07f, .05f}), g = Of(p, Surface::Gloss, {.08f, .08f, .08f}), y = Of(p, Surface::Gloss, {.80f, .72f, .52f});
@@ -323,23 +399,69 @@ void HoseReel(Piece& p, const Base& b, Tint t) {
   Tube(h, b.At(.20, -.04, .11), b.At(.215, -.42, .10), .013, .013, 7);
   Lathe(g, b.On(.216, -.42, .10).Tip(kPi), {{.016, 0}, {.018, .03}, {.010, .11}, {.012, .13}, {0, .131}}, 8);
 }
+void Folds(Writer w, const Base& b, double x0, double x1, double y0, double y1, const Pleats& g) {
+  Rng r(g.look * 2654435761u + 733u);
+  struct Fold { double top, foot, full0, full1; }; // where it ends above and below, and how full it is there
+  std::vector<Fold> f;
+  double top = 0, foot = 0;
+  for (int k = 0; k < g.folds; ++k) {
+    const double a = r.Range(.90, 1.10), c = r.Range(.55, 1.45), d = r.Range(.58, .78), e = r.Range(.55, .98);
+    top += a;
+    foot += c;
+    f.push_back({top, foot, d, e});
+  }
+  const double sway = r.Range(0, 6), all = x1 - x0;
+  const int n = g.folds * g.points;
+  const size_t wide = static_cast<size_t>(n) + 1, rows = static_cast<size_t>(g.rows) + 1;
+  struct At { double x, y, z; };
+  std::vector<At> at(wide * rows);
+  for (size_t j = 0; j < rows; ++j) {
+    const double v = static_cast<double>(j) / g.rows, y = y1 + (y0 - y1) * v, mix = std::pow(v, .55);
+    for (int i = 0; i <= n; ++i) {
+      const int k = std::min(i / g.points, g.folds - 1);
+      const Fold& to = f[static_cast<size_t>(k)];
+      const Fold from = k ? f[static_cast<size_t>(k) - 1] : Fold{0, 0, 0, 0};
+      const double q = static_cast<double>(i - k * g.points) / g.points, a = 2 * kPi * q;
+      const double s0 = (from.top + (to.top - from.top) * q) / top, s1 = (from.foot + (to.foot - from.foot) * q) / foot;
+      const double full = to.full0 + (to.full1 - to.full0) * mix, own = (to.top - from.top) / top * (1 - mix) + (to.foot - from.foot) / foot * mix;
+      // fuller in front and behind than between
+      const double x = x0 + all * (s0 + (s1 - s0) * mix - own * .085 * full * std::sin(2 * a));
+      const double lift = j + 1 == rows ? .005 * (1 + std::sin(sway + 7 * s1)) : 0;
+      at[j * wide + static_cast<size_t>(i)] = {x, y + lift, g.deep * full * std::sin(a)};
+    }
+  }
+  // the weave goes along with the cloth: as far as it is half way down
+  std::vector<double> along(wide, Hash01(g.look, 3, 734) * 3);
+  const At* mid = &at[(rows / 2) * wide];
+  for (size_t i = 1; i < wide; ++i) along[i] = along[i - 1] + std::hypot(mid[i].x - mid[i - 1].x, mid[i].z - mid[i - 1].z);
+  w.a = g.glow;
+  for (int side = 0; side < (g.both ? 2 : 1); ++side) {
+    const double way = side ? -1 : 1;
+    for (size_t j = 0; j < rows; ++j) for (size_t i = 0; i < wide; ++i) {
+      const At& o = at[j * wide + i];
+      const At &l = at[j * wide + (i ? i - 1 : 0)], &m = at[j * wide + std::min(i + 1, wide - 1)], &u = at[(j ? j - 1 : 0) * wide + i], &d = at[std::min(j + 1, rows - 1) * wide + i];
+      const double dx = m.x - l.x, dz = m.z - l.z, slope = (u.z - d.z) / std::max(1e-6, u.y - d.y);
+      const V3 out = Norm(b.Dir(-dz * way, -dx * slope * way, dx * way));
+      const double lies = .5 + .5 * way * o.z / g.deep, v = static_cast<double>(j) / g.rows;
+      w.Push(b.At(o.x, o.y, o.z), out, along[i], -o.y, static_cast<float>((g.dark + (1 - g.dark) * lies) * (.84 + .12 * v)));
+    }
+    w.Net(wide, rows);
+  }
+}
 void Curtains(Piece& p, const Base& b, double w, double h, Tint cloth, Tint rod, double open) {
   Writer g = Of(p, Surface::Wood, rod), c = Of(p, Surface::Cloth, cloth);
-  Tube(g, b.At(-w / 2 - .10, h + .02, .09), b.At(w / 2 + .10, h + .02, .09), .014, .014, 8);
-  for (double e : {-1.0, 1.0}) { Ball(g, b.At(e * (w / 2 + .11), h + .02, .09), .026, 8, 5); Bar(g, b, e * (w / 2 + .05) - .012, h + .005, 0, e * (w / 2 + .05) + .012, h + .035, .10, false, 16); }
+  Tube(g, b.At(-w / 2 - .10, h + .02, .09), b.At(w / 2 + .10, h + .02, .09), .014, .014, 12);
+  for (double e : {-1.0, 1.0}) { Ball(g, b.At(e * (w / 2 + .11), h + .02, .09), .026, 12, 7); Bar(g, b, e * (w / 2 + .05) - .012, h + .005, 0, e * (w / 2 + .05) + .012, h + .035, .10, false, 16); }
   for (int side = 0; side < 2; ++side) { // two lengths that hang in folds and leave `open` of the width between them
     const double x0 = side ? w * open / 2 : -w / 2, x1 = side ? w / 2 : -w * open / 2;
-    const int folds = std::max(2, static_cast<int>((x1 - x0) / .13)), n = folds * 4;
-    const auto At = [&](int i) { const double t = static_cast<double>(i) / n; return P2{x0 + (x1 - x0) * t, .085 + .030 * std::sin(2 * kPi * folds * t + side) + .008 * std::sin(9 * t)}; };
-    const auto Out = [&](int k) { const P2 d = plan::Unit(At(std::min(n, k + 1)) - At(std::max(0, k - 1))); return b.Dir(-d.z, 0, d.x); };
-    for (double face : {1.0, -1.0}) { // the other side shows from beside it, or through the window behind it
-      for (int row = 0; row < 2; ++row) for (int i = 0; i <= n; ++i) {
-        const P2 q = At(i);
-        const V3 o = Out(i);
-        c.Push(b.At(q.x, row ? h : .015, row ? q.z : q.z * 1.12), {o.x * face, o.y * face, o.z * face}, i * .045, row ? -h : 0, static_cast<float>((face > 0 ? .62 + .38 * std::clamp((q.z - .055) / .06, 0.0, 1.0) : .72 - .20 * std::clamp((q.z - .055) / .06, 0.0, 1.0))));
-      }
-      c.Net(static_cast<size_t>(n) + 1, 2);
-    }
+    Pleats q;
+    q.folds = std::max(2, static_cast<int>((x1 - x0) / .13));
+    q.deep = .040;
+    q.look = Hash(static_cast<uint32_t>(std::lround(b.o.x * 100)), static_cast<uint32_t>(std::lround(b.o.z * 100)), static_cast<uint32_t>(side));
+    q.both = true; // the other side shows from beside it, or through the window behind it
+    Folds(c, b.On(0, 0, .085), x0, x1, .015, h, q);
+    // rings on the rod, one to a fold
+    for (int k = 0; k < q.folds; ++k) { const double x = x0 + (x1 - x0) * (k + .5) / q.folds; Lathe(g, b.On(x, h + .02, .09).Roll(kPi / 2), {{.019, -.004}, {.023, 0}, {.019, .004}}, 14); }
   }
 }
 void Fireplace(Piece& p, const Base& b, double w, double h, Tint stone, Tint wood, Rng& r) {
@@ -374,7 +496,7 @@ void Riser(Piece& p, const Base& b, double high, double radius, Tint t) {
 }
 
 // ------------------------------------------------------------------ at the foot of a wall
-namespace { void Under(Piece& p, const Base& b, double w, double d, double strong = .6) { const V3 o = b.At(0, .002, 0); Mark(p, kStainShade, o, b.Dir(w / 2 + .08, 0, 0), b.Dir(0, 0, d / 2 + .08), {0, 1, 0}, strong); } }
+void Under(Piece& p, const Base& b, double w, double d, double strong) { const V3 o = b.At(0, .002, 0); Mark(p, kStainShade, o, b.Dir(w / 2 + .08, 0, 0), b.Dir(0, 0, d / 2 + .08), {0, 1, 0}, strong); }
 
 void Suitcase(Piece& p, const Base& b, Tint hide, Rng& r) {
   const double w = r.Range(.46, .66), h = w * .68, d = .17;

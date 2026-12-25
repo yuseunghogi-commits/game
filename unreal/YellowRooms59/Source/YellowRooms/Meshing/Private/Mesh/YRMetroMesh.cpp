@@ -95,7 +95,8 @@ void LeftBehind(Piece& p, int car, Rng& r) {
   const double side = car % 2 ? 1 : -1, z = side * (kCarHalf - kSeatDeep / 2);
   const double seat = kSeatHigh + .012;
   const Base on = Standing(m + r.Range(-1.6, 1.6), z, side > 0 ? 0 : kPi).On(0, seat, 0); // on the long seat
-  const Base under = Standing(m + r.Range(-1.4, 1.4), side * .55, r.Range(-.5, .5));
+  const double along = r.Range(-1.4, 1.4), aslant = r.Range(-.5, .5);
+  const Base under = Standing(m + along, side * .55, aslant);
   switch (car % 14) {
     case 0: Leaflet(p, Lying(on.o.x, seat + .002, z, r.Range(-.4, .4)), kSheetSpread, .52); break;
     case 1: Umbrellas(p, Standing(kEndDeep + .28, side * (kCarHalf - .20), 0), r); break;
@@ -523,7 +524,7 @@ void Show(Piece& p, const Spot& m, double x, Rng& r) {
         for (double z : {-.30, .0}) Bar(c, b, u - .13, kBed, z - .015, u + .13, 2.8, z + .015, true, 4 | 8);
       }
       // another one like it, that did stop; no light in it
-      Writer s = Of(p, Surface::CarPaint, {.36f, .35f, .30f}), k1 = Of(p, Surface::CarPaint, {.22f, .14f, .11f}), d = Of(p, Surface::CarGlass, {.16f, .18f, .18f});
+      Writer s = Of(p, Surface::CarPaint, {.36f, .35f, .30f}), k1 = Of(p, Surface::CarPaint, {.22f, .14f, .11f}), d = Of(p, Surface::Gloss, {.030f, .034f, .034f});
       const double z = -1.7;
       std::vector<Hole> win;
       for (double u = -8.9; u < 8; u += 2.05) win.push_back({u, u + 1.45, .95, 1.75});
@@ -564,6 +565,7 @@ void Show(Piece& p, const Spot& m, double x, Rng& r) {
     }
     case Sight::Stripes: {
       Writer y = Of(p, Surface::PeelPaint, {.70f, .50f, .08f}), k = Of(p, Surface::PeelPaint, {.08f, .08f, .07f});
+      y.a = k.a = 0; // painted on last, there is no older coat under it to show
       for (int i = 0; i < 26; ++i) { // slanting
         const double u = -7.8 + i * .6;
         const V3 q[4] = {b.At(u, .2, .006), b.At(u + .6, .2, .006), b.At(u + .6 + .5, 1.1, .006), b.At(u + .5, 1.1, .006)};
@@ -805,7 +807,6 @@ Piece BuildHandle() {
 
 Piece BuildReady() {
   Piece p;
-  Base b;
   Writer g = Of(p, Surface::Gloss, {.30f, 1.f, .42f});
   Ball(g, {0, 0, 0}, .013, 10, 7);
   return p;

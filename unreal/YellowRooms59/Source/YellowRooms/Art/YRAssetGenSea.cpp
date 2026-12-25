@@ -35,6 +35,89 @@ Image Mud() {
   });
 }
 
+namespace {
+/** Rills side by side, `n` to a tile: each wanders, widens and narrows on its way down and may run into the next. 0 beside them, 1 in the middle of one. */
+double Rills(double u, double v, int n, double wide, uint32_t seed) {
+  const double x = u * n;
+  const int at = static_cast<int>(std::floor(x));
+  double most = 0;
+  for (int i = at - 1; i <= at + 1; ++i) {
+    const int k = (i % n + n) % n;
+    const uint32_t own = seed + 29u * static_cast<uint32_t>(k);
+    const double c = i + .5 + 1.3 * (TileNoise(v * 4, .37 * 4, 4, own) - .5) + .60 * (TileNoise(v * 13, .37 * 13, 13, own + 1) - .5);
+    const double runs = Smooth(.30, .55, TileNoise(v * 4, .61 * 4, 4, own + 2)), w = wide * (.55 + .9 * TileNoise(v * 7, .37 * 7, 7, own + 3)) * (.4 + .6 * runs), off = std::abs(x - c) / w;
+    if (off < 1) most = std::max(most, runs * (1 - off * off) * (1 - off * off));
+  }
+  return most;
+}
+} // namespace
+
+/** The side of a channel: mud laid down in thin beds, cut by water that runs down it, with the holes of what lives in it. Across is along the channel. */
+Image MudBank() {
+  const int S = Px(1024);
+  return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
+    const double u = (px + .5) / S, v = (py + .5) / S, grain = Grain(u, v, S, 9131), tone = Fbm(u, v, 6, 4, 9132), fine = Fbm(u, v, 90, 3, 9133);
+    const double wu = u + .010 * (Fbm(u, v, 14, 3, 9134) - .5), here = Smooth(.36, .60, Fbm(u, v, 5, 2, 9136));
+    const double run = here * Rills(wu, v, 9, .20, 9500), rill = (.30 + .70 * here) * Rills(wu, v, 31, .26, 9800);
+    // beds, a finger thick, each standing out a little less or more than the next, washed smooth where water runs
+    const double bent = v + .030 * (Fbm(u, v, 4, 4, 9139) - .5), bed = .6 * Streak(u, bent, 9, 90, 9140) + .4 * Streak(u, bent, 23, 210, 9146), beds = (1 - run) * (1 - .6 * rill) * Smooth(.36, .62, Fbm(u, v, 7, 3, 9137));
+    const double part = beds * Smooth(.30, .22, bed); // where one has crumbled out from under the next
+    const Bit hole = Pores(u, v, 6, .50, .070, 9141), worm = Pores(u, v, 44, .30, .17, 9142), crumb = Stones(u, v, 170, .30, .46, 9143), shell = Strewn(u, v, 40, .05, .16, 9144, false, .7);
+    double k = .74 + .10 * (tone - .5) + .20 * (fine - .5) + .20 * grain + .10 * beds * (bed - .5) - .13 * part - .12 * run - .09 * rill + crumb.in * .16 * (crumb.tone - .5);
+    Rgb c = Mix({180, 172, 157}, {164, 160, 150}, tone);
+    // round a hole air reaches the mud, and it rusts
+    const Bit halo = Pores(u, v, 6, .50, .17, 9141);
+    c = Mix(c, {182, 150, 114}, .45 * Smooth(0, .75, halo.dome) * halo.in);
+    c = Mix(c, shell.kind < .6 ? Rgb{226, 222, 208} : Rgb{204, 186, 170}, .75 * shell.in);
+    k *= 1 - .62 * Smooth(.10, .55, hole.dome) * hole.in;
+    k *= 1 - .50 * worm.in * Smooth(0, .4, worm.dome);
+    k += .10 * shell.in;
+    r = c.r * k * 1.25; g = c.g * k * 1.25; b = c.b * k * 1.25;
+    const double high = 8 * (Fbm(u, v, 9, 4, 9145) - .5) + 4.0 * beds * (bed - .5) - 2.5 * part + 1.6 * (fine - .5) + .35 * grain - 14 * run - 6 * rill;
+    Lay(high - 13 * std::sqrt(hole.dome) - 4 * std::sqrt(worm.dome) + 1.3 * crumb.dome + 1.6 * std::sqrt(shell.dome), .74 - .30 * run - .18 * rill - .25 * shell.in + .10 * (tone - .5));
+  });
+}
+
+/** Stone that has lain in the sea: grey, worn, its crystals hardly to be told apart, split here and there, and settled by barnacles. */
+Image Rock() {
+  const int S = Px(1024);
+  return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
+    const double u = (px + .5) / S, v = (py + .5) / S, grain = Grain(u, v, S, 9151), tone = Fbm(u, v, 5, 5, 9152), fine = Fbm(u, v, 110, 3, 9153), mid = Fbm(u, v, 26, 4, 9171);
+    const double wu = u + .035 * (Fbm(u, v, 6, 4, 9154) - .5), wv = v + .035 * (Fbm(u, v, 6, 4, 9155) - .5);
+    const Plate cry = Packed(wu, wv, 260, 9156, .95);
+    const double kind = Hash2(cry.a, cry.b, 9158), bare = .35 + .65 * Smooth(.42, .60, Fbm(u, v, 9, 3, 9159)); // how clean of slime
+    Rgb c = Mix({148, 146, 139}, {134, 134, 131}, tone);
+    c = Mix(c, kind < .12 ? Rgb{186, 183, 175} : kind > .90 ? Rgb{84, 84, 86} : c, .60 * bare);
+    double k = .98 + .16 * (tone - .5) + .22 * (mid - .5) + .22 * (fine - .5) + .16 * grain + .10 * bare * (kind - .5);
+    // where a skin of it has come off it is fresher and lies lower
+    const double skin = Fbm(wu, wv, 5, 5, 9160), off = Smooth(.548, .562, skin), edge = std::max(0.0, 1 - std::abs(skin - .555) / .010);
+    k *= 1 + .08 * off - .14 * edge;
+    // splits
+    const Plate part = Packed(u + .075 * (Fbm(u, v, 9, 5, 9161) - .5), v + .075 * (Fbm(u, v, 9, 5, 9162) - .5), 3, 9163, .9);
+    const double open = Smooth(.50, .70, Fbm(u, v, 6, 2, 9164)), split = open * (1 - Smooth(.0002, .0020, part.edge)), near = open * (1 - Smooth(.001, .012, part.edge));
+    k *= 1 - .55 * split - .10 * near;
+    // green and brown where it stays wet
+    const double weed = Smooth(.46, .72, Fbm(u, v, 7, 5, 9165));
+    c = Mix(c, {104, 104, 80}, .50 * weed);
+    const Bit pit = Pores(u, v, 60, .45, .34, 9166);
+    k *= 1 - .34 * pit.in * pit.dome;
+    // barnacles sit together: each a small hill with a hole in its top
+    const double many = Smooth(.55, .66, Fbm(u, v, 5, 3, 9167));
+    const Bit shell = Strewn(u, v, 92, .95, .52, 9168, false, .55);
+    const bool sits = many > .12 + .88 * shell.kind;
+    double hill = 0;
+    if (sits) {
+      const double d = shell.dome, mouth = Smooth(.70, .90, d);
+      hill = Smooth(0, .60, d) * (1 - .75 * mouth);
+      c = Mix(c, Mix({206, 202, 188}, {176, 170, 152}, shell.tone), .85 * shell.in);
+      k = k * (1 - shell.in) + shell.in * (.94 + .07 * std::sin(34 * shell.tone + 50 * d) - .50 * mouth + .12 * grain);
+    }
+    r = c.r * k * 1.10; g = c.g * k * 1.10; b = c.b * k * 1.10;
+    const double high = 16 * (Fbm(wu, wv, 7, 5, 9169) - .5) + 3.4 * (mid - .5) + .7 * bare * (Hash2(cry.a, cry.b, 9170) - .5) + 1.8 * (fine - .5) + .3 * grain - 1.8 * off - 5 * split - 1.4 * near - 3.0 * std::sqrt(pit.dome);
+    Lay(high + (sits ? 4.6 * hill * std::min(1.0, shell.size * 92 / .30) : 0.0), .84 - .18 * weed + .06 * (mid - .5) - (sits ? .08 * shell.in : 0.0));
+  });
+}
+
 Image MudBump() {
   const int S = 1024;
   std::vector<double> h(static_cast<size_t>(S) * S);

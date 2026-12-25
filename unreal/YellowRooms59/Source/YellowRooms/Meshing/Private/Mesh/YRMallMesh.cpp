@@ -1,6 +1,9 @@
 #include "Mesh/YRMallMesh.h"
 
 #include "YRFurniture.h"
+#include "YRPlants.h"
+#include "YRShopWindow.h"
+#include "YRVending.h"
 
 namespace yr {
 namespace mesh {
@@ -16,8 +19,9 @@ using plan::Poly;
 namespace {
 
 // ------------------------------------------------------------------ colours
-constexpr Tint kPaint{.88f, .86f, .80f}, kPaper{.90f, .87f, .78f}, kIron{.090f, .095f, .10f}, kSteel{.52f, .53f, .52f}, kRust{.30f, .16f, .085f}, kLeaf{.62f, .78f, .42f}, kDry{.60f, .47f, .28f}, kMould{.17f, .19f, .13f};
+constexpr Tint kPaint{.88f, .86f, .80f}, kPaper{.90f, .87f, .78f}, kIron{.090f, .095f, .10f}, kSteel{.52f, .53f, .52f}, kRust{.30f, .16f, .085f}, kLeaf{.90f, .98f, .84f}, kDry{1, .94f, .84f}, kMould{.17f, .19f, .13f};
 constexpr float kOne[4] = {1, 1, 1, 1};
+constexpr double kLetIn = .04; // m of wall behind a window that are worth letting it in
 
 /** What a quarter was fitted out in: floor, the band along it, walls, what frames things, and the shade its frames have. */
 struct Decor { Tint floor, edge, wall, trim, frame; };
@@ -29,15 +33,6 @@ const Decor& DecorOf(const Level& L, int zone) {
       {{.87f, .78f, .65f}, {.37f, .26f, .34f}, {.88f, .81f, .69f}, {.33f, .24f, .31f}, {.52f, .42f, .30f}},  // sand and plum
       {{.84f, .86f, .85f}, {.64f, .47f, .22f}, {.85f, .85f, .81f}, {.27f, .33f, .39f}, {.56f, .58f, .60f}}}; // grey and ochre
   return all[zone >= 0 ? L.zones[static_cast<size_t>(zone)].look % 5 : 4];
-}
-Tint Near(Tint t, double by) { const auto c = [&](float v) { return static_cast<float>(std::min(1.0, v * by)); }; return {c(t.r), c(t.g), c(t.b)}; }
-Tint Blend(Tint a, Tint b, double k) { const auto c = [&](float x, float y) { return static_cast<float>(x + (y - x) * k); }; return {c(a.r, b.r), c(a.g, b.g), c(a.b, b.b)}; }
-/** The same paint in another age: greyer, darker, at last greenish. */
-Tint Aged(Tint t, int age, double more = 0) {
-  constexpr double grey[4] = {0, .10, .34, .46}, dark[4] = {1, .93, .74, .66};
-  const float m = (t.r + t.g + t.b) / 3;
-  const Tint dirt = age == 3 ? Tint{m * .88f, m * .98f, m * .76f} : Tint{m * 1.05f, m * .98f, m * .84f};
-  return Near(Blend(t, dirt, std::min(1.0, grey[age] + more)), dark[age] * (1 - .3 * more));
 }
 
 // ------------------------------------------------------------------ what grows
@@ -104,7 +99,29 @@ void MossFloor(Piece& p, const Site& s, int shape) {
     for (uint32_t k = 1; k + 1 < n; ++k) w.b.idx.insert(w.b.idx.end(), {base, base + k + 1, base + k});
   }
 }
-void MossWall(Piece& p, const Site& s, const plan::Side& w) {
+/** What is let into a side of the wall: the windows of shops that are shut. */
+std::vector<WallHole> HolesOf(const Level& L, const plan::Side& w, const mall::Dressing& d) {
+  std::vector<WallHole> out;
+  if (w.y0 > 0) return out;
+  const P2 e = plan::Unit(w.b - w.a);
+  const double l = plan::Length(w.b - w.a);
+  for (int k : d.shuts) {
+    const mall::Shut& o = L.shuts[static_cast<size_t>(k)];
+    if (o.kind != Closed::Window || o.deep < kLetIn || o.shape != w.shape || plan::Dot(o.n, w.n) < .9999 || std::abs(plan::Dot(o.at - w.a, w.n)) > 1e-3) continue;
+    const mall::Pane q = mall::PaneOf(o);
+    const P2 right{o.n.z, -o.n.x};
+    const double a = plan::Dot(o.at + right * q.x0 - w.a, e), b = plan::Dot(o.at + right * q.x1 - w.a, e);
+    if (std::min(a, b) > -1e-6 && std::max(a, b) < l + 1e-6) out.push_back({std::max(0.0, std::min(a, b)), std::min(l, std::max(a, b)), mall::kPaneFoot, mall::kPaneHead});
+  }
+  std::sort(out.begin(), out.end(), [](const WallHole& a, const WallHole& b) { return a.t0 < b.t0; });
+  return out;
+}
+/** Is there one between these two places along it, or closer to them than `room`? */
+bool Crosses(const std::vector<WallHole>& holes, double t0, double t1, double room) {
+  for (const WallHole& h : holes) if (h.t0 - room < t1 && h.t1 + room > t0) return true;
+  return false;
+}
+void MossWall(Piece& p, const Site& s, const plan::Side& w, const std::vector<WallHole>& holes) {
   const plan::Shape& o = s.L.map.shapes[static_cast<size_t>(w.shape)];
   const double l = plan::Length(w.b - w.a);
   if (s.age < 2 || w.y0 > 0 || l < .3 || !Grows(o.kind)) return;
@@ -121,9 +138,10 @@ void MossWall(Piece& p, const Site& s, const plan::Side& w) {
     double a1 = 0, h1 = 0;
     Climb(t1, a1, h1);
     if (std::max(a0, a1) > .06) {
+      const double most = Crosses(holes, t0, t1, .12) ? mall::kPaneFoot - .03 : 1e9, y0 = std::min(h0, most), y1 = std::min(h1, most); // no higher than the sill of a window
       const P2 p0 = w.a + e * t0 + w.n * .019, p1 = w.a + e * t1 + w.n * .019;
-      const V3 c[4] = {{p0.x, .002, p0.z}, {p1.x, .002, p1.z}, {p1.x, h1, p1.z}, {p0.x, h0, p0.z}};
-      const double uv[8] = {t0, 0, t1, 0, t1, -h1, t0, -h0};
+      const V3 c[4] = {{p0.x, .002, p0.z}, {p1.x, .002, p1.z}, {p1.x, y1, p1.z}, {p0.x, y0, p0.z}};
+      const double uv[8] = {t0, 0, t1, 0, t1, -y1, t0, -y0};
       const float a[4] = {static_cast<float>(a0), static_cast<float>(a1), 0, 0};
       for (int i = 0; i < 4; ++i) { m.a = a[i]; m.Push(c[i], n, uv[i * 2] + w.a.x, uv[i * 2 + 1]); }
       m.Close(c[0], c[1], c[2], n);
@@ -132,34 +150,12 @@ void MossWall(Piece& p, const Site& s, const plan::Side& w) {
     h0 = h1;
   }
 }
-/** A leafy sheet, seen from both sides: from its foot up along `up`, `half` to each side. */
-void Leafy(Piece& p, V3 foot, V3 half, V3 up, int cell, Tint t) {
-  Writer w = W(p, Surface::Foliage);
-  Paint(w, t);
-  const V3 n = Norm(Cross(half, up)), mid = Add(foot, up, .5), v{up.x * -.5, up.y * -.5, up.z * -.5};
-  for (double s : {1.0, -1.0}) {
-    Cell(w, mid, half, v, {n.x * s, n.y * s, n.z * s}, cell, kLeafCols, kLeafRows, .98, .98);
-    // leaves lie every which way: they take their light from above, as a bush does, not from before the sheet
-    const V3 lit = Norm({n.x * s * .5 - n.x * n.y * .85, n.y * s * .5 + (1 - n.y * n.y) * .85, n.z * s * .5 - n.z * n.y * .85});
-    for (size_t k = w.b.nrm.size() - 12; k < w.b.nrm.size(); k += 3) { w.b.nrm[k] = static_cast<float>(lit.x); w.b.nrm[k + 1] = static_cast<float>(lit.y); w.b.nrm[k + 2] = static_cast<float>(lit.z); }
-  }
-}
-/** Fronds standing out of one spot. */
-void Bush(Piece& p, V3 at, double high, int n, int cell, Tint t, double from, double lean = .35) {
-  for (int k = 0; k < n; ++k) {
-    const double a = from + kPi * k / n + .3 * Hash01(k, from, 5), h = high * (.78 + .3 * Hash01(k, from, 6)), half = h * .5;
-    const V3 out{std::sin(a), 0, -std::cos(a)};
-    const double tip = lean * (k & 1 ? 1 : -1) * Hash01(k, from, 7);
-    Leafy(p, at, {std::cos(a) * half, 0, std::sin(a) * half}, {out.x * h * tip, h * std::sqrt(1 - tip * tip), out.z * h * tip}, cell, Near(t, .85 + .3 * Hash01(k, from, 8)));
-  }
-}
+/** What is drawn from a number the plan holds. */
+uint32_t LookOf(double a, double b, uint32_t salt) { return static_cast<uint32_t>(Hash01(a, b, salt) * 4294967295.0); }
 /** Hangs from something, flat against a wall or free. */
 void Ivy(Piece& p, V3 top, P2 along, double half, double down, Tint t, bool free) {
-  const V3 u{along.x * half, 0, along.z * half}, foot{top.x, top.y - down, top.z};
-  if (free) { Leafy(p, foot, u, {0, down, 0}, kLeafIvy, t); return; }
-  Writer w = W(p, Surface::Foliage);
-  Paint(w, t);
-  Cell(w, Add(foot, {0, down, 0}, .5), u, {0, -down / 2, 0}, Norm(Cross(u, {0, 1, 0})), kLeafIvy, kLeafCols, kLeafRows, .98, .98);
+  const V3 u{along.x, 0, along.z};
+  Hanging(p, top, u, Cross(u, {0, 1, 0}), half, down, free, t, LookOf(top.x + top.y, top.z, 149));
 }
 
 // ------------------------------------------------------------------ what rooms are made of
@@ -269,7 +265,101 @@ void PosterAt(Piece& p, const Base& b, double y, double z, int which, int age, d
   Cell(c, b.At(0, y, z + .0135), b.Dir(w, 0, 0), b.Dir(0, -half, 0), b.z, which % 12, kPosterCols, kPosterRows, .985, .985);
 }
 constexpr double kShutHigh = 2.74;
-void FrontPiece(Piece& p, const Site& s, const mall::Shut& o) {
+/** A window with what it shows, and the door beside it: they stand out from the wall in one frame, which has a pelmet before its tube. */
+void WindowFront(Piece& p, const Site& s, const mall::Shut& o, const Base& b, int name, Tint frame) {
+  constexpr double foot = mall::kPaneFoot, head = mall::kPaneHead, out = .150, glass = .110, low = 2.58, sill = foot + .025;
+  const int age = s.age;
+  const double h = (o.look % 97) / 97.0, g = (o.look % 61) / 61.0, in = o.w / 2 - mall::kPanePost;
+  const mall::Pane pane = mall::PaneOf(o);
+  const double x0 = pane.x0, x1 = pane.x1;
+  Vitrine v;
+  v.b = b;
+  v.x0 = x0;
+  v.x1 = x1;
+  v.floor = foot + .02;
+  v.head = low;
+  v.back = o.deep < kLetIn ? .004 : -o.deep;
+  v.glass = glass;
+  v.age = age;
+  v.look = Hash(static_cast<uint32_t>(o.look), 1, 587);
+  v.frame = frame;
+  FillWindow(p, v, WaresOf(name));
+  Writer m = W(p, Surface::Gloss), t = W(p, Surface::Terrazzo), c = W(p, Surface::Gloss);
+  Paint(m, frame);
+  Paint(t, Aged(DecorOf(s.L, s.L.map.shapes[static_cast<size_t>(o.shape)].zone).edge, age));
+  Paint(c, Near(frame, .55));
+  Bar(t, b, x0, .085, 0, x1, foot - .015, .132, false, 1 | 2 | 4 | 8 | 16);
+  Bar(c, b, x0, 0, 0, x1, .085, .112, false, 1 | 2 | 4 | 16);
+  Bar(t, b, x0, .085, .112, x1, .086, .132, false, 63 & ~4); // the shadow gap over its foot
+  Soft(m, b, x0, foot - .015, glass - .018, x1, sill, out + .008, .006);
+  Bar(m, b, x0, foot - .0155, .132, x1, foot - .015, out + .008, false, 63 & ~4);
+  Bar(m, b, x0, low, glass - .012, x1, head, glass + .016, false, 1 | 2 | 8);
+  // bars, and a rail across them over some
+  const int panes = std::max(1, static_cast<int>(std::lround((x1 - x0) / 1.2)));
+  for (int k = 1; k < panes; ++k) { const double x = x0 + (x1 - x0) * k / panes; Bar(m, b, x - .017, sill, glass - .016, x + .017, low, glass + .018, true, 4 | 8); }
+  const bool rail = o.look % 5 < 2;
+  if (rail) Bar(m, b, x0, 2.16, glass - .013, x1, 2.192, glass + .015, false, 1 | 2);
+  for (int k = 0; k < panes; ++k) {
+    const double a = x0 + (x1 - x0) * k / panes + (k ? .017 : 0), e = x0 + (x1 - x0) * (k + 1) / panes - (k + 1 < panes ? .017 : 0);
+    const bool broken = age == 3 && Hash01(o.look, k, 588) < .38;
+    if (!broken) { if (rail) { Glazing(p, b, a, sill, e, 2.16, glass, false); Glazing(p, b, a, 2.192, e, low, glass, false); } else Glazing(p, b, a, sill, e, low, glass, false); continue; }
+    // what is left of it stands in its frame like teeth
+    Writer w = W(p, Surface::Glass);
+    Rng r(Hash(static_cast<uint32_t>(o.look), static_cast<uint32_t>(k), 589));
+    const double top = rail ? 2.16 : low;
+    if (rail) Glazing(p, b, a, 2.192, e, low, glass, false);
+    const auto Tooth = [&](V3 q0, V3 q1, V3 tip) {
+      for (double z : {glass + .003, glass - .003}) {
+        const double to = z > glass ? 1 : -1;
+        const V3 n = b.Dir(0, 0, to), a0 = b.At(q0.x, q0.y, z), a1 = b.At(q1.x, q1.y, z), a2 = b.At(tip.x, tip.y, z);
+        w.Push(a0, n, q0.x, -q0.y);
+        w.Push(a1, n, q1.x, -q1.y);
+        w.Push(a2, n, tip.x, -tip.y);
+        w.Push(a2, n, tip.x, -tip.y);
+        w.Close(a0, a1, a2, n);
+      }
+    };
+    for (double x = a; x < e - .03;) { const double wide = std::min(e - x, r.Range(.05, .22)), up = r.Range(.02, .24), lean = r.Range(-.2, 1.2); if (r.Chance(.72)) Tooth({x, sill, 0}, {x + wide, sill, 0}, {std::min(e - .005, std::max(a + .005, x + wide * lean)), sill + up, 0}); x += wide; }
+    for (double x = a; x < e - .03;) { const double wide = std::min(e - x, r.Range(.08, .30)), up = r.Range(.04, .42), lean = r.Range(-.1, 1.1); if (r.Chance(.60)) Tooth({x, top, 0}, {x + wide, top, 0}, {std::min(e - .005, std::max(a + .005, x + wide * lean)), top - up, 0}); x += wide; }
+    for (int side = 0; side < 2; ++side) for (double y = sill + .25; y < top - .5;) { const double tall = r.Range(.15, .45), far = r.Range(.02, .16); if (r.Chance(.45)) Tooth({side ? e : a, y, 0}, {side ? e : a, y + tall, 0}, {side ? e - far : a + far, y + tall * .6, 0}); y += tall; }
+  }
+  if (pane.door) { // the post between them, and the way in
+    const double a = pane.door > 0 ? x1 : x0 - mall::kPanePost, d0 = pane.door > 0 ? a + mall::kPanePost : -in, d1 = pane.door > 0 ? in : a;
+    constexpr double high = 2.14;
+    Bar(m, b, a, 0, 0, a + mall::kPanePost, head, out, true, 4 | 8 | 16);
+    Bar(m, b, d0, high + .004, 0, d1, high + .064, out - .02, false, 1 | 2 | 16);
+    ShopDoor(p, v, d0, d1, high);
+    Dark(p, b, d0, high + .064, d1, head, .004);
+    Glazing(p, b, d0, high + .064, d1, head, .070, false);
+    Paint(c, Aged(kSteel, age));
+    Bar(c, b, d0, 0, 0, d1, .011, out - .004, false, 1 | 2 | 4 | 16);
+  }
+  if (age == 3) { // what has blown in, and what came up through it
+    Rng r(Hash(static_cast<uint32_t>(o.look), 7, 590));
+    const double z0 = v.back + .02, z1 = glass - .03, wide = x1 - x0;
+    Writer w = W(p, Surface::Moss);
+    Paint(w, MossTint(3, h), .95);
+    const int n = std::max(2, static_cast<int>(std::ceil(wide / .5)));
+    std::vector<double> grown;
+    for (int i = 0; i <= n; ++i) grown.push_back(std::max(0.0, r.Range(-.35, 1.0)));
+    for (int i = 0; i < n; ++i) {
+      const double a = x0 + wide * i / n, e = x0 + wide * (i + 1) / n, k0 = grown[static_cast<size_t>(i)], k1 = grown[static_cast<size_t>(i) + 1];
+      if (std::max(k0, k1) < .05) continue;
+      const V3 q[4] = {b.At(a, v.floor + .003, z1), b.At(e, v.floor + .003, z1), b.At(e, v.floor + .003, z0), b.At(a, v.floor + .003, z0)};
+      const double thick[4] = {k0, k1, k1 * .8, k0 * .8};
+      for (int j = 0; j < 4; ++j) { w.a = static_cast<float>(thick[j]); w.Push(q[j], {0, 1, 0}, j == 0 || j == 3 ? a + b.off : e + b.off, j < 2 ? z1 : z0); }
+      w.Close(q[0], q[1], q[2], {0, 1, 0});
+    }
+    for (int i = 0; i < 1 + static_cast<int>(wide / .8); ++i) {
+      const double x = r.Range(x0 + .12, x1 - .12), z = r.Range(z0 * .6, z1 * .4), high = r.Range(.14, .42), turn = r.Range(0, 6.28), half = r.Range(.08, .13), luck = r();
+      if (luck < .55) Tuft(p, OfFoliage(luck < .3 ? kLeafWeeds : kLeafGrass), b.At(x, v.floor, z), high, 4, .30, Near(kLeaf, .85), r);
+      else Fallen(p, b.At(x, v.floor + .006 + .002 * i, z), std::min(half, (z1 - z0) * .4), turn, Near(kDry, .8));
+    }
+    if (h < .6) Ivy(p, b.At((g - .5) * in, kShutHigh + .08, out + .03), {b.x.x, b.x.z}, .55 + .5 * h, 1.2 + g, Near(kLeaf, .9), false);
+  }
+  if (age >= 2 && h > .75) { Writer w = W(p, Surface::Timber); Paint(w, Aged({.72f, .58f, .40f}, age)); for (double y : {.8, 1.45, 2.0}) { const Base q = b.On(0, y, out + .001).Roll((Hash01(y, o.look, 92) - .5) * .16); Bar(w, q, -in - .04, -.09, 0, in + .04, .09, .022, false, 0); } }
+}
+void FrontPiece(Piece& p, const Site& s, const mall::Shut& o, const mall::Dressing& d) {
   const int age = s.age;
   const double h = (o.look % 97) / 97.0, g = (o.look % 61) / 61.0;
   const Base b = Hanging(o.at, 0, o.n, h * 5);
@@ -277,8 +367,9 @@ void FrontPiece(Piece& p, const Site& s, const mall::Shut& o) {
   const Tint frame = FrameOf(s.L, o.shape, o.look, age);
   Writer m = W(p, Surface::Gloss);
   Paint(m, frame);
-  for (double e : {-1.0, 1.0}) Bar(m, b, std::min(e * half, e * in), 0, -.004, std::max(e * half, e * in), kShutHigh + .10, .075, true, 4 | 16);
-  Bar(m, b, -in, kShutHigh - .02, -.004, in, kShutHigh + .10, .065, false, 1 | 2 | 16);
+  const bool window = o.kind == Closed::Window;
+  for (double e : {-1.0, 1.0}) Bar(m, b, std::min(e * half, e * in), 0, window ? 0 : -.004, std::max(e * half, e * in), kShutHigh + .10, window ? .150 : .075, true, 4 | 16);
+  Bar(m, b, -in, kShutHigh - .02, window ? 0 : -.004, in, kShutHigh + .10, window ? .150 : .065, false, 1 | 2 | 16);
   const auto Pictures = [&](double z) {
     const int n = std::max(1, static_cast<int>(std::lround(2 * in / 1.15)));
     for (int k = 0; k < n; ++k) PosterAt(p, b.On(-in + 2 * in * (k + .5) / n, 0, 0), 1.45, z, o.look / 3 + k * 5, age, Hash01(o.look, k, 91));
@@ -296,32 +387,9 @@ void FrontPiece(Piece& p, const Site& s, const mall::Shut& o) {
       break;
     }
     case Closed::Window: {
-      constexpr double sill = .38;
-      Writer t = W(p, Surface::Terrazzo), c = W(p, Surface::Display);
-      Paint(t, Aged(DecorOf(s.L, s.L.map.shapes[static_cast<size_t>(o.shape)].zone).edge, age));
-      Bar(t, b, -in, 0, 0, in, sill, .060, false, 1 | 2 | 4 | 16);
-      constexpr double kLit[4] = {1, .62, .05, 0};
-      const bool lit = g < kLit[age];
-      Paint(c, age < 2 ? Tint{1, 1, 1} : Aged({.75f, .75f, .72f}, age, .25));
-      c.a = lit ? (age == 0 ? .9f : age == 1 ? .65f : .3f) : 0.f;
-      const double tall = kShutHigh - .02 - sill;
-      const int n = 2 * in > 2.9 ? 2 : 1;
-      for (int k = 0; k < n; ++k) {
-        const double w = 2 * in / n;
-        Cell(c, b.At(-in + w * (k + .5), sill + tall / 2, .014), b.Dir(w / 2, 0, 0), b.Dir(0, -tall / 2, 0), b.z, (o.look / 4 + k * 3) % kDisplays, kDisplayCols, kDisplayRows, std::min(.98, w / tall), std::min(.98, tall / std::max(tall, w)));
-      }
-      // its frame, and a door in it
-      Paint(m, frame);
-      const int bars = std::max(2, static_cast<int>(std::lround(2 * in / 1.1)));
-      for (int k = 1; k < bars; ++k) { const double x = -in + 2 * in * k / bars; Bar(m, b, x - .022, sill, .012, x + .022, kShutHigh - .02, .050, true, 4 | 8 | 16); }
-      Bar(m, b, -in, 2.16, .012, in, 2.20, .046, false, 1 | 2 | 16);
-      Glazing(p, b, -in, sill, in, kShutHigh - .02, .029, false);
-      const double x = -in + 2 * in * (o.look % bars + .82) / bars;
-      Paint(m, Aged(kSteel, age));
-      Tube(m, b.At(x, .92, .075), b.At(x, 1.32, .075), .012, .012, 6);
-      for (double y : {.95, 1.29}) Tube(m, b.At(x, y, .012), b.At(x, y, .075), .008, .008, 5);
-      if (age == 3 && h < .6) Ivy(p, b.At((g - .5) * in, kShutHigh, .055), {b.x.x, b.x.z}, .55 + .5 * h, 1.2 + g, Near(kLeaf, .9), false);
-      if (age >= 2 && h > .75) { Writer w = W(p, Surface::Timber); Paint(w, Aged({.72f, .58f, .40f}, age)); for (double y : {.8, 1.45, 2.0}) { const Base q = b.On(0, y, .052).Roll((Hash01(y, o.look, 92) - .5) * .16); Bar(w, q, -in - .04, -.09, 0, in + .04, .09, .022, false, 16); } }
+      int name = o.look / 7;
+      for (int k : d.signs) if (plan::Length(s.L.signs[static_cast<size_t>(k)].at - o.at) < 1e-6) name = s.L.signs[static_cast<size_t>(k)].name;
+      WindowFront(p, s, o, b, name, frame);
       break;
     }
     case Closed::Boards: {
@@ -416,16 +484,25 @@ void Casing(Piece& p, const Site& s, const mall::Opening& o) {
 // ------------------------------------------------------------------ overhead
 void LampPiece(ChunkBuild& out, const Site& s, int index) {
   const plan::Lamp& l = s.L.map.lamps[static_cast<size_t>(index)];
-  if (s.L.skyOf[static_cast<size_t>(index)] >= 0) return;
+  if (s.L.skyOf[static_cast<size_t>(index)] >= 0 || s.L.thingOf[static_cast<size_t>(index)] >= 0) return; // the day; a thing that shines by itself
   Base b = Standing(l.x, l.z, l.turn);
   b.o.y = l.y;
+  const int shut = s.L.shutOf[static_cast<size_t>(index)];
   const double top = s.L.map.HeightAt({l.x, l.z}) - l.y;
   Writer m = W(out.main, Surface::Gloss), g = W(out.main, l.warm ? Surface::ShadeGlass : Surface::TubeLens);
   LensRef ref;
   ref.fixture = index;
   ref.first = static_cast<uint32_t>(g.b.Verts());
   Paint(m, Aged(l.warm ? Tint{.55f, .43f, .20f} : Tint{.80f, .80f, .77f}, s.age));
-  if (l.warm && top < .5) { // a drum close under the ceiling
+  if (shut >= 0) { // a tube behind the pelmet of a window
+    const mall::Pane pane = mall::PaneOf(s.L.shuts[static_cast<size_t>(shut)]);
+    const double half = (pane.x1 - pane.x0) / 2 - .05;
+    Tube(g, b.At(-half, -.022, 0), b.At(half, -.022, 0), .013, .013, 10);
+    ref.count = static_cast<uint32_t>(g.b.Verts()) - ref.first;
+    Paint(m, Aged({.80f, .80f, .77f}, s.age));
+    Bar(m, b, -half - .03, .002, -.022, half + .03, .0195, .022, false, 8);
+    for (double e : {-1.0, 1.0}) Bar(m, b, std::min(e * half, e * (half + .03)), -.038, -.016, std::max(e * half, e * (half + .03)), .002, .016, false, 8);
+  } else if (l.warm && top < .5) { // a drum close under the ceiling
     const double r = l.power > 1 ? .30 : .22;
     Lathe(g, b, {{0, -.045}, {r * .86, -.045}, {r, -.020}, {r, .045}}, 16);
     Lathe(m, b, {{r + .015, .030}, {r + .015, top}}, 16);
@@ -646,17 +723,20 @@ void Litter(Piece& p, const Site& s, int shape) {
     Bar(c, Standing(q.x, q.z, a), -w, .0045, -w * 1.4, w, .0075, w * 1.4, false);
   });
   Some(kLeaves[s.age], [&](P2 q, double a, double h) {
-    const double k = .10 + .14 * h;
-    Writer w = W(p, Surface::Foliage);
-    Paint(w, Blend({.62f, .40f, .18f}, {.44f, .46f, .20f}, h));
-    Cell(w, {q.x, .012 + .004 * h, q.z}, {k * std::cos(a), 0, k * std::sin(a)}, {-k * std::sin(a), 0, k * std::cos(a)}, {0, 1, 0}, kLeafFallen, kLeafCols, kLeafRows, .98, .98);
+    static const Tint dry[3] = {{.94f, .86f, .76f}, {.80f, .74f, .64f}, {.90f, .94f, .78f}};
+    const Tint t = dry[static_cast<int>(a * 7) % 3];
+    const double clear = s.L.map.Clear(q, .8), k = .16 + .14 * h;
+    if (clear < .46 && h > .35) Drift(p, {q.x, .004 + .002 * h, q.z}, std::min(.32, clear * .74), .03 + .04 * h, a, t); // along the walls they gather
+    else Fallen(p, {q.x, .010 + .004 * h, q.z}, std::min(k, clear * .74), a, t);
   });
   Some(kTufts[s.age], [&](P2 q, double a, double h) {
     if (s.Moss(q) < .74) return;
-    Bush(p, {q.x, 0, q.z}, .20 + .34 * h, 2, h > .7 ? kLeafFern : kLeafGrass, Near(kLeaf, .8 + .4 * h), a, .3);
+    if (h > .74) { HousePlant(p, {q.x, 0, q.z}, .22 + .30 * h, Potted::Fern, Health::Fresh, Near(kLeaf, .8 + .2 * h), LookOf(q.x, q.z, 150)); return; }
+    Rng own(LookOf(q.x, q.z, 151));
+    Tuft(p, OfFoliage(h < .16 ? kLeafWeeds : kLeafGrass), {q.x, 0, q.z}, .18 + .34 * h, 3, .32, Near(kLeaf, .80 + .2 * std::sin(a)), own);
   });
 }
-void Stains(Piece& p, const Site& s, int side) {
+void Stains(Piece& p, const Site& s, int side, const std::vector<WallHole>& holes) {
   const plan::Side& w = s.L.map.sides[static_cast<size_t>(side)];
   const plan::Shape& o = s.L.map.shapes[static_cast<size_t>(w.shape)];
   const double l = plan::Length(w.b - w.a);
@@ -670,17 +750,19 @@ void Stains(Piece& p, const Site& s, int side) {
     if (r.Chance(kRuns[s.age])) {
       const double wide = r.Range(.7, 1.3), h = std::min(o.height * .6, r.Range(.8, 2.0)), t = r.Range(wide / 2, l - wide / 2), strong = r.Range(.25, .4 + .2 * s.age);
       const bool patch = r.Chance(.4);
-      if (l > wide) On(patch ? kStainPatch : kStainRun, t, o.height - .24 - h / 2, wide, h, std::min(.9, strong));
+      const double tall = Crosses(holes, t - wide / 2, t + wide / 2, .12) ? std::min(h, o.height - .24 - kShutHigh - .12) : h; // none across the glass
+      if (l > wide && tall > .3) On(patch ? kStainPatch : kStainRun, t, o.height - .24 - tall / 2, wide, tall, std::min(.9, strong));
     }
   }
-  if (r.Chance(.20 * s.age)) { const double wide = r.Range(.6, 1.2), t = r.Range(wide / 2, l - wide / 2), k = r.Range(.2, .5); On(kStainScuff, t, .45, wide, .6, k); }
+  if (r.Chance(.20 * s.age)) { const double wide = r.Range(.6, 1.2), t = r.Range(wide / 2, l - wide / 2), k = r.Range(.2, .5); if (!Crosses(holes, t - wide / 2, t + wide / 2, .12)) On(kStainScuff, t, .45, wide, .6, k); }
   // ivy down the walls
   if (s.age < 3 || o.kind == mall::Back || o.kind == mall::Stock) return;
   for (int k = static_cast<int>(l / 1.7); k >= 0; --k) {
     const double half = r.Range(.35, .75), down = r.Range(.7, 2.1), t = r.Range(half, std::max(half, l - half)), luck = r(), tone = r.Range(.8, 1.15);
     const P2 q = w.a + e * t;
     if (l < half * 2 || luck > .16 + .75 * s.Moss(q + w.n * .3)) continue;
-    Ivy(p, {q.x + n.x * .10, o.height - .20, q.z + n.z * .10}, e, half, std::min(down, o.height - .5), Near(kLeaf, tone), false);
+    const double off = Crosses(holes, t - half, t + half, .20) ? .19 : .10; // before what stands out there
+    Ivy(p, {q.x + n.x * off, o.height - .20, q.z + n.z * off}, e, half, std::min(down, o.height - .5), Near(kLeaf, tone), false);
   }
 }
 
@@ -742,7 +824,7 @@ void ShopWall(Piece& p, const Base& b, double w, double y0, double y1, Trade tra
           const int what = r.Int(7);
           if (gone > kPairs[age]) continue;
           Rng own(static_cast<uint32_t>(gone * 4294967295.0));
-          const double turn = .95 + own.Range(-.06, .06) + (age > 1 ? own.Range(-.5, .5) : 0), l = own.Range(.225, .255), tone = own.Range(.75, 1);
+          const double way = own.Range(-.06, .06), kicked = age > 1 ? own.Range(-.5, .5) : 0, turn = .95 + way + kicked, l = own.Range(.225, .255), tone = own.Range(.75, 1);
           Shoes(p, b.On(x, y, .022 + deep * .5).Turned(turn), l, what % 2 == 0, Aged(kWares[what], age), tone, own);
         }
         break;
@@ -802,7 +884,7 @@ void OnTheWall(Piece& p, const Site& s, int side, const mall::Dressing& d, const
         else if (x < .74) { const double vw = .4 + .4 * a; if (w.Find(r, vw + .06, w.high - .85, w.high - .42, &t)) Vent(p, w.Hang(t, w.high - .62), vw, .30, metal); }
         else if (x < .82) { if (w.Find(r, .12, .26, .40, &t)) Outlet(p, w.At(t, .33), metal); }
         else if (x < .93) { if (w.Find(r, 1.3, 1.10, 1.98, &t) && kept) NoticeBoard(p, w.Hang(t, 1.54), 1.2, .80, metal, cork, own, {kSheetNotice, kSheetNews, kSheetMap, kSheetCard, kSheetPostcard, kSheetRules, kSheetMenu}); }
-        else if (w.Find(r, .72, .72, 2.28, &t)) BlindMirror(p, w.Hang(t, 1.50), .60, 1.46, metal);
+        else if (w.Find(r, .72, .72, 2.28, &t)) LookingGlass(p, w.Hang(t, 1.50), .60, 1.46, metal);
         break;
       case mall::Back:
         if (x < .26) { if (w.Find(r, .14, 0, w.high - .02, &t)) { const double rad = .02 + .03 * a; Riser(p, w.Foot(t, 0), w.high, rad, Aged({.56f, .54f, .48f}, age)); } }
@@ -828,12 +910,12 @@ void OnTheWall(Piece& p, const Site& s, int side, const mall::Dressing& d, const
           else if (x < .44) { const double bw = 1.0 + .7 * a; if (w.Find(r, bw + .1, 1.44, 2.02, &t) && kept) WallShelf(p, w.Hang(t, 1.60), bw, .22, wood, age < 2 ? .9 : .3, own); }
           else if (x < .62) { if (w.Find(r, .72, 1.20, 2.10, &t) && kept) FramedSheet(p, w.Hang(t, 1.66).Roll(roll), trade == Trade::Cafe ? kSheetMenu : a < .5 ? kSheetPlant : kSheetPostcard, trade == Trade::Cafe || a < .5 ? .52 : .66, trade == Trade::Cafe || a < .5 ? .74 : .46, wood); }
           else if (x < .74) { if (w.Find(r, .5, 1.72, 2.16, &t) && kept) WallClock(p, w.Hang(t, 1.94), .18, wood, own); }
-          else if (x < .86) { if (w.Find(r, .92, .95, 2.05, &t)) BlindMirror(p, w.Hang(t, 1.50), .80, 1.00, wood); }
+          else if (x < .86) { if (w.Find(r, .92, .95, 2.05, &t)) LookingGlass(p, w.Hang(t, 1.50), .80, 1.00, wood); }
           else if (w.Find(r, 1.0, .74, 1.76, &t) && kept) Hooks(p, w.Hang(t, 1.62), .9, wood, .3, own);
           break;
         }
         if (x < .30) Poster(a < .6 ? 1 : 2);
-        else if (x < .44) { if (w.Find(r, .72, .60, 2.12, &t)) BlindMirror(p, w.Hang(t, 1.36), .60, 1.42, metal); }
+        else if (x < .44) { if (w.Find(r, .72, .60, 2.12, &t)) LookingGlass(p, w.Hang(t, 1.36), .60, 1.42, metal); }
         else if (x < .58) { const double vw = .4 + .3 * a; if (w.Find(r, vw + .06, w.high - .60, w.high - .20, &t)) Vent(p, w.Hang(t, w.high - .40), vw, .28, metal); }
         else if (x < .70) { if (w.Find(r, .12, .26, .40, &t)) Outlet(p, w.At(t, .33), metal); }
         else if (x < .80) { if (w.Find(r, .12, 1.16, 1.32, &t, .08)) Switch(p, w.Hang(t, 1.24), metal); }
@@ -931,16 +1013,27 @@ struct Maker : Stock {
     Bar(t, b, -u, 0, -v, u, o.h, -v + lip, false); Bar(t, b, -u, 0, v - lip, u, o.h, v, false);
     Bar(t, b, -u, 0, -v + lip, -u + lip, o.h, v - lip, false, 4 | 16 | 32); Bar(t, b, u - lip, 0, -v + lip, u, o.h, v - lip, false, 4 | 16 | 32);
     e.Quad(b.At(-u + lip, o.h - .07, -v + lip), b.At(u - lip, o.h - .07, -v + lip), b.At(u - lip, o.h - .07, v - lip), b.At(-u + lip, o.h - .07, v - lip), {0, 1, 0});
-    const int n = small ? 1 : 2 + static_cast<int>(o.w * 1.6);
-    for (int k = 0; k < n; ++k) {
-      const double x = small ? 0 : r.Range(-u + .3, u - .3), z = small ? 0 : r.Range(-v + .3, v - .3), h = r.Range(.6, 1.15), a = r.Range(0, 3), luck = r();
-      const int what = r.Int(3);
-      const V3 at = b.At(x, o.h - .07, z);
-      const double size = small ? .55 : 1;
-      if (age == 0) Bush(p, at, h * size, 4, what == 0 ? kLeafPalm : what == 1 ? kLeafFern : kLeafFrond, {.50f, .66f, .36f}, a);
-      else if (age == 1 && luck < .8) Bush(p, at, h * size * .85, 3, what == 0 ? kLeafPalm : kLeafFrond, {.58f, .62f, .34f}, a);
-      else if (age == 2 && luck < .7) Bush(p, at, h * size * .8, 3, kLeafDead, kDry, a, .8);
-      else if (age == 3) Bush(p, at, h * size * 1.35, 4, what == 0 ? kLeafPalm : what == 1 ? kLeafFern : kLeafGrass, kLeaf, a, .5);
+    // the same ones in every age, watered and not
+    static const Potted kinds[6] = {Potted::Broad, Potted::Palm, Potted::Fig, Potted::Strap, Potted::Fern, Potted::Sword};
+    const Health health = age == 0 ? Health::Fresh : age == 1 ? Health::Tired : age == 2 ? Health::Dead : Health::Wild;
+    const Tint green = age == 2 ? kDry : age == 1 ? Tint{.92f, .94f, .78f} : kLeaf;
+    const int first = r.Int(4), low = 3 + r.Int(3), n = small ? 1 : 2 + static_cast<int>(o.w * 1.1);
+    for (int k = 0; k < n; ++k) { // the tall ones in a row, not quite
+      const double across = (k + .5) / n, x = small ? 0 : (2 * across - 1) * (u - .30) + r.Range(-.12, .12), z = small ? 0 : r.Range(-.3, .3) * (v - .28), h = r.Range(.85, 1.25), luck = r();
+      if (luck < (age == 1 ? .10 : age == 2 ? .25 : 0)) continue; // this one has gone altogether
+      const int one = small ? static_cast<int>(luck * 6) % 6 : k % 2 ? (first + 1) % 4 : first;
+      HousePlant(p, b.At(x, o.h - .072, z), (small ? one == 5 ? .5 : .62 : one == 2 ? 1.55 : 1) * h * (age == 3 ? 1.25 : 1), kinds[one], health, green, LookOf(luck, h, 152));
+    }
+    if (!small) for (int k = 0; k < 2 * n; ++k) { // the low ones round the edge
+      const double x = (2 * (k / 2 + .5) / n - 1) * (u - .24) + r.Range(-.16, .16), z = (k % 2 ? 1 : -1) * (v - .24), h = r.Range(.8, 1.2), luck = r();
+      if (luck < (age == 0 ? .10 : age == 1 ? .30 : age == 2 ? .40 : 0)) continue;
+      HousePlant(p, b.At(x, o.h - .072, z), .42 * h * (age == 3 ? 1.3 : 1), kinds[low], health, green, LookOf(luck, h, 153));
+    }
+    if (age > 0) for (int k = 0; k < 3; ++k) { const double x = r.Range(-1, 1) * (u - .34), z = r.Range(-1, 1) * (v - .34), a = r.Range(0, 6); if (!small && age > 1) Fallen(p, b.At(x, o.h - .064 + .001 * k, z), .20, a, kDry); }
+    if (age == 3 && !small) for (int k = 0; k < 3 * n; ++k) { // and what nobody planted
+      const double x = r.Range(-1, 1) * (u - .16), z = r.Range(-1, 1) * (v - .16), h = r.Range(.22, .48), luck = r();
+      Rng own(LookOf(luck, h, 154));
+      Tuft(p, OfFoliage(luck < .3 ? kLeafWeeds : kLeafGrass), b.At(x, o.h - .07, z), h, 3, .35, green, own);
     }
     if (age == 3 && !small) for (double q : {-1.0, 1.0}) { const double x = r.Range(-.5, .5) * u, h = r.Range(.35, .55); Ivy(p, b.At(x, o.h + .03, q * (v + .02)), {b.x.x, b.x.z}, .45, h, kLeaf, true); }
   }
@@ -1046,24 +1139,16 @@ struct Maker : Stock {
     Tube(k, h.At(0, .02, 0), f.At(-.02, off ? -.02 : .02, .15), .006, .006, 5);
   }
   void VendingPiece() {
-    static const Tint paint[] = {{.62f, .14f, .12f}, {.14f, .24f, .44f}, {.18f, .36f, .28f}, {.76f, .70f, .58f}};
-    Writer c = Old(Surface::Gloss, paint[r.Int(4)]), k = Of(Surface::Gloss, {.05f, .05f, .05f}), g = W(p, Surface::Display);
-    Bar(c, b, -u, .04, -v + .03, u, o.h, v, true);
-    Bar(k, b, -u + .04, 0, -v + .07, u - .04, .04, v - .04, false, 8 | 4);
-    const Base f = Fore(0, 0, v - .03);
-    Bar(c, f, -u, .06, 0, u, .62, .03, false, 16);
-    Bar(c, f, u - .24, .62, 0, u, o.h - .02, .03, true, 16);
-    Bar(c, f, -u, o.h - .10, 0, u - .24, o.h - .02, .03, false, 2 | 16);
-    Bar(c, f, -u, .62, 0, -u + .04, o.h - .10, .03, true, 4 | 8 | 16);
-    const double luck = r();
-    constexpr double kLit[4] = {1, .7, .05, 0};
-    Paint(g, Aged({1, 1, 1}, age));
-    g.a = luck < kLit[age] ? .9f : 0.f;
-    const double x0 = -u + .04, x1 = u - .24, y0 = .62, y1 = o.h - .10;
-    Cell(g, f.At((x0 + x1) / 2, (y0 + y1) / 2, .008), f.Dir((x1 - x0) / 2, 0, 0), f.Dir(0, -(y1 - y0) / 2, 0), f.z, kDisplayVending, kDisplayCols, kDisplayRows, .60, .98);
-    Bar(k, f, -u + .10, .22, .03, u - .34, .40, .034, false, 16);
-    Bar(k, f, u - .19, 1.18, .03, u - .06, 1.24, .036, false, 16);
-    for (int i = 0; i < 4; ++i) Bar(k, f, u - .17, 1.02 - .05 * i, .03, u - .08, 1.045 - .05 * i, .038, false, 16);
+    static const Tint paint[] = {{.50f, .055f, .050f}, {.060f, .13f, .30f}, {.070f, .20f, .14f}, {.66f, .62f, .52f}};
+    const Tint t = paint[r.Int(4)];
+    Vendor m;
+    m.f = Fore(0, 0, -v + .004);
+    m.w = o.w; m.d = o.d - .02; m.h = o.h;
+    m.body = t;
+    m.age = age;
+    m.lit = mall::Shines(o.look, age) ? 1 : 0;
+    m.look = o.look;
+    VendingMachine(p, m);
   }
   void TrolleyPiece() { // front towards +z
     Writer m = age >= 2 ? Of(Surface::Gloss, kRust, r.Range(.9, 1.5)) : Old(Surface::Gloss, {.62f, .63f, .63f}), h = Old(Surface::Gloss, {.66f, .16f, .14f}), k = Of(Surface::Gloss, {.07f, .07f, .07f});
@@ -1121,26 +1206,22 @@ struct Maker : Stock {
     Bar(w, b, -u + .018, .02, -v + .018, u - .018, .04, v - .018, false);
   }
   void StallPiece() {
-    const bool booth = kind == mall::Cinema;
-    static const Tint stripe[] = {{.70f, .22f, .16f}, {.20f, .42f, .40f}, {.74f, .54f, .18f}, {.30f, .34f, .50f}};
-    const Tint t = stripe[r.Int(4)];
-    Writer w = Old(booth ? Surface::Panelling : Surface::Wood, booth ? Tint{.40f, .22f, .14f} : Near(d.trim, 1.5)), m = Old(Surface::Gloss, d.frame), c = Old(Surface::Cloth, t), e = Old(Surface::Cloth, {.86f, .82f, .72f});
-    Bar(w, b, -u, 0, -v, u, .95, v, booth);
-    Bar(m, b, -u, .95, -v, u, .985, v, false, 4);
-    for (double x : {-1.0, 1.0}) for (double z : {-1.0, 1.0}) Bar(m, b, x * (u - .03) - .022, .985, z * (v - .03) - .022, x * (u - .03) + .022, booth ? 2.10 : 2.08, z * (v - .03) + .022, true, 4 | 8);
-    if (booth) {
-      Bar(m, b, -u, 2.10, -v, u, o.h, v, false, 0);
-      Writer g = W(p, Surface::Display);
-      Paint(g, Aged({1, 1, 1}, age));
-      g.a = age == 0 ? .8f : 0.f;
-      for (double z : {-1.0, 1.0}) { const Base f = z < 0 ? Fore(0, 0, 0) : b; Cell(g, f.At(0, 1.54, v - .05), f.Dir(u - .06, 0, 0), f.Dir(0, -.55, 0), f.z, kDisplayBooth, kDisplayCols, kDisplayRows, .98, .70); }
-      for (double x : {-1.0, 1.0}) Bar(w, b, x * (u - .03) - .012, .985, -v + .052, x * (u - .03) + .012, 2.10, v - .052, true, 4 | 8);
-      Writer h = W(p, Surface::SignBox);
-      Paint(h, Aged({.90f, .72f, .36f}, age));
-      h.a = age < 2 ? 1.f : 0.f;
-      for (double z : {-1.0, 1.0}) { const Base f = z < 0 ? Fore(0, 0, 0) : b; Cell(h, f.At(0, 2.26, v + .001), f.Dir(u - .05, 0, 0), f.Dir(0, -.10, 0), f.z, 0, kSignCols, kSignRows, .006, .6); float* uv = &h.b.uv0[(h.b.Verts() - 4) * 2]; for (int i = 0; i < 4; ++i) uv[i * 2] = .004f; }
+    if (kind == mall::Cinema) {
+      Kiosk c;
+      c.b = Fore(0, 0, 0); // it looks into the hall
+      c.w = o.w; c.d = o.d; c.h = o.h;
+      c.age = age;
+      c.lit = mall::Shines(o.look, age) ? 1 : 0;
+      c.look = o.look;
+      TicketBooth(p, c);
       return;
     }
+    static const Tint stripe[] = {{.70f, .22f, .16f}, {.20f, .42f, .40f}, {.74f, .54f, .18f}, {.30f, .34f, .50f}};
+    const Tint t = stripe[r.Int(4)];
+    Writer w = Old(Surface::Wood, Near(d.trim, 1.5)), m = Old(Surface::Gloss, d.frame), c = Old(Surface::Cloth, t), e = Old(Surface::Cloth, {.86f, .82f, .72f});
+    Bar(w, b, -u, 0, -v, u, .95, v);
+    Bar(m, b, -u, .95, -v, u, .985, v, false, 4);
+    for (double x : {-1.0, 1.0}) for (double z : {-1.0, 1.0}) Bar(m, b, x * (u - .03) - .022, .985, z * (v - .03) - .022, x * (u - .03) + .022, 2.08, z * (v - .03) + .022, true, 4 | 8);
     // an awning of eight strips
     const Base top = b;
     for (int k = 0; k < 8; ++k) for (double z : {-1.0, 1.0}) {
@@ -1164,7 +1245,13 @@ struct Maker : Stock {
     Lathe(t, b, {{.34, .20}, {.24, .55}, {.13, .70}, {.12, 1.05}, {.50, 1.22}, {.78, 1.36}, {.80, 1.40}, {.74, 1.40}, {.44, 1.28}, {0, 1.24}}, 20);
     Lathe(g, b, {{.10, 1.24}, {.06, 1.34}, {.05, 1.62}, {.15, 1.68}, {.17, 1.74}, {.08, 1.80}, {.10, 1.88}, {.05, 1.98}, {0, 2.0}}, 12);
     const int n = age == 3 ? 9 : age == 2 ? 2 : 0;
-    for (int k = 0; k < n; ++k) { const double a = r.Range(0, 2 * kPi), h = r.Range(.4, .9), q = r.Range(.55, u - .55), f = r.Range(0, 3); Bush(p, b.At(q * std::cos(a), age == 3 ? .5 : .2, q * std::sin(a)), h, 3, age == 2 ? kLeafDead : k % 3 ? kLeafGrass : kLeafFern, age == 2 ? kDry : kLeaf, f); }
+    for (int k = 0; k < n; ++k) {
+      const double a = r.Range(0, 2 * kPi), h = r.Range(.4, .9), q = r.Range(.55, u - .55), f = r.Range(0, 3);
+      const V3 at = b.At(q * std::cos(a), age == 3 ? .5 : .2, q * std::sin(a));
+      Rng own(LookOf(a, h, 155));
+      if (age == 2 || k % 3 == 0) HousePlant(p, at, h, Potted::Fern, age == 2 ? Health::Dead : Health::Wild, age == 2 ? kDry : kLeaf, LookOf(f, h, 156));
+      else Tuft(p, OfFoliage(kLeafGrass), at, h, 4, .3, kLeaf, own);
+    }
     if (age == 3) for (int k = 0; k < 5; ++k) { const double a = 1.256 * k + r.Range(0, .6); const V3 c = b.At(.80 * std::cos(a), 1.41, .80 * std::sin(a)), t0 = b.Dir(-std::sin(a), 0, std::cos(a)); Ivy(p, c, {t0.x, t0.z}, .28, .7, kLeaf, true); }
   }
   void BoardPiece() { // where one would look for a plan of the place
@@ -1351,10 +1438,11 @@ ChunkBuild BuildMallChunk(const Level& L, int chunk, int age) {
   for (int k : c.sides) {
     const plan::Side& w = L.map.sides[static_cast<size_t>(k)];
     const plan::Shape& o = L.map.shapes[static_cast<size_t>(w.shape)];
-    DressWall(out, L.map, k, FinishOf(L, w.shape, s.age).wall, {}, o.kind == mall::Folded);
-    Stains(out.main, s, k);
+    const std::vector<WallHole> holes = HolesOf(L, w, d);
+    DressWall(out, L.map, k, FinishOf(L, w.shape, s.age).wall, holes, o.kind == mall::Folded);
+    Stains(out.main, s, k, holes);
     OnTheWall(out.main, s, k, d, c.props);
-    MossWall(out.main, s, w);
+    MossWall(out.main, s, w, holes);
     Edging(out.main, s, w);
     if (o.kind == mall::Well) Gallery(out.main, s, w);
     const double l = plan::Length(w.b - w.a);
@@ -1366,7 +1454,7 @@ ChunkBuild BuildMallChunk(const Level& L, int chunk, int age) {
   for (int k : c.props) Furnish(out, s, L.map.props[static_cast<size_t>(k)]);
   for (int k : c.lamps) LampPiece(out, s, k);
   for (int k : d.openings) Casing(out.main, s, L.openings[static_cast<size_t>(k)]);
-  for (int k : d.shuts) FrontPiece(out.main, s, L.shuts[static_cast<size_t>(k)]);
+  for (int k : d.shuts) FrontPiece(out.main, s, L.shuts[static_cast<size_t>(k)], d);
   for (int k : d.signs) SignPiece(out.main, s, L.signs[static_cast<size_t>(k)]);
   for (int k : d.skies) SkyPiece(out.main, s, L.skies[static_cast<size_t>(k)]);
   for (int k : d.lines) LinePiece(out.main, s, L.lines[static_cast<size_t>(k)]);

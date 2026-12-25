@@ -20,11 +20,11 @@ int main(int argc, char** argv) {
   using namespace yrart;
   if (argc > 2) {
     const int most = argc > 3 ? std::atoi(argv[3]) : 4096, step = argc > 5 ? std::atoi(argv[5]) : 1;
-    for (int k = argc > 4 ? std::atoi(argv[4]) : 0; k < static_cast<int>(Surfaces().size()); k += step) {
+    for (int k = argc > 4 ? std::atoi(argv[4]) : 0; k < static_cast<int>(Fine().size()); k += step) {
       const std::vector<SurfaceFile> files = SurfaceFiles(k, most);
       bool ok = !files.empty();
       for (const SurfaceFile& f : files) ok = ok && WriteFile(dir + "/" + f.name, f.bytes);
-      std::printf("%s %s\n", ok ? "wrote" : "FAILED", Surfaces()[static_cast<size_t>(k)].name);
+      std::printf("%s %s\n", ok ? "wrote" : "FAILED", Fine()[static_cast<size_t>(k)].name);
       if (!ok) return 1;
     }
     return 0;
@@ -36,14 +36,14 @@ int main(int argc, char** argv) {
       {"T_YRConcreteCeiling.png", ConcreteCeiling}, {"T_YRColumnMarks.png", ColumnMarks}, {"T_YRMetal.png", Metal},
       {"T_YRTimber.png", Timber}, {"T_YRWet.png", Wet},
       {"T_YRBlockWall.png", BlockWall}, {"T_YRStains.png", Stains}, {"T_YRCarDust.png", CarDust},
-      {"T_YRPeelPaint.png", PeelPaint}, {"T_YRBrickWall.png", BrickWall}, {"T_YRPipeWrap.png", PipeWrap}, {"T_YRRustMetal.png", RustMetal},
+      {"T_YRPeelPaint.png", PeelPaint}, {"T_YRBarePlaster.png", BarePlaster}, {"T_YRBrickWall.png", BrickWall}, {"T_YRPipeWrap.png", PipeWrap}, {"T_YRRustMetal.png", RustMetal},
       {"T_YRBellPaper.png", BellPaper}, {"T_YRWovenCarpet.png", WovenCarpet}, {"T_YRPanelling.png", Panelling}, {"T_YRWood.png", Wood},
       {"T_YRParquet.png", Parquet}, {"T_YRPlaster.png", Plaster}, {"T_YRTile.png", Tile}, {"T_YRCloth.png", Cloth}, {"T_YRPictures.png", Pictures},
       {"T_YRFloorTile.png", FloorTile}, {"T_YRLouvre.png", Louvre}, {"T_YRBooks.png", Books}, {"T_YRGround.png", Ground}, {"T_YRChalk.png", ChalkSheet},
       {"T_YRWindowHaze.png", WindowHaze},
       {"T_YRTerrazzo.png", Terrazzo}, {"T_YRPanels.png", Panels}, {"T_YRMoss.png", Moss}, {"T_YRFoliage.png", Foliage}, {"T_YRGoods.png", Goods},
       {"T_YRDisplays.png", Displays}, {"T_YRSigns.png", SignBoxes}, {"T_YRInlays.png", Inlays}, {"T_YRPosters.png", Posters}, {"T_YRWater.png", Water},
-      {"T_YRSiding.png", Siding}, {"T_YRShingle.png", Shingle}, {"T_YRAsphalt.png", Asphalt}, {"T_YRPaving.png", Paving}, {"T_YRLawn.png", Lawn}, {"T_YRHedge.png", Hedge},
+      {"T_YRSiding.png", Siding}, {"T_YRShingle.png", Shingle}, {"T_YRAsphalt.png", Asphalt}, {"T_YRPaving.png", Paving}, {"T_YRLawn.png", Lawn}, {"T_YRHedge.png", Hedge}, {"T_YRBark.png", Bark}, {"T_YRMudBank.png", MudBank}, {"T_YRRock.png", Rock},
       {"T_YRCrown.png", Crown}, {"T_YRPanes.png", Panes}, {"T_YRWaysigns.png", Waysigns},
       {"T_YRPoolTile.png", PoolTile}, {"T_YRMosaic.png", Mosaic}, {"T_YRWaterLight.png", WaterLight},
       {"T_YRMossBed.png", MossBed}, {"T_YRLimeWall.png", LimeWall}, {"T_YRDrape.png", Drape},

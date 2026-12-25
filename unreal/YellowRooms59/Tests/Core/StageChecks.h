@@ -71,6 +71,7 @@ inline std::string Wrong(const Piece& p, yr::Layout layout, size_t* tris = nullp
     if (const int bad = uvchecks::UvMoved(b)) return name + ": " + std::to_string(bad) + " faces whose picture is pulled";
     if (tris) *tris += b.Tris();
   }
+  if (const int bad = uvchecks::CoatsUnclear(p)) return std::to_string(bad) + " painted corners that do not say how whole their coat is";
   for (const auto& o : doubled::Faces(p)) if (o.second.area > .004)
     return std::string(yr::mesh::SurfaceName(static_cast<Surface>(o.first.first))) + " and " + yr::mesh::SurfaceName(static_cast<Surface>(o.first.second)) + ": " + std::to_string(o.second.area) + " m2 in one place, near " + std::to_string(o.second.x) + " " + std::to_string(o.second.y) + " " + std::to_string(o.second.z);
   return {};

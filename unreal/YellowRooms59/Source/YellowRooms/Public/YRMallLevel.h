@@ -34,6 +34,7 @@ protected:
 	virtual float LampPower(int32 Lamp) const override;
 	virtual float LampNow(int32 Lamp) const override;
 	virtual FVector2D LampSize(int32 Lamp) const override;
+	virtual bool GivesWay(int32 Lamp) const override;
 	virtual FLinearColor LampColour(int32 Lamp) const override;
 	virtual int32 ShowsNow(float DeltaSeconds) const override;
 

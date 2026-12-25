@@ -421,6 +421,84 @@ struct Builder {
       }
     }
   }
+  /** How deep the wall is behind each window; where two stand back to back they share it. */
+  void Depths() {
+    for (Shut& o : L.shuts) {
+      if (o.kind != Closed::Window) continue;
+      const P2 e = plan::Left(o.n);
+      const int across = std::max(4, static_cast<int>(std::ceil(o.w / .25)));
+      double solid = kPaneDeep + .03;
+      for (int i = 0; i <= across; ++i) {
+        const P2 q = o.at + e * (o.w * (static_cast<double>(i) / across - .5));
+        for (double d = .02; d < solid; d += .02) if (L.map.FloorAt(q - o.n * d) >= 0) { solid = d - .02; break; }
+      }
+      o.deep = std::max(0.0, solid - .03);
+    }
+    for (size_t i = 0; i < L.shuts.size(); ++i) for (size_t j = i + 1; j < L.shuts.size(); ++j) {
+      Shut &a = L.shuts[i], &b = L.shuts[j];
+      if (a.kind != Closed::Window || b.kind != Closed::Window || std::abs(a.at.x - b.at.x) + std::abs(a.at.z - b.at.z) > 8 || a.shape == b.shape) continue;
+      const P2 d = b.at - a.at, e = plan::Left(a.n);
+      const double between = -plan::Dot(d, a.n);
+      if (between < .05 || between > 2 * kPaneDeep + .1 || std::abs(plan::Dot(d, e)) > (a.w + b.w) / 2 + .1) continue;
+      const double each = (between - .04) / 2;
+      a.deep = std::min(a.deep, each);
+      b.deep = std::min(b.deep, each);
+    }
+    // between rooms that stand askew to each other the wall is a wedge: what two windows take of it may still meet
+    const auto Apart = [](const Shut& a, const Shut& b) {
+      const Shut* of[2] = {&a, &b};
+      P2 mid[2], along[2];
+      double wide[2], far = -1e9;
+      for (int k = 0; k < 2; ++k) {
+        const Pane g = PaneOf(*of[k]);
+        along[k] = P2{of[k]->n.z, -of[k]->n.x};
+        wide[k] = (g.x1 - g.x0) / 2;
+        mid[k] = of[k]->at + along[k] * ((g.x0 + g.x1) / 2) - of[k]->n * (of[k]->deep / 2);
+      }
+      for (const P2 u : {along[0], a.n, along[1], b.n}) {
+        double gap = std::abs(plan::Dot(mid[1] - mid[0], u));
+        for (int k = 0; k < 2; ++k) gap -= wide[k] * std::abs(plan::Dot(along[k], u)) + of[k]->deep / 2 * std::abs(plan::Dot(of[k]->n, u));
+        far = std::max(far, gap);
+      }
+      return far;
+    };
+    for (size_t i = 0; i < L.shuts.size(); ++i) for (size_t j = i + 1; j < L.shuts.size(); ++j) {
+      Shut &a = L.shuts[i], &b = L.shuts[j];
+      if (a.kind != Closed::Window || b.kind != Closed::Window || std::abs(a.at.x - b.at.x) + std::abs(a.at.z - b.at.z) > 9) continue;
+      for (int go = 0; go < 30 && Apart(a, b) < .03; ++go) { a.deep *= .9; b.deep *= .9; }
+    }
+  }
+  /** A tube behind the head of every window. It comes last: where the others hang does not depend on it. */
+  void Tubes() {
+    for (size_t k = 0; k < L.shuts.size(); ++k) {
+      Shut& o = L.shuts[k];
+      if (o.kind != Closed::Window) continue;
+      const Pane pane = PaneOf(o);
+      const P2 right{o.n.z, -o.n.x};
+      plan::Lamp* l = F.AddLamp(o.at + right * ((pane.x0 + pane.x1) / 2) + o.n * (kPaneOut - .075), kPaneHead - .02, std::atan2(right.z, right.x), .30, 0);
+      if (!l) continue;
+      l->style = -1;
+      l->zone = 3;
+      l->warm = (o.look >> 3) % 3 != 0;
+      o.lamp = static_cast<int>(L.map.lamps.size()) - 1;
+    }
+  }
+  /** What shines of itself: the machines that sell things, forwards, and the booths of the cinemas, down. */
+  void Shiners() {
+    for (const plan::Prop& o : L.map.props) {
+      const bool booth = o.kind == static_cast<int>(Thing::Stall) && L.map.shapes[static_cast<size_t>(o.shape)].kind == Cinema;
+      if (!booth && o.kind != static_cast<int>(Thing::Vending)) continue;
+      const P2 ahead{std::sin(o.turn), -std::cos(o.turn)}, at = booth ? P2{o.x, o.z} + ahead * .10 : P2{o.x, o.z} + ahead * (o.d / 2 + .02);
+      plan::Lamp* l = F.AddLamp(at, booth ? 1.93 : 1.12, booth ? o.turn : std::atan2(ahead.z, ahead.x), booth ? .16 : .10, 0);
+      if (!l) continue;
+      l->style = -1;
+      l->zone = 4;
+      l->key = o.look;
+      l->warm = booth;
+      l->side = !booth;
+      shining.push_back({static_cast<int>(L.map.lamps.size()) - 1, static_cast<int>(&o - L.map.props.data())});
+    }
+  }
   /** The pictures and leaves in the floor of the way round, in the direction things grow older. */
   void Medals() {
     const Lot& q = well;
@@ -465,7 +543,7 @@ struct Builder {
     L.skies.push_back(o);
     return true;
   }
-  std::vector<std::pair<int, int>> skyLamps;
+  std::vector<std::pair<int, int>> skyLamps, shining; // a lamp, and the skylight or the thing it belongs to
   std::vector<P2> bulbs;
   bool Bulb(P2 q, double y, double turn, double power, double apart, bool warm, bool safe = false) {
     for (P2 o : bulbs) if (std::abs(o.x - q.x) < apart && plan::Length(o - q) < apart) return false;
@@ -697,6 +775,10 @@ struct Builder {
     }
     L.skyOf.assign(L.map.lamps.size(), -1);
     for (const auto& s : skyLamps) L.skyOf[static_cast<size_t>(s.first)] = s.second;
+    L.shutOf.assign(L.map.lamps.size(), -1);
+    L.thingOf.assign(L.map.lamps.size(), -1);
+    for (const auto& s : shining) L.thingOf[static_cast<size_t>(s.first)] = s.second;
+    for (size_t k = 0; k < L.shuts.size(); ++k) if (L.shuts[k].lamp >= 0) L.shutOf[static_cast<size_t>(L.shuts[k].lamp)] = static_cast<int>(k);
     L.dressing.assign(L.map.chunks.size(), {});
     const auto Of = [&](int shape) -> Dressing& { return L.dressing[static_cast<size_t>(L.map.ChunkOf(shape))]; };
     for (size_t k = 0; k < L.openings.size(); ++k) { const int s = L.map.FloorAt((L.openings[k].a + L.openings[k].b) * .5); if (s >= 0) Of(s).openings.push_back(static_cast<int>(k)); }
@@ -745,6 +827,9 @@ bool Lay(Level& level, uint32_t seed, uint32_t again) {
   std::vector<P2> need{{level.start.x, level.start.z}, level.grille.a - level.grille.n * 1.2, P2{level.door.x, level.door.z} - in * 1.6};
   for (const Fixture& h : level.handle) need.push_back(P2{h.x, h.z} + h.n * .9);
   if (!b.F.ClearWays(need, 5, -1)) return false;
+  b.Depths();
+  b.Tubes();
+  b.Shiners();
   level.map.Group();
   b.Sort();
   return true;
@@ -773,11 +858,33 @@ bool Barred(const State& s, Bar what) {
   }
 }
 
+Pane PaneOf(const Shut& s) {
+  const double in = s.w / 2 - kPanePost;
+  Pane p;
+  p.x0 = -in;
+  p.x1 = in;
+  if (2 * in < 2.9) return p;
+  p.door = s.look & 1 ? 1 : -1;
+  constexpr double door = .98; // and the post beside it
+  if (p.door > 0) p.x1 -= door;
+  else p.x0 += door;
+  return p;
+}
+
+bool Shines(uint32_t look, int age) {
+  constexpr double kShines[kAges] = {1, .72, .05, 0};
+  return Hash(look, 5, 63) / 4294967296.0 < kShines[std::clamp(age, 0, kAges - 1)];
+}
 int StyleAt(const Level& level, int lamp, int age) {
   const plan::Lamp& l = level.map.lamps[static_cast<size_t>(lamp)];
+  if (l.zone == 4) return Shines(l.key, age) ? -1 : kOut;
   if (level.skyOf[static_cast<size_t>(lamp)] >= 0) return age == kAges - 1 ? -1 : kOut;
   if (l.zone == 2) return -1;
   if (age == kAges - 1) return kOut;
+  if (l.zone == 3) { // in a window
+    constexpr double kShown[3] = {1, .62, .05};
+    return Hash(l.key, 5, 62) / 4294967296.0 < kShown[age] ? -1 : kOut;
+  }
   const double h = Hash(l.key, 5, 61) / 4294967296.0;
   constexpr double kLit[3] = {1, .86, .36}, kFailing[3] = {0, .10, .20};
   if (l.zone == 1) return age == 2 && h < .3 ? 0 : -1;

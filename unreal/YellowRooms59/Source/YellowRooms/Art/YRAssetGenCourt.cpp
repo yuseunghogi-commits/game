@@ -36,44 +36,50 @@ void RingAt(std::vector<double>& v, int rate, double at, double hz, double loud)
 } // namespace
 
 Image MossBed() {
-  // Cushions of all sizes that have run together: between two of them there is a dip, not a gap. All of it is made of
+  // One carpet: it swells and sinks softly, without a line anywhere between one cushion and the next, and all of it is made of
   // shoots, each a little star of pointed leaves seen from above, the near ones over those farther down.
   const int S = Px(1024);
-  struct Cushion { double x, y, r, high, shade, warm; };
+  struct Cushion { double x, y, r, top, shade, warm; };
   std::vector<Cushion> all;
-  for (int k = 0; k < 760; ++k) all.push_back({Hash2(k, 0, 961), Hash2(k, 1, 961), .018 + .046 * std::pow(Hash2(k, 2, 961), 2.2), .45 + .55 * Hash2(k, 5, 961), Hash2(k, 3, 961), Hash2(k, 4, 961)});
-  constexpr int cells = 8;
+  for (int k = 0; k < 1100; ++k) {
+    const double r = .020 + .050 * std::pow(Hash2(k, 2, 961), 2.0);
+    all.push_back({Hash2(k, 0, 961), Hash2(k, 1, 961), r, r * (.10 + .34 * std::pow(Hash2(k, 3, 961), 1.6)), Hash2(k, 4, 961), std::pow(Hash2(k, 5, 961), 1.5)});
+  }
+  constexpr int cells = 16;
   std::vector<std::vector<int>> near(cells * cells);
-  for (int k = 0; k < static_cast<int>(all.size()); ++k) for (int j = 0; j < cells; ++j) for (int i = 0; i < cells; ++i)
-    if (std::abs(Around((i + .5) / cells - all[static_cast<size_t>(k)].x)) < all[static_cast<size_t>(k)].r + .5 / cells && std::abs(Around((j + .5) / cells - all[static_cast<size_t>(k)].y)) < all[static_cast<size_t>(k)].r + .5 / cells) near[static_cast<size_t>(j * cells + i)].push_back(k);
+  for (int k = 0; k < static_cast<int>(all.size()); ++k) for (int j = 0; j < cells; ++j) for (int i = 0; i < cells; ++i) {
+    const Cushion& c = all[static_cast<size_t>(k)];
+    if (std::abs(Around((i + .5) / cells - c.x)) < c.r + .016 + .5 / cells && std::abs(Around((j + .5) / cells - c.y)) < c.r + .016 + .5 / cells) near[static_cast<size_t>(j * cells + i)].push_back(k);
+  }
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = (px + .5) / S, v = (py + .5) / S;
-    const double wu = u + .012 * (Fbm(u, v, 14, 3, 962) - .5) + .005 * (Fbm(u, v, 90, 2, 967) - .5), wv = v + .012 * (Fbm(u, v, 14, 3, 963) - .5) + .005 * (Fbm(u, v, 90, 2, 968) - .5);
-    double rest = 1, much = .15, shade = .5 * much, warm = .45 * much;
+    const double wu = u + .020 * (Fbm(u, v, 14, 3, 962) - .5) + .006 * (Fbm(u, v, 90, 2, 967) - .5), wv = v + .020 * (Fbm(u, v, 14, 3, 963) - .5) + .006 * (Fbm(u, v, 90, 2, 968) - .5);
+    // how high it stands, of the tile's width: each adds a soft hill to what is there
+    double stands = 0, much = .06, shade = .5 * much, warm = .35 * much;
     for (int k : near[static_cast<size_t>(static_cast<int>(v * cells) * cells + static_cast<int>(u * cells))]) {
       const Cushion& c = all[static_cast<size_t>(k)];
       const double dx = Around(wu - c.x) / c.r, dy = Around(wv - c.y) / c.r, d = dx * dx + dy * dy;
       if (d >= 1) continue;
-      const double f = (1 - d) * (1 - d);
-      rest *= 1 - .62 * f * c.high;
-      much += f; shade += f * c.shade; warm += f * c.warm;
+      const double hill = (1 - d) * (1 - d);
+      stands += c.top * hill;
+      much += hill; shade += c.shade * hill; warm += c.warm * hill;
     }
-    const double high = 1 - rest;
     shade /= much; warm /= much;
+    const double high = std::min(1.0, stands / .034), broad = Fbm(u, v, 24, 3, 974);
     // nothing larger than a cushion: it would be seen again and again from afar
-    const Shoot big = Shoots(u, v, 190, .80, 964), small = Shoots(u, v, 310, .82, 984);
-    const bool top = big.high > small.high * .74;
-    const Shoot& s = top ? big : small;
-    const double lift = top ? big.high : small.high * .74, fine = Fbm(u, v, 128, 2, 966);
+    const Shoot big = Shoots(u, v, 170, .80, 964), little = Shoots(u, v, 290, .82, 984);
+    const bool top = big.high > little.high * .74;
+    const Shoot& s = top ? big : little;
+    const double lift = top ? big.high : little.high * .74, fine = Fbm(u, v, 128, 2, 966);
     // the heart of a shoot is young and light, the tips of its leaves are paler still, and what lies under them is dark
     const double young = 1 - Smooth(0, .45, s.along), tip = Smooth(.55, 1, s.along);
-    double k = .40 + .56 * std::pow(lift, .72) + .10 * high + .10 * (fine - .5) + .10 * (shade - .5) + .05 * (s.luck - .5);
-    Rgb c = Mix({96, 109, 57}, {149, 150, 85}, std::min(1.0, .62 * warm + .40 * young + .22 * tip * lift));
-    if (s.luck > .955) c = Mix(c, {146, 118, 62}, .65); // here and there one has dried up
+    const double k = (.46 + .50 * std::pow(lift, .72) + .16 * (fine - .5) + .05 * (s.luck - .5)) * (1 + .16 * (shade - .5) + .20 * (broad - .5)) * (.90 + .12 * std::sqrt(high));
+    Rgb c = Mix({88, 104, 52}, {150, 150, 82}, std::min(1.0, .60 * warm + .38 * young + .22 * tip * lift));
+    if (s.luck > .965) c = Mix(c, {146, 118, 62}, .60); // here and there one has dried up
     const double fleck = Specks(u, v, 66, .10, .13, 969); // spores on their stalks, seen from above
-    c = Mix(c, {158, 106, 54}, .7 * fleck);
-    r = c.r * k * 1.38; g = c.g * k * 1.38; b = c.b * k * 1.38;
-    Lay(17 * high + 4.2 * lift + 1.2 * (fine - .5), .97);
+    c = Mix(c, {158, 106, 54}, .6 * fleck);
+    r = c.r * k * 1.42; g = c.g * k * 1.42; b = c.b * k * 1.42;
+    Lay(stands * 700 + 4.6 * lift + 3.0 * (fine - .5) + 3.0 * (broad - .5), .97);
   });
 }
 
@@ -114,18 +120,19 @@ Image LimeWall() {
 }
 
 Image Drape() {
-  // coarse linen, thick and thin threads: held against the light it is the thin ones that shine
-  const int S = Px(512), n = 96;
+  // linen: thick and thin threads, here and there one that swells for a while; held against the light it is the thin ones that shine
+  const int S = Px(512), n = 420;
+  const double seen = Smooth(2, 3.6, static_cast<double>(S) / n); // as far as the picture is fine enough to show a thread
   return Make(S, S, false, [&](int px, int py, double& r, double& g, double& b) {
     const double u = (px + .5) / S, v = (py + .5) / S;
-    const double x = u * n + .22 * (Fbm(u, v, 24, 2, 991) - .5), y = v * n + .22 * (Fbm(u, v, 24, 2, 992) - .5);
+    const double x = u * n + .5 * (Fbm(u, v, 24, 2, 991) - .5), y = v * n + .5 * (Fbm(u, v, 24, 2, 992) - .5);
     const int i = static_cast<int>(std::floor(x)), j = static_cast<int>(std::floor(y));
-    const double warp = std::sin(kPi * (x - i)), weft = std::sin(kPi * (y - j));
-    const double thickX = .75 + .5 * Hash2((i + n) % n, static_cast<int>(v * 6), 993), thickY = .75 + .5 * Hash2(static_cast<int>(u * 6), (j + n) % n, 994);
-    const double top = (i + j) & 1 ? warp * thickX : weft * thickY, slub = Smooth(.86, .97, Streak(u, v, 5, 48, 995)) * .06;
-    const double k = .74 + .19 * std::pow(std::min(1.0, top), .7) + slub + .06 * (Fbm(u, v, 6, 3, 996) - .5) + .05 * Grain(u, v, S, 997);
+    const double warp = std::sin(kPi * (x - i)), weft = std::sin(kPi * (y - j)), thickX = Streak(u, v, n, 7, 993), thickY = Streak(v, u, n, 7, 994);
+    const double top = std::pow(std::min(1.0, (i + j) & 1 ? warp * (.65 + .7 * thickX) : weft * (.65 + .7 * thickY)), .7);
+    const double slub = Smooth(.80, .97, Streak(v, u, n / 2, 11, 995)) + .5 * Smooth(.84, .97, Streak(u, v, n / 2, 9, 998));
+    const double k = .86 + .17 * seen * (top - .62) + .07 * (thickX - .5) + .09 * (thickY - .5) + .045 * slub + .05 * (Fbm(u, v, 6, 3, 996) - .5) + .04 * Grain(u, v, S, 997);
     r = 246 * k; g = 246 * k; b = 243 * k;
-    Lay(.55 * std::pow(std::min(1.0, top), .7) + .5 * slub, .94);
+    Lay(.34 * seen * top + .22 * slub + .10 * (thickY - .5), .94);
   });
 }
 

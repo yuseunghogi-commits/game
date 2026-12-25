@@ -391,7 +391,7 @@ struct StoreyBuilder {
 
 } // namespace
 
-std::vector<Upright> WellSolids(const Well& w, int storey) {
+std::vector<Upright> WellSolids(const Well& w, int storey, bool flights) {
   std::vector<Upright> out;
   const auto box = [&](double u0, double v0, double u1, double v1, double y0, double y1) {
     const P2 m = w.At((u0 + u1) / 2, (v0 + v1) / 2);
@@ -412,7 +412,7 @@ std::vector<Upright> WellSolids(const Well& w, int storey) {
   box(-kHalfU, -kHalfV, kHalfU, -kGapV, -.2, 0);
   box(-kHalfU, kGapV, kHalfU, kHalfV, kHigh / 2 - .2, kHigh / 2);
   // flights
-  for (int k = 0; k < kSteps; ++k) {
+  for (int k = 0; flights && k < kSteps; ++k) {
     const double y = (k + 1) * kRise, v = -kGapV + k * kTread;
     box(-kHalfU, v, -kGapU, v + kTread, y - kRise - .16, y);
     box(kGapU, -v - kTread, kHalfU, -v, kHigh / 2 + y - kRise - .16, kHigh / 2 + y);

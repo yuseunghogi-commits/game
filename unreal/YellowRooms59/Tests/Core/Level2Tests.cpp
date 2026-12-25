@@ -232,6 +232,30 @@ TEST(folded_passages) {
   }
 }
 
+/** Where a pipe bends, both its lengths know of each other, and are as thick as each other. */
+TEST(pipes_go_on_round_corners) {
+  for (const Level& s : Samples()) {
+    size_t joined = 0, bends = 0;
+    int bad = 0;
+    for (size_t k = 0; k < s.pipes.size(); ++k)
+      for (bool end : {false, true}) {
+        const pipes::Pipe& p = s.pipes[k];
+        const int on = end ? p.onB : p.onA;
+        bends += end ? p.bendB : p.bendA;
+        if (on < 0) continue;
+        ++joined;
+        if (on >= static_cast<int>(s.pipes.size()) || on == static_cast<int>(k)) { ++bad; continue; }
+        const pipes::Pipe& o = s.pipes[static_cast<size_t>(on)];
+        const pipes::V3 q = end ? p.b : p.a;
+        const auto meets = [&](const pipes::V3& v) { return std::abs(v.x - q.x) + std::abs(v.y - q.y) + std::abs(v.z - q.z) < 2e-4; };
+        const bool back = (o.onA == static_cast<int>(k) && meets(o.a)) || (o.onB == static_cast<int>(k) && meets(o.b));
+        bad += !back || o.r != p.r;
+      }
+    CHECK(bad == 0, "%d ends go on in a length that knows nothing of it", bad);
+    CHECK(joined > bends / 2 && joined % 2 == 0, "%zu of %zu bends have found the length they go on in", joined, bends);
+  }
+}
+
 TEST(circuits_and_the_way_out) {
   for (const Level& l : Samples()) {
     const Plan& m = l.map;

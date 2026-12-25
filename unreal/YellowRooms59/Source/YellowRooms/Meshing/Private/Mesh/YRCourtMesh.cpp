@@ -2,6 +2,7 @@
 
 #include "YRCourtSet.h"
 #include "YRCloth.h"
+#include "YRPlants.h"
 
 namespace yr {
 namespace mesh {
@@ -20,6 +21,7 @@ namespace {
 
 // ------------------------------------------------------------------ colours
 constexpr Tint kLime{.80f, .82f, .79f}, kStone{.70f, .69f, .64f}, kFrame{.20f, .25f, .22f}, kIron{.10f, .11f, .11f}, kMossy{.62f, .74f, .46f};
+constexpr Tint kBlade{.66f, .74f, .50f}, kWeed{.68f, .78f, .56f}, kFern{.74f, .84f, .60f}, kIvy{.74f, .87f, .62f};
 
 /** How a part of the building is fitted out. */
 struct Decor {
@@ -97,35 +99,17 @@ Finish FinishOf(const Level& L, int shape) {
 }
 
 // ------------------------------------------------------------------ windows
-/** Cloth that hangs in folds from y1 to y0, seen from in front; `back` as well. `glow`: a light stands behind it. */
-void Hang(Writer w, const Base& b, double x0, double x1, double y0, double y1, int folds, double deep, double phase, float glow, bool back) {
-  const int n = folds * 4;
-  w.a = glow;
-  struct At { V3 top, foot, n; double u; float k; };
-  std::vector<At> at;
-  double along = phase;
-  for (int k = 0; k <= n; ++k) {
-    const double t = static_cast<double>(k) / n, a = 2 * kPi * folds * t + phase, lean = .05 * std::sin(phase * 3 + t * 9) / folds;
-    const double z = deep * std::sin(a), slope = deep * std::cos(a) * 2 * kPi * folds / (x1 - x0), x = x0 + (x1 - x0) * t;
-    if (k) along += (x1 - x0) / n * std::sqrt(1 + slope * slope);
-    const double foot = std::min(x1, std::max(x0, x + lean * (x1 - x0) * std::sin(kPi * t)));
-    at.push_back({b.At(x, y1, z * .6), b.At(foot, y0 + .010 * (1 + std::sin(a * .5 + phase)), z), Norm(b.Dir(-slope, 0, 1)), along, static_cast<float>(.70 + .30 * std::sin(a))});
-  }
-  for (int s = 0; s < (back ? 2 : 1); ++s) {
-    const uint32_t base = static_cast<uint32_t>(w.b.Verts());
-    const double way = s ? -1 : 1;
-    for (const At& q : at) {
-      const V3 m{q.n.x * way, q.n.y * way, q.n.z * way};
-      const float k = s ? 1.7f - q.k : q.k; // where one side stands out the other lies back
-      w.Push(q.foot, m, q.u, -y0, k * .92f);
-      w.Push(q.top, m, q.u, -y1, k * .80f);
-    }
-    for (uint32_t k = 0; k < static_cast<uint32_t>(n); ++k) {
-      const uint32_t q = base + 2 * k;
-      if (s) w.b.idx.insert(w.b.idx.end(), {q, q + 1, q + 2, q + 2, q + 1, q + 3});
-      else w.b.idx.insert(w.b.idx.end(), {q, q + 2, q + 1, q + 2, q + 3, q + 1});
-    }
-  }
+/** Cloth that hangs in folds from y1 to y0, seen from in front; `back` as well. `glow`: a light stands behind it. `far`: how many storeys up it hangs. */
+void Hang(Writer w, const Base& b, double x0, double x1, double y0, double y1, int folds, double deep, double phase, float glow, bool back, int far = 0) {
+  Pleats g;
+  g.folds = folds;
+  g.deep = deep;
+  g.look = static_cast<uint32_t>(std::lround(std::abs(phase) * 1e6)) + static_cast<uint32_t>(folds);
+  g.both = back;
+  g.points = far ? far > 1 ? 6 : 8 : 10;
+  g.rows = far ? far > 1 ? 2 : 4 : 6;
+  g.glow = glow;
+  Folds(w, b, x0, x1, y0, y1, g);
 }
 Tint CurtainOf(uint32_t look) {
   static const Tint all[] = {{.55f, .67f, .56f}, {.60f, .70f, .58f}, {.50f, .63f, .57f}, {.62f, .68f, .53f}, {.56f, .65f, .60f}, {.53f, .69f, .54f}, {.68f, .59f, .51f}, {.71f, .71f, .63f}};
@@ -148,7 +132,7 @@ void FramePiece(Piece& p, const Base& b, double y, bool cross) {
   for (double s : {-1.0, 1.0}) Bar(w, b, s < 0 ? -h + t : .028, q - .018, z0 + .012, s < 0 ? -.028 : h - t, q + .018, z1 - .006, false, 1 | 2 | 16);
 }
 /** What closes a window: a cloth on each side of its middle, most of them drawn together. `lit`: how bright what is behind them. */
-void Drawn(Piece& p, const Base& b, double y, uint32_t look, float lit) {
+void Drawn(Piece& p, const Base& b, double y, uint32_t look, float lit, int far) {
   const double h = court::kPaneW / 2, y0 = y + court::kSillHigh, y1 = y + court::kHead, z = -.140;
   const uint32_t how = Hash(look, 5, 83) % 20;
   Writer d = W(p, Surface::HoleDark);
@@ -158,8 +142,8 @@ void Drawn(Piece& p, const Base& b, double y, uint32_t look, float lit) {
   Paint(w, CurtainOf(look));
   const double gap = lit > 0 ? 0 : how == 0 ? .10 : how == 1 ? .05 : how == 2 ? .22 : 0, mid = how == 3 ? .16 : how == 4 ? -.14 : 0, up = how == 5 ? .20 : .004;
   const double a = Hash01(look, y + 3, 84) * 6, c = Hash01(y + 5, look, 85) * 6;
-  Hang(w, b.On(0, 0, z), -h + .01, mid - gap / 2 + .02, y0 + .004, y1 - .01, 5, .013, a, lit, false);
-  Hang(w, b.On(0, 0, z + .001), mid + gap / 2 - .02, h - .01, y0 + up, y1 - .01, 5, .013, c, lit, false);
+  Hang(w, b.On(0, 0, z), -h + .01, mid - gap / 2 + .02, y0 + .004, y1 - .01, 5, .014, a, lit, false, far);
+  Hang(w, b.On(0, 0, z + .001), mid + gap / 2 - .02, h - .01, y0 + up, y1 - .01, 5, .014, c, lit, false, far);
 }
 /** Curtains pushed aside, one on each side of an open window. */
 void Aside(Piece& p, const Base& b, double y, uint32_t look, double z) {
@@ -205,7 +189,7 @@ void BayPiece(ChunkBuild& out, const Level& L, const Bay& o) {
     FramePiece(p, b, y, !open);
     const uint32_t look = Hash(o.look, static_cast<uint32_t>(k), 88);
     if (open) { Aside(p, b, y, look, -.20); continue; }
-    Drawn(p, b, y, look, o.lit >> k & 1 ? .55f + .45f * static_cast<float>(Hash01(o.look, k, 89)) : 0);
+    Drawn(p, b, y, look, o.lit >> k & 1 ? .55f + .45f * static_cast<float>(Hash01(o.look, k, 89)) : 0, k);
   }
   // under the window, the foot of the wall; and nobody climbs in here
   if (o.what != Pane::Gate) {
@@ -338,10 +322,10 @@ void MossGround(Piece& p, const plan::Plan& m, int shape, const Coat& coat) {
   const auto Soft01 = [](double a, double b, double x) { const double t = std::min(1.0, std::max(0.0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   // how high it stands; under the stone's own height where it has not come so far
   const auto High = [&](P2 q) {
-    const double full = .010 + .024 * Swell(q.x * .85, q.z * .85, 131) + .013 * Swell(q.x * 2.1, q.z * 2.1, 132);
+    const double full = .010 + .055 * Swell(q.x * .42, q.z * .42, 130) + .026 * Swell(q.x * .95, q.z * .95, 131) + .014 * Swell(q.x * 2.1, q.z * 2.1, 132);
     double h = full;
     if (!byPath.empty()) {
-      const double e = To(byPath, q) + .012 + .125 * Swell(q.x * 6.5, q.z * 6.5, 133) * Swell(q.x * 1.6, q.z * 1.6, 134) + .012 * Swell(q.x * 19, q.z * 19, 135);
+      const double e = To(byPath, q) + .010 + .13 * std::pow(Swell(q.x * 1.3, q.z * 1.3, 134), 2.2) * (.55 + .45 * Swell(q.x * 3.4, q.z * 3.4, 133)) + .030 * (Swell(q.x * 8, q.z * 8, 135) - .35) + .014 * (Swell(q.x * 21, q.z * 21, 136) - .5);
       h = e > 0 ? full * (1 - std::exp(-e / .045)) : std::max(-.02, e * .5);
     }
     if (!byFloor.empty()) { const double f = Soft01(0, kThin, To(byFloor, q)); h = h > .003 ? .003 + (h - .003) * f : h; }
@@ -410,6 +394,91 @@ void MossGround(Piece& p, const plan::Plan& m, int shape, const Coat& coat) {
       else w.b.idx.insert(w.b.idx.end(), {c, c + 1, d, c + 1, d + 1, d});
     }
   }
+  // Grass has come up through it: most where nobody treads and the mower would not reach, along the paths, in patches elsewhere.
+  Rng r(Hash(static_cast<uint32_t>(shape), 5, 141));
+  constexpr double kApart = .46;
+  for (double b = kApart / 2; b < lv; b += kApart) for (double a = kApart / 2; a < lu; a += kApart) {
+    const double du = r.Range(-.5, .5) * kApart, dv = r.Range(-.5, .5) * kApart, luck = r(), size = r.Range(.75, 1.25), pale = r.Range(.86, 1.10), kind = r();
+    const P2 q = o + u * (a + du) + v * (b + dv);
+    if (m.TopAt(q) != shape) continue;
+    const double path = Reach(paths, q, kNear, byPath), wall = m.Clear(q, .6), patch = Swell(q.x * .30, q.z * .30, 142) * (.5 + .5 * Swell(q.x * 1.2, q.z * 1.2, 143));
+    const bool edge = path < .13;
+    if (path < .03 || wall < .06 || luck > (edge ? .34 : wall < .5 ? .20 : patch > .52 ? .42 : patch > .40 ? .12 : .018)) continue;
+    if (Reach(floors, q, kThin, byFloor) < .25) continue;
+    const bool weeds = kind < (patch > .52 ? .30 : .14);
+    Tuft(p, OfFoliage(weeds ? kLeafWeeds : kLeafGrass), {q.x, High(q) + .004, q.z}, (weeds ? .13 : edge ? .085 : .10 + .16 * std::max(0.0, patch - .35)) * size, 3, .42, Toned(weeds ? kWeed : kBlade, pale), r);
+  }
+}
+
+/** On the stones beside it the moss is on its way: a green film, and the first small cushions. */
+void PathEdges(Piece& p, const plan::Plan& m, int shape) {
+  const plan::Shape& s = m.shapes[static_cast<size_t>(shape)];
+  Rng r(Hash(static_cast<uint32_t>(shape), 6, 153));
+  for (size_t k = 0; k < s.p.size(); ++k) {
+    const P2 a = s.p[k], e = s.p[(k + 1) % s.p.size()] - a, x = plan::Unit(e), out{x.z, -x.x};
+    const double l = plan::Length(e);
+    for (double t = r.Range(.05, .3); t < l - .05; t += r.Range(.30, .48)) {
+      const double deep = r.Range(.24, .42), half = r.Range(.30, .46), much = r.Range(.75, 1);
+      const double side = r.Chance(.5) ? 1 : -1;
+      const P2 q = a + x * t - out * (deep / 2 - .01), beside = a + x * t + out * .12;
+      const int next = m.TopAt(beside);
+      if (next < 0 || m.shapes[static_cast<size_t>(next)].kind != court::Yard) continue;
+      Mark(p, kStainMoss, {q.x, 0, q.z}, {x.x * half * side, 0, x.z * half * side}, {out.x * deep / 2, 0, out.z * deep / 2}, {0, 1, 0}, much);
+    }
+  }
+}
+
+// ------------------------------------------------------------------ what else grows
+/** Ferns at the foot of one stretch of wall, and ivy that has climbed it between the windows. Before a window nothing stands
+    higher than its sill: there may be something to see in it. */
+void BayGreens(Piece& p, const Level& L, const Bay& o) {
+  if (o.what == Pane::Gate) return;
+  const Base b = FaceOf(o);
+  const P2 e{b.x.x, b.x.z};
+  const double half = court::kPitch / 2, pane = court::kPaneW / 2;
+  Rng r(Hash(o.look, 11, 144));
+  const double damp = Swell(o.at.x * .13, o.at.z * .13, 145); // some corners of a yard have more of it than others
+  const auto Moss = [&](double x, double z) { const int k = L.map.TopAt(o.at + e * x + o.n * z); return k >= 0 && L.map.shapes[static_cast<size_t>(k)].kind == court::Yard; };
+  for (int k = 0; k < 6; ++k) {
+    const double luck = r(), x = -half + court::kPitch * (k + r.Range(.15, .85)) / 6, z = r.Range(.24, .52), tall = r.Range(.8, 1.15), look = r();
+    if (luck > .10 + .62 * std::max(0.0, damp - .30) || !Moss(x, z)) continue;
+    const bool before = std::abs(x) < pane + .22;
+    HousePlant(p, b.At(x, .02, z), (before ? .36 : .52) * tall, Potted::Fern, Health::Wild, Toned(kFern, .9 + .2 * look), static_cast<uint32_t>(look * 4294967295.0));
+  }
+  if (Swell(o.at.x * .09, o.at.z * .09, 146) < .56 || r.Chance(.30)) return;
+  // is it still this wall, so far along? the ivy has its roots between this window and the next
+  const auto Wall = [&](double x) { return L.map.FloorAt(o.at + e * x + o.n * .10) >= 0 && L.map.FloorAt(o.at + e * x - o.n * .10) < 0; };
+  const bool goes = Wall(half + .25) && Wall(half + .55) && Wall(half + .85);
+  const double root = goes ? half : half - .42;
+  if (!Moss(root, .15)) return;
+  const double most = goes ? half + .9 : half - .02, wide = r.Range(1.3, 2.3), high = r.Range(2.6, 4.2) + 5.5 * std::max(0.0, damp - .35);
+  const Tint own = Toned(kIvy, r.Range(.9, 1.1));
+  Climbing(p, b.On(root, 0, 0), wide, std::min(high, court::kYardHigh - 1), own, Hash(o.look, 12, 147), [&](double u, double y) {
+    const double x = root + u;
+    if (x > most - .24 || x < -half - .9) return false;
+    double beside = std::min(std::abs(x), std::abs(x - court::kPitch));
+    beside = std::min(beside, std::abs(x + court::kPitch));
+    if (beside > pane + .30) return true;
+    const double in = std::fmod(std::max(0.0, y), court::kStorey);
+    return in < court::kSillHigh - .34 || in > court::kHead + .34;
+  });
+}
+/** Grass where the feet of a thing keep everybody off it. */
+void Ruff(Piece& p, const plan::Plan& m, const plan::Prop& o, Rng& r, double share) {
+  const int own = m.TopAt({o.x, o.z});
+  if (own < 0 || m.shapes[static_cast<size_t>(own)].kind != court::Yard) return;
+  const Base b = Standing(o.x, o.z, o.turn, 0);
+  const double u = o.w / 2 + .03, v = o.d / 2 + .03, all = 4 * (u + v);
+  for (double t = 0; t < all; t += .15) {
+    const double at = t + r.Range(0, .13), luck = r(), out = r.Range(0, .07), size = r.Range(.09, .20), pale = r.Range(.86, 1.08), kind = r();
+    if (luck > share) continue;
+    const double q = std::fmod(at, all);
+    const double x = q < 2 * u ? q - u : q < 2 * u + 2 * v ? u + out : q < 4 * u + 2 * v ? u - (q - 2 * u - 2 * v) : -u - out;
+    const double z = q < 2 * u ? -v - out : q < 2 * u + 2 * v ? q - 2 * u - v : q < 4 * u + 2 * v ? v + out : v - (q - 4 * u - 2 * v);
+    const V3 foot = b.At(x, .02, z);
+    if (m.TopAt({foot.x, foot.z}) != own || m.Clear({foot.x, foot.z}, .2) < .05) continue;
+    Tuft(p, OfFoliage(kind < .2 ? kLeafWeeds : kLeafGrass), foot, size, 3, .36, Toned(kind < .2 ? kWeed : kBlade, pale), r);
+  }
 }
 
 // ------------------------------------------------------------------ doorways, lamps
@@ -461,19 +530,51 @@ struct Maker : Household {
     Face(g, {b.At(x0, y, z0), b.At(x1, y, z0), b.At(x1, y, z1), b.At(x0, y, z1)}, {0, 1, 0}, {x0, z0, x1, z0, x1, z1, x0, z1}, {1, 1, 1, 1});
     for (uint32_t k = 0; k < 4; ++k) g.b.col[(first + k) * 4 + 3] = most * static_cast<float>(r.Range(.45, 1));
   }
-  void BenchPiece() {
+  void BenchPiece() { // cast stone: a seat on two feet with a waist, a back that rises to its middle
     Writer s = Of(Surface::LimeWall, kStone);
-    for (double q : {-1.0, 1.0}) Bar(s, b, q * (u - .28) - .11, 0, -v + .06, q * (u - .28) + .11, .40, v - .06, true, 4 | 8);
-    Soft(s, b, -u, .40, -v, u, .49, v, .02);
-    Soft(s, b, -u, .488, v - .12, u, o.h, v - .01, .02);
-    if (r.Chance(.5)) MossOn(-u + .03, u - .03, -v + .03, v - .14, .494, .6f);
+    const double foot = v - .035, waist = v * .58, neck = v - .05;
+    std::vector<P2> cut{{foot, 0}, {foot, .055}, {foot - .012, .068}};
+    for (int k = 0; k <= 6; ++k) { const double t = k / 6.0; cut.push_back({waist + (foot - .03 - waist) * (1 - t) * (1 - t) * (1 - t) + (neck - .012 - waist) * t * t * t, .080 + .245 * t}); }
+    for (P2 q : {P2{neck, .345}, P2{neck, .405}}) cut.push_back(q);
+    for (double q : {-1.0, 1.0}) Shaped(s, b, q * (u - .30) - .075, q * (u - .30) + .075, cut);
+    Soft(s, b, -u, .400, -v, u, .480, v, .026);
+    // the back
+    constexpr int n = 14;
+    const double z0 = v - .135, z1 = v - .035, y0 = .478;
+    const auto Top = [&](double x) { const double t = x / u, q = t * t; return o.h - .085 * q * (1.7 - .7 * q); };
+    const auto Lean = [&](double y) { return .055 * (y - y0) / std::max(.1, o.h - y0); };
+    for (int k = 0; k <= n; ++k) {
+      const double x = -u + .02 + (2 * u - .04) * k / n, y = Top(x), slope = (Top(x + .01) - Top(x - .01)) / .02;
+      const V3 fore = Norm(b.Dir(0, .12, -1)), up = Norm(b.Dir(-slope, 1, 0)), back = Norm(b.Dir(0, -.12, 1));
+      s.Push(b.At(x, y0, z0), fore, x, -y0, .84f);
+      s.Push(b.At(x, y - .024, z0 + Lean(y - .024)), fore, x, -y + .024);
+      s.Push(b.At(x, y, z0 + .022 + Lean(y)), up, x, -y);
+      s.Push(b.At(x, y, z1 - .022 + Lean(y)), up, x, -y - (z1 - z0));
+      s.Push(b.At(x, y - .024, z1 + Lean(y - .024)), back, x, -y - (z1 - z0) - .024);
+      s.Push(b.At(x, y0, z1), back, x, -2 * y - (z1 - z0) + y0, .84f);
+    }
+    s.Net(6, n + 1);
+    for (double q : {-1.0, 1.0}) {
+      const double x = q * (u - .02), y = Top(x);
+      const V3 m = b.Dir(q, 0, 0);
+      for (double z : {z0, z1}) { const double in = z == z0 ? .022 : -.022; s.Push(b.At(x, y0, z), m, z, -y0, .84f); s.Push(b.At(x, y - .024, z + Lean(y - .024)), m, z, -y + .024); s.Push(b.At(x, y, z + in + Lean(y)), m, z + in, -y); }
+      s.Net(3, 2);
+    }
+    if (r.Chance(.5)) MossOn(-u + .03, u - .03, -v + .03, v - .15, .484, .6f);
   }
   void UrnPiece() {
     Writer s = Of(Surface::LimeWall, kStone, r.Range(.8, 1));
     Soft(s, b, -.26, 0, -.26, .26, .16, .26, .015);
     Lathe(s, b, {{.15, .16}, {.11, .22}, {.12, .27}, {.22, .42}, {.27, .62}, {.24, .78}, {.29, .86}, {.31, .92}, {.29, .95}, {.24, .93}, {.22, .82}, {0, .80}}, 16);
     Writer g = Of(Surface::MossBed, {.80f, .84f, .70f});
-    Lathe(g, b, {{.235, .80}, {.20, .88}, {.11, .93}, {0, .945}}, 12);
+    Lathe(g, b, {{.235, .80}, {.20, .88}, {.11, .93}, {0, .945}}, 16);
+    const double luck = r(), size = r.Range(.40, .62), pale = r.Range(.9, 1.1);
+    const uint32_t look = static_cast<uint32_t>(r() * 4294967295.0);
+    if (luck < .45) HousePlant(p, b.At(0, .92, 0), size, Potted::Fern, Health::Wild, Toned(kFern, pale), look);
+    else if (luck < .80) for (int k = 0; k < 5; ++k) { // ivy hangs over its rim
+      const double a = 2 * kPi * (k + .3 * luck) / 5, c = std::cos(a), q = std::sin(a);
+      Hanging(p, b.At(.285 * c, .955, .285 * q), b.Dir(-q, 0, c), b.Dir(c, 0, q), .17, .30 + .5 * Hash01(k, luck, 148), true, Toned(kIvy, .85 * pale), look + static_cast<uint32_t>(k));
+    }
   }
   void FountainPiece() { // dry
     Writer s = Of(Surface::LimeWall, kStone);
@@ -624,10 +725,11 @@ void OnTheWall(Piece& p, const Level& L, int side, const Finish& f, const std::v
     const double cw = r.Range(1.2, 1.7);
     if (w.Find(r, cw + .4, .5, 2.46, &t, .3)) { const double open = r.Range(0, .35); Curtains(p, w.At(t, .55, .002), cw, 1.80, CurtainOf(Hash(static_cast<uint32_t>(side), 4, 812)), kBrass, open); }
   }
-  if (!hall && good && w.l > 2.4 && r.Chance(.10)) { const double fw = r.Range(1.2, 1.5); if (w.Find(r, fw + .3, 0, 1.75, &t, .3)) { Fireplace(p, w.Foot(t, 0), fw, 1.08, {.62f, .60f, .54f}, c.wood, r); if (r.Chance(.6)) BlindMirror(p, w.Hang(t, 1.62), .62, .70, c.wood); } }
+  if (!hall && good && w.l > 2.4 && r.Chance(.10)) { const double fw = r.Range(1.2, 1.5); if (w.Find(r, fw + .3, 0, 1.75, &t, .3)) { Fireplace(p, w.Foot(t, 0), fw, 1.08, {.62f, .60f, .54f}, c.wood, r); if (r.Chance(.6)) LookingGlass(p, w.Hang(t, 1.62), .62, .70, c.wood); } }
   Gaps(p, w, r, age);
   static const Tint cork{.46f, .33f, .19f};
   static const int kViews[] = {kSheetGroup, kSheetPostcard, kSheetPlant, kSheetMap, kSheetPhoto, kSheetDiploma, kSheetPlan};
+  bool glass = false; // one to a wall
   for (int k = std::max(1, static_cast<int>(w.l / (hall ? 2.6 : 1.6))); k > 0; --k) {
     if (r.Chance(hall ? .42 : .30)) continue;
     const double x = r();
@@ -636,7 +738,7 @@ void OnTheWall(Piece& p, const Level& L, int side, const Finish& f, const std::v
     else if (x < .26) { if (w.Find(r, .12, 0, w.high - .02, &t)) { const double rad = r.Range(.016, .034); Riser(p, w.Foot(t, 0), w.high, rad, Near(f.wall.midT, .85)); } }
     else if (x < .42) {
       if (rough) { if (w.Find(r, .30, 0, 1.5, &t)) Broom(p, w.Foot(t, 0), {.52f, .42f, .28f}); }
-      else if (tiled) { if (w.Find(r, .56, 1.24, 1.98, &t)) BlindMirror(p, w.Hang(t, 1.62), .42, .56, {.56f, .56f, .50f}); }
+      else if (tiled) { if (!glass && w.Find(r, .56, 1.24, 1.98, &t)) { LookingGlass(p, w.Hang(t, 1.62), .42, .56, {.56f, .56f, .50f}); glass = true; } }
       else {
         const int cell = kViews[r.Int(7)];
         const double fw = r.Range(.30, .56), fh = fw * r.Range(.72, 1.3), y = std::max(1.62, f.wall.band + .14 + fh / 2);
@@ -699,6 +801,7 @@ void Furnish(ChunkBuild& out, const Level& L, const plan::Prop& o) {
     case Thing::Heap: m.HeapPiece(); solid = false; break;
   }
   if (solid) ThingSolid(out, o, round);
+  if (solid) { Rng g(Hash(o.look, 13, 149)); Ruff(out.main, L.map, o, g, .62); }
 }
 
 
@@ -1088,7 +1191,7 @@ Piece BuildCourtScene(const Level& L, int stage, const court::Show& show) {
   const Base b = FaceOf(o);
   if (show.scene < 0) {
     FramePiece(out, b, 0, true);
-    Drawn(out, b, 0, Hash(o.look, static_cast<uint32_t>(show.marks), 103), 0);
+    Drawn(out, b, 0, Hash(o.look, static_cast<uint32_t>(show.marks), 103), 0, 0);
     return out;
   }
   FramePiece(out, b, 0, false); // no glass in it: it can be climbed through
@@ -1146,6 +1249,7 @@ ChunkBuild BuildCourtChunk(const Level& L, int chunk) {
     const double turn = s.kind == court::Folded ? 0 : s.p.size() == 4 ? std::atan2(s.p[1].z - s.p[0].z, s.p[1].x - s.p[0].x) : 0;
     LayFlat(out.main, L.map, k, s.kind == court::Folded, f.floor, f.ceiling, turn, nullptr, L.floor[static_cast<size_t>(k)]);
     if (s.kind == court::Yard) { YardBeams(out.main, s); MossGround(out.main, L.map, k, f.floor); }
+    if (s.kind == court::Stone) PathEdges(out.main, L.map, k);
     if (s.kind == court::Hall || s.kind == court::Cell || s.kind == court::Odd || s.kind == court::Front) {
       const bool hall = s.kind == court::Hall;
       AgeCeiling(out.main, L.map, k, 26, .42);
@@ -1161,7 +1265,7 @@ ChunkBuild BuildCourtChunk(const Level& L, int chunk) {
     DressWall(out, L.map, k, f.wall, HolesOf(L, s), kind == court::Folded);
     OnTheWall(out.main, L, k, f, c.props);
   }
-  for (int k : d.bays) BayPiece(out, L, L.bays[static_cast<size_t>(k)]);
+  for (int k : d.bays) { BayPiece(out, L, L.bays[static_cast<size_t>(k)]); BayGreens(out.main, L, L.bays[static_cast<size_t>(k)]); }
   for (int k : d.openings) Casing(out.main, L, L.openings[static_cast<size_t>(k)]);
   for (int k : c.props) Furnish(out, L, L.map.props[static_cast<size_t>(k)]);
   for (int k : c.lamps) LampPiece(out, L, k);

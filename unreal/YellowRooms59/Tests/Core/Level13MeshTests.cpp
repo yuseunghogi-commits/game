@@ -36,13 +36,14 @@ static double Glass(int side) { // m2 of windows in a wall
 }
 
 TEST(buffers_and_surfaces) {
-  BuffersAndSurfaces(The().built, yr::Layout::Court, {Surface::LimeWall, Surface::MossBed, Surface::Drape, Surface::Moss, Surface::Paving, Surface::Wood, Surface::Plaster, Surface::BellPaper, Surface::Tile, Surface::PeelPaint, Surface::Panelling, Surface::Parquet, Surface::WovenCarpet, Surface::FloorTile, Surface::ConcreteFloor, Surface::ShadeGlass, Surface::Cloth, Surface::Gloss}, 162000, 700);
+  BuffersAndSurfaces(The().built, yr::Layout::Court, {Surface::LimeWall, Surface::MossBed, Surface::Drape, Surface::Moss, Surface::Paving, Surface::Wood, Surface::Plaster, Surface::BellPaper, Surface::Tile, Surface::PeelPaint, Surface::Panelling, Surface::Parquet, Surface::WovenCarpet, Surface::FloorTile, Surface::ConcreteFloor, Surface::ShadeGlass, Surface::Cloth, Surface::Gloss, Surface::Foliage, Surface::Crown, Surface::Bark, Surface::Stain}, 310000, 700);
 }
 TEST(nothing_lies_twice) { NothingLiesTwice(The().built); }
 TEST(floors_ceilings_and_walls_closed) { Closed(The().built, Glass, 0, [](int s) { return The().level.map.shapes[static_cast<size_t>(s)].kind == court::Niche ? Walled::Bare : Walled::Room; }, Foot); }
 TEST(collision_where_the_walls_are) { const auto window = [](P2 q) { const int k = KindAt(q); return k == court::Sill || k == court::Niche; }; CollisionWhereTheWallsAre(The().built, window, window); }
 TEST(nothing_in_the_way_is_a_ghost) { 
-  NothingInTheWayIsAGhost(The().built, [](P2 q, Surface s) { // moss may be walked on
+  NothingInTheWayIsAGhost(The().built, [](P2 q, Surface s) { // moss may be walked on, and leaves brushed aside
+    if (s == Surface::Foliage || s == Surface::Crown) return true;
     if (s == Surface::MossBed) for (const plan::Prop& p : The().level.map.props) if (p.kind == static_cast<int>(court::Thing::Heap) && plan::Inside(p.Foot(.2), q)) return true;
     return false;
   });
@@ -51,6 +52,39 @@ TEST(lamps_and_lenses) { LampsAndLenses(The().built, .01, .08, [](const plan::La
 TEST(folded_passages_alike_inside) { FoldsAlikeInside(The().built, 60); }
 TEST(light_pool_covers_the_view) { LightPoolCoversTheView(The().level.map, 9, 40, 4); }
 TEST(a_chunk_is_quick) { AChunkIsQuick(The().built, Make, 45, 300); } // the swell of the moss is felt out point by point
+
+/** What grows at the walls and up them leaves every window to be looked into, and every gate to be gone through. */
+TEST(plants_leave_windows_and_gates_free) {
+  const Sample& s = The();
+  std::map<std::pair<int, int>, std::vector<const court::Bay*>> near;
+  const auto cell = [](double v) { return static_cast<int>(std::floor(v / 4)); };
+  for (const court::Bay& b : s.level.bays) near[{cell(b.at.x), cell(b.at.z)}].push_back(&b);
+  int before = 0, across = 0;
+  size_t leaves = 0, climbing = 0;
+  for (const ChunkBuild& c : s.built.chunks) for (Surface what : {Surface::Foliage, Surface::Crown}) {
+    const Buffer& b = c.main.surf[static_cast<size_t>(what)];
+    leaves += b.Verts();
+    for (size_t k = 0; k < b.Verts(); ++k) {
+      const P2 q{b.pos[k * 3], b.pos[k * 3 + 2]};
+      const double y = b.pos[k * 3 + 1], up = std::fmod(std::max(0.0, y), court::kStorey);
+      climbing += what == Surface::Crown && y > 2;
+      for (int i = -1; i < 2; ++i) for (int j = -1; j < 2; ++j) {
+        const auto at = near.find({cell(q.x) + i, cell(q.z) + j});
+        if (at == near.end()) continue;
+        for (const court::Bay* o : at->second) {
+          const P2 d = q - o->at;
+          const double x = std::abs(plan::Dot(d, plan::Left(o->n))), z = plan::Dot(d, o->n);
+          if (z < -.3 || z > .7) continue;
+          if (o->what == court::Pane::Gate && y < 2.3) across += x < .55; // a leaf's tip at its side is in nobody's way
+          else before += x < court::kPaneW / 2 - .15 && up > court::kSillHigh + .10 && up < court::kHead - .10;
+        }
+      }
+    }
+  }
+  std::printf("    %zu corners of leaves, %zu of them high up on the walls\n", leaves, climbing);
+  CHECK(leaves > 20000 && climbing > 1000, "%zu corners of leaves, %zu high up", leaves, climbing);
+  CHECK(before == 0 && across == 0, "%d corners of leaves before windows, %d in gates", before, across);
+}
 
 /** Boxes in every window of the ground floor, and none in a gate. */
 TEST(nobody_gets_through_a_window) {
@@ -160,7 +194,7 @@ TEST(scenes_are_sound_and_stay_in_their_niche) {
     least = std::min(least, tris);
   }
   std::printf("    %zu to %zu triangles each\n", least, most);
-  CHECK(most < 14000, "%zu triangles", most);
+  CHECK(most < 17000, "%zu triangles", most);
 }
 
 /** From wherever one can look in, there is something to be seen, and never its back. */

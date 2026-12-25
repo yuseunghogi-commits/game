@@ -6,6 +6,7 @@
 #include "YRDressing.h"
 #include "YRFurniture.h"
 #include "YRHousehold.h"
+#include "YRPlants.h"
 
 namespace yr {
 namespace mesh {
@@ -22,7 +23,7 @@ using suburb::Thing;
 namespace {
 
 // ------------------------------------------------------------------ colours
-constexpr Tint kWhite{.84f, .83f, .78f}, kIron{.070f, .075f, .080f}, kGalvanised{.40f, .42f, .42f}, kStone{.60f, .58f, .53f}, kBark{.20f, .165f, .13f}, kPlastic{.78f, .78f, .74f};
+constexpr Tint kWhite{.84f, .83f, .78f}, kIron{.070f, .075f, .080f}, kGalvanised{.40f, .42f, .42f}, kStone{.60f, .58f, .53f}, kPlastic{.78f, .78f, .74f};
 constexpr float kOne[4] = {1, 1, 1, 1};
 Tint Near(Tint t, double by) { const auto c = [&](float v) { return static_cast<float>(std::min(1.0, v * by)); }; return {c(t.r), c(t.g), c(t.b)}; }
 
@@ -309,7 +310,6 @@ void Roof(Piece& p, const House& h, const Dress& d) {
   }
 }
 
-void Leaves(Piece& p, Rng& r, V3 at, double half, V3 from, int cell, Tint t);
 /** What is on the outer walls: all of it follows from the look of the house alone, so that two like houses stay alike. */
 void OnTheHouse(Piece& p, const Level& L, int index, const Dress& d) {
   const House h = Seated(L.houses[static_cast<size_t>(index)]);
@@ -374,18 +374,11 @@ void OnTheHouse(Piece& p, const Level& L, int index, const Dress& d) {
     }
     // something climbs it
     if (!alike && r.Chance(f == suburb::Front ? .10 : .26) && Place(.7, true)) {
-      const double wide = r.Range(.6, 1.15), high = std::min(E - .3, r.Range(1.7, 3.4));
-      static const Tint tone[3] = {{.32f, .42f, .20f}, {.40f, .46f, .22f}, {.62f, .28f, .14f}};
+      const double wide = r.Range(.75, 1.5), high = std::min(E - .3, r.Range(1.9, 4.0));
+      static const Tint tone[3] = {{.62f, .74f, .46f}, {.70f, .76f, .48f}, {1, .46f, .25f}};
       const Tint t = tone[r.Int(3)];
-      for (int k = 0; k < 24; ++k) {
-        const double y = (k + .5) / 24, off = r.Range(-1, 1) * wide * (.35 + .65 * std::sqrt(y)), out = r.Range(.05, .11), size = r.Range(.24, .36);
-        if (std::abs(x + off) > half - .1 || !Free(x + off, -.55, false)) continue;
-        Leaves(p, r, b.At(x + off, .1 + high * y, .03 + out), size, b.z, k % 5 == 4 ? kCrownSparse : kCrownFull, t);
-      }
-      Writer w = W(p, Surface::Timber);
-      Paint(w, kBark, 1.2);
-      Tube(w, b.At(x, 0, .05), b.At(x + .12, high * .5, .045), .022, .014, 5);
-      Tube(w, b.At(x + .12, high * .5, .045), b.At(x - .2, high * .9, .045), .014, .006, 5);
+      const auto look = static_cast<uint32_t>(r() * 4294967295.0);
+      Climbing(p, b.On(x, 0, 0), wide, high, t, look, [&](double u, double) { return std::abs(x + u) < half - .30 && Free(x + u, -.45, false); });
     }
     // where the rain runs down
     for (int k = 0; k < 2; ++k) if (r.Chance(.5)) {
@@ -467,14 +460,14 @@ void WindowPiece(Piece& p, const Level& L, const suburb::Window& o) {
   Paint(q, Near(c.cloth, 1.5));
   const double drawn = ((k >> 7) & 3) == 0 ? u + .02 : u * .55, top = v + .12, foot = -v - .16;
   for (double e : {-1.0, 1.0}) {
-    const int folds = drawn > u ? 8 : 5;
-    const double x0 = e * (u + .13);
-    for (int f = 0; f < folds; ++f) {
-      const double a = x0 - e * drawn * f / folds, z = x0 - e * drawn * (f + 1) / folds, za = f & 1 ? .080 : .050, zb = f & 1 ? .050 : .080, s = std::hypot(z - a, zb - za);
-      const V3 n = Norm(i.Dir(-(zb - za) * (z > a ? 1 : -1), 0, std::abs(z - a)));
-      const float k0 = f & 1 ? 1.f : .62f, k1 = f & 1 ? .62f : 1.f;
-      Face(q, {i.At(a, foot, za), i.At(z, foot, zb), i.At(z, top, zb), i.At(a, top, za)}, n, {f * s, -foot, (f + 1) * s, -foot, (f + 1) * s, -top, f * s, -top}, {k0, k1, k1, k0});
-    }
+    Pleats how;
+    how.folds = drawn > u ? 6 : 4;
+    how.deep = .021;
+    how.look = Hash(static_cast<uint32_t>(k), e > 0 ? 2u : 1u, 735);
+    how.points = 8;
+    how.rows = 4;
+    const double x0 = e * (u + .13), x1 = x0 - e * drawn;
+    Folds(q, i.On(0, 0, .066), std::min(x0, x1), std::max(x0, x1), foot, top, how);
   }
   Writer m = W(p, Surface::Gloss);
   Paint(m, kBrass, .9);
@@ -482,134 +475,83 @@ void WindowPiece(Piece& p, const Level& L, const suburb::Window& o) {
 }
 
 // ------------------------------------------------------------------ what grows
-/** Leaves on a sheet seen from both sides, lit as the round thing they belong to: `from` points out of it. */
-void Card(Piece& p, V3 at, V3 u, V3 v, int cell, Tint t, V3 from) {
-  Writer w = W(p, Surface::Crown);
-  Paint(w, t);
-  const V3 n = Norm(Cross(u, v));
-  for (double s : {1.0, -1.0}) {
-    const V3 m{n.x * s, n.y * s, n.z * s};
-    Cell(w, at, u, v, m, cell, kCrownCols, kCrownRows, .98, .98);
-    const double back = std::min(0.0, Dot(from, m));
-    const V3 lit = Norm(Add({m.x * .5, m.y * .5, m.z * .5}, Add(from, m, -back)));
-    for (size_t k = w.b.nrm.size() - 12; k < w.b.nrm.size(); k += 3) { w.b.nrm[k] = static_cast<float>(lit.x); w.b.nrm[k + 1] = static_cast<float>(lit.y); w.b.nrm[k + 2] = static_cast<float>(lit.z); }
-  }
-}
-V3 Anywhere(Rng& r) {
-  const double y = r.Range(-1, 1), a = r.Range(0, 2 * kPi), s = std::sqrt(std::max(0.0, 1 - y * y));
-  return {s * std::cos(a), y, s * std::sin(a)};
-}
-/** A sheet about `at` that faces more or less `from`. */
-void Leaves(Piece& p, Rng& r, V3 at, double half, V3 from, int cell, Tint t) {
-  const V3 lean = Anywhere(r);
-  const V3 n = Norm(Add(from, lean, .8));
-  V3 a, b;
-  Across(n, a, b, r.Range(0, 6));
-  const double turn = r.Range(0, 2 * kPi), c = std::cos(turn), s = std::sin(turn), k = r.Range(.82, 1.12);
-  const V3 u = Add({a.x * c, a.y * c, a.z * c}, b, s), v = Add({b.x * c, b.y * c, b.z * c}, a, -s);
-  Card(p, at, {u.x * half, u.y * half, u.z * half}, {v.x * half, v.y * half, v.z * half}, cell, Near(t, k), from);
-}
-/** A crown is a round, a tall, a wide or a pointed thing first, and leaves second: sheets all over its skin, lumpy, fewer below. */
+/** Most trees are green, some have turned, few are bare. */
+/** What grows there, from its number: 0 to 5 green, 6 to 8 turned, 9 and 10 firs, 11 bare. */
+int KindOfTree(const plan::Prop& o) { return static_cast<int>(o.look >> 4) % 12; }
 void TreePiece(Piece& p, const plan::Prop& o) {
-  Rng r(o.look);
-  static const Tint green[4] = {{.40f, .50f, .22f}, {.46f, .52f, .26f}, {.34f, .46f, .24f}, {.52f, .54f, .28f}}, autumn[3] = {{.86f, .50f, .18f}, {.78f, .62f, .24f}, {.70f, .32f, .18f}};
-  const bool small = o.h < 3;
-  const int kind = small ? 0 : static_cast<int>(o.look >> 4) % 12; // most are green, some have turned, few are bare
-  const bool bare = kind == 11, fir = kind == 10 || kind == 9;
-  const Tint t = fir ? Tint{.24f, .34f, .20f} : kind < 6 ? green[(o.look >> 9) & 3] : autumn[(o.look >> 9) % 3];
-  const Base b = Standing(o.x, o.z, o.turn, Hash01(o.x, o.z, 5) * 3);
-  Writer w = W(p, Surface::Timber);
-  Paint(w, kBark, small ? 1.6 : 1.3);
-  const double H = o.h, lx = fir ? 0 : r.Range(-.05, .05) * H, lz = fir ? 0 : r.Range(-.05, .05) * H, foot = o.w * .5;
-  struct Form { double from, wide, round; }; // of its height; how far down it reaches, how wide it is, and where it is widest
-  static const Form forms[4] = {{.30, .30, .50}, {.24, .20, .46}, {.38, .38, .42}, {.33, .27, .62}};
-  const Form& form = forms[(o.look >> 14) & 3];
-  const double low = small ? .22 : fir ? std::max(.14, 1.25 / H) : std::max(form.from, 2.0 / H), wide = (small ? .34 : fir ? .21 : form.wide) * H;
-  const double tip = fir ? .985 : .97;
-  const auto Skin = [&](double y) { // how far out it goes at a height, 0 to 1 from its lower edge to its top
-    if (fir) return (1 - y) * (.80 + .20 * std::cos(y * 38)) + .02;
-    const double k = y < form.round ? (form.round - y) / form.round : (y - form.round) / (1 - form.round);
-    return std::sqrt(std::max(.0, 1 - k * k * (y < form.round ? .80 : 1)));
-  };
-  const V3 k0 = b.At(0, 0, 0), k1 = b.At(0, H * .06, 0), k2 = b.At(lx * .15, H * (low + .05), lz * .15), k3 = b.At(lx, H * (fir ? .96 : .74), lz);
-  Tube(w, k0, k1, foot, foot * .74, 7);
-  Tube(w, k1, k2, foot * .74, foot * .58, 7);
-  Tube(w, k2, k3, foot * .58, foot * (fir ? .08 : .20), 6);
-  const int limbs = small ? 4 : fir ? 0 : bare ? 9 : 6;
-  const double from = r.Range(0, 6);
-  for (int k = 0; k < limbs; ++k) {
-    const double a = from + 2.4 * k, y = .16 + .66 * (k + .5) / limbs, out = Skin(y) * wide * (bare ? .95 : .72), up = low + (tip - low) * y;
-    const V3 at = Add(k2, Sub(k3, k2), .02 + .75 * k / limbs), end = b.At(lx * y + out * std::cos(a), H * up, lz * y + out * std::sin(a)), mid = Add(Add(at, Sub(end, at), .5), {0, 1, 0}, .02 * H);
-    Tube(w, at, mid, foot * .32, foot * .20, 5);
-    Tube(w, mid, end, foot * .20, foot * .05, 5);
-    if (!bare) continue;
-    for (int i = 0; i < 3; ++i) { const V3 d = Anywhere(r); Tube(w, Add(mid, Sub(end, mid), .3 + .3 * i), Add(end, {d.x, std::abs(d.y) * .8, d.z}, .10 * H), foot * .09, foot * .02, 4); }
+  using Kind = Growing::Kind;
+  static const Tint green[4] = {{.54f, .64f, .42f}, {.60f, .66f, .46f}, {.48f, .60f, .42f}, {.64f, .66f, .48f}}, autumn[3] = {{1, .58f, .24f}, {.98f, .78f, .36f}, {.90f, .40f, .26f}};
+  static const Tint bark[4] = {{.58f, .52f, .45f}, {.50f, .46f, .41f}, {.62f, .58f, .52f}, {.46f, .40f, .34f}};
+  Growing g;
+  g.high = o.h; g.thick = o.w / 2; g.look = o.look;
+  if (o.h < 3) { // for a shop's floor
+    g.kind = Kind::Fig; g.thick = .030; g.low = .40; g.wide = .26; g.bark = bark[2]; g.leaf = {.95f, 1, .90f};
+  } else {
+    struct Form { double from, wide; }; // of its height: how far down it reaches, how wide it is
+    static const Form forms[4] = {{.30, .30}, {.24, .24}, {.36, .37}, {.32, .27}};
+    const Form& form = forms[(o.look >> 14) & 3];
+    const int kind = KindOfTree(o);
+    g.kind = kind == 11 ? Kind::Bare : kind >= 9 ? Kind::Fir : kind >= 4 && kind < 8 ? Kind::Maple : Kind::Elm;
+    const bool fir = g.kind == Kind::Fir, bare = g.kind == Kind::Bare, turned = kind >= 6 && kind < 9;
+    g.low = fir ? std::max(.10, 1.0 / o.h) : std::max(form.from, 2.1 / o.h);
+    g.wide = fir ? .21 : form.wide;
+    g.bark = fir ? Tint{.44f, .36f, .30f} : bark[(o.look >> 17) & 3];
+    g.leaf = fir ? Tint{.50f, .60f, .46f} : bare ? Tint{.56f, .52f, .48f} : turned ? autumn[(o.look >> 9) % 3] : green[(o.look >> 9) & 3];
   }
-  // the lumps it is made of
-  const double lump = r.Range(0, 6), many = r.Range(2.4, 3.6);
-  const int n = bare ? 9 : small ? 26 : fir ? 58 : 62;
-  const V3 core = b.At(lx * .5, H * (low + tip) / 2, lz * .5);
-  for (int i = 0; i < n; ++i) {
-    // evenly over the skin, by the golden angle
-    const double y = fir ? 1 - std::sqrt((i + .5) / n) : (i + .5) / n, a = 2.39996 * i + r.Range(-.3, .3), in = i % 4 == 3 ? r.Range(.35, .65) : r.Range(.80, .96), ragged = 1 + (fir ? .05 : .15) * std::sin(a * many + lump) * std::sin(y * 7 + lump);
-    const double out = Skin(y) * wide * in * ragged, up = low + (tip - low) * y - (fir ? .02 : 0);
-    const V3 q = b.At(lx * y + out * std::cos(a), H * up, lz * y + out * std::sin(a));
-    const V3 way = fir ? Norm(b.Dir(std::cos(a), .75, std::sin(a))) : Norm(Add(Sub(q, core), {0, 1, 0}, .10 * H));
-    const double size = H * (small ? .17 : fir ? .050 + .085 * (1 - y) : .125) * r.Range(.88, 1.14);
-    Leaves(p, r, q, size, way, bare || i % 7 == 6 ? kCrownSparse : kCrownFull, Near(t, .72 + .36 * y));
-  }
+  Tree(p, Standing(o.x, o.z, o.turn, Hash01(o.x, o.z, 5) * 3), g);
 }
 void BushPiece(Piece& p, V3 at, double turn, double w, double d, double h, uint32_t look) {
-  Rng r(look);
-  static const Tint all[4] = {{.38f, .46f, .24f}, {.32f, .42f, .22f}, {.48f, .50f, .28f}, {.42f, .40f, .24f}};
-  const Tint t = all[(look >> 5) & 3];
-  Base b = Standing(at.x, at.z, turn, Hash01(at.x, at.z, 6) * 3);
+  static const Tint all[4] = {{.54f, .64f, .42f}, {.46f, .58f, .40f}, {.62f, .66f, .46f}, {.60f, .56f, .40f}};
+  Base b = Standing(at.x, at.z, turn);
   b.o.y = at.y;
-  Writer c = W(p, Surface::Hedge);
-  Paint(c, t, .75);
-  const double q = std::min(w, d);
-  Lathe(c, b, {{q * .22, 0}, {q * .37, h * .24}, {q * .36, h * .55}, {q * .20, h * .80}, {0, h * .88}}, 7);
-  for (int k = 0; k < 10; ++k) {
-    const double a = k * 2.4 + r.Range(-.4, .4), y = r.Range(.22, .84), s = std::sqrt(std::max(.05, 1 - (y - .4) * (y - .4) * 3.2));
-    const V3 way = Norm(b.Dir(std::cos(a) * s, (y - .3) * 1.4, std::sin(a) * s));
-    Leaves(p, r, b.At(std::cos(a) * s * w * .36, y * h, std::sin(a) * s * d * .36), h * .30, way, k % 4 == 3 ? kCrownSparse : kCrownFull, t);
-  }
+  Shrub(p, b, w, d, h, all[(look >> 5) & 3], look);
 }
-/** Grass that stands up where no mower gets to, and leaves the wind has left. */
+/** Grass that stands up where no mower gets to, weeds in it, and leaves: under the trees they came from, and where the wind has left them. */
 void Growth(Piece& p, const Level& L, int chunk) {
   Rng r(Hash(L.seed, static_cast<uint32_t>(chunk), 91));
   const double x0 = chunk % L.map.cols * plan::kChunk, z0 = chunk / L.map.cols * plan::kChunk;
-  Writer w = W(p, Surface::Foliage);
-  int tufts = 0, fallen = 0;
-  for (int k = 0; k < 420 && (tufts < 46 || fallen < 16); ++k) {
-    const double x = x0 + r() * plan::kChunk, z = z0 + r() * plan::kChunk, a = r.Range(0, kPi), size = r.Range(.8, 1.25);
+  Leaffall leaves(p, (chunk % L.map.cols & 1) + 2 * (chunk / L.map.cols & 1));
+  // wet, most of them; what lies under a tree that has turned is as bright as what is still on it
+  static const Tint dry[3] = {{.60f, .52f, .45f}, {.76f, .66f, .56f}, {.48f, .43f, .38f}}, bright{.98f, .84f, .66f};
+  struct Fell { P2 at; double wide; bool turned; };
+  std::vector<Fell> trees;
+  for (const plan::Prop& o : L.map.props) {
+    const double reach = .34 * o.h + 1.4;
+    if (o.kind != static_cast<int>(Thing::Tree) || o.h < 3 || o.x < x0 - reach || o.z < z0 - reach || o.x > x0 + plan::kChunk + reach || o.z > z0 + plan::kChunk + reach) continue;
+    const int kind = KindOfTree(o);
+    if (kind != 9 && kind != 10) trees.push_back({{o.x, o.z}, reach, kind >= 6 && kind < 9});
+  }
+  int tufts = 0, fallen = 0, heaps = 0, lost = 0;
+  const auto Lies = [&](P2 q, double size, double luck, bool only) {
+    const int s = L.map.FloorAt(q);
+    if (s < 0 || !suburb::Outdoors(L.map.shapes[static_cast<size_t>(s)].kind)) return;
+    const double clear = L.map.Clear(q, .8), y = L.map.shapes[static_cast<size_t>(s)].kind == suburb::Lawn ? .006 - kLawnDepth : .0058, turn = 6.2832 * luck;
+    const Fell* from = nullptr;
+    for (const Fell& t : trees) if (plan::Length(q - t.at) < t.wide) from = &t;
+    const Tint tint = from && from->turned ? bright : dry[static_cast<int>(luck * 997) % 3];
+    if (!only && heaps < 9 && clear > .24 && clear < .46) {
+      ++heaps;
+      leaves.Sweep({q.x, y, q.z}, std::min(.34, clear * .74) * std::min(1.15, size), .05 * size, turn, tint);
+    } else if (clear > .32 * size * 1.42 && (from || lost < 6)) {
+      ++(from ? fallen : lost);
+      leaves.Lay({q.x, y, q.z}, .32 * size, turn, tint);
+    }
+  };
+  for (const Fell& t : trees) for (int k = 0; k < 26; ++k) { // the nearer to it the more of them
+    const double a = r.Range(0, 2 * kPi), far = std::sqrt(r()), near = r.Range(.4, 1), out = .45 + (t.wide - .5) * far * near, size = r.Range(.8, 1.5), luck = r();
+    const P2 q{t.at.x + out * std::cos(a), t.at.z + out * std::sin(a)};
+    if (q.x >= x0 && q.z >= z0 && q.x < x0 + plan::kChunk && q.z < z0 + plan::kChunk) Lies(q, size, luck, true);
+  }
+  for (int k = 0; k < 900 && (tufts < 110 || heaps < 9); ++k) {
+    const double x = x0 + r() * plan::kChunk, z = z0 + r() * plan::kChunk, size = r.Range(.75, 1.3), luck = r();
     const int s = L.map.FloorAt({x, z});
     if (s < 0) continue;
-    const int kind = L.map.shapes[static_cast<size_t>(s)].kind;
-    if (kind == suburb::Lawn && tufts < 46) {
-      const double clear = L.map.Clear({x, z}, .8);
-      if (clear > .30 && k % 5) continue;
-      ++tufts;
-      const double shade = .7 + .4 * r();
-      Paint(w, {.50f, .56f, .27f}, shade);
-      for (int c = 0; c < 2; ++c) {
-        const double t = a + c * kPi / 2, half = .19 * size, high = .32 * size;
-        const V3 u{std::cos(t) * half, 0, std::sin(t) * half};
-        for (double e : {1.0, -1.0}) {
-          const V3 n{-std::sin(t) * e, 0, std::cos(t) * e};
-          Cell(w, {x, high / 2 - kLawnDepth - .01, z}, u, {0, -high / 2, 0}, n, kLeafGrass, kLeafCols, kLeafRows, .98, .98);
-          const V3 lit = Norm({n.x * .35, .9, n.z * .35});
-          for (size_t i = w.b.nrm.size() - 12; i < w.b.nrm.size(); i += 3) { w.b.nrm[i] = static_cast<float>(lit.x); w.b.nrm[i + 1] = static_cast<float>(lit.y); w.b.nrm[i + 2] = static_cast<float>(lit.z); }
-        }
-      }
-    } else if (suburb::Outdoors(kind) && fallen < 16 && r.Chance(.35)) {
-      const double half = .34 * size, y = (kind == suburb::Lawn ? .006 - kLawnDepth : .0058) + .0009 * ((chunk % L.map.cols & 1) + 2 * (chunk / L.map.cols & 1)); // not at the height of what lies in the next chunk
-      if (L.map.Clear({x, z}, .6) < half * 1.42) continue;
-      ++fallen;
-      static const Tint tone[3] = {{.62f, .42f, .20f}, {.54f, .32f, .16f}, {.66f, .54f, .26f}};
-      Paint(w, tone[k % 3]);
-      Cell(w, {x, y, z}, {std::cos(a) * half, 0, std::sin(a) * half}, {-std::sin(a) * half, 0, std::cos(a) * half}, {0, 1, 0}, kLeafFallen, kLeafCols, kLeafRows, .98, .98);
-    }
+    if (L.map.shapes[static_cast<size_t>(s)].kind != suburb::Lawn || k % 3 == 0) { Lies({x, z}, size, luck, false); continue; }
+    const double clear = L.map.Clear({x, z}, .8);
+    if (tufts >= 110 || (clear > .30 && k % 5)) continue;
+    ++tufts;
+    const bool weeds = luck < .14;
+    Tuft(p, OfFoliage(weeds ? kLeafWeeds : kLeafGrass), {x, -kLawnDepth, z}, (weeds ? .26 : .20 + .16 * (clear < .3)) * size, 3, .30, weeds ? Tint{.86f, .92f, .80f} : Tint{.78f, .84f, .66f}, r);
   }
 }
 
@@ -751,24 +693,8 @@ void FencePiece(Piece& p, const suburb::Fence& f, int index) {
       break;
     }
     case Line::Hedge: {
-      static const Tint tone[4] = {{.40f, .50f, .26f}, {.36f, .46f, .24f}, {.46f, .52f, .30f}, {.38f, .44f, .26f}};
-      const Tint t = tone[f.look & 3];
-      Writer w = W(p, Surface::Hedge);
-      Paint(w, t);
-      const double half = f.thick / 2 - .04, slope = f.thick > 1 ? 0 : .04;
-      // a little narrower at the top
-      const V3 up = Norm({0, slope, f.high});
-      for (double s : {-1.0, 1.0}) Face(w, {b.At(0, -.03, s * half), b.At(l, -.03, s * half), b.At(l, f.high, s * (half - slope)), b.At(0, f.high, s * (half - slope))}, b.Dir(0, up.y, s * up.z), {b.off, .03, b.off + l, .03, b.off + l, -f.high, b.off, -f.high}, {.55f, .55f, 1, 1});
-      for (double s : {-1.0, 1.0}) { const double x = s < 0 ? 0 : l; Face(w, {b.At(x, -.03, -half), b.At(x, -.03, half), b.At(x, f.high, half - slope), b.At(x, f.high, -half + slope)}, b.Dir(s, 0, 0), {-half, .03, half, .03, half, -f.high, -half, -f.high}, {.55f, .55f, 1, 1}); }
-      Face(w, {b.At(0, f.high, -half + slope), b.At(l, f.high, -half + slope), b.At(l, f.high, half - slope), b.At(0, f.high, half - slope)}, {0, 1, 0}, {0, -half, l, -half, l, half, 0, half}, kOne);
-      const int n = std::max(1, static_cast<int>(l / .62));
-      for (int k = 0; k < n; ++k) for (double s : {-1.0, 1.0}) {
-        const double x = l * (k + .5) / n, y = f.high + r.Range(-.08, .05), size = r.Range(.34, .46);
-        Card(p, b.At(x, y, s * (half - slope) * .8), b.Dir(size, 0, 0), b.Dir(0, -size * .55, s * size * .16), kCrownFringe, Near(t, .95), Norm(b.Dir(0, .8, s * .6)));
-        if (f.thick > 1 || k % 2) continue;
-        const double q = r.Range(.25, .8) * f.high;
-        Card(p, b.At(x, q, s * (half + .02)), b.Dir(size, 0, 0), b.Dir(0, -size, -s * .05), kCrownFull, t, Norm(b.Dir(0, .3, s)));
-      }
+      static const Tint tone[4] = {{.54f, .66f, .42f}, {.48f, .60f, .40f}, {.60f, .68f, .46f}, {.50f, .58f, .40f}};
+      Hedgerow(p, b, l, f.high, f.thick, tone[f.look & 3], Hash(f.look, static_cast<uint32_t>(index), 43));
       break;
     }
     case Line::Bricks: {
@@ -1041,7 +967,7 @@ struct Maker : Household {
     Ball(m, way[0], .046, 8, 4);
     Paint(m, warm ? Tint{.26f, .28f, .27f} : kGalvanised, .9);
     Soft(m, b, -.12, 4.93, .80, .12, 5.10, 1.46, .035);
-    Bar(m, b, -.12, 4.915, .80, .12, 4.932, 1.46, false, 8);
+    Bar(m, b, -.116, 4.915, .804, .116, 4.940, 1.456, false, 8);
     if (o.look & 1) return;
     Writer g = Of(Surface::Gloss, {.30f, .31f, .29f}); // it has gone out
     Bar(g, b, -.085, 4.87, .95, .085, 4.93, 1.35, false, 8);
@@ -1319,10 +1245,10 @@ struct Maker : Household {
     Writer g = Of(Surface::Gloss, r.Chance(.5) ? kChina : Tint{.40f, .22f, .14f}), s = Of(Surface::Cloth, {.09f, .07f, .05f});
     Lathe(g, b, {{.11, 0}, {.15, .10}, {.165, .26}, {.175, .28}, {.155, .28}, {.15, .23}}, 12);
     Lathe(s, b, {{.152, .24}, {0, .245}}, 12);
-    for (int k = 0; k < 9; ++k) {
-      const double a = k * 2.4, y = r.Range(.45, .9) * o.h, q = r.Range(.04, .12);
-      Leaves(p, r, b.At(std::cos(a) * q, y, std::sin(a) * q), .17, Norm(b.Dir(std::cos(a), .7, std::sin(a))), k & 1 ? kCrownSparse : kCrownFull, {.36f, .52f, .24f});
-    }
+    static const Potted kinds[6] = {Potted::Strap, Potted::Broad, Potted::Palm, Potted::Fern, Potted::Sword, Potted::Fig};
+    const int kind = r.Int(6), state = r.Int(5);
+    const auto look = static_cast<uint32_t>(r() * 4294967295.0);
+    HousePlant(p, b.At(0, .243, 0), kind == 4 ? .62 : kind == 3 ? .55 : std::max(.5, o.h - .20), kinds[kind], state == 0 ? Health::Dead : state < 3 ? Health::Tired : Health::Fresh, state == 0 ? Tint{1, .95f, .86f} : Tint{.92f, .98f, .86f}, look);
   }
   void ClockPiece() { // they all say the same
     Writer w = Of(Surface::Wood, wood, .8), g = Of(Surface::Gloss, {.88f, .85f, .74f}), k = Of(Surface::Gloss, kBlack), m = Of(Surface::Gloss, kBrass);
@@ -1424,8 +1350,9 @@ void OnTheWall(Piece& p, const Level& L, int side, const std::vector<int>& props
   age.gaps = paper ? .13 : wet ? .16 : 0;
   if (wet) { age.gap[0] = age.gap[1] = kSheetTiles; age.from = .4; age.to = 1.2; }
   AgeWall(p, w, r, age);
-  Gaps(p, w, r, age);
   double t = 0;
+  if (wet) for (int k : props) { const plan::Prop& q = L.map.props[static_cast<size_t>(k)]; if (static_cast<Thing>(q.kind) == Thing::Basin && w.Over(q, .50, 1.18, 1.90, &t)) LookingGlass(p, w.Hang(t, 1.54), .42, .58, {.62f, .60f, .52f}); }
+  Gaps(p, w, r, age);
   static const int kViews[] = {kSheetGroup, kSheetPhoto, kSheetPostcard, kSheetPlant, kSheetMap, kSheetDiploma, kSheetMusic};
   for (int k = std::max(1, static_cast<int>(w.l / 1.6)); k > 0; --k) {
     const double skip = r(), x = r(), a = r(), roll = r.Range(-.035, .035);
@@ -1448,8 +1375,8 @@ void OnTheWall(Piece& p, const Level& L, int side, const std::vector<int>& props
       continue;
     }
     if (wet) {
-      if (x < .4) { if (w.Find(r, .56, 1.12, 1.9, &t)) BlindMirror(p, w.Hang(t, 1.52), .42, .56, {.62f, .60f, .52f}); }
-      else if (x < .65) { if (w.Find(r, .6, .75, 1.72, &t)) Hooks(p, w.Hang(t, 1.64), .5, {.60f, .58f, .50f}, .6, r); }
+      if (x < .32) { const double tw = .5 + .3 * a; if (w.Find(r, tw + .1, .62, 1.30, &t)) Towels(p, w.Hang(t, 1.20), tw, r); }
+      else if (x < .45) { if (w.Find(r, .6, .75, 1.72, &t)) Hooks(p, w.Hang(t, 1.64), .5, {.60f, .58f, .50f}, .5, r); }
       else if (x < .85) { if (w.Find(r, .5, 1.3, 1.86, &t)) WallShelf(p, w.Hang(t, 1.45), .42, .14, {.62f, .60f, .52f}, .8, r); }
       else if (w.Find(r, .12, 0, w.high - .02, &t)) Riser(p, w.Foot(t, 0), w.high, .022, {.66f, .60f, .46f});
       continue;
@@ -1468,7 +1395,7 @@ void OnTheWall(Piece& p, const Level& L, int side, const std::vector<int>& props
     }
     else if (x < .62) { if (w.Find(r, .12, 1.16, 1.32, &t, .08)) Switch(p, w.Hang(t, 1.24), {.80f, .77f, .68f}); }
     else if (x < .70) { if (w.Find(r, .12, .24, .38, &t)) Outlet(p, w.At(t, .31, o.kind == suburb::Hall ? .02 : 0), {.80f, .77f, .68f}); }
-    else if (x < .80) { const double gw = .4 + .3 * a, gh = .55 + .3 * a; if (w.Find(r, gw + .1, 1.62 - gh / 2 - .05, 1.62 + gh / 2 + .05, &t)) BlindMirror(p, w.Hang(t, 1.62), gw, gh, c.wood); }
+    else if (x < .80) { const double gw = .4 + .3 * a, gh = .55 + .3 * a; if (w.Find(r, gw + .1, 1.62 - gh / 2 - .05, 1.62 + gh / 2 + .05, &t)) LookingGlass(p, w.Hang(t, 1.62), gw, gh, c.wood); }
     else if (x < .90) { if (w.Find(r, .8, .72, 1.78, &t)) Hooks(p, w.Hang(t, 1.68), .7, c.wood, o.kind == suburb::Hall ? .8 : .4, r); }
     else if (x < .95) { if (w.Find(r, .3, 0, .4, &t)) Boots(p, w.Foot(t, .02), {.16f, .10f, .07f}); }
     else if (w.Find(r, .5, 0, .62, &t)) Umbrellas(p, w.Foot(t, .02), r);

@@ -461,11 +461,11 @@ struct WellMaker {
       else { const double u = r.Range(-kHalfU + .5, kHalfU - .5), v = where == 2 ? kHalfV : -kHalfV; if (v < 0 && w.Opens(storey) && std::abs(u) < .5 + wide) continue; q = OnWall(u, y, v); }
       Mark(p, cell, q.At(0, 0, .002), q.Dir(wide, 0, 0), q.Dir(0, -tall, 0), q.z, k1);
     }
-    for (int k = 0; k < 3; ++k) { const V3 q = f.At(r.Range(-1.2, 1.2), .001, r.Range(-kHalfV + .4, -kGapV - .4)); Mark(p, k ? kStainScuff : kStainPatch, q, {r.Range(.3, .6), 0, 0}, {0, 0, r.Range(.3, .6)}, {0, 1, 0}, .7); }
-    { const V3 q = f.At(r.Range(-1.0, 1.0), kHigh / 2 + .001, kGapV + r.Range(.5, 1.0)); if (kHigh / 2 < Lid()) Mark(p, kStainOil, q, {.4, 0, 0}, {0, 0, .4}, {0, 1, 0}, .8); }
+    for (int k = 0; k < 3; ++k) { const double x = r.Range(-1.2, 1.2), z = r.Range(-kHalfV + .4, -kGapV - .4), wide = r.Range(.3, .6), deep = r.Range(.3, .6); Mark(p, k ? kStainScuff : kStainPatch, f.At(x, .001, z), {wide, 0, 0}, {0, 0, deep}, {0, 1, 0}, .7); }
+    { const double x = r.Range(-1.0, 1.0), z = kGapV + r.Range(.5, 1.0); const V3 q = f.At(x, kHigh / 2 + .001, z); if (kHigh / 2 < Lid()) Mark(p, kStainOil, q, {.4, 0, 0}, {0, 0, .4}, {0, 1, 0}, .8); }
     // a pipe up the corner, the same all the way
     if (!(look & kWellTop)) { Writer q = W(p, Surface::Metal); Paint(q, {.34f, .10f, .07f}); Tube(q, f.At(kHalfU - .09, -.2, kHalfV - .09), f.At(kHalfU - .09, kHigh - .2, kHalfV - .09), .055, .055, 10); Tube(q, f.At(kHalfU - .09, .9, kHalfV - .09), f.At(kHalfU - .09, .96, kHalfV - .09), .072, .072, 10); }
-    if (r.Chance(.35)) { const V3 q = f.At(r.Range(-1.3, 1.3), .003, r.Range(-kHalfV + .3, -kGapV - .3)); static const int c[] = {kSheetNews, kSheetCrumpled, kSheetReceipt, kSheetNote}; Leaflet(p, Lying(q.x, .003, q.z, r.Range(0, 6)), c[r.Int(4)], 0, {.70f, .67f, .60f}); }
+    if (r.Chance(.35)) { const double x = r.Range(-1.3, 1.3), z = r.Range(-kHalfV + .3, -kGapV - .3), turn = r.Range(0, 6); const V3 q = f.At(x, .003, z); static const int c[] = {kSheetNews, kSheetCrumpled, kSheetReceipt, kSheetNote}; Leaflet(p, Lying(q.x, .003, q.z, turn), c[r.Int(4)], 0, {.70f, .67f, .60f}); }
     if (r.Chance(.22)) Bucket(p, [&] { Base q = OnSide(-1, 0, kGapV + .5); q.o = f.At(-kHalfU + .02, kHigh / 2, kGapV + .5); return q; }(), {.34f, .36f, .36f});
     if (look & kWellOut) Out();
   }
@@ -480,7 +480,7 @@ struct WellMaker {
     const V3 lf[4] = {f.At(u0, 0, a), f.At(u1, 0, a), f.At(u1, h, a), f.At(u0, h, a)};
     Face(c, lf, f.Dir(0, 0, 1), {u0, 0, u1, 0, u1, -h, u0, -h}, {1, 1, 1, 1});
     const V3 rt[4] = {f.At(u0, 0, b), f.At(u1, 0, b), f.At(u1, h, b), f.At(u0, h, b)};
-    Face(c, rt, f.Dir(0, 0, -1), {u0, 0, u1, 0, u1, -h, u0, -h}, {1, 1, 1, 1});
+    Face(c, rt, f.Dir(0, 0, -1), {u0 + 1.3, 1.1, u1 + 1.3, 1.1, u1 + 1.3, 1.1 - h, u0 + 1.3, 1.1 - h}, {1, 1, 1, 1}); // not the holes of the wall across from it
     const V3 fo[4] = {f.At(u0, 0, a), f.At(u1, 0, a), f.At(u1, 0, b), f.At(u0, 0, b)};
     Face(fl, fo, {0, 1, 0}, {u0, a, u1, a, u1, b, u0, b}, {1, 1, 1, 1});
     const V3 ce[4] = {f.At(u0, h, a), f.At(u1, h, a), f.At(u1, h, b), f.At(u0, h, b)};
@@ -517,7 +517,7 @@ glow::V3 Tone(Tint t, double k = 1) { return {t.r * k, t.g * k, t.b * k}; }
 
 void WellBlocks(const Level& L, int well, int storey, double up, glow::Field& out, bool open = false) {
   const Well& w = L.wells[well];
-  const std::vector<yr::Upright> all = WellSolids(w, storey);
+  const std::vector<yr::Upright> all = WellSolids(w, storey, false);
   const glow::V3 wall{.40, .40, .34}, stone{.42, .41, .37};
   int k = 0;
   for (yr::Upright u : all) {
@@ -527,6 +527,14 @@ void WellBlocks(const Level& L, int well, int storey, double up, glow::Field& ou
     u.y0 += up;
     u.y1 += up;
     out.Add(u, at < 3 ? wall : stone);
+  }
+  // the flights: a slab that leans, just behind what is seen from below, and the steps on it
+  const P2 along = w.At(0, 1) - w.At(0, 0);
+  for (const double s : {1.0, -1.0}) {
+    const double y = up + (s > 0 ? 0 : kHigh / 2), lo = s > 0 ? -kHalfU : kGapU, hi = s > 0 ? -kGapU : kHalfU;
+    const auto part = [&](double v0, double v1) { return plan::Poly{w.At(lo, s * v0), w.At(hi, s * v0), w.At(hi, s * v1), w.At(lo, s * v1)}; };
+    out.Add(part(-kGapV, kGapV), y - .16, y, stone, along * (s * kRise / kTread), w.At(0, -s * kGapV));
+    for (int step = 0; step < kSteps; ++step) out.Add(part(-kGapV + step * kTread, -kGapV + (step + 1) * kTread), y + step * kRise - .01, y + (step + 1) * kRise, stone);
   }
   const WellLamps l = LampsOf(L, well, storey);
   const Frame f(w.at.x, w.at.z, w.turn);

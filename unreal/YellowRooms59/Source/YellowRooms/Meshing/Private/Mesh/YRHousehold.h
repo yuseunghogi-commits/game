@@ -18,26 +18,38 @@ struct Household : Stock {
   void Bed() {
     Writer w = Of(Surface::Wood, wood);
     const bool wide = o.w > 1.3;
-    Bar(w, b, -u, .10, v - .06, u, 1.12, v - .01, true);            // head
-    Bar(w, b, -u - .02, 1.12, v - .07, u + .02, 1.16, v, false, 0);
-    Bar(w, b, -u, .10, -v + .01, u, .66, -v + .05, true);           // foot
-    Bar(w, b, -u - .02, .66, -v, u + .02, .695, -v + .06, false, 0);
-    for (double s : {-1.0, 1.0}) {
-      Bar(w, b, std::min(s * u, s * (u - .035)), .20, -v + .05, std::max(s * u, s * (u - .035)), .36, v - .06, false, 0);
-      for (double q : {v - .035, -v + .03}) Leg(w, s * (u - .035), q, .12, .02, .03);
+    // a board at each end between two turned posts, with a rail along its top
+    for (int end = 0; end < 2; ++end) {
+      const double z = end ? -v + .035 : v - .035, top = end ? .66 : 1.10, x1 = u - .035;
+      Paint(w, wood);
+      Bar(w, b, -x1, end ? .16 : .24, z - .014, x1, top - .035, z + .014, true, 3);
+      for (double face : {-1.0, 1.0}) {
+        if (!end && face > 0) break; // this side stands at a wall
+        Base q = b.On(0, (top + (end ? .20 : .52)) / 2, z + face * .014);
+        q.x = b.Dir(face, 0, 0);
+        q.z = b.Dir(0, 0, face);
+        const int n = wide ? 3 : 2;
+        const double w1 = 2 * x1 / n;
+        Paint(w, wood, 1.04);
+        for (int k = 0; k < n; ++k) Panel(w, q.On((k - (n - 1) / 2.0) * w1, 0, 0), w1 / 2 - .055, (top - (end ? .20 : .52)) / 2 - .070, .009);
+      }
+      Paint(w, wood, 1.06);
+      Soft(w, b, -x1, top - .045, z - .024, x1, top, z + .024, .016);
+      Bar(w, b, -x1, end ? .155 : .235, z - .020, x1, end ? .195 : .275, z + .020, false, 3);
+      for (double s : {-1.0, 1.0}) Lathe(w, b.On(s * (u - .030), 0, z), {{.016, 0}, {.021, .03}, {.026, .09}, {.029, .12}, {.029, top - .06}, {.024, top - .045}, {.032, top - .020}, {.032, top + .005}, {.018, top + .022}, {.026, top + .048}, {.022, top + .070}, {0, top + .082}}, 14);
     }
+    for (double s : {-1.0, 1.0}) Bar(w, b, std::min(s * u, s * (u - .035)), .20, -v + .05, std::max(s * u, s * (u - .035)), .36, v - .06, false, 0);
     Writer c = Of(Surface::Cloth, kLinen, .92);
-    Soft(c, b, -u + .04, .30, -v + .06, u - .04, .52, v - .07, .035);
-    const Tint cover = Fabric();
+    Soft(c, b, -u + .04, .30, -v + .06, u - .04, .515, v - .07, .035);
+    const Tint cover = Fabric(), over = Fabric();
+    const uint32_t look = static_cast<uint32_t>(r() * 4294967295.0);
+    const bool blanket = r.Chance(.35);
     Writer q = Of(Surface::Cloth, cover);
-    Soft(q, b, -u + .015, .27, -v + .055, u - .015, .545, v - .72, .045);
+    Spread(q, b, u - .030, .27, .545, -v + .066, v - .60, look);
     Paint(c, kLinen);
-    Soft(c, b, -u + .012, .30, v - .76, u - .012, .558, v - .52, .03);   // the sheet, folded back
-    for (int k = 0; k < (wide ? 2 : 1); ++k) {
-      const double x = wide ? (k ? .36 : -.36) : 0;
-      Soft(c, b.On(x, .54, v - .27).Tip(.18), -.31, -.05, -.17, .31, .09, .17, .06);
-    }
-    if (r.Chance(.35)) Soft(q, b, -u + .05, .55, -v + .12, u - .05, .60, -v + .50, .03); // a blanket at the foot
+    Spread(c, b, u - .021, .33, .560, v - .74, v - .47, look + 1); // the sheet, folded back
+    for (int k = 0; k < (wide ? 2 : 1); ++k) Pillow(c, b.On(wide ? (k ? .36 : -.36) : 0, .590, v - .265).Tip(.20).Turned(.06 * (Hash01(look % 9973u, k, 152) - .5)), .66, .42, .19);
+    if (blanket) { Paint(q, over); Spread(q, b, u - .020, .36, .566, -v + .14, -v + .54, look + 2); } // at the foot
   }
   /** Folded linen in a pile, seen from the front and the sides. */
   void Pile(Writer& c, double x0, double x1, double y0, double y1, double z0, double z1, int folds, Tint t) {
@@ -114,21 +126,39 @@ struct Household : Stock {
     Writer c = Of(Surface::Cloth, Fabric());
     Soft(c, b, -u + .03, seat - .01, -v + .025, u - .03, seat + .04, v - .06, .025);
   }
-  void Seat(int places) { // an armchair, or a sofa for two or three
+  void Seat(int places) { // an armchair, or a sofa for two or three: arms that roll outwards, loose cushions sewn round with a cord
     const Tint t = Fabric();
     Writer w = Of(Surface::Wood, wood, .8), c = Of(Surface::Cloth, t);
-    for (double x : {-1.0, 1.0}) for (double z : {-1.0, 1.0}) Leg(w, x * (u - .06), z * (v - .06), .12, .016, .028);
+    for (double x : {-1.0, 1.0}) for (double z : {-1.0, 1.0}) Lathe(w, b.On(x * (u - .06), 0, z * (v - .06)), {{.015, 0}, {.017, .012}, {.024, .05}, {.030, .075}, {.026, .11}}, 12);
     Soft(c, b, -u + .02, .10, -v + .03, u - .02, .30, v - .01, .02);
-    const double arm = .15, in = u - arm;
-    for (double x : {-1.0, 1.0}) Soft(c, b, x < 0 ? -u : in, .12, -v + .02, x < 0 ? -in : u, .62, v - .05, .06);
-    Soft(c, b.On(0, .12, v - .20).Tip(.10), -u + .015, 0, -.02, u - .015, o.h - .125, .145, .065);
+    constexpr double kArm = .15, kRoll = .076;
+    const double in = u - kArm, front = -v + .026;
+    std::vector<plan::P2> cut{{.054, .12}, {.054, .42}, {.056, .455}, {.063, .485}};
+    for (int k = 0; k <= 8; ++k) { const double a = kPi * (-.22 + .72 * k / 8.0); cut.push_back({kRoll * std::cos(a), .556 + kRoll * std::sin(a)}); }
+    for (double s : {-1.0, 1.0}) {
+      const Base q = b.On(s * (u - kRoll), 0, 0).Turned(kPi / 2);
+      const double way = Dot(q.x, b.z) > 0 ? 1 : -1, a0 = way * front, a1 = way * (v - .07);
+      Paint(c, t);
+      Shaped(c, q, std::min(a0, a1), std::max(a0, a1), cut);
+      std::vector<V3> cord; // up one side of its front, over the roll and down the other
+      for (size_t k = 0; k < cut.size(); ++k) cord.push_back(q.At(a0, cut[k].z, cut[k].x));
+      for (size_t k = cut.size() - 1; k-- > 0;) cord.push_back(q.At(a0, cut[k].z, -cut[k].x));
+      Paint(c, t, .86);
+      Winding(c, cord, std::vector<double>(cord.size(), .0055), 6);
+    }
+    Paint(c, t);
+    Soft(c, b.On(0, .12, v - .20).Tip(.10), -u + .030, 0, -.02, u - .030, o.h - .125, .145, .065);
     Paint(c, t, 1.12);
     for (int k = 0; k < places; ++k) {
-      const double x0 = -in + 2 * in * k / places + .006, x1 = -in + 2 * in * (k + 1) / places - .006;
-      Soft(c, b, x0, .28, -v + .005, x1, .455, v - .20, .045);
-      Soft(c, b.On(0, .44, v - .215).Tip(.14), x0, 0, -.13, x1, o.h - .50, 0, .05);
+      const double x0 = -in + 2 * in * k / places + .008, x1 = -in + 2 * in * (k + 1) / places - .008, tilt = r.Range(-.012, .012);
+      Puffed(c, b, x0, .28, front - .010, x1, .440, v - .19, .042, .026, true);
+      Puffed(c, b.On(0, .448, v - .205).Tip(.14 + tilt - kPi / 2), x0, 0, 0, x1, .115, o.h - .49, .045, .034, true);
     }
-    if (places > 1 && r.Chance(.6)) { Paint(c, Fabric()); Soft(c, b.On(-in + .22, .46, v - .36).Tip(-1.15), -.19, -.05, -.19, .19, .06, .19, .05); }
+    if (places > 1 && r.Chance(.6)) {
+      Paint(c, Fabric());
+      const double side = r.Chance(.5) ? 1 : -1, lean = r.Range(-.12, .12);
+      Pillow(c, b.On(side * (in - .20), .640, v - .425).Tip(-1.22).Turned(lean), .42, .42, .17);
+    }
   }
   void Tub() {
     Writer g = Of(Surface::Gloss, kChina), m = Of(Surface::Gloss, kBrass, .9);

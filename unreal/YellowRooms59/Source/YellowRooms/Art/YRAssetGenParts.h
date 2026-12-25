@@ -104,6 +104,16 @@ inline Image Make(int w, int h, bool linear, const std::function<void(int, int, 
   return img;
 }
 
+/** The same picture with a fourth channel. */
+inline Image Keyed(Image img, const std::vector<uint8_t>& key) {
+  std::vector<uint8_t> px;
+  px.reserve(key.size() * 4);
+  for (size_t i = 0; i < key.size(); ++i) { px.insert(px.end(), img.px.begin() + static_cast<std::ptrdiff_t>(i * 3), img.px.begin() + static_cast<std::ptrdiff_t>(i * 3 + 3)); px.push_back(key[i]); }
+  img.px = std::move(px);
+  img.channels = 4;
+  return img;
+}
+
 inline void Put32(std::vector<uint8_t>& o, uint32_t v) { o.push_back(v >> 24); o.push_back((v >> 16) & 255); o.push_back((v >> 8) & 255); o.push_back(v & 255); }
 inline void Put32le(std::vector<uint8_t>& o, uint32_t v) { o.push_back(v & 255); o.push_back((v >> 8) & 255); o.push_back((v >> 16) & 255); o.push_back(v >> 24); }
 inline void Put16le(std::vector<uint8_t>& o, uint16_t v) { o.push_back(v & 255); o.push_back(v >> 8); }

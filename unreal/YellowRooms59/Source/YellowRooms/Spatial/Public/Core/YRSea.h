@@ -7,7 +7,7 @@
 //              channel's bed until there is water to carry them
 //   trails     footprints. All of them point from the sea to the breakwater. All but one begin at a stranded ship.
 //
-// Everything is laid out from one number; heights are known every half metre, for walking as well as for drawing.
+// Everything is laid out from one number, on heights known every half metre; what is seen and trodden is worked out finer (Fine).
 #pragma once
 
 #include "Core/YRFoot.h"
@@ -15,6 +15,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <vector>
 
 namespace yr {
@@ -81,9 +82,15 @@ struct Entrance { P2 at; double turn = 0, y = 0; };
 constexpr int kDownSteps = 17;
 constexpr double kDownRise = .17, kDownRun = .29, kDownHalf = 1.25, kDownHall = 9.0, kDownHigh = 2.45, kSill = .34;
 
+/** What the flats and the channels between them are worked out from. */
+struct Terrain;
+/** Where in a bank a place is. */
+struct Bank { double along = 0, down = 0; int who = -1; }; // m along the channel; 0 at its edge to 1 at its foot; which one, -1: in none
+
 struct Level {
   uint32_t seed = 0;
   std::vector<float> high;       // kGrid x kGrid, row by row along x
+  std::shared_ptr<const Terrain> lay;
   std::vector<Flat> flats;
   int islands = 0;
   std::vector<Crossing> crossings;
@@ -95,8 +102,10 @@ struct Level {
   int outFlat = 0;
   double startZ = 0;             // of the hut on the breakwater
 
-  /** The height of the ground, anywhere. */
+  /** The height of the ground, anywhere, as the level was laid out on it: between the places `high` knows. */
   double High(double x, double z) const;
+  /** The same as one sees and treads it: worked out for the very place, so that a bank is round and not cut in half metres. */
+  double Fine(double x, double z, Bank* in = nullptr) const;
   /** Which way it rises, and how steeply. */
   P2 Rise(double x, double z) const;
   /** The breakwater's middle line. */

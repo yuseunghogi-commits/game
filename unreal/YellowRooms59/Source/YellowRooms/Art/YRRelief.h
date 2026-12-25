@@ -15,14 +15,18 @@ struct SurfaceArt {
 };
 /** Every surface that repeats, in the order of the levels. */
 const std::vector<SurfaceArt>& Surfaces();
+/** The sheets of leaves, which are cut out and do not repeat: they say themselves how each leaf faces. `metres` is 0. */
+const std::vector<SurfaceArt>& Sheets();
+/** Both, one after the other: all that is drawn on the user's computer. */
+const std::vector<SurfaceArt>& Fine();
 
-/** Side of the tile in texels: 2048, or 4096 where a tile is so large that 2K would be coarse. `most` caps it. */
+/** Side of the tile in texels: 2048, or 4096 where a tile is so large that 2K would be coarse, and for a sheet. `most` caps it. */
 int SurfaceSize(const SurfaceArt& s, int most);
 
 struct SurfaceMaps {
   Image colour; // sRGB, 3 or 4 channels, as the usual one
   Image normal; // linear: x to the right (+u), y down the picture (+v), as Direct3D and Unreal have it
-  Image lie;    // linear: R = open sky (1 none of it hidden), G = roughness, B = height from the lowest to the highest
+  Image lie;    // linear: R = open sky (1 none of it hidden), G = roughness, B = height from the lowest to the highest; of a leaf, how thin it is
 };
 SurfaceMaps DrawSurface(const SurfaceArt& s, int size);
 
@@ -30,7 +34,7 @@ SurfaceMaps DrawSurface(const SurfaceArt& s, int size);
 Image FlatNormal();
 Image FlatLie();
 
-/** Surface `k` of Surfaces() as three picture files: T_YR<name>.png, _N.png and _S.png. Safe to call from several threads. */
+/** Number `k` of Fine() as three picture files: T_YR<name>.png, _N.png and _S.png. Safe to call from several threads. */
 struct SurfaceFile { std::string name; std::vector<uint8_t> bytes; };
 std::vector<SurfaceFile> SurfaceFiles(int k, int most = 4096);
 

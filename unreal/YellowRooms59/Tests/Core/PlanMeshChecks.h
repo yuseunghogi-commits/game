@@ -141,10 +141,11 @@ struct Things {
 /** Numbers that fit together, fronts outside, only the level's own surfaces (each of `needed` at least somewhere), within budget. */
 inline void BuffersAndSurfaces(const Built& all, yr::Layout layout, const std::vector<Surface>& needed, size_t mostTris, size_t mostBoxes) {
   size_t sum = 0, most = 0, boxes = 0;
-  int bad = 0, engine = 0, strange = 0, broken = 0, moved = 0;
+  int bad = 0, engine = 0, strange = 0, broken = 0, moved = 0, coats = 0, blind = 0, mirrors = 0;
   std::set<int> used;
   for (const ChunkBuild& c : all.chunks) {
     size_t n = 0;
+    coats += uvchecks::CoatsUnclear(c.main);
     for (int s = 0; s < yr::mesh::kSurfaces; ++s) {
       const Buffer& b = c.main.surf[s];
       const char* name = yr::mesh::SurfaceName(static_cast<Surface>(s));
@@ -157,6 +158,12 @@ inline void BuffersAndSurfaces(const Built& all, yr::Layout layout, const std::v
       bad += k;
       if (c.chunk % 10 == 0) engine += Backwards(yr::mesh::EngineFrame(b), 100);
       if (c.chunk % 5 == 0) moved += uvchecks::UvMoved(b);
+      if (static_cast<Surface>(s) == Surface::Mirror) { // silver that is gone at the rim and sound in the middle
+        size_t gone = 0, sound = 0;
+        for (size_t v = 0; v < b.Verts(); ++v) { gone += b.col[v * 4 + 3] < .02f; sound += b.col[v * 4 + 3] > .98f; } // between them: where the glass is ground at a slant
+        blind += gone * 5 < b.Verts() || sound * 9 < b.Verts() || !std::all_of(b.col.begin(), b.col.end(), [](float part) { return part >= 0 && part <= 1; });
+        mirrors += b.Verts() > 0;
+      }
       n += b.Tris();
     }
     sum += n;
@@ -167,6 +174,8 @@ inline void BuffersAndSurfaces(const Built& all, yr::Layout layout, const std::v
   CHECK(bad == 0 && engine == 0, "%d and %d triangles face away from their normal", bad, engine);
   CHECK(moved == 0, "%d texture coordinates do not survive as 16 bit floats", moved);
   CHECK(broken == 0 && strange == 0, "%d broken buffers, %d of another level's surfaces", broken, strange);
+  CHECK(coats == 0, "%d painted corners do not say how whole their coat is", coats);
+  CHECK(blind == 0, "%d of %d chunks with mirrors do not say how sound their silver is", blind, mirrors);
   CHECK(most < mostTris && boxes < mostBoxes, "budget: %zu triangles, %zu boxes", most, boxes);
   for (Surface s : needed) CHECK(used.count(static_cast<int>(s)), "nothing is made of %s", yr::mesh::SurfaceName(s));
 }
@@ -294,6 +303,28 @@ inline void NothingInTheWayIsAGhost(const Built& all, const std::function<bool(P
       }
     }
   CHECK(ghosts == 0 && low == 0, "%d corners in the way without collision, %d at the height of a head", ghosts, low);
+}
+
+/** Wood one can walk through is no thicker than a finger or two: what is thicker has something to bump into. */
+inline void TwigsGiveWay(const Built& all) {
+  const Solids solid(all);
+  int thick = 0, thin = 0;
+  double most = 0;
+  for (const ChunkBuild& c : all.chunks) {
+    const Buffer& b = Surf(c.main, Surface::Bark);
+    for (size_t v = 0; v + 1 < b.Verts(); ++v) {
+      const double x = b.pos[v * 3], y = b.pos[v * 3 + 1], z = b.pos[v * 3 + 2];
+      if (y < .08 || y > 1.85 || std::abs(b.uv0[v * 2] - b.uv0[v * 2 + 2]) > 1e-5f || solid.Has(x, std::min(y, .5), z, .12) || all.map->FloorAt({x, z}) < 0) continue;
+      double apart = 0, turned = 0; // from one corner of a stem's ring to the next: how far, and how much its face has turned
+      for (size_t k = 0; k < 3; ++k) { apart += std::pow(b.pos[v * 3 + 3 + k] - b.pos[v * 3 + k], 2); turned += std::pow(b.nrm[v * 3 + 3 + k] - b.nrm[v * 3 + k], 2); }
+      if (turned < .01) continue;
+      const double r = std::sqrt(apart / turned);
+      ++(r < .025 ? thin : thick);
+      most = std::max(most, r);
+    }
+  }
+  std::printf("    twigs one brushes against: %d corners, the thickest %.0f mm\n", thin, most * 2000);
+  CHECK(thick == 0, "%d corners of thick wood in the way without collision", thick);
 }
 
 /** Each lamp once, where the map says, with what glows about its middle. */

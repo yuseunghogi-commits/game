@@ -17,6 +17,7 @@ struct Image {
   bool linear = false;
   std::vector<uint8_t> px;
   std::vector<float> mm, rough; // of a surface drawn for its relief (YRRelief.h): height and roughness, else empty
+  std::vector<uint8_t> nrm, lie; // of a sheet of leaves drawn for its relief: how each faces; open sky, roughness and thinness. 3 channels each, else empty
   uint8_t At(int x, int y, int c) const { return px[(static_cast<size_t>(y) * w + x) * channels + c]; }
 };
 
@@ -38,8 +39,9 @@ constexpr double kTimberRepeat = 1.12;  // eight boards
 constexpr double kBlockRepeat = 1.6;    // four blocks by eight courses
 constexpr double kDustRepeat = 1.5;
 constexpr double kPeelRepeat = 3.6;
+constexpr double kBareRepeat = kPeelRepeat / 2; // it lies under the paint in the same frame, twice as often
 constexpr double kBrickRepeat = 1.2;    // five bricks by sixteen courses
-constexpr double kWrapRepeat = 0.8;
+constexpr double kWrapRepeat = 1.6;
 constexpr double kRustRepeat = 1.0;
 constexpr double kBellRepeat = 0.6;     // four rows of sprigs
 constexpr double kWovenRepeat = 1.0;
@@ -64,6 +66,7 @@ constexpr double kAsphaltRepeat = 2.4;
 constexpr double kPavingRepeat = 1.2;    // two by two slabs
 constexpr double kLawnRepeat = 1.6;
 constexpr double kHedgeRepeat = 1.2;
+constexpr double kBarkRepeat = 1.2;
 constexpr double kPoolTileRepeat = 1.2; // twelve by twelve
 constexpr double kMossBedRepeat = 2.3, kLimeRepeat = 2.4, kDrapeRepeat = 0.6;
 constexpr double kMosaicRepeat = 0.6;   // twenty-four by twenty-four
@@ -82,7 +85,7 @@ Image RoadPaint();       // the same floor under a worn white line
 Image ConcreteWall();    // 1024 px per kConcreteRepeat: form panels, tie holes, streaks
 Image ConcreteCeiling(); // 512 px per kConcreteRepeat: board marks
 Image ColumnMarks();     // 1024 px, linear: 8 x 4 characters (A-L, 0-9, blank, then the keypad's cross, hook and lamp); R = paint of the character
-Image Metal();           // 256 px per kMetalRepeat
+Image Metal();           // 256 px per kMetalRepeat: painted; the fourth channel: where rust comes through first (0) and last
 Image Timber();          // 512 px per kTimberRepeat: boards along u
 Image BlockWall();       // 1024 px per kBlockRepeat: painted blockwork
 Image Stains();          // 1024 px: 4 x 4 marks that multiply what lies behind them (yr::mesh::kStainOil and the others)
@@ -90,7 +93,8 @@ Image CarDust();         // 512 px per kDustRepeat
 Image Wet();             // 512 px per kWetRepeat, linear: where water gathers (R)
 
 // Level 2 (original too): service tunnels
-Image PeelPaint();       // 1024 px per kPeelRepeat: old gloss paint, crazed and coming off the plaster
+Image PeelPaint();       // 1024 px per kPeelRepeat: old gloss paint, crazed; the fourth channel: which plates of it fall first (0) and last
+Image BarePlaster();     // 1024 px per kBareRepeat: what is under it
 Image BrickWall();       // 1024 px per kBrickRepeat
 Image PipeWrap();        // 512 px per kWrapRepeat: painted canvas, wound round (u along the pipe)
 Image RustMetal();       // 512 px per kRustRepeat
@@ -110,7 +114,7 @@ Image Pictures();        // 1024 x 768 px: twelve pictures, 4 x 3
 Image FloorTile();       // 1024 px per kFloorTileRepeat: cement tiles with a pattern
 Image Louvre();          // 512 px per kLouvreRepeat: slats along u; pale, takes the colour it is given
 Image Books();           // 1024 px per kBooksRepeat: spines, four rows of 0.3 m, each standing on the lower edge of its row
-Image Ground();          // 1024 px per kGroundRepeat: trodden earth, stones, leaves
+Image Ground();          // 1024 px per kGroundRepeat: trodden earth, stones, twigs
 Image ChalkSheet();      // 1024 px, linear: 4 x 4 drawings (yr::mesh::kChalkDay and the others); R = how much chalk
 Image WindowHaze();      // 256 px, one pane
 
@@ -118,9 +122,9 @@ Image WindowHaze();      // 256 px, one pane
 Image Terrazzo();        // 1024 px per kTerrazzoRepeat: pale, takes the colour it is given
 Image Panels();          // 1024 px per kPanelsRepeat: a hung ceiling with its grid
 Image Moss();            // 1024 px per kMossRepeat, with a fourth channel: where it grows first
-Image Foliage();         // 2048 x 1024 px, with a fourth channel (cover): 4 x 2 plants (yr::mesh::kLeafFrond and the others)
+Image Foliage();         // 1024 px, with a fourth channel (cover): 4 x 2 plants and below them 8 x 2 single leaves (yr::mesh::kLeafIvy and the others)
 Image Goods();           // 1024 px per kGoodsRepeat: what stands on shelves, four rows of 0.3 m
-Image Displays();        // 2048 x 1024 px: 4 x 2, six shop windows, a vending machine's, a booth's
+Image Displays();        // 2048 x 1024 px: wrappers of what machines sell, the fronts of the machines, what hangs in a ticket booth (PrintedAt in YRRegionMesh.h)
 Image SignBoxes();       // 1024 px: 2 x 12 names of shops
 Image Inlays();          // 1024 x 512 px, linear: 4 x 2 figures in the floor (yr::mesh::kInlayLeaf and the others); R = how much metal
 Image Posters();         // 1024 x 1020 px: 4 x 3
@@ -134,7 +138,8 @@ Image Asphalt();         // 1024 px per kAsphaltRepeat
 Image Paving();          // 1024 px per kPavingRepeat
 Image Lawn();            // 1024 px per kLawnRepeat, from above
 Image Hedge();           // 1024 px per kHedgeRepeat
-Image Crown();           // 1024 px, with a fourth channel (cover): 2 x 2 masses of leaves (yr::mesh::kCrownFull and the others), the last of them wire netting
+Image Bark();            // 1024 px per kBarkRepeat: of an old tree, its furrows along u
+Image Crown();           // 1024 x 512 px, with a fourth channel (cover): 4 x 2 sprays, twigs and nettings (yr::mesh::kCrownFull and the others)
 Image Panes();           // 1024 x 512 px: 4 x 2 windows from outside, the last one bare glass
 Image Waysigns();        // 1024 x 1152 px: 2 x 9, sixteen names of streets, two houses and an arrow, swings and an arrow
 const char* StreetName(int k); // what the k-th board says
@@ -224,10 +229,12 @@ Sound CanLand();      // one-shot: it lands and rolls
 Sound CanClang();     // one-shot: it is caught by a bent rail
 Sound RingBreak();    // one-shot: the staircase comes to an end
 // Level 9
-constexpr double kMudRepeat = 2.5, kSeaRepeat = 5.0;
+constexpr double kMudRepeat = 2.5, kSeaRepeat = 5.0, kMudBankRepeat = 2.5, kRockRepeat = 1.5;
 Image Mud();          // 1024 px per kMudRepeat: the bottom of a sea without its water; takes the colour it is given
 Image MudBump();      // the same, linear: how it slopes (R right, G down, a half is level) and how high it stands (B)
 Image SeaBump();      // 1024 px per kSeaRepeat, linear: how small waves slope
+Image MudBank();      // 1024 px per kMudBankRepeat: the side of a channel, its beds level and its rills running down; takes the colour it is given
+Image Rock();         // 1024 px per kRockRepeat: stone out of the sea, with barnacles; takes the colour it is given
 Sound SeaLoop();      // 16 s seamless loop: a very wide place, wet and still
 Sound TideLoop();     // 8 s seamless loop: water that runs into channels
 Sound UnderLoop();    // 16 s seamless loop: air and machines out of a passage under the ground

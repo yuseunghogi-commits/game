@@ -529,7 +529,7 @@ void UYRPlanLevel::UpdateLights(const yr::Camera2D& Cam, float DeltaSeconds)
 			yr::LightCandidate C;
 			C.key = static_cast<uint64_t>(K);
 			// real light comes round corners from the others too, for as many as there is room for
-			C.rank = Away * (bOver || Map->Sees(Eye, At) ? 1.0 : 2.0) + (bShows ? 0.0 : 100.0);
+			C.rank = Away * (bOver || Map->Sees(Eye, At) ? 1.0 : 2.0) + (bShows ? 0.0 : 100.0) + (!Rig->IsReal() && GivesWay(K) ? 100.0 : 0.0);
 			C.leakR = Known ? Known->leakR : -1.0; // unknown for now: only a shadowed light may show it
 			Cands.push_back(C);
 		}
