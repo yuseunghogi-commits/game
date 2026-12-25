@@ -94,7 +94,7 @@ See `Docs/test-results.log`.
 | `yr_relief_tests` (relief, roughness and shade of the surfaces) | 8 | 745 | 0 |
 | `yr_asset_tests` (pictures and sounds) | 22 | 3,512 | 0 |
 
-- The full run is 453 tests with 17,892,185 checks; none failed.
+- The full run is 471 tests with 17,912,284 checks; none failed.
 - What measures how long something takes counts the time the program itself works, or leaves room: other programs run beside it.
 - All suites build with `-Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti`.
 - The mesher is also clean under `-Wconversion -Wfloat-conversion`; the generator has a few warnings there (sizes turned into fractions, bytes cut from larger numbers), all meant.
