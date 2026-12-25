@@ -344,6 +344,7 @@ public:
     a.mist = V3{4.6, 4.6, 4.4} * (1 - t) + V3{s.x, s.y, s.z} * (kSkyLight * t);
     a.per = .012 + .008 * t;
     a.clear = 26;
+    a.exposure = 5.75; // white walls, and the day comes in by whole walls of glass
     return a;
   }
   View ViewNow() const override { return {walker_.Eye(), walker_.Fore(), walker_.Up()}; }

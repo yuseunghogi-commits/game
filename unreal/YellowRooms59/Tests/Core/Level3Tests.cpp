@@ -95,6 +95,20 @@ TEST(on_the_walls) {
   }
 }
 
+TEST(nothing_before_doors_and_pictures) {
+  for (const Level& l : Samples()) {
+    int doors = 0, pictures = 0;
+    for (const hotel::Shut& s : l.shuts) doors += Before(l.map, s.at, s.n, .5, [](const plan::Prop& p) { return Flat(p) ? 0 : p.h; }) > 0;
+    for (const hotel::Picture& q : l.pictures) pictures += Before(l.map, q.at, q.n, q.w / 2, [](const plan::Prop& p) {
+      const hotel::Thing t = static_cast<hotel::Thing>(p.kind);
+      if (Flat(p) || t == hotel::Thing::Floorlamp || t == hotel::Thing::Plant || t == hotel::Thing::Phonograph) return 0.0; // seen past
+      return t == hotel::Thing::Dresser ? p.h + .8 : p.h; // its mirror
+    }) > q.y - q.h / 2;
+    CHECK(l.shuts.size() > 5000 && l.pictures.size() > 8000, "seed %u: %zu numbered doors and %zu pictures", l.seed, l.shuts.size(), l.pictures.size());
+    CHECK(doors == 0 && pictures == 0, "seed %u: something stands before %d doors and %d pictures", l.seed, doors, pictures);
+  }
+}
+
 TEST(lamps_and_pictures_in_reach) {
   for (const Level& l : Samples()) {
     const Plan& m = l.map;

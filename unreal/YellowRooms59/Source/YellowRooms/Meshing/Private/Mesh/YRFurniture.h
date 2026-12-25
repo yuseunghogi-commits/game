@@ -14,6 +14,9 @@ namespace parts {
 
 /** A chest of drawers; with `glass` a mirror stands on it. */
 void Dresser(Household& k, bool glass);
+/** Which of them have one, and how far it reaches above the chest (m). */
+inline bool HasGlass(const plan::Prop& o) { return o.look % 3 != 0; }
+inline double GlassHigh(const plan::Prop& o) { return HasGlass(o) ? .84 : 0; }
 /** A lamp on a stem that is out. */
 void Floorlamp(Household& k);
 /** A small round table with something on it. */

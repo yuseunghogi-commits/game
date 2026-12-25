@@ -81,6 +81,15 @@ void OnTheWall(Piece& p, const Level& L, int storey, int side, const plan::Chunk
 
 } // namespace
 
+namespace {
+/** A tube that does not light any more, in a room that has no other: its ends still glow a little, or one could not find the way out again. */
+constexpr double kDying = .09;
+bool Dying(const plan::Plan& m, const plan::Lamp& l) {
+  const int in = l.power > 0 ? -1 : m.TopAt({l.x, l.z});
+  return in >= 0 && m.shapes[static_cast<size_t>(in)].kind != Hall;
+}
+} // namespace
+
 ChunkBuild BuildStairsChunk(const Level& L, int storey, int chunk) {
   ChunkBuild out;
   out.chunk = chunk;
@@ -114,7 +123,15 @@ ChunkBuild BuildStairsChunk(const Level& L, int storey, int chunk) {
     if (s.y0 <= 0) OnTheWall(out.main, L, storey, k, c);
   }
   for (int k : c.props) PlantThing(out, m.props[static_cast<size_t>(k)]);
-  for (int k : c.lamps) { const plan::Lamp& l = m.lamps[static_cast<size_t>(k)]; PlantTube(out.main, l, m.HeightAt({l.x, l.z}), l.power > 0); }
+  for (int k : c.lamps) {
+    const plan::Lamp& l = m.lamps[static_cast<size_t>(k)];
+    PlantTube(out.main, l, m.HeightAt({l.x, l.z}), l.power > 0);
+    if (!Dying(m, l)) continue;
+    Writer w = W(out.main, Surface::WarmTube);
+    Paint(w, {1.f, .66f, .42f}, .16);
+    const double dx = std::cos(l.turn), dz = std::sin(l.turn);
+    for (double e : {-1.0, 1.0}) Tube(w, {l.x + dx * e * .515, l.y, l.z + dz * e * .515}, {l.x + dx * e * .570, l.y, l.z + dz * e * .570}, .0174, .0174, 8);
+  }
   for (int k : st.pipesOf[static_cast<size_t>(chunk)]) { const Pipe& i = st.pipes[static_cast<size_t>(k)]; PlantPipe(out.main, {i.a.x, i.y, i.a.z}, {i.b.x, i.y, i.b.z}, i.r, i.look); }
   // iron frames in the doorways, now and then with a leaf that stands open against the wall
   for (int k : c.shapes) {
@@ -591,13 +608,14 @@ void StairsLight(const Level& L, glow::Field& out) {
     }
     for (const plan::Prop& o : m.props) out.Add({o.x, o.z, o.turn, o.w * .43, o.d * .43, up, up + o.h * .94}, {.22, .21, .18}, true);
     for (const plan::Lamp& l : m.lamps) {
-      if (l.power <= 0) continue;
+      const bool dying = Dying(m, l);
+      if (l.power <= 0 && !dying) continue;
       glow::Source q;
       q.at = {l.x, up + l.y - .03, l.z};
       q.along = {std::cos(l.turn) * .55, 0, std::sin(l.turn) * .55};
-      q.power = (l.warm ? kWarm : kCold) * (kTubeCandela * l.power);
+      q.power = dying ? glow::V3{1, .60, .34} * (kTubeCandela * kDying) : (l.warm ? kWarm : kCold) * (kTubeCandela * l.power);
       q.round = .4;
-      q.reach = 10 + 2.5 * std::max(0.0, l.power - 1);
+      q.reach = dying ? 6 : 10 + 2.5 * std::max(0.0, l.power - 1);
       out.lamps.push_back(q);
     }
   }

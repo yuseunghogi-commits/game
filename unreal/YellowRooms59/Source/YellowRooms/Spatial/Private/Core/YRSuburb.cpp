@@ -998,6 +998,7 @@ struct Builder {
     }
   }
   void Inside() {
+    Panes();
     F.Hold(plan::Oblong({L.start.x, L.start.z}, 2, 2, 0));
     const P2 in{std::cos(L.door.turn), std::sin(L.door.turn)}, b{L.latch.x, L.latch.z};
     F.Hold(plan::Strip(b, b + in * 2.4, 1.6));
@@ -1008,29 +1009,29 @@ struct Builder {
       const int s = o.shape;
       switch (o.kind) {
         case Hall:
-          if (r.Chance(.45)) Against(Thing::Stair, .95, 2.6, 2.3, s, true);
+          if (r.Chance(.45)) Tall(Thing::Stair, .95, 2.6, 2.3, s, true);
           if (r.Chance(.75)) Against(Thing::Shelf, .8, .34, 1.0, s);
           if (r.Chance(.4)) Against(Thing::SideTable, .44, .44, .60, s, true);
           if (r.Chance(.4)) Against(Thing::Pot, .4, .4, 1.0, s, true);
-          if (r.Chance(.3)) Against(Thing::Clock, .46, .3, 2.0, s);
+          if (r.Chance(.3)) Tall(Thing::Clock, .46, .3, 2.0, s);
           break;
         case Living: {
           Against(Thing::Sofa, 1.9, .85, .8, s);
           Against(Thing::Tv, 1.1, .45, 1.05, s);
           if (area > 12) Against(Thing::Armchair, .85, .82, .85, s, true);
           Put(Thing::Table, l.Mid(), l.turn, 1.0, .6, .42, s);
-          if (r.Chance(.7)) Against(Thing::Shelf, 1.1, .36, 1.9, s);
+          if (r.Chance(.7)) Tall(Thing::Shelf, 1.1, .36, 1.9, s);
           if (r.Chance(.6)) Against(Thing::Floorlamp, .36, .36, 1.6, s, true);
           if (r.Chance(.5)) Against(Thing::Pot, .4, .4, 1.0, s, true);
           if (area > 14) Against(Thing::Sideboard, 1.5, .44, .86, s);
           if (r.Chance(.6)) Against(Thing::SideTable, .46, .46, .60, s, true);
-          if (area > 20) Against(Thing::Shelf, 1.1, .36, 1.9, s);
+          if (area > 20) Tall(Thing::Shelf, 1.1, .36, 1.9, s);
           break;
         }
         case Kitchen: {
           Against(Thing::Sink, 1.6, .6, .9, s);
           Against(Thing::Cooker, .6, .6, .9, s);
-          Against(Thing::Fridge, .66, .66, 1.75, s, true);
+          Tall(Thing::Fridge, .66, .66, 1.75, s, true);
           if (r.Chance(.6)) Against(Thing::Sink, 1.2, .6, .9, s);
           if (area > 9 && Put(Thing::Table, l.Mid(), l.turn, 1.2, .8, .74, s))
             for (double e : {-1.0, 1.0}) for (double u : {-.3, .3}) if (r.Chance(.8)) Put(Thing::Chair, l.Mid() + l.U() * u + plan::Left(l.U()) * (e * .72), l.turn + (e > 0 ? 0 : kPi), .42, .44, .88, s);
@@ -1038,10 +1039,10 @@ struct Builder {
         }
         case Bedroom:
           Against(Thing::Bed, r.Chance(.6) ? 1.5 : 1.0, 2.0, .6, s);
-          Against(Thing::Wardrobe, 1.2, .58, 2.0, s);
+          Tall(Thing::Wardrobe, 1.2, .58, 2.0, s);
           if (r.Chance(.6)) Against(Thing::Shelf, .5, .4, .55, s);
           if (r.Chance(.4)) Against(Thing::Chair, .42, .44, .88, s);
-          if (r.Chance(.7)) Against(Thing::Dresser, 1.0, .48, .84, s);
+          if (r.Chance(.7)) Tall(Thing::Dresser, 1.0, .48, .84, s);
           if (r.Chance(.35)) Against(Thing::Basket, .46, .40, .60, s, true);
           if (r.Chance(.3)) Against(Thing::Cartons, .6, .5, .8, s, true);
           break;
@@ -1053,7 +1054,7 @@ struct Builder {
         case Store:
           for (int k = 1 + r.Int(3); k > 0; --k) Against(Thing::Cartons, .7, .5, .95, s, true);
           for (int k = 2 + r.Int(4); k > 0; --k) { const double a = r.Range(.4, .8), h = r.Range(.35, .9); Against(Thing::Box, a, .5, h, s); }
-          if (r.Chance(.6)) Against(Thing::Shelf, 1.1, .4, 1.9, s);
+          if (r.Chance(.6)) Tall(Thing::Shelf, 1.1, .4, 1.9, s);
           break;
         case Odd: Odds(o); break;
         default: break;
@@ -1069,7 +1070,7 @@ struct Builder {
     if (what == 0) Grid(1.25, [&](P2 q) { Put(Thing::Tv, q, l.turn, 1.0, .45, 1.05, o.shape); });
     else if (what == 1) Grid(.95, [&](P2 q) { Put(Thing::Chair, q, l.turn, .42, .44, .88, o.shape); });
     else if (what == 2) Put(Thing::Tree, l.Mid(), 0, .3, .3, 2.3, o.shape);
-    else if (what == 3) for (int k = 0; k < 6; ++k) Against(Thing::Clock, .46, .3, 2.0, o.shape);
+    else if (what == 3) for (int k = 0; k < 6; ++k) Tall(Thing::Clock, .46, .3, 2.0, o.shape);
     else if (what == 4) { for (int k = 0; k < 4; ++k) Against(Thing::Bed, 1.0, 2.0, .6, o.shape); }
     else for (int k = 0; k < 12; ++k) { const double x = r.Range(.15, .85), z = r.Range(.15, .85), a = r.Range(0, 6); Put(Thing::Floorlamp, l.At(l.u0 + w * x, l.v0 + d * z), a, .36, .36, 1.6, o.shape); }
   }
@@ -1110,6 +1111,44 @@ struct Builder {
   }
 
   // ---------------------------------------------------------------- windows
+  /** Where a house may have a window: the k-th along a side, on a floor. */
+  struct Spot_ { P2 at; double t = 0, wide = 1; uint32_t x = 0; bool any = false; };
+  static int Across(const House& h, int f) { return std::max(1, static_cast<int>((f < 2 ? h.w : h.d) / 2.9)); }
+  static Spot_ SpotOf(const House& h, int f, int floor, int k) {
+    const double l = f < 2 ? h.w : h.d;
+    Spot_ s;
+    s.t = -l / 2 + l * (k + .5) / Across(h, f);
+    s.wide = .8 + .5 * (((h.look >> 11) + static_cast<uint32_t>(f)) & 1u);
+    s.x = Hash(h.look, static_cast<uint32_t>(f * 64 + floor * 16 + k), 71);
+    s.any = s.x % 100u >= (f < 2 ? 10u : 22u);
+    s.at = f == Front ? At(h, s.t, -h.d / 2) : f == Back ? At(h, s.t, h.d / 2) : f == West ? At(h, -h.w / 2, s.t) : At(h, h.w / 2, s.t);
+    return s;
+  }
+  /** Nobody puts a wardrobe before a window: the windows on the ground, by x, from inside. */
+  struct Pane_ { P2 at, n; double half = 0; };
+  std::vector<Pane_> panes;
+  void Panes() {
+    for (const House& h : L.houses)
+      for (int f = 0; f < 4; ++f) for (int k = 0; !h.joined[f] && k < Across(h, f); ++k) {
+        const Spot_ s = SpotOf(h, f, 0, k);
+        const P2 n = Normal(h, static_cast<Face>(f));
+        if (s.any) panes.push_back({s.at - n * kOutWall, n * -1, s.wide / 2});
+      }
+    std::sort(panes.begin(), panes.end(), [](const Pane_& a, const Pane_& b) { return a.at.x < b.at.x; });
+  }
+  bool Covers(const Poly& foot) const {
+    const double x = (foot[0].x + foot[2].x) / 2;
+    auto k = std::lower_bound(panes.begin(), panes.end(), x - 2.5, [](const Pane_& p, double v) { return p.at.x < v; });
+    for (; k != panes.end() && k->at.x < x + 2.5; ++k) if (kit::Fronts(foot, k->at, k->n, k->half)) return true;
+    return false;
+  }
+  /** As Against, for what is taller than a window sill. */
+  bool Tall(Thing kind, double w, double d, double h, int shape, bool corner = false) {
+    F.unfit = [this](const Poly& foot) { return Covers(foot); };
+    const bool put = Against(kind, w, d, h, shape, corner);
+    F.unfit = nullptr;
+    return put;
+  }
   void Windows() {
     for (size_t i = 0; i < L.houses.size(); ++i) {
       const House& h = L.houses[i];
@@ -1123,19 +1162,18 @@ struct Builder {
       }
       for (int f = 0; f < 4; ++f) {
         if (h.joined[f]) continue;
-        const double l = f < 2 ? h.w : h.d;
-        const int count = std::max(1, static_cast<int>(l / 2.9));
         for (int floor = 0; floor < h.storeys; ++floor)
-          for (int k = 0; k < count; ++k) {
-            const double t = -l / 2 + l * (k + .5) / count, wide = .8 + .5 * (((h.look >> 11) + static_cast<uint32_t>(f)) & 1u);
-            const uint32_t x = Hash(h.look, static_cast<uint32_t>(f * 64 + floor * 16 + k), 71);
-            if (x % 100u < (f < 2 ? 10u : 22u)) continue;
+          for (int k = 0; k < Across(h, f); ++k) {
+            const Spot_ spot = SpotOf(h, f, floor, k);
+            const double t = spot.t, wide = spot.wide;
+            const uint32_t x = spot.x;
+            if (!spot.any) continue;
             bool clash = false;
             if (!floor) for (const auto& o : doors) clash = clash || (o.first == f && std::abs(o.second - t) < wide / 2 + (h.garage && std::abs(o.second - h.garageU) < .01 && f == Front ? 1.55 : .72));
             if (clash) continue;
             Window win;
             win.n = Normal(h, static_cast<Face>(f));
-            win.at = f == Front ? At(h, t, -h.d / 2) : f == Back ? At(h, t, h.d / 2) : f == West ? At(h, -h.w / 2, t) : At(h, h.w / 2, t);
+            win.at = spot.at;
             win.w = wide;
             win.h = 1.15;
             win.y = floor ? 4.3 : 1.55;

@@ -207,6 +207,21 @@ static std::multiset<std::string> Seen(const Level& l, int k, bool things) {
   return all;
 }
 
+TEST(no_wardrobe_before_a_window) {
+  for (const Level& l : Samples()) {
+    int covered = 0, all = 0;
+    for (const suburb::Window& w : l.windows) {
+      if (w.y > 2.5) continue; // upstairs is nothing but windows
+      ++all;
+      covered += Before(l.map, w.at - w.n * .25, w.n * -1, w.w / 2 - .02, [](const plan::Prop& p) {
+        const suburb::Thing t = static_cast<suburb::Thing>(p.kind);
+        return t == suburb::Thing::Floorlamp || t == suburb::Thing::Tv ? 0 : t == suburb::Thing::Dresser ? p.h + .8 : p.h;
+      }) > w.y - w.h / 2 + .1;
+    }
+    CHECK(all > 3000 && covered < all / 300, "seed %u: something tall stands before %d of %d windows", l.seed, covered, all);
+  }
+}
+
 TEST(the_pair_and_those_only_alike) {
   for (const Level& l : Samples()) {
     const House &a = Of(l, l.in), &b = Of(l, l.out);

@@ -468,7 +468,7 @@ void Thing(ChunkBuild& out, const Level& L, const plan::Prop& o) {
     case Thing::Phonograph: k.Phonograph(); break;
     case Thing::Counter: k.Counter(); break;
     case Thing::Radiator: k.Radiator(); break;
-    case Thing::Dresser: Dresser(k, o.look % 3 != 0); break;
+    case Thing::Dresser: Dresser(k, HasGlass(o)); break;
     case Thing::Floorlamp: Floorlamp(k); round = true; break;
     case Thing::SideTable: SideTable(k); round = true; break;
     case Thing::Trunk: Trunk(k); break;
@@ -509,7 +509,7 @@ void OnTheWall(Piece& p, const Level& L, int side, const hotel::Dressing& d, con
   for (int k : d.shuts) w.Take(L.shuts[static_cast<size_t>(k)].at, .60, 0, 2.2, .1);
   w.Take({L.lever.x, L.lever.z}, 1.1, 0, 2.7, .4);
   w.Take({L.door.x, L.door.z}, 1.4, 0, 2.7, .4);
-  w.TakeThings(props);
+  w.TakeThings(props, [](const plan::Prop& q) { return static_cast<hotel::Thing>(q.kind) == hotel::Thing::Dresser ? GlassHigh(q) : 0.0; });
   const bool staff = o.kind == hotel::Staff || o.kind == hotel::Back, paper = f.mid == Surface::BellPaper, room = o.kind == hotel::Guest || o.kind == hotel::Lounge || o.kind == hotel::Odd;
   Wear age;
   age.damp = o.kind == hotel::Bath ? .15 : .34;

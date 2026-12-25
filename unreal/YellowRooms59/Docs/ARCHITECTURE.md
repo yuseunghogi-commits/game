@@ -311,7 +311,7 @@ A further level of this kind needs: a builder that fills a `Plan` (`YRPlanKit` h
 - **Two layers.** Painted walls (`M_YRPeel`) and painted metal (`M_YRPainted`; `M_YROwnPeel` and `M_YROwnPainted` in Levels 8 to 12) are paint over plaster or rust. The
   paint's picture has a fourth channel, how soon each spot lets go; a second picture, 25 m across, says how damp the wall is there (`WetTex`). Where the damp is stronger
   than what holds the paint, the lower layer shows, with a lip and a shadow along the edge. The shader's function was compared in numbers with
-  the one the previews use. A corner's alpha of 1 ("stays") keeps the paint on, for signs and things that are looked after.
+  the one the previews use. A corner's alpha of 0 keeps all of the paint on, for signs and things that are looked after (`parts::Kept`); with 1, what `Writer` gives, it comes off as the damp has it.
 - **Leaves** (`Surface::Foliage`, `Crown`) are cut out of sheets of 4 x 4 and 4 x 2 shoots, drawn leaf by leaf (`YRAssetGenLeaves`), and let light through (`THROUGH_CODE`). `YRPlants` makes trees,
   hedges, ivy, potted plants and fallen leaves out of them.
 - **Mirrors** (`Surface::Mirror`, `M_YRMirror`, `M_YROwnMirror`) are metal with film, blind spots and a worn edge. The scalar `Silver` is set by
@@ -350,6 +350,8 @@ What makes it look like light:
   behind it does not run out into the open as a row of teeth.
 - **The light in a room** (`glow::Probes`) is worked out on a lattice of points 1.5 m apart with 42 rays each and several bounces, and a corner takes from those
   points that can see it, and less the more it is shut in by what stands beside it (`Nook`). Where few of them can, in narrow places, a second lattice three times as fine is asked.
+  A ray that finds more than four times what the 42 find on average, such as the lit floor behind the open door of a dark room, asks eleven more around it: one lucky ray
+  would stand for a 42nd of all directions and leave a glowing spot on the wall.
 - **Flights of stairs** are blocks that lean (`Block::lean`), so that light goes over and under them as it should.
 - **Walls hold light.** Every side of a wall is a slab for the light 0.1 m thick, closed in the corners (`glow::Walls`). Between and above rooms lies
   bright nothing, so a gap shows as a white spot: `Tests/Core` looks for them.

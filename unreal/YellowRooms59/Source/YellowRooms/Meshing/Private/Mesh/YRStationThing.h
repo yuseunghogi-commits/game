@@ -10,6 +10,8 @@ namespace yr {
 namespace mesh {
 namespace parts {
 
+/** Metal that somebody looks after: nothing comes off it, from this corner of it on. */
+inline void Kept(Piece& p, size_t from = 0) { std::vector<float>& c = p.surf[static_cast<size_t>(Surface::Metal)].col; for (size_t k = from * 4 + 3; k < c.size(); k += 4) c[k] = 0; }
 /** One of metro::Thing, with its collision. `line`: the colour of what is painted; `shell`: of its seats, if not their own. */
 void StationThing(ChunkBuild& out, const plan::Prop& o, Tint line, const Tint* shell = nullptr);
 /** Is it a machine that still has its light, and what falls out of its pane; `up`: its floor. */

@@ -352,7 +352,9 @@ Plan at the start and after 20 minutes: `Docs/preview/level1-plan.png`.
 
 ### Shapes, collision, textures: tested here
 
-- About 394,000-604,000 triangles in the whole level, at most 30,700 in a region; a car has up to 5,840. Not measured on a GPU.
+- 1.35 to 2.35 million triangles in the whole level, at most 141,000 in a region; most of that is cars, which have up to 29,300 each. Not measured on a GPU.
+- A region takes 0.8 ms to build on average and 3.3 ms at most (this container's CPU; the game waits for it). A car is made once and kept, and only moved into its stall;
+  without that a region with four of them took 33 ms.
 - Checked on four worlds, one of them after 220 rebuilds: collision stands exactly where the core says something
   is solid, crates included; floor and slab are closed; every opening has a closed head; nothing drawn in the way
   can be walked through; the neighbours' stand-ins equal the owner's walls; both ends of every passage look alike.
@@ -397,7 +399,7 @@ too bright under the lamps, and there were no cars.
   where there must be light, by the way out. (At first they went out every 10 s or so; the user asked for faster.) Never
   more than three flashes in a second, for people who cannot bear them. A tube that strikes close by can be heard.
 - **Wear.** In the game's own building 15 areas have 13 tones of wall and 15 of floor; 42 of 72 bays have some blockwork;
-  633 stains, at least six kinds in each area. Some columns carry a fire extinguisher or a switch box.
+  634 stains, at least six kinds in each area. Some columns carry a fire extinguisher or a switch box.
 - **Cars.** About 76 per building (89 in the game's own): saloons, hatchbacks, estates, vans, and some under a cover, in different
   colours and states of dust. No make in particular. They stand in the painted stalls, block the way, and never shut anything in
   (at most 0.5 % of the floor is out of reach behind them). They cannot be used.
@@ -472,8 +474,8 @@ Three seeds are looked at closely, more of them briefly.
 
 ### Shapes and collision: tested here
 
-- 42 million triangles over the whole map, but at most 151,017 in one chunk and at most ten chunks at once.
-- A chunk takes 17 ms to build at the median and 47 ms at most, on a worker thread (this container's CPU).
+- 67 million triangles over the whole map, but at most 259,000 in one chunk and at most ten chunks at once.
+- A chunk takes 18 ms to build at the median and 53 ms at most, on a worker thread (this container's CPU).
 - Checked: triangles face along their normals, nothing is covered twice, every wall has collision where it is drawn
   and none where one can walk, both ends of a folded passage are alike, taking a lamp out changes that lamp only.
 
@@ -507,11 +509,12 @@ kind of place in the genre; this one's name, plan, look, waltz, rules and way ou
 
 Two seeds are looked at closely, six more briefly.
 
-- 480 x 380 m with about 128,000 m2 of floor: some 5,200 rooms (guest rooms, baths, staff rooms, odd ones), 14 lounges,
+- 480 x 380 m with about 130,000 m2 of floor: some 5,400 rooms (guest rooms, baths, staff rooms, odd ones), 14 lounges,
   5 dining rooms, 5 ballrooms; whole wings set in at an angle, walls at 58 to 61 different angles.
-- 6,700 doorways, 6,000 doors that stay shut with their numbers, 10,000 pictures, 8,000 lamps, 17,700 pieces of furniture.
-- 99.5 % of the floor where a person fits can be walked to. Every doorway can be passed.
-- At most 20 lamps light what is in view, about 6 as a rule. In 11 of 13,200 places in view a far lamp is left out.
+- 6,700 doorways, 5,800 doors that stay shut with their numbers, 9,400 pictures, 8,300 lamps, 25,000 pieces of furniture. Nothing
+  stands before a numbered door, and no picture hangs behind a wardrobe or a mirror.
+- 99.4 % of the floor where a person fits can be walked to. Every doorway can be passed.
+- At most 23 lamps light what is in view, about 6 as a rule. In 1 of 13,200 places in view a far lamp is left out.
 
 ### The way out (this gives the answer away)
 
@@ -524,8 +527,8 @@ Two seeds are looked at closely, six more briefly.
 
 ### Shapes and collision: tested here
 
-- 37.5 million triangles over the whole map, at most 168,000 in one chunk (about 82,000 as a rule), at most ten chunks at once.
-- A chunk takes 18 ms to build at the median and 62 ms at most, on a worker thread (this container's CPU).
+- 54 million triangles over the whole map, at most 209,000 in one chunk (about 118,000 as a rule), at most ten chunks at once.
+- A chunk takes 20 ms to build at the median and 73 ms at most, on a worker thread (this container's CPU).
 - Checked: every wall, floor and ceiling is covered exactly once, collision stands where walls are drawn and none where one
   can walk, no furniture can be walked through, door numbers read right, both ends of a folded passage are alike.
 
@@ -542,10 +545,10 @@ A school is a common kind of place in the genre; this one's name, plan, look, tu
 
 ### The map: tested here
 
-- 500 x 320 m with about 128,000 m2 of floor: some 3,270 rooms (classrooms, stores, odd ones, staff rooms, libraries,
+- 500 x 320 m with about 128,000 m2 of floor: some 3,280 rooms (classrooms, stores, odd ones, staff rooms, libraries,
   gyms, assembly halls) and 13 yards of the same make at different angles.
-- 4,204 doorways, 2,966 doors that stay shut, 2,427 rows of windows, 2,589 blackboards, 856 timetables, 2,202 wall clocks,
-  about 16,900 pieces of furniture.
+- 4,067 doorways, 2,496 doors that stay shut, 2,531 rows of windows, 2,602 blackboards, 973 timetables, 2,220 wall clocks,
+  about 20,900 pieces of furniture, none of them before a shut door, a drawing or a map.
 - Every doorway can be passed, and what can be stood on can be walked to.
 - At most 34 lamps light what is in view at once; the budget is 40, 24 of them with shadows. In 1 of 300 places more than 40 are wanted.
 
@@ -562,7 +565,7 @@ A school is a common kind of place in the genre; this one's name, plan, look, tu
 ### Shapes and collision: tested here
 
 - 33 million triangles over the whole map, at most 436,000 in one chunk (the library with its books), at most 377 collision boxes in one.
-- A chunk takes 20 ms to build at the median and 289 ms at most, on a worker thread (this container's CPU).
+- A chunk takes 16 ms to build at the median and 220 ms at most, on a worker thread (this container's CPU).
 
 ### The sun
 
@@ -604,8 +607,8 @@ out were made for this game.
 
 ### Shapes and collision: tested here, for each age
 
-- 19 to 72 million triangles over the whole map, at most 1.02 million in one chunk (a full supermarket), at most 447 collision boxes in one.
-- A chunk takes 9 to 28 ms to build at the median and 272 ms at most, on a worker thread (this container's CPU). When the age changes, one chunk is
+- 49 to 108 million triangles over the whole map, at most 1.48 million in one chunk (a full supermarket), at most 447 collision boxes in one.
+- A chunk takes 16 to 38 ms to build at the median and 280 ms at most, on a worker thread (this container's CPU). When the age changes, one chunk is
   built again per frame while the light is low.
 
 ### The game layer: not compiled
@@ -622,12 +625,12 @@ plan, houses, street names, signs, tune and way out were made for this game.
 
 ### The map: tested here
 
-- 700 x 700 m with 281 streets (21.1 km): 704 houses that stand alone, 274 of them with rooms one can walk through, and 26
-  grown together from 309 more; 3,445 rooms, 5,579 doorways and gaps in fences, 8,286 windows (light in 1,879).
-- 3,478 lengths of fence, wall and hedge, 388 street lamps that burn and 238 that do not, about 23,600 things: trees, cars,
-  letter boxes, garden things, furniture.
-- Every doorway can be passed, and 99.6 % of the ground a person fits on can be walked to, with and without the folded passages.
-- 298 signs. From the start to the locked front door it is 340 m, and one is never more than 55 m from the next sign on the way.
+- 700 x 700 m with 281 streets (21.1 km): 704 houses that stand alone, 276 of them with rooms one can walk through, and 26
+  grown together from 309 more; 3,459 rooms, 5,530 doorways and gaps in fences, 9,788 windows (light in 2,219).
+- 3,563 lengths of fence, wall and hedge, 386 street lamps that burn and 239 that do not, about 23,300 things: trees, cars,
+  letter boxes, garden things, furniture. Wardrobes, tall shelves and mirrors keep clear of the windows.
+- Every doorway can be passed, and 99.3 % of the ground a person fits on can be walked to, with and without the folded passages.
+- 293 signs. From the start to the locked front door it is 330 m, and one is never more than 55 m from the next sign on the way.
 - At most 28 lamps are wanted at once (budget 40, 24 of them with shadows). In 2 of 300 places a view wants more shadows than
   there are; the farthest lamps then go without.
 
@@ -645,8 +648,8 @@ plan, houses, street names, signs, tune and way out were made for this game.
 
 ### Shapes and collision: tested here
 
-- 32 million triangles over the whole map, at most 136,900 in one chunk, at most 392 collision boxes in one.
-- A chunk takes 5 ms to build at the median and 44 ms at most, on a worker thread (this container's CPU).
+- 77 million triangles over the whole map, at most 206,000 in one chunk, at most 392 collision boxes in one.
+- A chunk takes 11 ms to build at the median and 43 ms at most, on a worker thread (this container's CPU).
 - What stops the player outdoors can be seen there: of 4,000 looks at a fence, hedge or house wall 32 found nothing drawn at that
   very spot (between two boards, past the rounded corner of a hedge). Rooms are closed all round.
 - The two halves of the one house have the same shapes and colours to the last corner (1,964 corners compared); false pairs
@@ -659,8 +662,8 @@ cut-out leaves (`M_YRCrown`), puddles on the road (`MI_YRAsphalt` from Level 1's
 whether letter box flags swing the right way, and the two front doors. `yr_setup.run()` has to be run once more after building.
 In-engine test: `YellowRooms.Suburb.FrontDoors`. Pictures: `Docs/preview/level6-views.jpg` (the small path tracer, not Unreal).
 
-Everything within 56 m is kept built here, because one sees over fences and between houses: some 40 chunks and 300,000
-triangles, more than any level before, and street lamps throw long shadows. On an integrated GPU this may well be the
+Everything within 56 m is kept built here, because one sees over fences and between houses: some 40 chunks and 2.5 million
+triangles, more than most levels, and street lamps throw long shadows. On an integrated GPU this may well be the
 slowest level so far; nobody has measured it. `SightM` in `UYRSuburbLevel::Take` and *Lighting (Level 6)* are the first things
 to turn down.
 
@@ -688,8 +691,8 @@ the genre; this one's name, plan, tiles, water, sounds and way out were made for
 
 ### Shapes and collision: tested here
 
-- 19.5 million triangles over the whole map, at most 84,900 in one chunk, at most 1,390 collision boxes in one.
-- A chunk takes 11 ms to build at the median and 65 ms at most, on a worker thread (this container's CPU).
+- 19.5 million triangles over the whole map, at most 82,700 in one chunk, at most 1,390 collision boxes in one.
+- A chunk takes 11 ms to build at the median and 109 ms at most, on a worker thread (this container's CPU).
 - Of 74,764 places one could stand on, all lie at the height the map says; 2 of them are within a hand of an edge.
 - The water is drawn exactly where the floor is low, 140,813 m2 of it, and its corners carry the ripples the map says (a few
   dozen places right at a turn of their way do not).
@@ -735,7 +738,7 @@ the walls throw back are worked out once and come with the meshes, so lamps cost
 
 ### Shapes, light, sounds: tested here
 
-- A part has at most 244,000 triangles. At the start 50 parts are up, 39 of
+- A part has at most 311,000 triangles (a room behind a door). At the start 50 parts are up, 39 of
   them different. Working one out takes 0.5 s on one core of this container, its light included; the first forty are ready before one arrives.
 - No surface without light, no face turned away, no number that is none, in 48 parts at random and in all that is round the door.
 - Eleven sounds of its own: the well, a step with its echo, the can in the hand, on a rail, on a landing, caught, the break, wind behind the door.
@@ -813,7 +816,7 @@ this train, its tunnel, the station's plan, look, sounds and way out were made f
 
 ### Shapes, light, sounds: tested here
 
-- 674 parts, at most 60 of them up at once while walking, the largest with 190,500 triangles.
+- 674 parts, at most 60 of them up at once while walking, the largest with 178,000 triangles.
 - Straps swing with the train's speed and lean when it brakes; door leaves, handles and their lamps move.
 - Nine sounds of its own: the car under way, the brakes, the station, joints of the rails, doors, a chime of three notes, the handle, the failing of the
   lamps, steps on tiles.
@@ -855,7 +858,7 @@ the genre; this airport's plan, look, sounds and way out were made for this game
 
 ### Shapes, light, sounds: tested here
 
-- 1,677 parts, at most 53 of them up at once while walking, the largest with 222,000 triangles; bags, belts, shutters, flaps and the arm move.
+- 1,677 parts, at most 53 of them up at once while walking, the largest with 226,000 triangles; bags, belts, shutters, flaps and the arm move.
 - A floor of its own (large pale slabs) and twelve sounds: the airport's air, belts, moving walks, belts starting, shutters, the reader's two answers, a case taken
   and set down, rubber flaps, a tag torn off, steps on carpet.
 
@@ -892,9 +895,9 @@ It runs as a stage, like Levels 8 to 11.
 
 ### Shapes, light, sounds: tested here
 
-- 324 parts of the building (the largest 137,000 corners, 14.7 million triangles in all) and one for each hook; at most 42 up at once on the whole way.
+- 324 parts of the building (the largest 137,000 corners, 14.8 million triangles in all) and one for each hook; at most 42 up at once on the whole way.
 - **The pictures are painted from the map**, not from photographs: rays from the picture's place into the plan, its furniture and lamps, in the colours and light the room has. Near by a picture has up to
-  22,100 triangles, from afar 10,000. A fine one takes some 0.14 s on a worker.
+  21,500 triangles, from afar 9,900. A fine one takes some 0.14 s on a worker.
 - Two textures (a damask wall covering and oil paint) and seven sounds: the museum's air, a picture taken down and hung, walking through paint, the canvas painting itself, something shifting far away, a creaking board.
 - The whole way takes some three minutes for somebody who knows it.
 
@@ -958,11 +961,11 @@ windows that all look alike are a common sight in the genre; this one's name, pl
 
 ### Shapes and collision: tested here
 
-- 22.6 million triangles over the whole map, at most 153,100 in one chunk, at most 530 collision boxes in one.
-- A chunk takes 20 ms to build at the median, 132 ms at most, on a worker thread; the windows of a yard 21 ms at most (this container's CPU).
+- 32.7 million triangles over the whole map, at most 279,000 in one chunk, at most 530 collision boxes in one.
+- A chunk takes 21 ms to build at the median, 154 ms at most, on a worker thread; the windows of a yard 34 ms at most (this container's CPU).
 - What a window shows is a room built at its true size, 4.4 to 6.5 m deep (the sea much more), and then pressed into 2.4 m so that from 2 m before the
   window it looks as deep as it is. From the side it looks a little shallower. It has no gaps from any side one can look in from.
-- Thirteen scenes of 560 to 12,950 triangles. Each of the three things changes at least 0.12 % of what is seen through the window from 2 m straight
+- Thirteen scenes of 2,010 to 15,170 triangles. Each of the three things changes at least 0.12 % of what is seen through the window from 2 m straight
   before it (some 28 by 28 points on a screen of 1920 x 1080, for the smallest) and at least 0.20 % of the window from 5 m. From one side some of
   them are hidden.
 - The ways in which Levels 8 to 12 can have been left differ in at least 0.34 % of what is seen from 2 m, except the pairs that never hang side by side.
@@ -998,7 +1001,7 @@ moderately fuller rooms (some stay bare), soft wear, the dark places as dark as 
 
 This costs triangles: 1.2 to 2.4 times as many as before. Only `stat unit` on the PC can tell what that means there. The first
 things to try are the distance at which chunks are built (`SightM` in each level's `Take`) and *Shadowed Lights*.
-`Docs/preview/level*-map.jpg` shows each map from above, `Docs/preview/level*-views.jpg` twelve places in it (drawn here, not in Unreal).
+`Docs/preview/level*-map.jpg` shows each map from above, `Docs/preview/level*-views.jpg` about twelve places in it (drawn here, not in Unreal).
 
 ## The realism pass (all levels)
 
@@ -1013,6 +1016,7 @@ What was done (how it works: `ARCHITECTURE.md`, from "Surfaces" on):
   no level gets brighter or darker by it.
 - **Paint that comes off**: painted walls and painted metal are two materials, one over the other. Where the wall is damp the paint cracks into plates, curls up at
   their edges and shows the plaster under it; metal rusts where it was chipped, and rust runs down from there. A picture alone cannot do that: it would repeat.
+  What somebody looks after (signs, the airport's halls) keeps all of its paint.
 - **Mirrors** (`Surface::Mirror`): over washbasins, in the inn, in shops. With real light they show the room; without it they stay a dull grey, since only what is
   on the screen could be shown. Old ones are blind at the edges. The player has no body, so one does not see oneself.
 - **Shapes**: round things are round (nowhere more than .8 mm off, unless they would need more than 72 sides), edges are taken off, and nothing has a missing side: frames,
@@ -1022,42 +1026,51 @@ What was done (how it works: `ARCHITECTURE.md`, from "Surfaces" on):
 - **Cars** (Levels 1, 6, 9): built anew from one closed skin each: doors, bonnet and boot with their gaps, lamps with reflectors, wheel arches, tyres and rims, mirrors, wipers.
   One sees through their dusty panes (`M_YRDustyGlass`) to the seats, the wheel and the belts. No make in particular; the number plates are blank. The panes of
   cars had no material at all in Level 9 until now, and the cars there stood in the mud as if washed: they are caked in silt up to where they once sank in, with weed over
-  it, their panes are blind and the paint comes off its rust.
+  it, their panes are blind, and rust has eaten through the paint in patches. The sea has laid mud against them and against the roofs that look out of its bed.
 - **Plants** (Levels 4, 5, 6, 11, 13): trees grow from a trunk over boughs to twigs and carry leaves in sprays, seen against the light they glow; hedges are leaves and not a
   box with a picture of leaves; ivy creeps in shoots with a stem and keeps clear of windows; potted plants are six kinds in four states, from fresh to dead; leaves
   have fallen under trees and drifted against walls. In Level 13 the moss is a thick carpet with cushions, and creeps up the walls, the benches and the urns.
 - **Shops** (Level 5): 948 windows were a pane with one of six painted pictures behind it. Now they are let into the wall, up to 0.62 m deep, and dressed with what is sold there:
   clothes on forms, shoes, books, toys, cakes, crockery, records, a furnished corner. Each has a lamp of its own: all burn in the first age, most in the second. From age to age they lose things; in the
   last ages some are boarded up, their panes broken, with weeds between what was left. Vending machines and ticket booths (Levels 5, 10, 11) are things to look into, with cans on
-  their spirals and a lit front. The mall's machines had stood with their fronts to the wall.
+  their spirals and a lit front. The mall's machines had stood with their fronts to the wall. The checkouts of its supermarkets were white boxes with a till stuck inside the belt;
+  now they have a belt between steel rails, a pane to draw things over, a slope to pack on, trays with goods, keys, a screen and paper for the cashier, and the number of the lane on a lamp.
 - **Pipes** (Level 2): pipes go round corners in swept elbows, are bolted together at flanges, and have valves and dials; boilers are riveted plates with a door, a water glass and
   lagging; tanks have man-lids, pumps a base, barrels their rings.
 - **Level 0**: a metal angle where ceiling meets wall, a baseboard with its edge taken off, ceiling panels that hang a little uneven, sprinklers,
   smoke detectors, louvred intakes and sockets here and there, holes that show the layers of the floor they are broken through, round arches.
 - **Level 13**: the moss swells over the ground and stops at the paths; closed windows have panes.
 - **Level 10**: a row of gates stands open in the last hall, before its wall of glass, and the hall is no longer glaring.
+- **Level 11**: the check-in counters and the desks at the gates were white boxes. They are furniture now: boards of wood over a foot of steel, a shelf of stone, and behind it
+  a desk with a dark screen, a keyboard, a telephone, a printer for baggage tags, drawers and a bin; over some of them a yellow panel is still lit. Columns are sheet metal in shells with
+  a steel foot, some with a poster bent round them. The ceilings carry air outlets, loudspeakers, smoke detectors and camera domes; strips of steel divide the stone floor, which is darker than it was.
+- **Level 8**: in a room whose lamp is dead its two ends still glow, so that one finds the way out again. Such rooms had pale spots in their corners that nothing lit;
+  they are gone (`ARCHITECTURE.md`, "The light in a room").
 - **Level 12**: the pattern of the cloth on the walls was cut off along every length; its stems and leaves now reach over into the next one.
-- **What hangs on walls** goes before the rails, which stop on both sides of it.
+- **What hangs on walls** goes before the rails, which stop on both sides of it. Every tenth picture of the inn and every twentieth drawing of the school hung behind a
+  wardrobe, a mirror or a cupboard, 137 numbered doors of the inn and 443 shut doors of the school had something standing before them, and one in twenty windows of the
+  houses was hidden by a wardrobe or a shelf; none of that any more (5 windows of 6,810 are left). Wall shelves no longer run through the mirrors of chests of drawers (Levels 3, 6, 13).
 - **Light**: with a card that traces rays, Lumen, shadows from up to 96 lamps, reflections. Levels 0.5 and 8 to 12 bring finer light of their own:
   soft edges of shadows, corners that darken, relief and sheen by where the light comes from, glass, walls that hold light in their corners.
 - **Dark rooms**: a room of Levels 10 to 12 whose lamps are all dead or too weak now always has one that burns.
 - **Flicker**: faces that lay in one place were set apart, within a piece and between neighbours. In the suburb that was 3,026 m2, in the airport 1,067, in the
   car park 57, in Level 0 23; what is left is 0 to 4 m2 a level, in strips of a few square centimetres that do not show.
-- **Building the map while walking** (Levels 2 to 7 and 13) happens on worker threads now, as it already did in Levels 8 to 12. Round, full shapes cost triangles, two to four
-  times as many as before the pass, and in the shopping centre while its shops are still full six to seven times (millions a level; the piece with the most):
+- **Building the map while walking** (Levels 2 to 7 and 13) happens on worker threads now, as it already did in Levels 8 to 12. Round, full shapes cost triangles, two to six
+  times as many as before the pass, and in the shopping centre while its shops are still full ten times (millions a level; the piece with the most):
 
   | Level | Before | Now |
   |---|---|---|
-  | 2 | 11.0 (38,848) | 42.0 (151,017) |
-  | 3 | 16.7 (87,804) | 37.6 (167,901) |
-  | 4 | 13.0 (104,122) | 33.2 (430,607: the library) |
-  | 5, first age | 9.6 (84,534) | 71.9 (1,015,073: a supermarket) |
-  | 5, second | 9.3 (77,656) | 60.4 (827,859) |
-  | 5, third | 8.1 (67,695) | 28.9 (300,988) |
-  | 5, last | 7.7 (62,589) | 18.6 (148,234) |
-  | 6 | 13.4 (43,158) | 32.0 (125,650) |
-  | 7 | 8.9 (35,480) | 19.5 (84,943) |
-  | 13 | 9.0 (53,584) | 22.3 (152,091) |
+  | 1 | 0.6 (30,700) | 2.4 (116,515: a hall with cars) |
+  | 2 | 11.0 (38,848) | 67.4 (258,720) |
+  | 3 | 16.7 (87,804) | 54.0 (208,678) |
+  | 4 | 13.0 (104,122) | 33.3 (435,600: the library) |
+  | 5, first age | 9.6 (84,534) | 107.8 (1,478,193: a supermarket) |
+  | 5, second | 9.3 (77,656) | 91.1 (1,249,243) |
+  | 5, third | 8.1 (67,695) | 48.6 (667,095) |
+  | 5, last | 7.7 (62,589) | 52.5 (731,054) |
+  | 6 | 13.4 (43,158) | 77.5 (206,124) |
+  | 7 | 8.9 (35,480) | 19.5 (82,699) |
+  | 13 | 9.0 (53,584) | 32.7 (278,533) |
 - **Camera**: a little glow round lamps (0.3), slightly darker corners (0.18), faint grain (0.12). No fringes, blur or fog.
 
 **Tested here:** the maps' relief points the way it should and matches its colour picture (`yr_relief_tests`); no picture has a seam: the step over its edge is held against every
@@ -1076,7 +1089,7 @@ look at first:
 4. With such a card: whether procedural meshes really show up in traced light (`r.RayTracing.Geometry.ProceduralMeshes`). If rooms are pitch black
    apart from their lamps, set *Real Light* to *Never* and say so.
 5. Brightness with real light. The gains (`...RealGain`, `...RealFill`) come from a path tracer that is not Unreal.
-6. `stat unit` in Levels 9 to 12 while walking: their pieces have up to 222,000 triangles, and two are handed over per frame.
+6. `stat unit` in Levels 9 to 12 while walking: their pieces have up to 226,000 triangles, and two are handed over per frame.
 
 ## GPU cost (integrated GPU laptop)
 

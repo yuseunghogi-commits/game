@@ -6,6 +6,7 @@
 #include "../../Source/YellowRooms/Meshing/Private/Mesh/YRDressing.h"
 #include "../../Source/YellowRooms/Meshing/Private/Mesh/YRMeshParts.h"
 #include "../../Source/YellowRooms/Meshing/Private/Mesh/YRShopWindow.h"
+#include "../../Source/YellowRooms/Meshing/Private/Mesh/YRTill.h"
 #include "../../Source/YellowRooms/Meshing/Private/Mesh/YRVending.h"
 #include "DoubledChecks.h"
 
@@ -488,6 +489,43 @@ TEST(machines_and_booths_keep_to_their_boxes) {
   }
   std::printf("    at most %zu triangles a machine and %zu a booth, %.4f m2 in one place\n", most[0], most[1], worst);
   CHECK(most[0] < 40000 && most[1] < 12000, "%zu, %zu triangles", most[0], most[1]);
+}
+
+/** Tills and checkouts: whole, over their own place, the lamp of the lane lit only while the mall is looked after. */
+TEST(checkouts_keep_to_their_boxes) {
+  Rng r(78);
+  size_t most[2] = {0, 0};
+  double worst = 0;
+  for (int t = 0; t < 48; ++t) {
+    Checkout c;
+    c.b = Somewhere(r);
+    c.age = t % 4;
+    c.number = 1 + t % 23;
+    c.look = static_cast<uint32_t>(r.Int(1000000));
+    Piece p;
+    CheckoutLane(p, c);
+    PieceIsSound(p, "a checkout");
+    CHECK(uvchecks::CoatsUnclear(p) == 0, "a checkout's coat");
+    Extent e = Of(Corners(p, c.b, true));
+    CHECK(e.lo.x > -c.u - .004 && e.hi.x < c.u + .004 && e.lo.y > -1e-3 && e.hi.y < 2.30 && e.lo.z > -c.v - .004 && e.hi.z < c.v + .004, "checkout %u in age %d: %.3f to %.3f, %.3f to %.3f high, %.3f to %.3f long", c.look, c.age, e.lo.x, e.hi.x, e.lo.y, e.hi.y, e.lo.z, e.hi.z);
+    double twice = doubled::Area(p);
+    worst = std::max(worst, twice);
+    CHECK(twice < .004, "checkout %u in age %d: %.4f m2 lie in one place", c.look, c.age, twice);
+    CHECK((Glowing(p) > .15) == (c.age == 0), "checkout %u in age %d shines %.3f m2", c.look, c.age, Glowing(p));
+    most[0] = std::max(most[0], Triangles(p));
+    Piece q;
+    const Base b = Somewhere(r);
+    CashRegister(q, b, t % 4);
+    PieceIsSound(q, "a till");
+    e = Of(Corners(q, b, true));
+    CHECK(e.lo.x > -.21 && e.hi.x < .21 && e.lo.y > -1e-3 && e.hi.y < .46 && e.lo.z > -.22 && e.hi.z < .21, "a till in age %d: %.3f to %.3f, %.3f to %.3f high, %.3f to %.3f deep", t % 4, e.lo.x, e.hi.x, e.lo.y, e.hi.y, e.lo.z, e.hi.z);
+    twice = doubled::Area(q);
+    worst = std::max(worst, twice);
+    CHECK(twice < .004, "a till: %.4f m2 lie in one place", twice);
+    most[1] = std::max(most[1], Triangles(q));
+  }
+  std::printf("    at most %zu triangles a checkout and %zu a till, %.4f m2 in one place\n", most[0], most[1], worst);
+  CHECK(most[0] < 12000 && most[1] < 2000, "%zu, %zu triangles", most[0], most[1]);
 }
 
 /** The wall over an opening and the walls beside it lie in one plane: a step between them shows as a dark line round every doorway. */

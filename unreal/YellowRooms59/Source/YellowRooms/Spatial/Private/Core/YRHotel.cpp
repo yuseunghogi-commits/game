@@ -303,6 +303,13 @@ struct Builder {
   /** Taken lengths of the walls, by side. */
   void OnWalls() {
     const plan::Plan& m = L.map;
+    const kit::Standing all(m, [](const plan::Prop& p) { return static_cast<Thing>(p.kind) == Thing::Rug ? 0.0 : p.h; }), tall(m, [](const plan::Prop& p) {
+      switch (static_cast<Thing>(p.kind)) {
+        case Thing::Rug: case Thing::Plant: case Thing::Phonograph: case Thing::Floorlamp: return 0.0; // pictures are seen past these
+        case Thing::Dresser: return p.h + .84; // most have a mirror on them
+        default: return p.h;
+      }
+    });
     int number = 101;
     for (size_t k = 0; k < m.sides.size(); ++k) {
       const plan::Side& s = m.sides[k];
@@ -320,21 +327,21 @@ struct Builder {
         while (t < l) {
           const double x = r();
           if (x < (o.kind == Hall ? .55 : .3) && Flat(t, .62) && Free(t, .7) && F.Flush(s.a + e * t, s.n, .6)) {
-            L.shuts.push_back({s.a + e * t, s.n, number, s.shape});
+            if (!all.Hides(s.a + e * t, s.n, .56, .1)) L.shuts.push_back({s.a + e * t, s.n, number, s.shape});
             number += 1 + r.Int(3);
             if (number > 999) number = 101;
             t += r.Range(1.5, 3.4);
           } else if (o.kind == Hall && x < .85) {
-            Hang(s.a + e * t, s.n, s.shape, Flat(t, .5) && Free(t, .6));
+            Hang(s.a + e * t, s.n, s.shape, Flat(t, .5) && Free(t, .6), tall);
             t += r.Range(1.1, 2.6);
           } else t += r.Range(.8, 2);
         }
       } else if (o.kind != Staff && o.kind != Odd && r.Chance(Grand(o.kind) ? .9 : .5)) {
-        for (double t = r.Range(.7, 2); t < l - .5; t += r.Range(2, 4.5)) Hang(s.a + e * t, s.n, s.shape, Flat(t, .5) && Free(t, .6));
+        for (double t = r.Range(.7, 2); t < l - .5; t += r.Range(2, 4.5)) Hang(s.a + e * t, s.n, s.shape, Flat(t, .5) && Free(t, .6), tall);
       }
     }
   }
-  void Hang(P2 at, P2 n, int shape, bool ok) {
+  void Hang(P2 at, P2 n, int shape, bool ok, const kit::Standing& before) {
     if (!ok || !F.Flush(at, n, .4)) return;
     Picture p;
     p.at = at;
@@ -344,7 +351,7 @@ struct Builder {
     p.w = tall ? r.Range(.34, .46) : r.Range(.48, .72);
     p.h = tall ? r.Range(.46, .62) : r.Range(.34, .5);
     p.look = r.Int(12);
-    L.pictures.push_back(p);
+    if (!before.Hides(at, n, p.w / 2 + .04, p.y - p.h / 2 - .04)) L.pictures.push_back(p);
   }
 
   // ---------------------------------------------------------------- furniture

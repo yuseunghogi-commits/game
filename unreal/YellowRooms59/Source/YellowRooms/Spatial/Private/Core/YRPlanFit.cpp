@@ -70,7 +70,7 @@ bool Fitter::Stands(const Poly& p, int shape) const {
 
 bool Fitter::Put(int kind, P2 at, double turn, double w, double d, double h, int shape, bool flat) {
   const Poly foot = plan::Oblong(at, w, d, turn);
-  if (!Stands(foot, shape)) return false;
+  if (!Stands(foot, shape) || (unfit && unfit(foot))) return false;
   if (!flat) Hold(foot);
   plan::Prop p;
   p.kind = kind;
@@ -321,6 +321,24 @@ std::vector<Gap> Fitter::Doorways() const {
     if (whole) out.push_back(g);
   }
   return out;
+}
+
+// ------------------------------------------------------------------ what stands before the walls
+bool Fronts(const Poly& foot, P2 at, P2 n, double half) {
+  const P2 e = plan::Left(n);
+  double t0 = 1e9, t1 = -1e9, out = 1e9;
+  for (P2 q : foot) { const double t = plan::Dot(q - at, e); t0 = std::min(t0, t); t1 = std::max(t1, t); out = std::min(out, plan::Dot(q - at, n)); }
+  return out > -.15 && out < .35 && t1 > -half && t0 < half;
+}
+Standing::Standing(const plan::Plan& m, const std::function<double(const plan::Prop&)>& top) {
+  for (const plan::Prop& p : m.props) if (const double h = top(p); h > 0) by_.push_back({p.x, p.Foot(), h});
+  std::sort(by_.begin(), by_.end(), [](const One& a, const One& b) { return a.x < b.x; });
+}
+bool Standing::Hides(P2 at, P2 n, double half, double y) const {
+  constexpr double kReach = 3; // m: the middle of what stands before a place is no farther away
+  auto k = std::lower_bound(by_.begin(), by_.end(), at.x - kReach, [](const One& a, double x) { return a.x < x; });
+  for (; k != by_.end() && k->x < at.x + kReach; ++k) if (k->top > y && Fronts(k->foot, at, n, half)) return true;
+  return false;
 }
 
 } // namespace kit

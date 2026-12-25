@@ -33,14 +33,14 @@ void WallSpace::Take(P2 at, double half, double y0, double y1, double before) {
   if (off < -.12 || off > before || t + half < 0 || t - half > l) return;
   busy_.push_back({t - half, t + half, y0, y1});
 }
-void WallSpace::TakeThings(const std::vector<int>& props) {
+void WallSpace::TakeThings(const std::vector<int>& props, double (*more)(const plan::Prop&)) {
   for (int k : props) {
     const plan::Prop& o = m.props[static_cast<size_t>(k)];
     if (std::abs(o.x - s.a.x) > l + 4 || std::abs(o.z - s.a.z) > l + 4) continue;
     double t0 = 1e9, t1 = -1e9, near = 1e9;
     for (P2 q : o.Foot()) { const double t = plan::Dot(q - s.a, e); t0 = std::min(t0, t); t1 = std::max(t1, t); near = std::min(near, plan::Dot(q - s.a, s.n)); }
     if (near < -.3 || near > .75 || t1 < 0 || t0 > l) continue;
-    busy_.push_back({t0, t1, 0, o.h + .06});
+    busy_.push_back({t0, t1, 0, o.h + .06 + (more ? more(o) : 0)});
   }
 }
 double WallSpace::Before(double y0, double y1) const {

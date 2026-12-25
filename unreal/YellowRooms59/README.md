@@ -57,7 +57,7 @@ YellowRooms59/
   Source/
     YellowRooms/                  the one game module
       Spatial/                    spatial core, C++17, no Unreal types (copy of the 5.4 project's YRSpatial; what differs on purpose is listed in Tools/check_core_sync.sh)
-      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh and YRCarMesh (Level 1), YRPipeMesh (Level 2), YRHotelMesh (Level 3), YRSchoolMesh (Level 4), YRMallMesh (Level 5), YRSuburbMesh (Level 6), YRPoolsMesh (Level 7), YRStairsMesh (Level 8), YRSeaMesh (Level 9), YRMetroMesh and YRStationMesh (Level 10), YRPortMesh and YRPortBelts (Level 11), YRMuseumMesh and YRMuseumPaint (Level 12), YRCourtMesh (Level 13), YRDriftMesh (Level 0.5); YRPlanMeshParts, YRFurniture, YRDressing (wear, papers, what hangs on walls), YRShelved (books, goods) and YRCloth (clothes, bags, shoes) are shared by the later ones; YRRoomFittings has what is fixed to the walls and ceiling of Level 0
+      Meshing/                    geometry + collision from the core, C++17, no Unreal types: YRRegionMesh (Level 0), YRBayMesh and YRCarMesh (Level 1), YRPipeMesh (Level 2), YRHotelMesh (Level 3), YRSchoolMesh (Level 4), YRMallMesh (Level 5), YRSuburbMesh (Level 6), YRPoolsMesh (Level 7), YRStairsMesh (Level 8), YRSeaMesh (Level 9), YRMetroMesh and YRStationMesh (Level 10), YRPortMesh and YRPortBelts (Level 11), YRMuseumMesh and YRMuseumPaint (Level 12), YRCourtMesh (Level 13), YRDriftMesh (Level 0.5); YRPlanMeshParts, YRFurniture, YRDressing (wear, papers, what hangs on walls), YRShelved (books, goods), YRCloth (clothes, bags, shoes), YRPlants (trees, hedges, ivy, potted plants, fallen leaves), YRShopWindow and YRVending (shop windows, vending machines, ticket booths) are shared by the later ones; YRRoomFittings has what is fixed to the walls and ceiling of Level 0
       Public/, Private/           the Unreal game layer (new, UE 5.9)
   Tests/Core/                     standalone CMake build: core tests (24, unchanged), mesher and level tests of every level, tests of the shared shapes, of the pictures and sounds and of the surfaces
   Source/YellowRooms/Art/         generator of the textures (PNG) and sounds (WAV), C++17; Tools/AssetGen is it as a program
@@ -75,8 +75,10 @@ Close the editor. The `-m` stamps the files with the current time, so that the b
 Replace the two paths with your own: the ZIP, and the folder that *contains* `YellowRooms59`.
 
 ```bat
-tar -xmf "C:\path\to\YellowRooms59.zip" -C "C:\path\to\folder" YellowRooms59/Source YellowRooms59/Content/SourceArt YellowRooms59/Content/Python
+tar -xmf "C:\path\to\YellowRooms59.zip" -C "C:\path\to\folder" YellowRooms59/Source YellowRooms59/Config YellowRooms59/Content/SourceArt YellowRooms59/Content/Python
 ```
+
+`Config` belongs to it since the realism pass, which turns on traced light there. It also sets the project settings back to those of the ZIP.
 
 Then build. Lines with `Compile [x64]` must appear; if there are none, the new code was not built.
 When `Content/SourceArt` or `yr_setup.py` changed, as with every new level, run the import (step 5 below) once more.

@@ -28,8 +28,8 @@ public:
   WallSpace(const plan::Plan& plan, int side);
   /** Something else is on the wall, or stands before it. `half`: how far it goes each way along it. */
   void Take(plan::P2 at, double half, double y0, double y1, double before = .5);
-  /** What stands before it, of these things. */
-  void TakeThings(const std::vector<int>& props);
+  /** What stands before it, of these things. `more`: how far one of them reaches above its box, such as a mirror on a chest. */
+  void TakeThings(const std::vector<int>& props, double (*more)(const plan::Prop&) = nullptr);
   /** A rail runs along it at this height, so far out. */
   void Rail(double y0, double y1, double deep) { rails_.push_back({y0, y1, deep}); }
   void Rails(const WallLook& f) { if (f.rail > 0) Rail(f.band - .012, f.band - .012 + f.rail, .020); }

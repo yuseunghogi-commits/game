@@ -111,6 +111,17 @@ TEST(on_the_walls) {
 }
 
 /** Every window lamp shines into the room it belongs to. */
+TEST(nothing_before_doors_and_drawings) {
+  for (const Level& l : Samples()) {
+    int doors = 0, hung = 0;
+    const auto High = [](const plan::Prop& p) { return p.h; };
+    for (const school::Shut& s : l.shuts) doors += Before(l.map, s.at, s.n, .5, High) > 0;
+    for (const school::OnWall& h : l.hung) if (h.kind == school::Hung::Drawing || h.kind == school::Hung::Map) hung += Before(l.map, h.at, h.n, h.w / 2, High) > h.y - h.h / 2;
+    CHECK(l.shuts.size() > 2000 && l.hung.size() > 10000, "seed %u: %zu shut doors and %zu things on the walls", l.seed, l.shuts.size(), l.hung.size());
+    CHECK(doors == 0 && hung == 0, "seed %u: something stands before %d doors, %d drawings and maps", l.seed, doors, hung);
+  }
+}
+
 TEST(windows_are_lamps) {
   for (const Level& l : Samples()) {
     int wrong = 0, count = 0;

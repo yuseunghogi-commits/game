@@ -1310,7 +1310,7 @@ void Furnish(ChunkBuild& out, const Level& L, const plan::Prop& o) {
     case Thing::Clock: k.ClockPiece(); break;
     case Thing::Rail: k.RailPiece(); break;
     case Thing::Pole: k.PolePiece(); round = true; break;
-    case Thing::Dresser: Dresser(k, o.look % 3 != 0); break;
+    case Thing::Dresser: Dresser(k, HasGlass(o)); break;
     case Thing::Sideboard: Sideboard(k); break;
     case Thing::SideTable: SideTable(k); round = true; break;
     case Thing::Cartons: Cartons(k); break;
@@ -1338,7 +1338,7 @@ void OnTheWall(Piece& p, const Level& L, int side, const std::vector<int>& props
     }
   w.Take({L.latch.x, L.latch.z}, 1.3, 0, 2.6, .6);
   w.Take({L.door.x, L.door.z}, 1.5, 0, 2.6, .6);
-  w.TakeThings(props);
+  w.TakeThings(props, [](const plan::Prop& q) { return static_cast<suburb::Thing>(q.kind) == suburb::Thing::Dresser ? GlassHigh(q) : 0.0; });
   Rng r(Hash(L.seed, static_cast<uint32_t>(side), 353));
   const Decor& c = DecorOf(L, o.zone);
   const bool paper = o.kind == suburb::Living || o.kind == suburb::Bedroom, out = o.kind == suburb::Passage, wet = o.kind == suburb::Bath;

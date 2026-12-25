@@ -5,6 +5,7 @@
 #include "Mesh/YRMetroMesh.h"
 #include "YRCloth.h"
 #include "YRDressing.h"
+#include "YRStationThing.h"
 
 #include <algorithm>
 #include <cmath>
@@ -93,6 +94,7 @@ void IslandPart(Piece& p, const Level& L, int which) {
   for (double x = 1.5; x < end - 1; x += 6.6) for (double z : {-1.0, 1.0}) Tube(s, b.At(x, kBeltHigh, z * (kBeltHalf + .035)), b.At(x, 2.62, z * (kBeltHalf + .035)), .028, .028, 8);
   Bar(g, b, .6, 2.60, -kBeltHalf - .10, end - 1.2, 2.95, kBeltHalf + .10, false, 0);
   for (double z : {-1.0, 1.0}) { const double v = z * (kBeltHalf + .10); Bar(t, b, .6, 2.62, std::min(v, v + z * .004), end - 1.2, 2.70, std::max(v, v + z * .004), false, 0); }
+  { Writer d = Of(p, Surface::Gloss, {.16f, .165f, .165f}); for (double x = .6 + 1.65; x < end - 1.3; x += 1.65) for (double z : {-1.0, 1.0}) { const double v = z * (kBeltHalf + .10); Bar(d, b, x - .003, 2.7005, std::min(v, v + z * .0008), x + .003, 2.9495, std::max(v, v + z * .0008), true, 1 | 2 | 4 | 8 | (z < 0 ? 32 : 16)); } }
   for (double x = 2; x < end - 3; x += 3.3) { Writer w = Of(p, Surface::WindowGlass, {.95f, .95f, .91f}); Bar(w, b, x, 2.592, -.09, x + 1.6, 2.60, .09, false, 8); }
   Flaps(p, Standing(a.x, L.hall[3] + .1, 0).On(0, kUp, 0), kChuteHalf - .02, kBeltHigh + .10, kBeltHigh + kChuteLid);
   for (const Desk& d : L.desks) {
@@ -247,11 +249,11 @@ void LoopPart(Piece& p, const Level& L, int which) {
 Piece BuildBeltPart(const Level& L, int part) {
   Piece p;
   if (part < kLines) ChutePart(p, L, part);
-  else if (part < 2 * kLines) IslandPart(p, L, part - kLines);
+  else if (part < 2 * kLines) { IslandPart(p, L, part - kLines); Kept(p); }
   else if (part < 2 * kLines + kLongParts) LongPart(p, L, part - 2 * kLines);
   else if (part == 2 * kLines + kLongParts) PartingPart(p, L);
   else if (part == 2 * kLines + kLongParts + 1) BackPart(p, L);
-  else LoopPart(p, L, part - 2 * kLines - kLongParts - 2);
+  else { LoopPart(p, L, part - 2 * kLines - kLongParts - 2); Kept(p); }
   return p;
 }
 P2 BeltPartAt(const Level& L, int part, double* reach, int* storey) {
@@ -289,6 +291,7 @@ Piece BuildWalk(const Level& L, int which) {
     }
   }
   for (double x : {-1.0, l}) { Bar(s, b, x, .0, -kMovingHalf, x + 1.0, .012, kMovingHalf, false, 4); const double q = x < 0 ? -.05 : l; Bar(y, b, q, .010, -kMovingHalf, q + .05, .015, kMovingHalf, false, 4); for (int j = 0; j < 9; ++j) Bar(k, b, x + .12, .011, -.52 + j * .125, x + .88, .0135, -.48 + j * .125, false, 4); }
+  Kept(p);
   return p;
 }
 
@@ -377,7 +380,7 @@ std::vector<Runner> Runners(const Level& L) {
 Piece BuildRunner(const Level& L, int which) {
   Piece p;
   const int walks = static_cast<int>(L.walks.size());
-  if (which < walks) { const Moving& m = L.walks[static_cast<size_t>(which)]; Ribbed(p, Along({0, 0, 0}, plan::Unit(m.b - m.a)), plan::Length(m.b - m.a) - kPallet, true); return p; }
+  if (which < walks) { const Moving& m = L.walks[static_cast<size_t>(which)]; Ribbed(p, Along({0, 0, 0}, plan::Unit(m.b - m.a)), plan::Length(m.b - m.a) - kPallet, true); Kept(p); return p; }
   which -= walks;
   const std::vector<Run> runs = RunsOf(L);
   if (which < static_cast<int>(runs.size())) {
@@ -428,6 +431,7 @@ Piece BuildBag(int look, bool tag) {
   q.x = {0, 0, 1}; q.z = {1, 0, 0};
   const Tint t = m.t;
   Writer c = Of(p, m.kind == 0 ? Surface::Gloss : m.kind == 3 ? Surface::Timber : Surface::Cloth, t), d = Of(p, Surface::Cloth, t, .55), s = Of(p, Surface::Metal, kSteel), k = Of(p, Surface::CarTrim, kInk);
+  s.a = 0; // its handle does not rust
   V3 hold{0, m.high, 0}; // where a tag goes round, how thick that is, and where it falls from there: how high, how far out
   double grip = .013;
   std::vector<P2> falls;
@@ -600,6 +604,7 @@ Piece BuildBridge() {
   Writer y = Of(p, Surface::WindowGlass, {.88f, .60f, .05f}), i = Of(p, Surface::Gloss, {.14f, .14f, .13f});
   Bar(i, o, -.62, kBridgeHigh + .22, .0, .62, kBridgeHigh + .68, .12, false, 0);
   Bar(y, o, -.58, kBridgeHigh + .26, .12, .58, kBridgeHigh + .64, .124, false, 16);
+  Kept(p);
   return p;
 }
 void BridgeLight(glow::Field& out) {

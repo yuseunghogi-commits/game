@@ -52,6 +52,24 @@ inline P2 OpenPoint(const Plan& m, Rng& r, double clear) {
   for (;;) { const P2 q{r.Range(1, m.w - 1), r.Range(1, m.d - 1)}; if (m.FloorAt(q) >= 0 && m.Clear(q, clear + 0.01) >= clear) return q; }
 }
 
+/** The highest thing standing right before the wall at `at`, so far each way along it: its height, 0 for nothing. `n`: into the room. */
+inline double Before(const Plan& m, P2 at, P2 n, double half, const std::function<double(const yr::plan::Prop&)>& top) {
+  const P2 e{-n.z, n.x};
+  double most = 0;
+  for (const yr::plan::Prop& p : m.props) {
+    if (std::abs(p.x - at.x) > 3 || std::abs(p.z - at.z) > 3) continue;
+    double t0 = 1e9, t1 = -1e9, out = 1e9;
+    for (P2 q : p.Foot()) {
+      const double t = (q.x - at.x) * e.x + (q.z - at.z) * e.z, d = (q.x - at.x) * n.x + (q.z - at.z) * n.z;
+      t0 = std::min(t0, t);
+      t1 = std::max(t1, t);
+      out = std::min(out, d);
+    }
+    if (out > -.1 && out < .3 && t1 > -half && t0 < half) most = std::max(most, top(p));
+  }
+  return most;
+}
+
 /** Every bit of open floor belongs to one visible part of one shape. */
 inline void FloorsOnce(const Plan& m, uint32_t seed) {
   Rng r(3);

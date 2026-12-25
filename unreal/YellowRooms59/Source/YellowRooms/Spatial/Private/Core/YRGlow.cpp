@@ -371,9 +371,32 @@ const Probes::Probe& Probes::Beside(V3 q) {
 
 void Probes::Fill(Probe& p, V3 at) {
   double weight[6] = {};
+  struct Met { V3 d, got; };
+  std::vector<Met> met;
+  met.reserve(static_cast<size_t>(rays));
+  double mean = 0;
   for (int r = 0; r < rays; ++r) { // evenly over the sphere
     const double y = 1 - 2 * (r + .5) / rays, a = r * 2.399963229728653, h = std::sqrt(std::max(0.0, 1 - y * y));
-    const V3 d{h * std::cos(a), y, h * std::sin(a)}, got = field.Seen(at, d, 40, &lit_);
+    const V3 d{h * std::cos(a), y, h * std::sin(a)};
+    met.push_back({d, field.Seen(at, d, 40, &lit_)});
+    mean += Tone(met.back().got) / rays;
+  }
+  // Each stands for all that lies round it. Where one found something far brighter than the rest did, as a lit hall through
+  // the door of a dark room, a few more tell how much of its share that fills: or one corner of the room would glow.
+  constexpr double kBright = 4;
+  constexpr int kMore = 11;
+  const double wide = std::tan(std::acos(1 - 2.0 / rays));
+  for (Met& m : met) {
+    if (Tone(m.got) <= kBright * mean || Tone(m.got) < .05) continue;
+    const V3 t = drift::Unit(Cross(std::fabs(m.d.y) < .9 ? V3{0, 1, 0} : V3{1, 0, 0}, m.d)), b = Cross(m.d, t);
+    for (int k = 0; k < kMore; ++k) {
+      const double r = wide * std::sqrt((k + 1.0) / kMore), a = k * 2.399963229728653;
+      m.got = m.got + field.Seen(at, drift::Unit(m.d + t * (r * std::cos(a)) + b * (r * std::sin(a))), 40, &lit_);
+    }
+    m.got = m.got * (1.0 / (kMore + 1));
+  }
+  for (const Met& m : met) {
+    const V3 d = m.d, got = m.got;
     for (int s = 0; s < 6; ++s) {
       const double c = Dot(d, drift::DirOf(s));
       if (c <= 0) continue;

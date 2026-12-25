@@ -49,8 +49,8 @@ Finish FinishOf(const Level& L, int storey, int kind, P2 at) {
   Finish f;
   const double own = Hash01(at.x, at.z, 1301), more = Hash01(at.z, at.x, 1302);
   switch (kind) {
-    case Hall: f.joints = 1.8; f.ground = {.66f, .66f, .64f}; break;
-    case Spine: f.joints = 1.6; f.ground = {.60f, .61f, .60f}; break;
+    case Hall: f.joints = 1.8; f.ground = {.43f, .425f, .41f}; break;
+    case Spine: f.joints = 1.6; f.ground = {.46f, .465f, .455f}; break;
     case port::Pier: {
       const int k = PierAt(L, at);
       f.joints = 1.6;
@@ -70,9 +70,9 @@ Finish FinishOf(const Level& L, int storey, int kind, P2 at) {
     case Office: f.wall = Surface::Plaster; f.low = {.62f, .65f, .62f}; f.top = {.78f, .77f, .71f}; f.band = 1.1; f.floor = Surface::PileCarpet; f.ground = own < .5 ? Tint{.27f, .29f, .30f} : Tint{.34f, .30f, .24f}; break;
     case Crew: f.wall = Surface::PeelPaint; f.low = {.40f, .48f, .46f}; f.top = {.72f, .71f, .64f}; f.band = 1.3; f.floor = Surface::Slab; f.ground = {.46f, .46f, .42f}; break;
     case Store: case Plant: f.wall = own < .6 ? Surface::BlockWall : Surface::ConcreteWall; f.low = f.top = own < .6 ? Tint{.66f, .65f, .60f} : Tint{.48f, .47f, .43f}; f.floor = Surface::ConcreteFloor; f.ground = {.44f, .43f, .40f}; f.over = Surface::ConcreteCeiling; f.lid = {.50f, .49f, .45f}; break;
-    case Rail: case Stub: f.low = {.88f, .89f, .88f}; f.ground = {.82f, .82f, .80f}; f.lid = {.88f, .88f, .87f}; f.joints = kind == Stub ? 0 : 2.4; break;
+    case Rail: case Stub: f.low = {.84f, .85f, .84f}; f.ground = {.70f, .70f, .68f}; f.lid = {.84f, .84f, .83f}; f.joints = kind == Stub ? 0 : 2.4; break;
     case Sorting: f.wall = Surface::ConcreteWall; f.low = {.62f, .53f, .18f}; f.top = {.66f, .66f, .62f}; f.band = 1.2; f.floor = Surface::ConcreteFloor; f.ground = {.56f, .56f, .53f}; f.over = Surface::ConcreteCeiling; f.lid = {.56f, .55f, .52f}; f.wet = .3; break;
-    case Claim: f.joints = 1.8; f.ground = {.62f, .62f, .59f}; f.low = {.80f, .81f, .79f}; break;
+    case Claim: f.joints = 1.8; f.ground = {.48f, .48f, .455f}; f.low = {.80f, .81f, .79f}; break;
     case Duct: f.wall = Surface::Metal; f.low = f.top = {.34f, .35f, .35f}; f.floor = Surface::ConcreteFloor; f.ground = {.22f, .22f, .21f}; f.over = Surface::Metal; f.lid = {.26f, .27f, .27f}; break;
     default: { // passages: not one long one like the other
       const double part = Hash01(std::floor(at.x / 44), std::floor(at.z / 44) + storey * 40, 1303);
@@ -106,6 +106,31 @@ WallLook LookOf(const Finish& f) {
 
 // ---------------------------------------------------------------------------------------------------- things
 
+/** A sign shows what it means, not in words. `q`: its middle, x to the right, z out of it; `s`: half its height. */
+void Sign_(Piece& p, const Base& q, double s, int what, double turn) {
+  Writer k = Of(p, Surface::WindowGlass, {.03f, .03f, .02f});
+  const auto poly = [&](std::vector<std::pair<double, double>> v) {
+    P2 m{};
+    for (const auto& c : v) { m.x += c.first / static_cast<double>(v.size()); m.z += c.second / static_cast<double>(v.size()); }
+    for (size_t i = 0; i < v.size(); ++i) { const auto& a = v[i]; const auto& c = v[(i + 1) % v.size()]; const V3 t[4] = {q.At(m.x * s, m.z * s, .002), q.At(a.first * s, a.second * s, .002), q.At((a.first + c.first) / 2 * s, (a.second + c.second) / 2 * s, .002), q.At(c.first * s, c.second * s, .002)}; k.Quad(t[0], t[1], t[2], t[3], q.z); }
+  };
+  if (what == 0) { // an arrow; `turn` 0 points up
+    const double c = std::cos(turn), n = std::sin(turn);
+    const auto at = [&](double x, double y) { return std::pair<double, double>{x * c + y * n, -x * n + y * c}; };
+    poly({at(-.11, -.62), at(.11, -.62), at(.11, .16), at(-.11, .16)});
+    poly({at(-.46, .10), at(0, .64), at(0, .38), at(-.30, .02)}); poly({at(.46, .10), at(0, .64), at(0, .38), at(.30, .02)});
+  } else if (what == 1) { // what flies
+    const double c = std::cos(.7), n = std::sin(.7);
+    const auto at = [&](double x, double y) { return std::pair<double, double>{x * c + y * n, -x * n + y * c}; };
+    poly({at(-.09, -.60), at(.09, -.60), at(.10, .46), at(0, .70), at(-.10, .46)});
+    poly({at(0, .20), at(0, -.06), at(.66, -.26), at(.66, -.12)}); poly({at(0, .20), at(0, -.06), at(-.66, -.26), at(-.66, -.12)});
+    poly({at(0, -.40), at(0, -.54), at(.26, -.64), at(.26, -.56)}); poly({at(0, -.40), at(0, -.54), at(-.26, -.64), at(-.26, -.56)});
+  } else { // what one carries
+    poly({{-.52, -.52}, {.52, -.52}, {.52, .28}, {-.52, .28}});
+    poly({{-.24, .28}, {-.14, .28}, {-.14, .56}, {-.24, .56}}); poly({{.14, .28}, {.24, .28}, {.24, .56}, {.14, .56}}); poly({{-.24, .48}, {.24, .48}, {.24, .60}, {-.24, .60}});
+  }
+}
+
 struct Maker {
   ChunkBuild& out;
   const plan::Prop& o;
@@ -121,22 +146,142 @@ struct Maker {
   Writer Of(Surface s, Tint t, double k = 1) { return mesh::Of(p, s, t, k); }
   Base Fore(double x, double y, double z) const { Base q = f; q.o = f.At(x, y, z); return q; }
 
-  void Desk_() { // at a gate: one stands behind it, nobody does
-    Writer g = Of(Surface::Gloss, {.80f, .81f, .80f}), t = Of(Surface::Gloss, kTeal), s = Of(Surface::Metal, kSteel), k = Of(Surface::Gloss, kInk);
-    Soft(g, b, -u, .08, -v, u, o.h - .06, -v + .12, .03);
-    for (double e : {-1.0, 1.0}) Bar(g, b, std::min(e * u, e * (u - .06)), .08, -v + .10, std::max(e * u, e * (u - .06)), o.h - .06, v, true, 0);
-    Bar(s, b, -u + .03, 0, -v + .04, u - .03, .08, v - .02, false, 0);
-    Bar(t, b, -u + .02, .62, -v - .004, u - .02, .74, -v, false, 32);
-    Bar(g, b, -u - .03, o.h - .06, -v - .05, u + .03, o.h, -v + .34, false, 0);
-    Bar(g, b, -u + .06, .72, -v + .30, u - .06, .76, v, false, 0);
-    for (double x : {-u * .5, u * .5}) { // screens, seen from behind and dark
-      const Base q = b.On(x + r.Range(-.06, .06), .76, .02).Turned(r.Range(-.2, .2));
-      Bar(k, q, -.10, 0, -.07, .10, .012, .07, false, 0);
-      Bar(k, q, -.015, .01, -.012, .015, .14, .012, true, 0);
-      Bar(k, q.On(0, .24, 0).Tip(.14), -.24, -.14, -.014, .24, .16, .014, false, 0);
-    }
-    if (r.Chance(.5)) PaperPile(p, b.On(r.Range(-.2, .2), .76, .18), .05, r);
+  // ---- what stands on a desk: the frame lies on it, z towards whoever would sit there
+  /** It has gone dark. */
+  void Screen(const Base& q, double w, double h) {
+    Writer k = Of(Surface::Gloss, {.050f, .052f, .054f}), g = Of(Surface::Gloss, {.016f, .018f, .020f}), d = Of(Surface::Gloss, {.11f, .115f, .12f});
+    Soft(k, q, -.115, 0, -.085, .115, .013, .085, .006);
+    Soft(k, q, -.024, .010, -.056, .024, .135 + h * .55, -.041, .006);
+    const Base s = q.On(0, .135 + h / 2, -.008).Tip(-.10); // it leans back a little
+    Bar(k, s, -.036, -.045, -.040, .036, .045, -.0255, false, 32);
+    Soft(k, s, -w / 2, -h / 2, -.026, w / 2, h / 2, 0, .007);
+    Bar(k, s, -w / 2 + .007, -h / 2 + .0004, -.019, w / 2 - .007, -h / 2 + .002, -.007, false, 63 & ~4);
+    Bar(g, s, -w / 2 + .011, -h / 2 + .022, 0, w / 2 - .011, h / 2 - .011, .0014, false, 16);
+    for (int i = 0; i < 5; ++i) Bar(d, s, -w * .3, h * .22 + i * .012, -.0275, w * .3, h * .22 + i * .012 + .004, -.026, false, 32);
   }
+  void Keyboard(const Base& at) {
+    Writer k = Of(Surface::Gloss, {.060f, .062f, .065f}), c = Of(Surface::Gloss, {.15f, .155f, .16f});
+    const Base q = at.Tip(.07);
+    Soft(k, q, -.216, -.006, -.060, .216, .013, .060, .006);
+    const auto key = [&](double x, double z, double half) { Bar(c, q, x - half, .013, z - .0082, x + half, .0185, z + .0082, false, 4); };
+    for (int j = 0; j < 5; ++j) {
+      const double z = -.041 + j * .0205;
+      for (int i = 0; i < 15; ++i) if (j < 4 || i < 3 || i > 10) key(-.195 + i * .020, z, .0084);
+      if (j == 4) key(-.065, z, .069);
+      for (int i = 0; i < 4; ++i) key(.129 + i * .020, z, .0084);
+    }
+    const Base m = at.On(.268, 0, .012).Turned(r.Range(-.25, .25));
+    Soft(k, m, -.029, 0, -.050, .029, .032, .050, .015);
+  }
+  void Telephone(const Base& at) {
+    Writer k = Of(Surface::Gloss, {.052f, .054f, .056f}), c = Of(Surface::Gloss, {.19f, .195f, .20f}), g = Of(Surface::Gloss, {.12f, .14f, .12f});
+    const Base q = at.Tip(.20);
+    Soft(k, q, -.092, -.030, -.100, .092, .030, .100, .010);
+    Soft(k, q, -.082, .040, -.085, -.040, .058, .085, .008); // the receiver lies on it
+    for (double z : {-.095, .050}) Soft(k, q, -.084, .026, z, -.038, .0565, z + .045, .008);
+    for (int i = 0; i < 12; ++i) { const double x = .008 + .025 * (i % 3), z = -.012 + .023 * (i / 3); Bar(c, q, x - .009, .030, z - .0075, x + .009, .034, z + .0075, false, 4); }
+    Bar(g, q, -.014, .030, -.082, .078, .0315, -.040, false, 4);
+    Winding(k, {q.At(-.061, .040, .092), at.At(-.074, .008, .135), at.At(-.040, .004, .160), at.At(.010, .004, .150), q.At(.030, .004, .098)}, {.0032, .0032, .0032, .0032, .0032}, 6);
+  }
+  /** One that prints what goes round the handle of a bag, or (`small`) what one holds in the hand. */
+  void Printer(const Base& q, bool small) {
+    const double u0 = small ? .080 : .102, h = small ? .110 : .152, z1 = small ? .105 : .115;
+    Writer g = Of(Surface::Gloss, small ? Tint{.13f, .135f, .14f} : Tint{.46f, .47f, .47f}), k = Of(Surface::Gloss, kInk), t = Of(Surface::Plaster, {.88f, .87f, .82f});
+    Soft(g, q, -u0, 0, -.145, u0, h, z1, .012);
+    Bar(k, q, -u0 + .018, h * .42, z1, u0 - .018, h * .42 + .008, z1 + .0008, false, 16);
+    Bar(k, q, -u0 + .012, h * .70, z1, u0 - .012, h * .70 + .0015, z1 + .0006, false, 16);
+    const double w = small ? .040 : .027, hang = small ? .045 : h * .42 + .001; // the last one still sticks out of it
+    const V3 a[4] = {q.At(-w, h * .42 + .004, z1), q.At(w, h * .42 + .004, z1), q.At(w, h * .42 - hang * .35, z1 + .022), q.At(-w, h * .42 - hang * .35, z1 + .022)}, e[4] = {a[3], a[2], q.At(w, h * .42 - hang, z1 + (small ? .060 : .030)), q.At(-w, h * .42 - hang, z1 + (small ? .060 : .030))};
+    Sheet(t, a);
+    Sheet(t, e);
+  }
+  void Pens(const Base& q) {
+    Writer c = Of(Surface::Gloss, {.10f, .105f, .11f});
+    Lathe(c, q, {{.036, 0}, {.036, .095}, {.033, .095}, {.033, .006}, {0, .006}}, 14);
+    static const Tint ink[] = {{.05f, .07f, .20f}, {.40f, .05f, .04f}, {.60f, .60f, .58f}};
+    for (int i = 0; i < 3; ++i) { const double a = 2.1 * i + r.Range(0, .8); Writer w = Of(Surface::Gloss, ink[i]); Tube(w, q.At(-.018 * std::cos(a), .010, -.018 * std::sin(a)), q.At(.034 * std::cos(a), .148, .034 * std::sin(a)), .0040, .0036, 7); }
+  }
+  /** Leaflets on a stand that nobody has taken. */
+  void Leaflets(const Base& q) {
+    Writer k = Of(Surface::Gloss, {.10f, .105f, .11f}), c = Of(Surface::Plaster, {.80f, .79f, .74f});
+    Soft(k, q, -.062, 0, -.050, .062, .012, .050, .004);
+    const Base s = q.On(0, .012, -.012).Tip(-.24);
+    Bar(k, s, -.058, 0, -.006, .058, .170, -.002, false, 4);
+    const double thick = r.Range(.004, .014);
+    Bar(c, s, -.050, .003, -.002, .050, .150, thick, false, 4 | 16);
+    Bar(k, s, -.058, 0, .016, .058, .050, .019, false, 4);
+    static const int cells[] = {kSheetMagazine, kSheetNotice, kSheetPlan};
+    const int which = cells[r.Int(3)];
+    Leaflet(p, s.On(0, .076, thick + .0008), which, which == kSheetPlan ? .108 : .150, {.92f, .90f, .84f});
+  }
+  /** Not here: a red disc with a bar across, on a foot. */
+  void Closed(const Base& q) {
+    Writer s = Of(Surface::Metal, kSteel), c = Of(Surface::Gloss, {.56f, .045f, .035f}), w = Of(Surface::Gloss, {.84f, .84f, .82f});
+    Lathe(s, q, {{.060, 0}, {.060, .006}, {.012, .012}, {.008, .016}, {.008, .090}}, 20);
+    const Base m = q.On(0, .160, 0);
+    for (double e : {-1.0, 1.0}) {
+      Disc(w, m.At(0, 0, e * .005), m.Dir(0, 0, e), .080, 36);
+      Disc(c, m.At(0, 0, e * .0056), m.Dir(0, 0, e), .074, 36);
+      Bar(w, m, -.050, -.012, e < 0 ? -.0064 : .0056, .050, .012, e < 0 ? -.0056 : .0064, false, e < 0 ? 63 & ~16 : 63 & ~32);
+    }
+    Tube(s, m.At(0, 0, -.005), m.At(0, 0, .005), .080, .080, 36);
+  }
+  /**
+   * A counter, `half` wide to each side and `deep`; +z of the frame towards those it keeps waiting, -z towards whoever would sit behind it,
+   * and nobody does: boards of wood over a foot of steel, a band above them, a shelf of stone, and behind that a desk with all that belongs on it.
+   */
+  void Served(const Base& q, double half, double deep, double high, int screens) {
+    static const Tint woods[] = {{.62f, .43f, .27f}, {.50f, .33f, .20f}, {.70f, .55f, .38f}};
+    const Tint wood = woods[static_cast<int>(Hash01(std::floor(o.x / 60), std::floor(o.z / 60), 1343) * 3)]; // one kind in every part of the building
+    Writer w = Of(Surface::Wood, wood), g = Of(Surface::Gloss, {.74f, .75f, .74f}), k = Of(Surface::Gloss, {.030f, .031f, .032f}), s = Of(Surface::Metal, kSteel), st = Of(Surface::Gloss, {.105f, .110f, .115f}), t = Of(Surface::Gloss, kTeal), c = Of(Surface::Gloss, {.44f, .45f, .45f});
+    const double front = deep - .012, top = high - .046, desk = .742;
+    // what carries it: to be seen between the boards, and from behind
+    Bar(k, q, -half + .006, .104, deep - .10, half - .006, top - .010, front - .018, false, 4 | 8 | 16);
+    Bar(g, q, -half + .030, .104, deep - .112, half - .030, top - .010, deep - .10, false, 1 | 2 | 8 | 32);
+    Bar(s, q, -half + .03, 0, deep - .10, half - .03, .104, deep - .062, false, 4 | 8);
+    constexpr double gap = .008;
+    const double wide = (2 * half - .012 - 2 * gap) / 3;
+    for (int i = 0; i < 3; ++i) { const double x0 = -half + .006 + i * (wide + gap); Bar(w, q, x0, .112, front - .018, x0 + wide, .736, front, true, 16); }
+    Bar(s, q, -half + .006, .738, front - .018, half - .006, .756, front - .010, false, 4 | 8 | 16);
+    Bar(g, q, -half + .006, .758, front - .018, half - .006, top - .010, front, false, 8 | 16);
+    Bar(t, q, -half + .006, .800, front, half - .006, .830, front + .0025, false, 16);
+    for (double e : {-1.0, 1.0}) { const double x0 = e < 0 ? -half : half - .030; Bar(g, q, x0, 0, -deep, x0 + .030, top - .010, front - .020, true, 4 | 8); }
+    // shoes and trolleys have been at it
+    if (r.Chance(.7)) { const double x = r.Range(-.6, .6) * half, y = r.Range(.20, .34), w1 = r.Range(.24, .40), much = r.Range(.3, .6); parts::Mark(p, kStainScuff, q.At(x, y, front - .002), q.Dir(w1, 0, 0), q.Dir(0, -.14, 0), q.z, much); }
+    // the shelf one would put one's papers on
+    Bar(s, q, -half - .010, top - .008, deep - .345, half + .010, high - .040, deep + .040, false, 8);
+    Soft(st, q, -half - .025, high - .040, deep - .360, half + .025, high, deep + .055, .010);
+    // the desk behind it
+    Bar(c, q, -half + .030, desk - .030, -deep + .006, half - .030, desk, deep - .112, false, 1 | 2 | 32 | 16);
+    Bar(k, q, -half + .030, desk - .030, -deep, half - .030, desk, -deep + .006, false, 1 | 2 | 32);
+    const double d0 = half - .50, d1 = half - .045;
+    Bar(c, q, d0, .06, -deep + .055, d1, desk - .032, deep - .125, true, 8);
+    for (int i = 0; i < 3; ++i) {
+      const double y = .066 + i * .213;
+      Bar(c, q, d0 + .003, y, -deep + .037, d1 - .003, y + .208, -deep + .054, false, 32);
+      Bar(s, q, (d0 + d1) / 2 - .060, y + .166, -deep + .012, (d0 + d1) / 2 + .060, y + .176, -deep + .018, false, 0);
+      for (double e : {-1.0, 1.0}) Bar(s, q, (d0 + d1) / 2 + e * .052 - .004, y + .167, -deep + .018, (d0 + d1) / 2 + e * .052 + .004, y + .175, -deep + .037, false, 16 | 32);
+    }
+    if (r.Chance(.6)) { const double x = r.Range(.22, .5), z = r.Range(-.12, .02); Lathe(k, q.On(-half + x, 0, z), {{.10, 0}, {.13, .29}, {.124, .29}, {.096, .012}, {0, .012}}, 20); }
+    // and on it
+    const auto at = [&](double x, double z, double turn) { Base a = q.On(x, desk, z); a.x = q.Dir(-1, 0, 0); a.z = q.Dir(0, 0, -1); return a.Turned(turn); };
+    for (int i = 0; i < screens; ++i) {
+      const double x = (screens > 1 ? (i ? .44 : -.44) : -.10) * half + r.Range(-.05, .05), a = r.Range(-.16, .16), by = r.Range(-.04, .04), askew = r.Range(-.07, .07);
+      Screen(at(x, deep - .46, a), .50, .30);
+      Keyboard(at(x + by, -deep + .080, askew));
+      const V3 from = q.At(x, desk + .16, deep - .41);
+      Winding(k, {from, q.At(x + .03, desk + .06, deep - .30), q.At(x + .06, desk + .004, deep - .22), q.At(x + .10, desk + .004, deep - .115)}, {.0035, .0035, .0035, .0035}, 6);
+    }
+    Printer(at(half - .24, deep - .27, r.Range(-.08, .08)), false);
+    if (screens == 1 && r.Chance(.7)) Printer(at(-half + .22, deep - .27, r.Range(-.08, .08)), true);
+    if (screens == 1 || r.Chance(.5)) Telephone(at(-half + (screens == 1 ? .46 : .20), -deep + .17, r.Range(-.2, .3)));
+    if (r.Chance(.6)) Pens(q.On(half * .52 - .06, desk, deep - .20));
+    if (r.Chance(.45)) PaperPile(p, q.On(half * .45, desk, -deep + .02), .05, r);
+    const double luck = r(), x = r.Range(-.7, .3) * half;
+    if (luck < .34) Closed(q.On(x, high, deep - .12).Turned(r.Range(-.1, .1)));
+    else if (luck < .66) Leaflets(q.On(x, high, deep - .14).Turned(r.Range(-.2, .2)));
+  }
+  void Desk_() { Served(f, u, v, o.h, 2); } // at a gate
   void Lane_() { // x along the belt, through the box that looks into bags
     Writer g = Of(Surface::Gloss, {.62f, .64f, .63f}), s = Of(Surface::Metal, kSteel), k = Of(Surface::CarTrim, kInk), t = Of(Surface::Gloss, kTeal);
     for (double x = -u + .3; x < u; x += (o.w - .6) / 4) for (double z : {-v + .12, v - .12}) Bar(s, b, x - .025, 0, z - .025, x + .025, .62, z + .025, true, 0);
@@ -151,8 +296,8 @@ struct Maker {
     for (double x : {-.70, .70}) for (int q = 0; q < 6; ++q) Bar(k, b, x - .004, .76, -v + .15 + q * (o.d - .30) / 6 + .006, x + .004, 1.21, -v + .15 + (q + 1) * (o.d - .30) / 6 - .006, true, 0);
     for (int q = 0; q < 3; ++q) if (r.Chance(.6)) { // trays, empty
       Writer w = Of(Surface::Gloss, {.36f, .40f, .42f});
-      const double x = (q < 2 ? -1 : 1) * r.Range(1.1, u - .4), h = .755 + .001 * q;
-      const Base e = b.On(x, h, r.Range(-.04, .04)).Turned(r.Range(-.1, .1));
+      const double x = (q < 2 ? -1 : 1) * r.Range(1.1, u - .4), h = .755 + .001 * q, z0 = r.Range(-.04, .04), askew = r.Range(-.1, .1);
+      const Base e = b.On(x, h, z0).Turned(askew);
       Bar(w, e, -.27, 0, -.2, .27, .012, .2, false, 0);
       for (double z : {-.2, .188}) Bar(w, e, -.27, .012, z, .27, .10, z + .012, false, 0);
       for (double c : {-.27, .258}) Bar(w, e, c, .012, -.188, c + .012, .10, .188, false, 0);
@@ -239,34 +384,63 @@ struct Maker {
     }
     if (o.w > o.d + .05) { // along the windows of a pier: steel
       Writer s = Of(Surface::Gloss, {.78f, .79f, .78f}), m = Of(Surface::Metal, kSteel);
-      Bar(m, b, -u - .01, 0, -v - .01, u + .01, .14, v + .01, false, 0);
-      Soft(s, b, -u, .14, -v, u, h, v, .06);
+      Soft(m, b, -u - .008, 0, -v - .008, u + .008, .20, v + .008, .064);
+      Soft(s, b, -u, .19, -v, u, h, v, .06);
+      Writer d = Of(Surface::Gloss, {.16f, .165f, .165f});
+      for (double y = 2.4; y < h - .3; y += 2.4) for (double e : {-1.0, 1.0}) { Bar(d, b, -u + .06, y - .0035, std::min(e * v, e * (v + .0008)), u - .06, y + .0035, std::max(e * v, e * (v + .0008)), false, 1 | 2 | 4 | 8 | (e < 0 ? 32 : 16)); Bar(d, b, std::min(e * u, e * (u + .0008)), y - .0035, -v + .06, std::max(e * u, e * (u + .0008)), y + .0035, v - .06, false, 4 | 8 | 16 | 32 | (e < 0 ? 2 : 1)); }
+      if (r.Chance(.4)) Outlet(p, r.Chance(.5) ? Fore(0, .42, v) : b.On(0, .42, v), {.70f, .71f, .70f});
       return;
     }
-    Writer s = Of(Surface::Gloss, {.80f, .81f, .80f}), m = Of(Surface::Metal, kSteel), t = Of(Surface::Gloss, kTeal);
-    Lathe(m, b, {{u + .005, 0}, {u + .005, .16}, {u - .01, .165}}, 26);
-    Lathe(s, b, {{u - .01, .165}, {u - .01, h}}, 26);
-    for (double y = 2.2; y < h; y += 2.2) Lathe(m, b, {{u - .006, y}, {u - .006, y + .014}}, 26);
-    if (h > 5) Lathe(t, b, {{u - .004, 2.6}, {u - .004, 2.95}}, 26);
+    // two shells of sheet on a sleeve of steel, and what has been put on some of them
+    Writer s = Of(Surface::Gloss, {.78f, .79f, .78f}), m = Of(Surface::Metal, kSteel), t = Of(Surface::Gloss, kTeal), d = Of(Surface::Gloss, {.16f, .165f, .165f});
+    const double skin = u - .010, own = Hash01(o.x, o.z, 1344);
+    Lathe(m, b, {{u + .008, 0}, {u + .008, .240}, {u + .002, .250}, {skin, .252}}, 40);
+    Lathe(s, b, {{skin, .252}, {skin, h}}, 40);
+    for (double e : {0.0, kPi}) Bar(d, b.Turned(.7 + own * 6 + e), -.0035, .252, skin - .004, .0035, h, skin + .0008, true, 4 | 8 | 16);
+    for (double y = 2.2; y < h - .3; y += 2.2) Lathe(d, b, {{skin + .0006, y - .0035}, {skin + .0006, y + .0035}}, 40);
+    if (h > 5) Lathe(t, b, {{skin + .0012, 2.6}, {skin + .0012, 2.95}}, 40);
+    if (own < .34) Bent(b.Turned(own * 47), skin + .004, .82, 2.10, r.Chance(.6) ? r.Int(kPosterCols * kPosterRows) : -1);
+    if (own > .62) Outlet(p, b.Turned(own * 53).On(0, .42, skin - .003), {.70f, .71f, .70f});
+  }
+  /** A picture bent round a column, in a rail of steel; -1: there is none in it any more. */
+  void Bent(const Base& q, double rad, double y0, double y1, int cell) {
+    const double half = (y1 - y0) * .376 / rad;
+    constexpr int n = 16;
+    Writer w = Of(cell < 0 ? Surface::Gloss : Surface::Poster, cell < 0 ? Tint{.60f, .62f, .60f} : Tint{.82f, .80f, .74f}), m = Of(Surface::Metal, kSteel);
+    const auto on = [&](double a, double y, double by) { return q.At(std::sin(a) * by, y, std::cos(a) * by); };
+    std::vector<V3> rail[2];
+    for (int k = 0; k <= n; ++k) { const double a = -half + 2 * half * k / n; for (int e = 0; e < 2; ++e) rail[e].push_back(on(a, e ? y1 : y0, rad)); }
+    for (int e = 0; e < 2; ++e) { Winding(m, rail[e], std::vector<double>(rail[e].size(), .009), 8); Tube(m, on(e ? half : -half, y0, rad), on(e ? half : -half, y1, rad), .009, .009, 8); }
+    for (int k = 0; k < n; ++k) {
+      const double a[2] = {-half + 2 * half * k / n, -half + 2 * half * (k + 1) / n};
+      const V3 c[4] = {on(a[0], y0, rad), on(a[1], y0, rad), on(a[1], y1, rad), on(a[0], y1, rad)};
+      for (int i = 0; i < 4; ++i) { const double e = a[i == 1 || i == 2]; w.Push(c[i], q.Dir(std::sin(e), 0, std::cos(e)), e * rad, -(i > 1 ? y1 : y0)); }
+      w.Close(c[0], c[1], c[2], q.Dir(std::sin((a[0] + a[1]) / 2), 0, std::cos((a[0] + a[1]) / 2)));
+      if (cell < 0) continue;
+      float* uv = &w.b.uv0[(w.b.Verts() - 4) * 2];
+      for (int i = 0; i < 4; ++i) {
+        const double x = (k + (i == 1 || i == 2)) / static_cast<double>(n), y = i > 1 ? 0 : 1;
+        uv[i * 2] = static_cast<float>((cell % kPosterCols + .01 + .98 * x) / kPosterCols);
+        uv[i * 2 + 1] = static_cast<float>((cell / kPosterCols + .03 + .94 * y) / kPosterRows);
+      }
+    }
   }
   void Counter_() { // people would stand at +z, and somebody at -z
-    Writer g = Of(Surface::Gloss, {.80f, .81f, .80f}), t = Of(Surface::Gloss, kTeal), s = Of(Surface::Metal, kSteel), k = Of(Surface::Gloss, kInk);
-    Soft(g, b, -u, .10, v - .12, u, o.h - .04, v, .03);
-    Bar(s, b, -u + .02, 0, -v + .1, u - .02, .10, v - .03, false, 0);
-    Bar(t, b, -u + .02, .50, v, u - .02, .62, v + .004, false, 16);
-    for (double e : {-1.0, 1.0}) Bar(g, b, e < 0 ? -u : u - .05, .10, -v, e < 0 ? -u + .05 : u, o.h - .04, v - .1, true, 0);
-    Bar(g, b, -u - .02, o.h - .04, v - .30, u + .02, o.h, v + .05, false, 0);
-    Bar(g, b, -u + .05, .70, -v, u - .05, .74, v - .12, false, 0);
-    const Base q = b.On(r.Range(-.4, .1), .74, 0).Turned(r.Range(-.3, .3));
-    Bar(k, q, -.10, 0, -.07, .10, .012, .07, false, 0);
-    Bar(k, q, -.015, .01, -.012, .015, .16, .012, true, 0);
-    Bar(k, q.On(0, .28, 0).Tip(-.12), -.24, -.14, -.014, .24, .16, .014, false, 0);
-    if (r.Chance(.4)) PaperPile(p, b.On(u - .35, .74, -.05), .06, r);
-    // on its post over the desk: a panel that lights up with nothing on it
-    Tube(s, b.At(u - .10, o.h, v - .16), b.At(u - .10, 2.30, v - .16), .018, .018, 8);
-    Bar(k, b, -u + .1, 2.02, v - .20, u - .02, 2.44, v - .12, false, 0);
-    Writer w = Of(Surface::WindowGlass, r.Chance(.55) ? Tint{.80f, .60f, .10f} : Tint{.07f, .06f, .04f});
-    Bar(w, b, -u + .13, 2.05, v - .12, u - .05, 2.41, v - .114, false, 16);
+    Served(b, u, v, o.h, 1);
+    // over it on two posts: a panel that lights up with nothing on it but what this place is for
+    Writer s = Of(Surface::Metal, kSteel), k = Of(Surface::Gloss, {.055f, .057f, .060f});
+    const double z = v - .165;
+    for (double e : {-1.0, 1.0}) {
+      const double x = e * (u - .14);
+      Lathe(s, b.On(x, o.h, z), {{.042, 0}, {.042, .006}, {.018, .010}, {.0155, .012}, {.0155, 2.03 - o.h}}, 18);
+    }
+    Soft(k, b, -u + .05, 2.02, z - .045, u - .05, 2.44, z + .045, .010);
+    Bar(k, b, -u + .060, 2.0205, z - .035, u - .060, 2.022, z + .035, false, 63 & ~4);
+    const bool on = r.Chance(.55);
+    Writer w = Of(Surface::WindowGlass, on ? Tint{.80f, .56f, .08f} : Tint{.055f, .050f, .040f});
+    Bar(w, b, -u + .085, 2.055, z + .045, u - .085, 2.405, z + .0465, false, 16);
+    if (on) { Sign_(p, b.On(-u + .36, 2.225, z + .0465), .17, 2, 0); Sign_(p, b.On(u - .36, 2.24, z + .0465), .17, 0, kPi); }
+    for (int i = 0; i < 7; ++i) Bar(k, b, -.30, 2.13 + i * .030, z - .0475, .30, 2.14 + i * .030, z - .045, false, 32);
   }
   void Rack_() {
     const bool shop = kind != Sorting && kind != Store && kind != Plant && o.h < 1.7;
@@ -321,31 +495,6 @@ struct Maker {
 };
 
 // ---------------------------------------------------------------------------------------------------- walls
-
-/** A sign shows what it means, not in words. `q`: its middle, x to the right, z out of it; `s`: half its height. */
-void Sign_(Piece& p, const Base& q, double s, int what, double turn) {
-  Writer k = Of(p, Surface::WindowGlass, {.03f, .03f, .02f});
-  const auto poly = [&](std::vector<std::pair<double, double>> v) {
-    P2 m{};
-    for (const auto& c : v) { m.x += c.first / static_cast<double>(v.size()); m.z += c.second / static_cast<double>(v.size()); }
-    for (size_t i = 0; i < v.size(); ++i) { const auto& a = v[i]; const auto& c = v[(i + 1) % v.size()]; const V3 t[4] = {q.At(m.x * s, m.z * s, .002), q.At(a.first * s, a.second * s, .002), q.At((a.first + c.first) / 2 * s, (a.second + c.second) / 2 * s, .002), q.At(c.first * s, c.second * s, .002)}; k.Quad(t[0], t[1], t[2], t[3], q.z); }
-  };
-  if (what == 0) { // an arrow; `turn` 0 points up
-    const double c = std::cos(turn), n = std::sin(turn);
-    const auto at = [&](double x, double y) { return std::pair<double, double>{x * c + y * n, -x * n + y * c}; };
-    poly({at(-.11, -.62), at(.11, -.62), at(.11, .16), at(-.11, .16)});
-    poly({at(-.46, .10), at(0, .64), at(0, .38), at(-.30, .02)}); poly({at(.46, .10), at(0, .64), at(0, .38), at(.30, .02)});
-  } else if (what == 1) { // what flies
-    const double c = std::cos(.7), n = std::sin(.7);
-    const auto at = [&](double x, double y) { return std::pair<double, double>{x * c + y * n, -x * n + y * c}; };
-    poly({at(-.09, -.60), at(.09, -.60), at(.10, .46), at(0, .70), at(-.10, .46)});
-    poly({at(0, .20), at(0, -.06), at(.66, -.26), at(.66, -.12)}); poly({at(0, .20), at(0, -.06), at(-.66, -.26), at(-.66, -.12)});
-    poly({at(0, -.40), at(0, -.54), at(.26, -.64), at(.26, -.56)}); poly({at(0, -.40), at(0, -.54), at(-.26, -.64), at(-.26, -.56)});
-  } else { // what one carries
-    poly({{-.52, -.52}, {.52, -.52}, {.52, .28}, {-.52, .28}});
-    poly({{-.24, .28}, {-.14, .28}, {-.14, .56}, {-.24, .56}}); poly({{.14, .28}, {.24, .28}, {.24, .56}, {.14, .56}}); poly({{-.24, .48}, {.24, .48}, {.24, .60}, {-.24, .60}});
-  }
-}
 
 void OnTheWall(Piece& p, const Level& L, int storey, int side, const plan::Chunk& c) {
   const plan::Plan& m = L.storeys[storey].map;
@@ -437,6 +586,63 @@ void Pane(ChunkBuild& out, const plan::Side& s, double high, bool blind) {
   if (blind) { Writer w = Of(p, Surface::WindowGlass, {1.f, 1.f, .99f}); Bar(w, b, -l / 2, sill, -.14, l / 2, head, -.12, false, 1 | 2 | 4 | 8 | 16); }
 }
 
+/** What a large ceiling carries besides its lamps, each in the middle of one of its panels: round outlets for the air, loudspeakers, eyes behind
+    dark glass, and what would smell smoke. */
+void Overhead(Piece& p, const plan::Plan& m, int shape, double turn) {
+  constexpr double kPanel = .6;
+  constexpr int kStep = 7; // panels from one to the next
+  const plan::Shape& s = m.shapes[static_cast<size_t>(shape)];
+  const double tc = std::cos(turn), ts = std::sin(turn);
+  double lo[2] = {1e9, 1e9}, hi[2] = {-1e9, -1e9};
+  for (P2 q : s.p) { const double t[2] = {q.x * tc + q.z * ts, q.z * tc - q.x * ts}; for (int k = 0; k < 2; ++k) { lo[k] = std::min(lo[k], t[k]); hi[k] = std::max(hi[k], t[k]); } }
+  const auto Of_ = [&](double v) { return static_cast<int>(std::floor(v / (kPanel * kStep))); };
+  Writer w = Of(p, Surface::Gloss, {.80f, .80f, .77f}), d = Of(p, Surface::Gloss, {.035f, .036f, .038f}), g = Of(p, Surface::Gloss, {.30f, .30f, .29f});
+  for (int i = Of_(lo[0]); i <= Of_(hi[0]); ++i) for (int k = Of_(lo[1]); k <= Of_(hi[1]); ++k) {
+    const double luck = Hash01(i * 3.1, k * 3.1, 1341);
+    if (luck > .82) continue;
+    const double a = (i * kStep + static_cast<int>(kStep * Hash01(k, i, 1342)) + .5) * kPanel, e = (k * kStep + static_cast<int>(kStep * Hash01(i, k, 1345)) + .5) * kPanel;
+    const P2 q{a * tc - e * ts, a * ts + e * tc};
+    if (m.TopAt(q) != shape || m.Clear(q, .9) < .9) continue;
+    bool bare = true;
+    for (const plan::Lamp& l : m.lamps) bare = bare && (std::fabs(l.x - q.x) > 1.1 || std::fabs(l.z - q.z) > 1.1);
+    for (const plan::Prop& o : m.props) bare = bare && (o.h < s.height - .5 || std::hypot(o.x - q.x, o.z - q.z) > .5 * std::hypot(o.w, o.d) + .4);
+    if (!bare) continue;
+    const Base b = Standing(q.x, q.z, turn).On(0, s.height, 0);
+    if (luck < .46) {
+      Disc(d, b.At(0, -.0015, 0), {0, -1, 0}, .285, 32);
+      Lathe(w, b, {{0, -.038}, {.055, -.024}}, 24);
+      for (double r0 : {.080, .150, .220}) Lathe(w, b, {{r0, -.036 + (r0 - .08) * .05}, {r0 + .055, -.010}, {r0 + .055, -.008}}, 32);
+      Lathe(w, b, {{.280, -.012}, {.300, -.009}, {.304, .0005}}, 32);
+    } else if (luck < .64) {
+      Disc(g, b.At(0, -.0045, 0), {0, -1, 0}, .088, 24);
+      for (double r0 : {.028, .056}) Hoop(d, b.On(0, -.0045, 0), r0, .0022, 5, 24);
+      Lathe(w, b, {{.086, -.007}, {.104, -.006}, {.109, .0005}}, 28);
+    } else if (luck < .74) {
+      Lathe(d, b, {{0, -.088}, {.024, -.084}, {.045, -.072}, {.060, -.052}, {.066, -.018}}, 28);
+      Lathe(w, b, {{.064, -.020}, {.082, -.015}, {.086, .0005}}, 28);
+    } else Lathe(w, b, {{0, -.046}, {.022, -.045}, {.038, -.040}, {.043, -.032}, {.043, -.023}, {.053, -.017}, {.056, -.010}, {.056, .0005}}, 22);
+  }
+}
+/** Strips of steel between the fields a floor as large as this is laid in. They run where its joints do. */
+void Fields(Piece& p, const plan::Shape& s) {
+  double lo[2] = {1e9, 1e9}, hi[2] = {-1e9, -1e9};
+  for (P2 q : s.p) { lo[0] = std::min(lo[0], q.x); hi[0] = std::max(hi[0], q.x); lo[1] = std::min(lo[1], q.z); hi[1] = std::max(hi[1], q.z); }
+  for (P2 q : s.p) if ((q.x > lo[0] + 1e-3 && q.x < hi[0] - 1e-3) || (q.z > lo[1] + 1e-3 && q.z < hi[1] - 1e-3)) return; // it lies askew
+  if (s.p.size() != 4) return;
+  constexpr double each = 9.6, half = .007, high = .0016;
+  Writer w = Of(p, Surface::Metal, {.40f, .40f, .385f});
+  w.a = 0;
+  for (int k = 0; k < 2; ++k) for (double at = std::ceil(lo[k] / each) * each; at < hi[k] - .02; at += each) {
+    const double from = lo[1 - k], to = hi[1 - k];
+    const int n = std::max(1, static_cast<int>(std::ceil((to - from) / 8)));
+    for (int i = 0; i < n; ++i) {
+      const double a = from + (to - from) * i / n, e = from + (to - from) * (i + 1) / n;
+      const Base b = Standing(k ? (a + e) / 2 : at, k ? at : (a + e) / 2, k ? 0 : kPi / 2);
+      Bar(w, b, -(e - a) / 2, 0, -half, (e - a) / 2, high + k * .0004, half, false, 63 & ~8);
+    }
+  }
+}
+
 /** A box of yellow light over the way. */
 void HangingSign(Piece& p, const Level& L, const metro::Hanging& s) {
   const plan::Plan& m = L.storeys[s.storey].map;
@@ -479,28 +685,36 @@ ChunkBuild BuildPortChunk(const Level& L, int storey, int chunk) {
     double turn = st.turn;
     if (s.p.size() == 4) { P2 e = s.p[1] - s.p[0]; if (plan::Length(s.p[3] - s.p[0]) > plan::Length(e)) e = s.p[3] - s.p[0]; turn = std::atan2(e.z, e.x); }
     if (s.kind == Duct && storey) continue; // the belt is all there is to stand on
-    LayFlat(out.main, m, k, false, {f.floor, f.ground, static_cast<float>(f.wet)}, {f.over, f.lid, f.over == Surface::Metal ? 1.f : .25f}, turn, nullptr, 0); // of concrete: how wet; of a duct's sheet: its coat stays on
+    LayFlat(out.main, m, k, false, {f.floor, f.ground, static_cast<float>(f.wet)}, {f.over, f.lid, f.over == Surface::Metal ? 1.f : .25f}, turn, nullptr, 0); // of concrete: how wet; a duct's sheet may rust
     if (s.kind == Doorway || s.kind == Duct || s.kind == Rail || s.kind == Stub || s.kind == port::Tube) continue;
     const bool ways = s.kind == port::Passage, large = s.kind == Hall || s.kind == Spine || s.kind == port::Pier || s.kind == Claim;
-    if (large) { AgeFloor(out.main, m, k, 60, .3); Litter(out.main, m, k, 120, {kSheetReceipt, kSheetCard, kSheetNews, kSheetTag}, 1333); continue; }
+    if (large) { Overhead(out.main, m, k, turn); if (f.floor == Surface::Slab) Fields(out.main, s); AgeFloor(out.main, m, k, 60, .3); Litter(out.main, m, k, 120, {kSheetReceipt, kSheetCard, kSheetNews, kSheetTag}, 1333); continue; }
     AgeFloor(out.main, m, k, storey ? 30 : 15, storey ? .35 : .6);
     AgeCeiling(out.main, m, k, storey ? 60 : 28, storey ? .3 : .5);
     Litter(out.main, m, k, ways ? 60 : 30, {kSheetNews, kSheetCrumpled, kSheetReceipt, kSheetCard, kSheetNote}, 1333);
   }
+  // where people come to, somebody looks after the metal
+  const auto clean = [&](int kind) { return storey ? kind != Crew && kind != Store && kind != Plant : kind == Claim || kind == Rail || kind == Stub; };
+  const std::vector<float>& metal = out.main.surf[static_cast<size_t>(Surface::Metal)].pos;
   for (int k : c.sides) {
     const plan::Side& s = m.sides[static_cast<size_t>(k)];
     const plan::Shape& o = m.shapes[static_cast<size_t>(s.shape)];
     if (o.kind == Bridge) { WallSolid(out, m, s); continue; }
+    const size_t was = metal.size() / 3;
     if (port::Open(L, storey, s)) continue;
-    if (Glazed(L, storey, s)) { Pane(out, s, o.height, storey == 0); WallSolid(out, m, s); continue; }
+    if (Glazed(L, storey, s)) { Pane(out, s, o.height, storey == 0); Kept(out.main, was); WallSolid(out, m, s); continue; }
     DressWall(out, m, k, LookOf(FinishOf(L, storey, o.kind, Mid(o))), {}, false);
     if (s.y0 <= 0) OnTheWall(out.main, L, storey, k, c);
+    if (clean(o.kind)) Kept(out.main, was);
   }
   for (int k : c.props) {
     const plan::Prop& o = m.props[static_cast<size_t>(k)];
     if (o.kind == metro::Rope) continue;
     const int in = m.TopAt({o.x, o.z});
-    Maker(out, o, in < 0 ? static_cast<int>(port::Passage) : m.shapes[static_cast<size_t>(in)].kind).Make();
+    const int kind = in < 0 ? static_cast<int>(port::Passage) : m.shapes[static_cast<size_t>(in)].kind;
+    const size_t was = metal.size() / 3;
+    Maker(out, o, kind).Make();
+    if (clean(kind)) Kept(out.main, was);
   }
   for (int k : c.lamps) { const plan::Lamp& l = m.lamps[static_cast<size_t>(k)]; const int in = m.TopAt({l.x, l.z}); const int kind = in < 0 ? static_cast<int>(port::Passage) : m.shapes[static_cast<size_t>(in)].kind; TubeFitting(out.main, l, m.HeightAt({l.x, l.z}), kind == Hall || kind == Spine || kind == Rail || kind == Claim || kind == port::Pier || kind == Security || (kind == port::Passage && storey)); }
   for (const metro::Hanging& s : L.signs) if (s.storey == storey && s.at.x >= c.x0 && s.at.x < c.x1 && s.at.z >= c.z0 && s.at.z < c.z1) HangingSign(out.main, L, s);
@@ -520,7 +734,9 @@ Piece BuildPortStairs(const Level& L, int index) {
   look.band = kTeal;
   look.lid = {.78f, .78f, .74f};
   look.step = {.62f, .62f, .59f};
-  return StairsPiece(L.stairs[static_cast<size_t>(index)], look, Hash(L.seed, static_cast<uint32_t>(index), 1334));
+  Piece p = StairsPiece(L.stairs[static_cast<size_t>(index)], look, Hash(L.seed, static_cast<uint32_t>(index), 1334));
+  Kept(p);
+  return p;
 }
 
 // ---------------------------------------------------------------------------------------------------- light

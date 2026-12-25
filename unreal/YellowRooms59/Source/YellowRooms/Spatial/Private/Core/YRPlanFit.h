@@ -30,6 +30,8 @@ public:
   /** Kinds that are one ground to stand on, whatever shapes they are laid in; none when it is not set. */
   std::function<bool(int)> together;
   double apart = .35; // m between the spots of an outline that are looked at: no wall ends within less
+  /** Where, for now, nothing may stand although there is room; nowhere when it is not set. */
+  std::function<bool(const Poly&)> unfit;
   /** Does all of it lie on this shape's floor, clear of what is held? */
   bool Stands(const Poly& p, int shape) const;
   /** `flat`: it lies on the floor and takes no room. */
@@ -66,6 +68,21 @@ private:
   template <class Fn> void FootBins(const Poly& p, Fn fn) const;
   size_t LampBin(P2 q) const;
 };
+
+/** What stands before the walls once everything is in its place: a door nobody could get to and a picture nobody could see are left out. */
+class Standing {
+public:
+  /** `top`: up to which height a thing hides what is behind it (m); 0 for one that is seen past. */
+  Standing(const plan::Plan& m, const std::function<double(const plan::Prop&)>& top);
+  /** Does anything hide the wall at `at`, so far each way along it, above height y? `n`: into the room. */
+  bool Hides(P2 at, P2 n, double half, double y) const;
+
+private:
+  struct One { double x = 0; Poly foot; double top = 0; };
+  std::vector<One> by_; // by x
+};
+/** Is this ground right before the wall at `at`, somewhere within so far each way along it? */
+bool Fronts(const Poly& foot, P2 at, P2 n, double half);
 
 } // namespace kit
 } // namespace yr

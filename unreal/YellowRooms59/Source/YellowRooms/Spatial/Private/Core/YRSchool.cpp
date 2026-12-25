@@ -409,6 +409,7 @@ struct Builder {
   /** Corridors: doors that stay shut, dials, drawings in a row. Everything here comes after the furniture's own places are known. */
   void AlongCorridors() {
     const plan::Plan& m = L.map;
+    const kit::Standing before(m, [](const plan::Prop& p) { return p.h; });
     int number = 11;
     for (size_t k = 0; k < m.sides.size(); ++k) {
       const plan::Side& s = m.sides[k];
@@ -419,7 +420,7 @@ struct Builder {
         const double x = r();
         if (x < .42 && Free(side, t, .62) && F.Flush(On(side, t), s.n, .62)) {
           Take(side, t, .62);
-          L.shuts.push_back({On(side, t), s.n, number, s.shape});
+          if (!before.Hides(On(side, t), s.n, .58, .1)) L.shuts.push_back({On(side, t), s.n, number, s.shape});
           number = number % 10 < 8 ? number + 1 : number + 3;
           if (number > 98) number = 11;
           t += r.Range(1.7, 3.6);
@@ -432,6 +433,7 @@ struct Builder {
         } else t += r.Range(.8, 2.2);
       }
     }
+    L.hung.erase(std::remove_if(L.hung.begin(), L.hung.end(), [&](const OnWall& o) { return (o.kind == Hung::Drawing || o.kind == Hung::Map) && before.Hides(o.at, o.n, o.w / 2 + .02, o.y - o.h / 2 - .02); }), L.hung.end()); // behind a cupboard
   }
 
   // ---------------------------------------------------------------- lamps: windows are lamps too

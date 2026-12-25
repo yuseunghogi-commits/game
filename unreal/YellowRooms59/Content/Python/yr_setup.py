@@ -304,7 +304,7 @@ float wide = 0.0;
 #if PIXELSHADER
 wide = max(length(ddx(At)), length(ddy(At)));
 #endif
-float loose = Go.x + 0.92 * smoothstep(Go.y, Go.z, Wet) + (Fine - 0.5) * Body.x + (Stays - 1.0) * 0.6;
+float loose = Go.x + 0.92 * smoothstep(Go.y, Go.z, Wet) + (Fine - 0.5) * Body.x + (Stays - 1.0) * 1.1;
 return float3(loose, 0.004 + 0.6 * (1.0 - exp(-28.0 * wide)), max(0.0004, wide));
 """
 LAYERS_CODE = """

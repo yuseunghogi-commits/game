@@ -3,6 +3,7 @@
 #include "YRFurniture.h"
 #include "YRPlants.h"
 #include "YRShopWindow.h"
+#include "YRTill.h"
 #include "YRVending.h"
 
 namespace yr {
@@ -1056,14 +1057,6 @@ struct Maker : Stock {
     Lathe(h, b, {{k * .90, .75}, {k * .90, .85}}, 14);
     for (int i = 0; i < 4; ++i) { const double a = i * kPi / 2 + .4; Tube(m, b.At(k * .94 * std::cos(a), .75, k * .94 * std::sin(a)), b.At(k * .94 * std::cos(a), .85, k * .94 * std::sin(a)), .012, .012, 5); }
   }
-  void TillOn(double x, double y, double z) {
-    Writer g = Old(Surface::Gloss, {.62f, .60f, .54f}), k = Old(Surface::Gloss, {.16f, .16f, .16f});
-    const Base q = b.On(x, y, z);
-    Bar(g, q, -.18, 0, -.20, .18, .10, .18, false);
-    Bar(g, q, -.17, .10, -.02, .17, .22, .16, false);
-    Bar(k, q.On(0, .10, -.12).Tip(-.25), -.14, 0, -.09, .14, .02, .09, false);
-    Bar(g, q, -.05, .22, .05, .05, .34, .09, true); Bar(k, q, -.10, .34, .03, .10, .43, .10, false);
-  }
   void CounterPiece() {
     const bool bar = kind == mall::Food || kind == mall::Cinema;
     Writer t = Old(bar ? Surface::Tile : Surface::Wood, bar ? Near(d.edge, 1.5) : Tint{.62f, .44f, .28f}), c = Old(Surface::Gloss, bar ? Tint{.70f, .68f, .62f} : Tint{.34f, .30f, .27f});
@@ -1077,7 +1070,7 @@ struct Maker : Stock {
       for (int k = 0; k < n; ++k) { const double x = -u + o.w * (k + .5) / n; Bar(m, b, x - .45, o.h, .02, x + .45, o.h + .015, v - .10, false); Tube(m, b.At(x - .45, o.h, v - .12), b.At(x - .45, o.h + .30, v - .12), .010, .010, 5); Tube(m, b.At(x + .45, o.h, v - .12), b.At(x + .45, o.h + .30, v - .12), .010, .010, 5); Bar(m, b, x - .47, o.h + .30, .06, x + .47, o.h + .315, v - .08, false, 0); }
       Row(Fore(0, 0, 0), -u + .1, -u + std::min(1.3, o.w * .45), o.h + .016, .26, -.06, .12, 1, true);
     }
-    TillOn(u - .30, o.h, -.02);
+    CashRegister(p, b.On(u - .30, o.h, -.02), age);
     if (age < 2 && r.Chance(.5)) { Writer g = Old(Surface::Gloss, {.72f, .24f, .18f}); Lathe(g, b.On(-u + .25, o.h, -.05), {{.05, 0}, {.06, .10}, {.05, .10}, {.045, .02}, {0, .02}}, 10); }
   }
   /** A shop that sells tables has square ones. */
@@ -1169,24 +1162,11 @@ struct Maker : Stock {
     Wire(b.At(-a, y1, z0), b.At(a, y1, z0), .008);
     Tube(h, b.At(-a, o.h - .02, z0 - .06), b.At(a, o.h - .02, z0 - .06), .015, .015, 7);
   }
-  void TillPiece() { // a checkout: the belt runs along z
-    Writer c = Old(Surface::Gloss, {.80f, .78f, .72f}), k = Old(Surface::Cloth, {.10f, .10f, .10f}), m = Old(Surface::Gloss, {.62f, .20f, .16f});
-    Bar(c, b, -u, .06, -v, u * .35, o.h - .10, v, false);
-    Bar(k, b, -u + .06, o.h - .10, -v + .10, u * .35 - .06, o.h - .085, v - .70, false);
-    Bar(c, b, -u, o.h - .10, v - .68, u * .35, o.h - .06, v, false);
-    for (double x : {-u, u * .35 - .05}) Bar(c, b, x, o.h - .10, -v, x + .05, o.h - .06, v - .68, false, 4 | 32);
-    Bar(m, b, -u, .30, -v - .002, u * .35, .40, -v, false, 1 | 2 | 4 | 8 | 32);
-    Bar(c, b, u * .35, 0, -v + .85, u, .72, v - .10, false);
-    const Base old = b;
-    b = b.Turned(-kPi / 2);
-    TillOn(.10, .72, -u * .72);
-    b = old;
-    Tube(c, b.At(u * .6, .72, v - .16), b.At(u * .6, 2.05, v - .16), .018, .018, 7);
-    Writer g = W(p, Surface::SignBox);
-    Paint(g, Aged({.86f, .74f, .40f}, age));
-    g.a = age == 0 ? 1.f : 0.f;
-    Bar(g, b, u * .6 - .11, 2.05, v - .27, u * .6 + .11, 2.27, v - .05, true, 0);
-    for (size_t k0 = (g.b.Verts() - 24) * 2; k0 < g.b.uv0.size(); k0 += 2) { g.b.uv0[k0] = .004f; g.b.uv0[k0 + 1] = .04f; } // plain light
+  void TillPiece() { // the lanes of a market are numbered from one end to the other
+    Checkout c;
+    c.b = b; c.u = u; c.v = v; c.h = o.h; c.trim = d.trim; c.age = age; c.look = o.look;
+    for (const plan::Prop& t : s.L.map.props) if (t.kind == o.kind && t.shape == o.shape && t.x * b.x.x + t.z * b.x.z < o.x * b.x.x + o.z * b.x.z - .1) ++c.number;
+    CheckoutLane(p, c);
   }
   void CratePiece() {
     if (kind == mall::Stock || kind == mall::Shop) { // cardboard, some of it crushed by now

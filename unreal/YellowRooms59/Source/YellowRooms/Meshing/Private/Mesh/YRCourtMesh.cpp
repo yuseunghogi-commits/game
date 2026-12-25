@@ -705,7 +705,7 @@ void OnTheWall(Piece& p, const Level& L, int side, const Finish& f, const std::v
   const int look = LookOf(L, s.shape) % 6; // painted, papered, tiled, peeling, panelled, bare
   const Decor& c = DecorOf(look);
   if (o.kind == court::Front) for (const Bay& b : L.bays) if (b.room == s.shape && plan::Dot(b.n, s.n) < -.9) w.Take(b.at, 1.3, 0, 2.7, .7); // the window, and its curtains
-  w.TakeThings(props);
+  w.TakeThings(props, [](const plan::Prop& q) { return static_cast<court::Thing>(q.kind) == court::Thing::Dresser ? GlassHigh(q) : 0.0; });
   const bool hall = o.kind == court::Hall, paper = look == 1, good = look == 1 || look == 4, tiled = look == 2, rough = look == 3 || look == 5;
   Wear age;
   age.damp = rough ? .30 : .36;
@@ -780,7 +780,7 @@ void Furnish(ChunkBuild& out, const Level& L, const plan::Prop& o) {
     case Thing::Shelf: if (o.look % 5 < 2) Bookcase(m, .7); else m.ShelfPiece(); break;
     case Thing::Armchair: m.Seat(1); break;
     case Thing::Sofa: m.Seat(2); break;
-    case Thing::Dresser: Dresser(m, o.look % 3 != 0); break;
+    case Thing::Dresser: Dresser(m, HasGlass(o)); break;
     case Thing::Nightstand: m.Nightstand(); break;
     case Thing::Trunk: Trunk(m); break;
     case Thing::Cartons: Cartons(m); break;
