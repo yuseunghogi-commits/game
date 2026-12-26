@@ -141,7 +141,7 @@ def mask(name):
 
 lips, lids, ears, nails, inside, face = (mask(n) for n in ('lips', 'eyelids', 'ears', 'fingernails', 'inside-mouth', 'face'))
 nails = np.maximum(nails, mask('toenails'))
-private = np.maximum(mask('aureolae'), np.maximum(mask('crotch'), mask('genitals')))
+private = np.maximum(mask('crotch'), mask('genitals'))
 
 # who is next to whom
 pairs = set()
@@ -261,12 +261,12 @@ made = []
 keep = np.r_[np.arange(BODY), teeth_up, teeth_low]
 for name, v in shapes:
     r, Q = stood(v)
-    free, spot = lap.copy(), mask('aureolae')[:BODY] > .3
-    for side in (spot & (r[:BODY, 0] < 0), spot & (r[:BODY, 0] > 0)):
-        free |= np.linalg.norm(r[:BODY] - r[:BODY][side].mean(0), axis=1) < (.080 if name == 'Starved' else .040)
-    if name == 'Starved':  # nothing there but skin over ribs
-        r[:BODY] = smoothed(r[:BODY], free & ~lap, 1)
-    r[:BODY] = smoothed(r[:BODY], lap if name == 'Starved' else free)
+    if name == 'Man':  # the same places on everybody, so that mixtures of them stay plain too
+        chest = np.zeros(BODY, bool)
+        for x in (-.100, .100):
+            chest |= np.linalg.norm(r[:BODY] - np.array([x, 1.287, -.145]), axis=1) < .080
+    r[:BODY] = smoothed(r[:BODY], chest & ~lap, 2 if name == 'Woman' else 1)
+    r[:BODY] = smoothed(r[:BODY], lap)
     made.append((name, r, Q))
 
 # nobody's face: the first shape with its eyes, nose and mouth gone, and the skin drawn over them
