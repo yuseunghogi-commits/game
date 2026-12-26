@@ -37,7 +37,7 @@ struct Skeleton {
   static int Parent(int joint);
 };
 
-struct Limbs { std::array<V3, kJoints> at; std::array<Turned, kJoints> turn; }; // a pose
+struct Limbs { std::array<V3, kJoints> at; std::array<Turned, kJoints> turn; double floor = -1e9, lying = 0; }; // a pose; nothing goes below `floor`; `lying` 1: what is loose falls flat
 
 /** One surface of a body, at rest, and which joints each of its vertices follows. */
 struct Hide {

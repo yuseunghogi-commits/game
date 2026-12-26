@@ -38,6 +38,8 @@ Image Mane() {
 namespace {
 
 constexpr int kRate = 24000;
+/** Goes up and down between -1 and 1, about once a unit. */
+double Noise1(double x, int salt) { const int k = static_cast<int>(std::floor(x)); const double f = Smooth(0, 1, x - k), a = Hash2(k, 1, salt), b = Hash2(k + 1, 1, salt); return 2 * (a + (b - a) * f) - 1; }
 inline size_t Long(double s) { return static_cast<size_t>(s * kRate); }
 
 /** Folds that open and shut in a throat: rich, uneven, with breath through them. */
@@ -245,6 +247,102 @@ Sound BodyThump() {
     v[i] = 1.1 * hit * std::sin(2 * kPi * at) + 1.3 * a(w() * hit, 260, .6, kRate) + .35 * b(w() * hit, 1500, .7, kRate) * std::exp(-s * 40);
   }
   return InPassage(std::move(v), .16, .80);
+}
+
+/** A wretch: a long breath through a throat that has dried up, and it breaks on the way. */
+Sound WretchMoan() {
+  std::vector<double> v(Long(2.7), 0.0);
+  Throat t{{12301}};
+  Mouth m;
+  for (size_t i = 0; i < v.size(); ++i) {
+    const double s = static_cast<double>(i) / kRate, loud = Swell(s, .45, 1.6, .8), crack = Smooth(1.05, 1.12, s) * (1 - Smooth(1.32, 1.46, s));
+    const double hz = 92 + 26 * std::sin(1.5 * s) - 20 * Smooth(1.4, 2.6, s) + 85 * crack, rattle = .72 + .28 * std::sin(2 * kPi * 31 * s + 3 * std::sin(4 * s));
+    v[i] = loud * rattle * m(t(hz, .20 + .25 * crack, .38 + .3 * crack), 480 + 190 * std::sin(1.3 * s), 1080 + 160 * std::sin(1.9 * s), 2450, .15);
+  }
+  return InPassage(std::move(v), .42, .62);
+}
+
+/** Behind the wallpaper: nails go down the plaster, a few at a time, and then something gives. */
+Sound WallScratch() {
+  std::vector<double> v(Long(2.3), 0.0);
+  Whiten w{12401};
+  Band a, b, c;
+  for (size_t i = 0; i < v.size(); ++i) {
+    const double s = static_cast<double>(i) / kRate, stroke = s / .46, part = stroke - std::floor(stroke);
+    const int k = static_cast<int>(stroke);
+    const double loud = k < 4 ? std::pow(std::sin(kPi * std::min(1.0, part / .82)), .6) * (.55 + .45 * Hash2(k, 1, 12402)) * (part < .82 ? 1 : 0) : 0;
+    double grit = 0;
+    for (int f = 0; f < 4; ++f) grit += Noise1((s * (150 + 23 * f) - 40 * part * f) * (1 + .1 * k), 12403 + f) > .32 ? 1 : .12;
+    const double n = w(), crack = s > 1.86 ? std::exp(-(s - 1.86) * 60) + .6 * std::exp(-std::abs(s - 1.95) * 90) : 0;
+    v[i] = .55 * loud * grit * (a(n, 2300 - 700 * part, .3, kRate) + .5 * b(n, 4100, .4, kRate)) + 2.2 * c(n * crack, 420, .5, kRate) + .5 * crack * n;
+  }
+  return InPassage(std::move(v), .16, .66);
+}
+
+/** A paper horn that rolls out, blown with much good will. */
+Sound PartyHorn() {
+  std::vector<double> v(Long(1.35), 0.0);
+  Whiten w{12501};
+  Band paper, air;
+  double at = 0;
+  Mouth m;
+  for (size_t i = 0; i < v.size(); ++i) {
+    const double s = static_cast<double>(i) / kRate, loud = Smooth(0, .03, s) * (1 - Smooth(.72, .95, s)), hz = (365 + 38 * Smooth(0, .10, s) - 70 * Smooth(.62, .92, s)) * (1 + .012 * std::sin(2 * kPi * 23 * s));
+    at += hz / kRate;
+    const double p = at - std::floor(at), reed = (p < .30 ? 1 : -.43) + .35 * (p < .11 ? 1 : 0), n = w();
+    const double roll = Smooth(0, .02, s) * (1 - Smooth(.10, .22, s)) + .8 * Smooth(.90, .96, s) * (1 - Smooth(1.05, 1.22, s));
+    v[i] = std::tanh(1.5 * loud * m(reed, 900, 1850, 3100, .25)) + .10 * loud * air(n, 3000, .7, kRate) + .45 * roll * paper(n * (.5 + .5 * std::sin(2 * kPi * 62 * s)), 2600, .5, kRate);
+  }
+  return InPassage(std::move(v), .30, .58);
+}
+
+/** Water runs off somebody who sits up, and laps against the edge. */
+Sound RiseSplash() {
+  std::vector<double> v(Long(2.6), 0.0);
+  Whiten w{12601};
+  Band a, b, c;
+  for (size_t i = 0; i < v.size(); ++i) {
+    const double s = static_cast<double>(i) / kRate, heave = Smooth(0, .22, s) * std::exp(-std::max(0.0, s - .3) * 2.6), run = Smooth(.35, .8, s) * (1 - Smooth(1.2, 2.4, s)), n = w();
+    v[i] = 1.3 * heave * a(n, 420 + 500 * heave, .6, kRate) + .55 * heave * b(n, 1900, .7, kRate) + .30 * run * c(n, 3100, .6, kRate) * (.6 + .4 * Noise1(s * 40, 12602));
+  }
+  for (int k = 0; k < 46; ++k) { // drops, each with its own note
+    const double from = .5 + 1.9 * std::pow(Hash2(k, 1, 12603), .8), hz = 700 + 1900 * Hash2(k, 2, 12603), loud = .10 + .22 * Hash2(k, 3, 12603);
+    double at = 0;
+    for (size_t i = Long(from); i < std::min(v.size(), Long(from + .07)); ++i) { const double q = static_cast<double>(i) / kRate - from; at += hz * (1 + 6 * q) / kRate; v[i] += loud * std::exp(-q * 70) * Smooth(0, .002, q) * std::sin(2 * kPi * at); }
+  }
+  return InPassage(std::move(v), .45, .70);
+}
+
+/** Flat hands and bare feet, more of them than there ought to be. */
+Sound ClumpSkitter() {
+  std::vector<double> v(Long(1.1), 0.0);
+  Whiten w{12701};
+  Band low, mid, tick;
+  double next = .004;
+  std::vector<std::pair<double, double>> taps;
+  for (int k = 0; next < .86; ++k) { taps.push_back({next, .4 + .6 * Hash2(k, 1, 12702)}); next += .034 + .05 * Hash2(k, 2, 12702); }
+  for (size_t i = 0; i < v.size(); ++i) {
+    const double s = static_cast<double>(i) / kRate, n = w();
+    double pat = 0, nail = 0;
+    for (const auto& q : taps) { const double d = s - q.first; if (d > 0 && d < .12) { pat += q.second * Smooth(0, .002, d) * std::exp(-d * 95); nail += (q.second - .4) * std::exp(-d * 600); } }
+    v[i] = 1.6 * low(n * pat, 210, .6, kRate) + .9 * mid(n * pat, 950, .6, kRate) + .7 * tick(n * nail, 3300, .4, kRate);
+  }
+  return InPassage(std::move(v), .22, .62);
+}
+
+/** Wings like hands of paper, close by. */
+Sound MothFlutter() {
+  std::vector<double> v(Long(1.0), 0.0);
+  Whiten w{12801};
+  Band a, b;
+  double at = 0;
+  for (size_t i = 0; i < v.size(); ++i) {
+    const double s = static_cast<double>(i) / kRate, loud = Smooth(0, .12, s) * (1 - Smooth(.62, .95, s)), n = w();
+    at += (17 + 5 * std::sin(6 * s)) / kRate;
+    const double p = at - std::floor(at), clap = std::exp(-p * 9) + .5 * std::exp(-std::abs(p - .5) * 14);
+    v[i] = loud * clap * (1.2 * a(n, 330, .7, kRate) + .5 * b(n, 1700, .8, kRate));
+  }
+  return InPassage(std::move(v), .10, .45);
 }
 
 /** Caught: everything goes under, the heart goes on, slower and slower, and at last a breath is drawn. */

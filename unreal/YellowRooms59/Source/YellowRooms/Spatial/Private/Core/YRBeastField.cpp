@@ -62,6 +62,24 @@ double PlanField::Light(P2 q) const {
   return sum;
 }
 
+bool PlanField::Lamp(P2 q, double r, P2& at, double& high) const {
+  double best = r * r;
+  bool any = false;
+  Cells(q, r, [&](size_t c) {
+    for (int k : lamps_[c]) {
+      const plan::Lamp& l = map_.lamps[static_cast<size_t>(k)];
+      const double d2 = (l.x - q.x) * (l.x - q.x) + (l.z - q.z) * (l.z - q.z);
+      if (l.side || d2 >= best || power_(k) <= .05) continue;
+      best = d2;
+      at = {l.x, l.z};
+      high = l.y;
+      any = true;
+    }
+    return true;
+  });
+  return any;
+}
+
 // ------------------------------------------------------------------ Levels 0 and 1
 
 bool WorldField::Fits(P2 q, double r) const {
@@ -96,6 +114,24 @@ double WorldField::Light(P2 q) const {
     }
   }
   return sum;
+}
+
+bool WorldField::Lamp(P2 q, double r, P2& at, double& high) const {
+  double best = r * r;
+  bool any = false;
+  for (int dj = -1; dj <= 1; ++dj) for (int di = -1; di <= 1; ++di) {
+    const int k = world_.grid.At(q.x + di * r, q.z + dj * r);
+    if (k < 0) continue;
+    for (const Fixture& f : world_.Region(k).content.fixtures) {
+      const double d2 = (f.x - q.x) * (f.x - q.x) + (f.z - q.z) * (f.z - q.z);
+      if (f.off || d2 >= best) continue;
+      best = d2;
+      at = {f.x, f.z};
+      any = true;
+    }
+  }
+  high = 2.4;
+  return any;
 }
 
 uint64_t WorldField::Edition() const {

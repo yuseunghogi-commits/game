@@ -29,24 +29,70 @@ bool LooksAt(const Watcher& who, P2 at, double within) {
   return plan::Length(d) < .05 || std::abs(AngleTo(who.yaw, plan::YawOf(plan::Unit(d)))) < within;
 }
 
-double RadiusOf(Kind k) { return k == Kind::Hound ? .42 : .30; }
+double RadiusOf(Kind k) { return k == Kind::Hound || k == Kind::Clump ? .42 : k == Kind::Moth ? .16 : .30; }
 
-double StrideOf(Kind k, double speed) {
-  const double fast = Clamp((speed - 1.2) / 1.4, 0, 1);
-  if (k == Kind::Hound) return .95 + 1.15 * fast;
-  return k == Kind::Stealer ? 1.42 + .95 * fast : 1.32 + .7 * fast;
+bool OnTwoFeet(Kind k) { return k != Kind::Smiler && k != Kind::Hound && k != Kind::Clump && k != Kind::Moth; }
+
+Manner MannerOf(const Beast& b) {
+  using motion::Clip;
+  constexpr double kLeg = .835; // of a body 1.75 m tall
+  switch (b.kind) {
+    case Kind::Stealer:
+      if (b.bare > .3) return {Clip::kInTheDarkStand, Clip::kBentForwardWalk, Clip::kWildArmsRun, kLeg * 1.2};
+      return {Clip::kStiffStand, Clip::kStiffWalk, Clip::kNeutralWalk, kLeg};
+    case Kind::Wretch: return {Clip::kZombieStand, Clip::kZombieWalk, b.look % 2 ? Clip::kWildArmsRun : Clip::kZombieRun, kLeg};
+    case Kind::Duller: return {Clip::kDrunkStand, Clip::kDrunkWalk, Clip::kRushedRun, kLeg * 1.18};
+    case Kind::Partygoer: return {Clip::kElatedStand, Clip::kSkipWalk, Clip::kElatedRun, kLeg * 1.1};
+    case Kind::Drowner: return {Clip::kDragRightLegStand, Clip::kDragRightLegWalk, Clip::kLimpLeftRun, kLeg * 1.08};
+    default: break;
+  }
+  const Clip run = b.look % 3 ? Clip::kAngryRun : Clip::kRushedRun;
+  switch (b.look % 9) {
+    case 0: return {Clip::kHandsInPocketsStand, Clip::kHandsInPocketsWalk, run, kLeg};
+    case 1: return {Clip::kOnPhoneRightStand, Clip::kOnPhoneRightWalk, run, kLeg};
+    case 2: return {Clip::kDepressedStand, Clip::kDepressedWalk, run, kLeg};
+    case 3: return {Clip::kArmsFoldedStand, Clip::kArmsFoldedWalk, run, kLeg};
+    case 4: return {Clip::kHeavysetStand, Clip::kHeavysetWalk, run, kLeg};
+    case 5: return {Clip::kOldStand, Clip::kOldWalk, run, kLeg};
+    case 6: return {Clip::kStruttingStand, Clip::kStruttingWalk, run, kLeg};
+    default: return {Clip::kNeutralStand, Clip::kNeutralWalk, run, kLeg};
+  }
+}
+
+double RunOf(const Beast& b, const Manner& m) {
+  const double walk = motion::Of(m.walk).speed * m.leg, run = std::max(walk + .5, motion::Of(m.run).speed * m.leg * .85);
+  const double f = Clamp((std::abs(b.speed) - walk * 1.15) / (run - walk * 1.15), 0, 1);
+  return f * f * (3 - 2 * f);
+}
+
+double PaceOf(const Beast& b) {
+  const Manner m = MannerOf(b);
+  return std::min(b.kind == Kind::Stealer ? kStealerWalk : kFacelingWalk, motion::Of(m.walk).speed * m.leg * 1.12);
+}
+
+double StrideOf(const Beast& b) {
+  const double v = std::abs(b.speed);
+  if (b.kind == Kind::Clump) return .9 + .9 * Clamp((v - .8) / 1.6, 0, 1);
+  if (!OnTwoFeet(b.kind)) return .95 + 1.15 * Clamp((v - 1.2) / 1.4, 0, 1);
+  const Manner m = MannerOf(b);
+  const motion::Track &w = motion::Of(m.walk), &r = motion::Of(m.run);
+  const double run = RunOf(b, m), long_ = w.stride + (r.stride - w.stride) * run, fast = w.speed + (r.speed - w.speed) * run;
+  // slower or faster than it was recorded: half of that in the length of a step, half in how often
+  return long_ * m.leg * Clamp(std::sqrt(v / (fast * m.leg)), .62, 1.32);
 }
 
 Herd HerdOf(int level) {
   Herd h;
   const auto Of = [&](Kind k) -> int& { return h.most[static_cast<int>(k)]; };
   switch (level) {
-    case 1: Of(Kind::Hound) = 1; Of(Kind::Stealer) = 1; break;
-    case 2: Of(Kind::Smiler) = 2; h.first = 60; h.rest0 = 30; h.rest1 = 95; break;
-    case 3: Of(Kind::Stealer) = 2; break;
-    case 4: Of(Kind::Faceling) = 4; break;
-    case 5: Of(Kind::Faceling) = 6; break;
-    case 6: Of(Kind::Faceling) = 4; break;
+    case 1: Of(Kind::Hound) = 1; Of(Kind::Stealer) = 1; Of(Kind::Moth) = 5; break;
+    case 2: Of(Kind::Smiler) = 2; Of(Kind::Wretch) = 2; Of(Kind::Clump) = 1; h.first = 60; h.rest0 = 30; h.rest1 = 95; break;
+    case 3: Of(Kind::Stealer) = 2; Of(Kind::Duller) = 1; Of(Kind::Clump) = 1; break;
+    case 4: Of(Kind::Faceling) = 4; Of(Kind::Duller) = 1; break;
+    case 5: Of(Kind::Faceling) = 6; Of(Kind::Partygoer) = 1; break;
+    case 6: Of(Kind::Faceling) = 4; Of(Kind::Wretch) = 2; break;
+    case 7: Of(Kind::Drowner) = 3; break;
+    case 13: Of(Kind::Duller) = 1; Of(Kind::Partygoer) = 1; break;
     default: break;
   }
   return h;
@@ -77,6 +123,8 @@ Beast& Pack::Put(Kind k, P2 at, double yaw, uint32_t look) {
   b.shown = k == Kind::Smiler ? 0 : 1;
   b.hunger = k == Kind::Stealer ? rng_.Range(0, .45) : 0;
   b.voice = t_ + rng_.Range(2, 8);
+  b.low = k == Kind::Drowner ? 1 : 0;
+  b.height = field_.Floor(at);
   beasts_.push_back(b);
   return beasts_.back();
 }
@@ -105,7 +153,19 @@ bool Pack::PlaceFor(Kind k, const Watcher& who, P2& at) {
     const double a = rng_.Range(0, 2 * kPi), r = smiler ? rng_.Range(8, 22) : rng_.Range(16, 46);
     P2 q = who.at + P2{std::cos(a), std::sin(a)} * r;
     if (q.x < low.x + 1 || q.z < low.z + 1 || q.x > high.x - 1 || q.z > high.z - 1) continue;
+    if (k == Kind::Moth) { // under a lamp, if not under one that has its own
+      double over = 0;
+      if (!field_.Lamp(q, 6, q, over) || field_.Sees(who.at, q) || Apart(q, who.at) < 10) continue;
+      int there = 0;
+      for (const Beast& b : beasts_) there += b.kind == k && Apart(b.at, q) < 3;
+      if (there > 2) continue;
+      q = q + P2{rng_.Range(-.4, .4), rng_.Range(-.4, .4)};
+      if (!field_.Fits(q, RadiusOf(k))) continue;
+      at = q;
+      return true;
+    }
     if (!field_.Fits(q, RadiusOf(k)) || !WaysOf(k).Snap(q, q)) continue;
+    if (k == Kind::Drowner && (!field_.Wet(q) || !field_.Fits(q, 1.0))) continue;
     const bool sight = field_.Sees(who.at, q);
     if (smiler ? field_.Light(q) > kDark || (sight && r < 11) : sight) continue;
     bool near = false;
@@ -121,12 +181,12 @@ bool Pack::PlaceFor(Kind k, const Watcher& who, P2& at) {
 
 void Pack::Populate(const Watcher& who) {
   if (closed || !herd_.Any()) return;
-  int have[kKinds] = {0, 0, 0, 0};
+  int have[kKinds] = {};
   for (const Beast& b : beasts_) ++have[static_cast<int>(b.kind)];
   // people of a kind come one by one; what hunts, after some quiet
   if (t_ >= nextCalm_) {
     nextCalm_ = t_ + .2;
-    for (Kind k : {Kind::Faceling, Kind::Stealer}) {
+    for (Kind k : {Kind::Faceling, Kind::Stealer, Kind::Drowner, Kind::Moth}) {
       P2 at;
       if (have[static_cast<int>(k)] < herd_.most[static_cast<int>(k)] && PlaceFor(k, who, at)) { Put(k, at, rng_.Range(-kPi, kPi)); nextCalm_ = t_ + rng_.Range(5, 11); return; }
     }
@@ -134,7 +194,10 @@ void Pack::Populate(const Watcher& who) {
   if (t_ >= nextDanger_) {
     nextDanger_ = t_ + .2;
     for (const Beast& b : beasts_) if (b.mood == Mood::Chase || b.mood == Mood::Shed) return; // one at a time
-    for (Kind k : {Kind::Hound, Kind::Smiler}) {
+    constexpr Kind kinds[] = {Kind::Hound, Kind::Smiler, Kind::Wretch, Kind::Duller, Kind::Partygoer, Kind::Clump};
+    const int first = rng_.Int(6);
+    for (int n = 0; n < 6; ++n) {
+      const Kind k = kinds[(first + n) % 6];
       P2 at;
       if (have[static_cast<int>(k)] < herd_.most[static_cast<int>(k)] && PlaceFor(k, who, at)) {
         Put(k, at, plan::YawOf(plan::Unit(who.at - at)));
@@ -150,7 +213,14 @@ void Pack::Turn(Beast& b, double to, double dt, double rate) {
   b.yaw = AngleTo(0, b.yaw);
 }
 
-void Pack::Halt(Beast& b, double dt) { b.speed = Toward(b.speed, 0, 6 * dt); }
+/** Nobody stops dead: it takes a step or two. */
+void Pack::Halt(Beast& b, double dt) {
+  const double was = b.speed;
+  b.speed = Toward(b.speed, 0, (was > 1.8 ? 6.5 : 3.2) * dt);
+  if (b.speed <= .02 || !OnTwoFeet(b.kind)) return;
+  const P2 next = b.at + plan::Facing(b.yaw) * (b.speed * dt);
+  if (field_.Fits(next, RadiusOf(b.kind) - .04)) { b.way += b.speed * dt; b.at = next; } else b.speed = 0;
+}
 
 bool Pack::Go(Beast& b, P2 to, double speed, double dt, double near) {
   if (Apart(b.at, to) < near) { Halt(b, dt); return true; }
@@ -214,8 +284,8 @@ void Pack::Away(Beast& b, const Watcher& who, double speed, double dt) {
   Go(b, b.last, speed, dt);
 }
 
-void Pack::Seize(Beast& b, const Watcher& who) {
-  if (caught_ >= 0 || Apart(b.at, who.at) > kGrab || !field_.Sees(b.at, who.at)) return;
+void Pack::Seize(Beast& b, const Watcher& who, double reach) {
+  if (caught_ >= 0 || Apart(b.at, who.at) > reach || !field_.Sees(b.at, who.at)) return;
   caught_ = b.id;
   caughtBy_ = b.kind;
 }
@@ -343,7 +413,7 @@ void Pack::Steal(Beast& b, const Watcher& who, double dt) {
   if (sight) { b.lost = 0; if (b.mood == Mood::Come || b.mood == Mood::Chase) b.last = who.at; } else b.lost += dt;
   const bool facing = std::abs(AngleTo(b.yaw, toward)) < 1.3;
   b.headYaw = Toward(b.headYaw, sight && off < 9 && facing ? Clamp(AngleTo(b.yaw, toward), -1.1, 1.1) : 0, (b.mood == Mood::Chase ? 5 : 1.1) * dt);
-  b.reach = Toward(b.reach, b.mood == Mood::Chase && off < 5 ? 1 : 0, 2.5 * dt);
+  b.reach = Toward(b.reach, b.mood == Mood::Chase && off < 2.4 ? 1 : 0, 3 * dt);
   switch (b.mood) {
     case Mood::Roam: {
       b.hunger += dt / 210;
@@ -358,7 +428,7 @@ void Pack::Steal(Beast& b, const Watcher& who, double dt) {
       }
       if (b.pause > 0) { b.pause -= dt; Halt(b, dt); break; }
       if (b.path.empty()) { P2 q; if (t_ - b.asked > 1 && SomewhereNear(b, 5, 18, q)) b.last = q; else if (t_ - b.asked <= 1) { Halt(b, dt); break; } }
-      if (Go(b, b.last, kStealerWalk, dt)) { b.pause = rng_.Range(2, 9); b.last = b.at; }
+      if (Go(b, b.last, PaceOf(b), dt)) { b.pause = rng_.Range(2, 9); b.last = b.at; }
       break;
     }
     case Mood::Come: // still in its skin, straight up to the player, a little too quickly
@@ -415,7 +485,7 @@ void Pack::Pretend(Beast& b, const Watcher& who, double dt) {
       b.hits += 1;
       Say(Sound::Thump, b, .9, 1.2);
       double all = 0;
-      for (const Beast& o : beasts_) all += o.hits;
+      for (const Beast& o : beasts_) if (o.kind == b.kind) all += o.hits;
       if (all >= 3 && caught_ < 0) { caught_ = b.id; caughtBy_ = b.kind; }
     }
     if (b.temper <= 0 || b.lost > 3.5) { b.temper = 0; b.hits = 0; b.last = b.at; b.pause = 2; To(b, Mood::Roam); }
@@ -451,7 +521,7 @@ void Pack::Pretend(Beast& b, const Watcher& who, double dt) {
   }
   if (b.path.empty()) { P2 q; if (t_ - b.asked > 1 && SomewhereNear(b, 4, 20, q)) b.last = q; else if (t_ - b.asked <= 1) { Halt(b, dt); return; } }
   if (off < 1.0 && sight && std::abs(at) < .8) { Halt(b, dt); return; } // it waits for one to step aside
-  if (Go(b, b.last, kFacelingWalk, dt)) { b.pause = rng_.Range(3, 14); b.doing = rng_.Int(4); b.last = b.at; }
+  if (Go(b, b.last, PaceOf(b), dt)) { b.pause = rng_.Range(3, 14); b.doing = rng_.Int(4); b.last = b.at; }
 }
 
 // ------------------------------------------------------------------ all of them
@@ -467,23 +537,39 @@ void Pack::Step(const Watcher& who, double dt) {
   for (size_t k = 0; k < beasts_.size(); ++k) {
     Beast& b = beasts_[k];
     b.since += dt;
-    const double was = b.way;
+    const double was = b.way, wasSpeed = b.speed, wasYaw = b.yaw;
     switch (b.kind) {
       case Kind::Smiler: Smile(b, who, dt); break;
       case Kind::Hound: Hunt(b, who, dt); break;
       case Kind::Stealer: Steal(b, who, dt); break;
+      case Kind::Wretch: Shamble(b, who, dt); break;
+      case Kind::Duller: Hide(b, who, dt); break;
+      case Kind::Partygoer: Greet(b, who, dt); break;
+      case Kind::Drowner: Lurk(b, who, dt); break;
+      case Kind::Clump: Scuttle(b, who, dt); break;
+      case Kind::Moth: Flutter(b, who, dt); break;
       default: Pretend(b, who, dt); break;
     }
     // it stands before the player, not in them
-    if (const double off = Apart(b.at, who.at); off < kOneself && off > 1e-6) {
-      const P2 back = b.at + (b.at - who.at) * ((kOneself - off) / off);
+    if (const double off = Apart(b.at, who.at); off < kOneself && off > 1e-6 && field_.Sees(b.at, who.at)) {
+      const P2 back = b.at + (b.at - who.at) * (std::min(kOneself - off, 5 * dt) / off);
       if (field_.Fits(back, RadiusOf(b.kind) - .06)) b.at = back;
+    }
+    if (b.kind == Kind::Moth) continue;
+    if (dt > 0) {
+      // its weight: back when it stops, forwards when it gets going, and into a bend
+      const double turn = AngleTo(wasYaw, b.yaw) / dt, soon = std::min(1.0, dt / .16);
+      b.lean += (Clamp((b.speed - wasSpeed) / dt / 5, -1, 1) - b.lean) * soon;
+      b.bank += (Clamp(turn * b.speed / 7, -1, 1) - b.bank) * soon;
+      b.shuffle += (b.speed < .3 ? Clamp(std::abs(turn) / 1.2, 0, 1) - b.shuffle : -b.shuffle) * soon;
+      if (b.speed < .3 && OnTwoFeet(b.kind)) b.gait += std::abs(turn) * dt * .30; // it steps round
+      b.height = Toward(b.height, field_.Floor(b.at), 1.7 * dt);
     }
     // a foot, or a claw, comes down
     const double before = b.gait;
-    b.gait += (b.way - was) / StrideOf(b.kind, b.speed);
+    b.gait += (b.way - was) / StrideOf(b);
     if (b.kind != Kind::Smiler && std::floor(b.gait * 2) != std::floor(before * 2) && Apart(b.at, who.at) < 24)
-      Say(b.kind == Kind::Hound ? Sound::Claws : Sound::Steps, b, Clamp(.18 + b.speed * .2, 0, 1), .05);
+      Say(b.kind == Kind::Hound ? Sound::Claws : b.kind == Kind::Clump ? Sound::Skitter : field_.Wet(b.at) ? Sound::Splash : Sound::Steps, b, Clamp(.18 + b.speed * .2, 0, 1), .05);
   }
   beasts_.erase(std::remove_if(beasts_.begin(), beasts_.end(), [&](const Beast& b) {
     if (b.kind == Kind::Smiler) return b.lost > 1e8 || Apart(b.at, who.at) > kForget;

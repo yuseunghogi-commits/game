@@ -326,7 +326,8 @@ void UYRMaterialLibrary::LoadBodies()
 		Bodies.Add(static_cast<int32>(S), M);
 	}
 	for (const TCHAR* Name : {TEXT("S_YRBeastGrowl"), TEXT("S_YRBeastBark"), TEXT("S_YRBeastPant"), TEXT("S_YRBeastClaws"), TEXT("S_YRBeastMumble"), TEXT("S_YRBeastRip"),
-		TEXT("S_YRBeastShriek"), TEXT("S_YRBeastSteps"), TEXT("S_YRBeastGrin"), TEXT("S_YRBeastThump"), TEXT("S_YRBlackout")})
+		TEXT("S_YRBeastShriek"), TEXT("S_YRBeastSteps"), TEXT("S_YRBeastGrin"), TEXT("S_YRBeastThump"), TEXT("S_YRBlackout"),
+		TEXT("S_YRBeastMoan"), TEXT("S_YRBeastScratch"), TEXT("S_YRBeastHorn"), TEXT("S_YRBeastSplash"), TEXT("S_YRBeastSkitter"), TEXT("S_YRBeastFlutter")})
 		Named.Add(Name, LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("%s/Audio/%s.%s"), *Root, Name, Name), nullptr, LOAD_Quiet));
 }
 

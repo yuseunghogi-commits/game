@@ -18,14 +18,33 @@ on under the same licence. Unreal Engine itself is not covered: it belongs to Ep
 | Hounds (Level 1) | ["Entity 8"](https://backrooms-wiki.wikidot.com/entity-8), Backrooms Wiki | Palico 22; rewritten by 1000dumplings |
 | Facelings (Levels 4 to 6) | ["Entity 9"](https://backrooms-wiki.wikidot.com/entity-9), Backrooms Wiki | Jo and Higher Being Love Cereal!, with explorers of the Backrooms Reddit; first rewrite 1000dumplings, present rewrite Nikuchan |
 | Skin-Stealers (Levels 1 and 3) | ["Entity 10"](https://backrooms-wiki.wikidot.com/entity-10), Backrooms Wiki | AndromedaMapping1; rewritten by 1000dumplings |
+| Deathmoths (Level 1) | ["Entity 4"](https://backrooms-wiki.wikidot.com/entity-4), Backrooms Wiki | DrAkimoto |
+| Clumps (Levels 2 and 3) | ["Entity 5"](https://backrooms-wiki.wikidot.com/entity-5), Backrooms Wiki | Kekcroc; rewritten by TrailmixNCocoa |
+| Dullers (Levels 3, 4 and 13) | ["Entity 6"](https://backrooms-wiki.wikidot.com/entity-6), Backrooms Wiki | an anonymous user of the Fandom wiki or Reddit; rewritten by Stretchsterz |
+| Wretches (Levels 2 and 6) | ["Entity 15"](https://backrooms-wiki.wikidot.com/entity-15), Backrooms Wiki | Stretchsterz and etoisle |
+| Partygoers (Levels 5 and 13) | ["Entity 67"](https://backrooms-wiki.wikidot.com/entity-67), Backrooms Wiki | Robert Goerman and MC_Crafter_24_7 |
+| Drowners (Level 7) | ["Entity 232"](https://backrooms-wiki.wikidot.com/entity-232), Backrooms Wiki | Derrick770 |
 
-All four pages are under CC BY-SA 3.0 and were read in December 2026.
+All ten pages are under CC BY-SA 3.0 and were read in December 2026.
 
 **What was taken:** the names, the idea of each creature, how it looks as the page describes it, and how it behaves.
 **What was changed:** nobody dies and there is no blood (one who is caught wakes up somewhere they have been before); which levels
 they live in, how fast they are and how long they keep at it were set for this game; much that the pages tell is left out.
 **What was not used:** the pages' text, photographs and drawings. Bodies, movement, skin and sounds were made for this game by the
-code in this folder.
+code in this folder. Some of the pages show pictures under other licences: none of them was used, nor were bodies modelled after them.
+
+## How they move
+
+Everybody who goes on two feet moves after recordings of real people:
+
+**100STYLE**, by Ian Mason, Sebastian Starke and Taku Komura (*Real-Time Style Modelling of Human Locomotion via Feature-Wise
+Transformations and Local Motion Phases*, 2022, [doi 10.1145/3522618](https://doi.org/10.1145/3522618)), data at
+[doi 10.5281/zenodo.8127870](https://doi.org/10.5281/zenodo.8127870), licensed under
+[Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+**What was changed:** short stretches were cut out, made to go round without a seam, put on a smaller skeleton, thinned out and stored
+as whole numbers (`YRMotionData.inl`); feet are held still while they stand; lean, looking about, reaching and mixing of movements are this
+game's. The recordings' authors have nothing to do with this game and do not endorse it.
 
 ## Everything else
 

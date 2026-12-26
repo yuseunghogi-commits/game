@@ -392,9 +392,12 @@ It shares the frame of the later levels (`UYRPlanLevel`: streaming, saves, start
   found with it (`SomewhereNear`).
 - **Bodies** (`BuildBody`) are skeleton and `Hide`s: vertices with up to four joints each. `PoseOf` makes a `Limbs` from a `Beast`, `Move` bends the
   hide. A skin-stealer has two bodies; `DrawnOut` says how much of each there is while it changes.
+- **Movement:** `motion::At(clip, place)` gives one moment of a recording as turns of 19 bones; `MannerOf(beast)` names the stand, walk and run
+  of each creature. `OnTwo` mixes them, sets the length of a step by the speed, and puts the feet where `PlantedOf` says they stand still. `OnFours`,
+  `Knotted` and `Winged` need no recording.
 - **Turning:** a body at rest faces -z. `Heading` in the poses counts as the plan does; the game turns the actor by `YawToUE(yaw) + 90`.
 - **The game** (`UYRCreatures`, owned by the world subsystem) steps the pack after the level, gives each beast an `AYRCreature`, and hands
   `Caught` and `Push` back. The blackout and the waking up are the subsystem's (`BlackOut`, `WakeUp`): `beast::Trail` remembers where the player
   came from.
-- **Another creature:** a `Kind`, a function for its moods in `YRBeast.cpp`, a body in `YRBeastBody.cpp`, a pose, a row in `HerdOf`, and its source in
+- **Another creature:** a `Kind`, a function for its moods in `YRBeastMore.cpp`, a body in `YRBeastBodies.inl`, a pose, a row in `HerdOf`, and its source in
   `CREDITS.md`.

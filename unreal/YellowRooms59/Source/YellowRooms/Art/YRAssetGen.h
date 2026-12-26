@@ -299,6 +299,12 @@ Sound StealerShed();  // it comes out of its skin
 Sound BeastShriek();
 Sound SmilerGrin();   // a breath let in through teeth
 Sound BodyThump();    // a shove with both hands
+Sound WretchMoan();   // a throat that has forgotten what it was for
+Sound WallScratch();  // nails on the other side of a wall, and a crack
+Sound PartyHorn();    // a paper horn, a little out of tune
+Sound RiseSplash();   // somebody sits up out of shallow water
+Sound ClumpSkitter(); // many hands and feet, set down quickly
+Sound MothFlutter();  // wings as large as hands
 Sound Blackout();     // caught: the heart goes on, slower and slower, and at last a breath is drawn
 
 // For all the later levels (original too)

@@ -28,6 +28,8 @@ public:
 	virtual void Save(UYRSaveGame& Into) const override;
 	virtual FString DebugText() const override;
 	virtual FYRChunkJob ChunkWork(int32 Chunk) const override;
+	virtual double FloorAt(yr::plan::P2 At) const override { const double H = Baths ? Baths->FloorHeight(At) : 0.0; return H < 100 ? H : 0.0; }
+	virtual bool IsWet(yr::plan::P2 At) const override { return Baths && Baths->Wet(At); }
 
 protected:
 	virtual std::vector<yr::mesh::TurnedBox> GroundBoxes() const override;

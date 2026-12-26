@@ -193,6 +193,9 @@ public:
 	float GivesNow(int32 Lamp) const { return Power.size() > static_cast<size_t>(Lamp) ? Power[static_cast<size_t>(Lamp)] : 0.f; }
 	/** Does it lie so flat that one walks over it? */
 	virtual bool WalksOver(const yr::plan::Prop& Prop) const { return false; }
+	/** How high the floor is there (m), and whether there is water over it. */
+	virtual double FloorAt(yr::plan::P2 At) const { return 0.0; }
+	virtual bool IsWet(yr::plan::P2 At) const { return false; }
 	float LastStreamingMs = 0, LastLightingMs = 0, LastBuildMs = 0;
 	int32 Builds = 0;
 

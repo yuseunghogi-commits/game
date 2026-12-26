@@ -3,7 +3,8 @@
 //   yr::beast::Pack --> where each one is and what it does --> AYRCreature (body, moved by worker threads)
 //                   --> what is heard, a push, being caught --> UYRWorldSubsystem
 //
-// Smilers, Hounds, Skin-Stealers and Facelings are based on the Backrooms Wiki (CC BY-SA 3.0): see CREDITS.md.
+// Smilers, Hounds, Skin-Stealers, Facelings, Wretches, Dullers, Partygoers, Drowners, Clumps and Deathmoths are based on
+// the Backrooms Wiki (CC BY-SA 3.0), and how those on two feet move on the recordings of 100STYLE (CC BY 4.0): see CREDITS.md.
 #pragma once
 
 #include <memory>

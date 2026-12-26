@@ -222,7 +222,8 @@ def import_sounds():
                  "S_YRBeltStart.wav", "S_YRShutterUp.wav", "S_YRReaderGood.wav", "S_YRReaderBad.wav", "S_YRCaseUp.wav", "S_YRCaseDown.wav", "S_YRFlapBrush.wav", "S_YRTagTear.wav", "S_YRCarpetStep.wav",
                  "S_YRPictureTake.wav", "S_YRPictureHang.wav", "S_YRPaintThrough.wav", "S_YRCanvasPaint.wav", "S_YRFarShift.wav", "S_YRBoardCreak.wav",
                  "S_YRBeastGrowl.wav", "S_YRBeastBark.wav", "S_YRBeastPant.wav", "S_YRBeastClaws.wav", "S_YRBeastMumble.wav", "S_YRBeastRip.wav",
-                 "S_YRBeastShriek.wav", "S_YRBeastSteps.wav", "S_YRBeastGrin.wav", "S_YRBeastThump.wav", "S_YRBlackout.wav"):
+                 "S_YRBeastShriek.wav", "S_YRBeastSteps.wav", "S_YRBeastGrin.wav", "S_YRBeastThump.wav", "S_YRBlackout.wav",
+                 "S_YRBeastMoan.wav", "S_YRBeastScratch.wav", "S_YRBeastHorn.wav", "S_YRBeastSplash.wav", "S_YRBeastSkitter.wav", "S_YRBeastFlutter.wav"):
         import_file(name, ROOT + "/Audio")
 
 

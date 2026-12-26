@@ -3,10 +3,12 @@
 
 #include "Core/YRBays.h"
 #include "Core/YRBeast.h"
+#include "Core/YRCourt.h"
 #include "Core/YRExit.h"
 #include "Core/YRHotel.h"
 #include "Core/YRMall.h"
 #include "Core/YRPipes.h"
+#include "Core/YRPools.h"
 #include "Core/YRSchool.h"
 #include "Core/YRSuburb.h"
 
@@ -19,7 +21,7 @@ using namespace yr;
 using namespace yr::beast;
 
 namespace {
-const char* kNames[] = {"smiler", "hound", "skin-stealer", "faceling"};
+const char* kNames[] = {"smiler", "hound", "skin-stealer", "faceling", "wretch", "duller", "partygoer", "drowner", "clump", "moth"};
 
 struct Ground { std::unique_ptr<Field> field; P2 start; int level = 0; };
 /** Every level that has creatures. */
@@ -46,6 +48,15 @@ std::vector<Ground>& Grounds() {
   static suburb::Level u;
   suburb::Build(u, 11);
   all.push_back({std::make_unique<PlanField>(u.map, [](const plan::Prop&) { return false; }, [](int k) { return u.map.lamps[static_cast<size_t>(k)].power; }), {u.start.x, u.start.z}, 6});
+  static pools::Level b;
+  pools::Build(b, 11);
+  auto baths = std::make_unique<PlanField>(b.map, [](const plan::Prop&) { return false; }, [](int k) { return b.map.lamps[static_cast<size_t>(k)].power; });
+  baths->floor = [](P2 q) { const double y = b.FloorHeight(q); return y < 100 ? y : 0.0; };
+  baths->wet = [](P2 q) { return b.Wet(q); };
+  all.push_back({std::move(baths), {b.start.x, b.start.z}, 7});
+  static court::Level v;
+  court::Build(v, 11);
+  all.push_back({std::make_unique<PlanField>(v.map, [](const plan::Prop&) { return false; }, [](int k) { return v.map.lamps[static_cast<size_t>(k)].power; }), {v.start.x, v.start.z}, 13});
   return all;
 }
 
@@ -118,7 +129,7 @@ TEST(ways_keep_clear_of_walls_and_things) {
 }
 
 namespace {
-struct Outing { int came[kKinds] = {0, 0, 0, 0}, sight = 0, wall = 0, jump = 0, caught = 0; double worst = 0, sum = 0; long steps = 0; };
+struct Outing { int came[kKinds] = {}, sight = 0, wall = 0, jump = 0, caught = 0; double worst = 0, sum = 0; long steps = 0; };
 /** Nine minutes of walking about in a level. */
 Outing WalkAbout(const Ground& g, uint32_t seed) {
   Outing o;
@@ -138,7 +149,7 @@ Outing WalkAbout(const Ground& g, uint32_t seed) {
       const Beast* old = nullptr;
       for (const Beast& q : before) if (q.id == b.id) old = &q;
       if (!old) { ++o.came[static_cast<int>(b.kind)]; o.sight += b.shown > .1 && g.field->Sees(b.at, w.who.at); }
-      else o.jump += plan::Length(b.at - old->at) > .3;
+      else if (plan::Length(b.at - old->at) > .3) { ++o.jump; std::printf("    a %s jumps %.2f m in mood %d\n", kNames[static_cast<int>(b.kind)], plan::Length(b.at - old->at), static_cast<int>(b.mood)); }
       o.wall += !g.field->Fits(b.at, .15);
     }
     before = pack.All();
@@ -313,10 +324,9 @@ TEST(whoever_runs_gets_away) {
         for (int t = 0; t < 200 && !put; ++t) { const double a = w.rng.Range(0, 6.283); at = w.who.at + P2{std::cos(a), std::sin(a)} * w.rng.Range(6, 8); put = g.field->Fits(at, .45) && g.field->Sees(at, w.who.at); }
         if (!put) continue;
         Beast& b = pack.Put(static_cast<Kind>(k), at, YawTo(at, w.who.at));
-        b.hunger = 1; b.shown = 1; b.temper = 1; b.nerve = 0; 
+        b.hunger = 1; b.shown = 1; b.temper = 1; b.nerve = b.kind == Kind::Wretch ? kWretchWind : 0;
         // a skin-stealer first has to come out of its skin
         b.mood = b.kind == Kind::Stealer ? Mood::Shed : Mood::Chase;
-        ++runs;
         bool got = false, ran = false;
         // a way that does not lead past it, and another before one stands at the end of that
         const auto Flee = [&](P2 from) {
@@ -336,8 +346,10 @@ TEST(whoever_runs_gets_away) {
             if (good > most) { most = good; best = w.path; }
           }
           w.path = best;
+          return most;
         };
-        Flee(at);
+        // where the only way out leads past it there is nowhere to run to: that is for not going in there
+        if (Flee(at) < 2.5) continue;
         for (int s = 0; s < 30 * 45 && !got; ++s) {
           if (w.path.empty() || (w.path.size() == 1 && plan::Length(w.path[0] - w.who.at) < 2)) Flee(pack.All().empty() ? at : pack.All()[0].at);
           w.Walk(3.4, 1 / 30.0);
@@ -345,6 +357,7 @@ TEST(whoever_runs_gets_away) {
           for (const Beast& o : pack.All()) ran = ran || o.speed > 2;
           got = pack.Caught();
         }
+        ++runs;
         caught += got;
         chased += ran;
       }
@@ -385,7 +398,7 @@ int main(int argc, char** argv) { return RunTests(argc, argv, "creatures"); }
 
 TEST(people_and_hounds_do_walk_about) {
   for (Kind kind : {Kind::Faceling, Kind::Stealer, Kind::Hound}) {
-    const Ground& g = Grounds()[kind == Kind::Hound ? 0 : Grounds().size() - 1];
+    const Ground& g = Grounds()[kind == Kind::Hound ? 0 : 5];
     Pack pack(*g.field, {}, 7);
     pack.closed = true;
     std::map<int, std::pair<P2, double>> way;

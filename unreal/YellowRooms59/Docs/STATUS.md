@@ -1,4 +1,4 @@
-# Status: UE 5.9, Levels 0 to 13 and 0.5, creatures in Levels 1 to 6
+# Status: UE 5.9, Levels 0 to 13 and 0.5, creatures in Levels 1 to 7 and 13
 
 **Verified here** means built and run in this environment (Linux, g++ 13 / clang 18, no Unreal, no GPU).
 **Seen in UE** means seen on the user's PC in UE 5.9 (their screenshots and build output).
@@ -54,7 +54,7 @@
 | Save/load, sound playback, unlit section, automation tests | not seen yet |
 | All levels: relief and roughness of the surfaces, finer light in Levels 0.5 and 8 to 12, glass, no two faces in one place | pictures, meshes and light **verified here** (see "The realism pass" below); materials checked only against stand-ins; not built, not seen |
 | Levels 0 to 7 and 13: real light (Lumen by traced rays, shadows from every lamp, reflections) where the card can | written; checked only against stand-ins; not built, not seen |
-| Creatures of Levels 1 to 6: finding the way, seeing, hearing, behaviour, bodies, movement, skin, sounds | **verified here** (see "Creatures" below); not seen yet |
+| Creatures of Levels 1 to 7 and 13: finding the way, seeing, hearing, behaviour, bodies, movement, skin, sounds | **verified here** (see "Creatures" below); not seen yet |
 | Creatures: showing them, sounds in place, the push, being caught, waking up, the setting | written; checked only against stand-ins for the engine; not built, not seen |
 | Performance on an integrated GPU | **too slow**: see "GPU cost" below |
 
@@ -1095,7 +1095,7 @@ look at first:
 
 ## Creatures
 
-After the Backrooms wiki's entries 3, 8, 9 and 10. Who wrote those, what was taken and what was not: `CREDITS.md`. The whole
+After the Backrooms wiki's entries 3, 4, 5, 6, 8, 9, 10, 15, 67 and 232. Who wrote those, what was taken and what was not: `CREDITS.md`. The whole
 game is under CC BY-SA 3.0 because of them (`LICENSE`).
 
 | Creature | Where | At most | What it does |
@@ -1104,8 +1104,14 @@ game is under CC BY-SA 3.0 because of them (`LICENSE`).
 | Smiler | Level 2 | 2 | eyes and teeth in the dark; stays where it is while one looks; comes after one who runs near it, turns their back and hurries off, or walks up to it; does not enter light |
 | Skin-stealer | Levels 1, 3 | 1, 2 | walks about as a person; hungry, or stood too close to, it slips out of the skin and gives chase; having lost its prey it searches, then goes away |
 | Faceling | Levels 4, 5, 6 | 4, 6, 4 | people without faces; harmless unless crowded for three seconds or run into; then those near by push, and the third push is one too many |
+| Wretch | Levels 2, 6 | 2, 2 | shuffles about and moans; sees badly, hears well, calls the other one; runs at 2.85 m/s for four and a half seconds, then stands bent over for nine, and cannot run again for half a minute |
+| Duller | Levels 3, 4, 13 | 1 each | tall and thin, keeps behind walls near the player; seen, it runs at 3.5 m/s; with only a wall between, an arm comes through, slowly |
+| Partygoer | Levels 5, 13 | 1, 1 | yellow, with a painted smile; waves, comes nearer (slower while looked at), and runs once one runs or it is within 2.3 m |
+| Drowner | Level 7 | 3 | a raincoat under the water; gets up when somebody wades within 3.4 m; 2.9 m/s in water, 1.7 on dry floor |
+| Clump | Levels 2, 3 | 1, 1 | a knot of limbs; nearer than 2.1 m it lifts one as a warning, 1.3 s later it goes for one, for four and a half seconds |
+| Deathmoth | Level 1 | 5 | flies round lamps; the big ones go for whoever stays under their lamp for four seconds, and four hits are too many; in the dark they give up |
 
-Levels 0, 0.5 and 7 to 13 have none. There are no weapons, no wounds and no blood. Being caught is a blackout: one wakes up
+Levels 0, 0.5 and 8 to 12 have none. There are no weapons, no wounds and no blood. Being caught is a blackout: one wakes up
 some way back along one's own path, with everything done in the level still done.
 
 ### Behaviour: tested here (`YRBeast`)
@@ -1115,6 +1121,18 @@ some way back along one's own path, with everything done in the level still done
 - A smiler lets one go who backs away, comes after one who runs, and stops at the light. A hound holds off while it is stared at.
 - Found while filming them: creatures that wander used up the step's one search on choosing a place and then had no way to it, so that
   they mostly stood. They keep the way now, and a test measures how far they get.
+
+- One who runs gets away: some thirty runs from each creature in each level, at the player's 3.4 m/s. At most a quarter are caught (starts where the
+  only way out leads past the creature are left out). That test showed that a wretch had its breath back too soon, and a creature pushed
+  back out of the player's way could jump half a metre through a wall's corner; both are mended.
+
+### Movement: tested here (`YRMotion`, `YRBeastPose.cpp`)
+
+- Whoever goes on two feet moves after recordings of real people (37 short pieces of 100STYLE, CC BY 4.0, see `CREDITS.md`), mixed by speed and mood.
+  Weight shifts, shoulders and arms go with it, one leans into a bend and forwards when setting off, and stops with a step or two.
+- No recording of a four-legged animal with a licence that fits was found: the hound's, the clump's and the moth's movements are worked out by hand.
+- Feet that stand, stand: they slide at 0.01 to 0.13 m/s (it was up to 0.88 at a run before the feet were corrected step by step). The hound's
+  and the clump's slide at up to 0.34 m/s at a run.
 
 ### Bodies: tested here (`YRBeastMesh`)
 
@@ -1244,10 +1262,11 @@ the look.
 9. Creatures: *Start Level* = Level 5, Play, and walk about for a minute. Look for: people without faces who walk and stand about, feet
    that do not slide, heads that turn towards you (not away). F3 names the creatures and how far off they are. Then Level 2: a grin at
    the end of a dark passage; back away from it. Then Level 1: stare at the hound; then run from it, and see whether you wake up further back.
+   Level 7: wade into the deep water and wait. Level 3: a tall thin figure that runs away when seen.
 
 ## Not in this milestone
 
-- More creatures, and any in Levels 0, 0.5 and 7 to 13.
+- More creatures of the wiki (some 200 are listed there), and any in Levels 0, 0.5 and 8 to 12.
 - Levels 0 and 1 at the size of the later ones (500 x 500 m).
 - Menus.
 - Packaging.

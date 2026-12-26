@@ -109,7 +109,7 @@ struct Person {
   double tall = 1.75, stout = 0, broad = 1;
   V3 skin{.60, .42, .32}, hair{.05, .035, .025}, top{.3, .3, .3}, legs{.1, .1, .12}, shoes{.04, .03, .03}, under{.75, .74, .70};
   int cut = 0;      // of the hair: short, long, tied up, thin
-  int wear = 0;     // shirt and trousers; jacket over a shirt; long coat; skirt; woollen jumper
+  int wear = 0;     // shirt and trousers; jacket over a shirt; long coat; skirt; woollen jumper; raincoat, shut
   bool face = false;
 };
 
@@ -218,7 +218,7 @@ Body Someone(const Person& who, uint32_t salt, double fine) {
 
   // clothes: the trunk and arms, a hand's breadth fuller than the body in some places and hardly at all in others
   const V3 shoulder = At(kArmL), elbow = At(kForeL), wrist = At(kHandL);
-  const double loose = who.wear == 1 ? .010 : who.wear == 2 ? .022 : who.wear == 4 ? .013 : .006, hem = who.wear == 2 ? .52 : who.wear == 1 ? .82 : who.wear == 4 ? .90 : .93;
+  const double loose = who.wear == 1 ? .010 : who.wear == 2 ? .022 : who.wear == 4 ? .013 : who.wear == 5 ? .020 : .006, hem = who.wear == 2 || who.wear == 5 ? .52 : who.wear == 1 ? .82 : who.wear == 4 ? .90 : .93;
   const auto Trunk = [&](std::vector<Lump>& t, double off, double low) {
     t.push_back(Cone({-.076 * br, 1.335, .022}, {.076 * br, 1.335, .022}, .083 + off, .083 + off, .05));
     t.push_back(Cone({-.058, 1.17, .012 - st * .02}, {.058, 1.17, .012 - st * .02}, .076 + st * .040 + off, .076 + st * .040 + off, .07));
@@ -241,7 +241,7 @@ Body Someone(const Person& who, uint32_t salt, double fine) {
   const auto Reliefs = [&](std::vector<Crease> list, uint32_t more, double knit) {
     return [list, seed = salt * 7 + more, knit](V3 p) { return Creases(p, list, seed) + (knit > 0 ? knit * std::sin(p.y * 330) : 0); };
   };
-  if (who.wear != 4) { // a shirt or blouse, under a jacket or by itself
+  if (who.wear < 4) { // a shirt or blouse, under a jacket or by itself
     Shape shirt;
     Trunk(shirt.lumps, .002, .95);
     shirt.lumps.push_back(Cone({0, 1.455, .026}, {0, 1.485, .018}, .061, .059, .006)); // its collar
@@ -283,10 +283,10 @@ Body Someone(const Person& who, uint32_t salt, double fine) {
       out.hides.push_back(Wrap(tie, silk, {-.06, 1.02, -.20}, {.06, 1.47, .0}, s));
     }
   }
-  if (who.wear == 1 || who.wear == 2 || who.wear == 4) { // a jacket, a coat, a jumper
+  if (who.wear == 1 || who.wear == 2 || who.wear >= 4) { // a jacket, a coat, a jumper, a raincoat
     Shape coat;
     Trunk(coat.lumps, loose, hem < .9 ? hem : .95);
-    const bool wool = who.wear == 4;
+    const bool wool = who.wear >= 4;
     if (!wool) {
       // lapels: two flat lengths that run into the front, and a collar behind the neck
       Pair(coat.lumps, Cone({-.030, 1.17, -.098 - loose}, {-.062, 1.46, -.046 - loose * .4}, .008, .019, .006));
@@ -295,7 +295,7 @@ Body Someone(const Person& who, uint32_t salt, double fine) {
       std::vector<Crease> more = folds;
       more.push_back({{0, .80, 0}, {0, 0, 1}, .004, .3});
       coat.relief = Reliefs(more, 2, 0);
-    } else coat.relief = Reliefs(folds, 3, .0010);
+    } else coat.relief = Reliefs(folds, 3, who.wear == 4 ? .0010 : 0);
     coat.cut = [hem, wool](V3 p, double d) {
       d = std::max(d, hem - p.y + (wool ? 0 : .02 * std::sin(p.x * 9)));
       if (wool) return std::max(d, p.y - (1.488 - .35 * std::max(0.0, -p.z - .02)));
@@ -367,7 +367,7 @@ Body Someone(const Person& who, uint32_t salt, double fine) {
   Hide hair;
   hair.surface = Surface::Hair;
   const V3 skull{0, 1.657, .014}, round{.078, .100, .100};
-  const auto Line = [&who](V3 d) { return d.y > .42 - .95 * std::max(0.0, d.z) - (std::abs(d.x) > .75 && d.z > -.35 ? .30 : 0) && !(who.cut == 3 && d.y > .55); };
+  const auto Line = [&who](V3 d) { return d.y > .42 - .95 * std::max(0.0, d.z) - (std::abs(d.x) > .75 && d.z > -.35 ? .30 : 0) && !(who.cut == 3 && d.y > .55) && !(who.wear == 5 && (d.z > -.70 || std::abs(d.x) > .45)); };
   Comb c{.050, .0052, .10, .10, 0, .15, static_cast<int>(1500 / fine), 4, who.hair, [](V3, V3 d) { return d.z < -.35 || d.y > .75 ? V3{.85, -.05, -.30} : V3{d.x * .3, -.9, .45}; }, Line};
   if (who.cut == 1) { c.length = .31; c.width = .0052; c.sink = .95; c.stand = .10; c.steps = 10; c.count = static_cast<int>(1900 / fine); c.aim = 0; c.way = [](V3, V3 d) { return Unit(V3{d.x > 0 ? 1.0 : -1.0, -.35, .60}); }; }
   if (who.cut == 2) { c.length = .135; c.sink = 0; c.stand = .04; c.steps = 7; c.aim = 1.2; c.way = [skull](V3 p, V3) { return Unit(V3{0, skull.y + .035, skull.z + .12} - p); }; }
@@ -787,6 +787,7 @@ Body Smiler(uint32_t look, double) {
   return out;
 }
 
+#include "YRBeastBodies.inl"
 } // namespace
 
 Body BuildBody(beast::Kind kind, uint32_t look, bool bare, double detail) {
@@ -794,6 +795,12 @@ Body BuildBody(beast::Kind kind, uint32_t look, bool bare, double detail) {
   switch (kind) {
     case beast::Kind::Smiler: b = Smiler(look, detail); break;
     case beast::Kind::Hound: b = Hound(look, detail); break;
+    case beast::Kind::Wretch: b = Wretch(look, detail); break;
+    case beast::Kind::Duller: b = Duller(look, detail); break;
+    case beast::Kind::Partygoer: b = Partygoer(look, detail); break;
+    case beast::Kind::Drowner: b = Drowner(look, detail); break;
+    case beast::Kind::Clump: b = Clump(look, detail); break;
+    case beast::Kind::Moth: b = Moth(look, detail); break;
     case beast::Kind::Stealer: b = bare ? Stealer(look, detail) : Someone(PersonOf(look, true), look, detail); break;
     default: b = Someone(PersonOf(look, false), look, detail); break;
   }

@@ -59,9 +59,15 @@ prototype (`src/yellowrooms/`) are unchanged.
 | Hound | Level 1 | look it in the eye: it cowers for some seconds. Be gone by then |
 | Skin-Stealer | Levels 1 and 3 | it seems to be a person, and leaves you alone until it is hungry. Get out of its sight |
 | Faceling | Levels 4 to 6 | leave it alone and it leaves you alone |
+| Wretch | Levels 2 and 6 | it can run for a few seconds only: gain distance and it stands there bent over |
+| Duller | Levels 3, 4 and 13 | it runs from whoever sees it. Do not stand beside a wall it is behind: an arm comes through |
+| Partygoer | Levels 5 and 13 | it waves. Do not run while it only looks; do not let it come close, and get out of its sight |
+| Drowner | Level 7 | it lies under the water. Keep to the edge; on dry floor it is slow |
+| Clump | Levels 2 and 3 | keep two metres away; when it lifts a limb, step back |
+| Deathmoth | Level 1 | harmless in the main; do not stand under its lamp for long |
 
 One who is caught wakes up somewhere they have been before, and what they have done in the level stays done. Levels 0, 0.5 and
-7 to 13 have none. *Project Settings → Game → Yellow Rooms → Creatures* turns them off. **Not built or seen in UE yet.**
+8 to 12 have none. *Project Settings → Game → Yellow Rooms → Creatures* turns them off. **Not built or seen in UE yet.**
 
 ## Layout
 

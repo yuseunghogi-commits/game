@@ -308,7 +308,8 @@ TEST(sounds_valid_and_seamless) {
       {"belts start", BeltStart(), 1, 8}, {"shutter", ShutterUp(), 1, 8}, {"read", ReaderGood(), .1, 1.5}, {"nothing read", ReaderBad(), .1, 1.5}, {"case up", CaseUp(), .2, 1.5}, {"case down", CaseDown(), .2, 1.5}, {"flaps", FlapBrush(), .3, 2}, {"tag", TagTear(), .2, 1.5}, {"carpet", CarpetStep(), .2, 1.5},
       {"picture off", PictureTake(), .3, 2}, {"picture up", PictureHang(), .3, 2}, {"through", PaintThrough(), .5, 3}, {"canvas", CanvasPaint(), 2, 8}, {"far off", FarShift(), 2, 8}, {"board", BoardCreak(), .2, 1.5},
       {"growl", HoundGrowl(), 1, 4}, {"bark", HoundBark(), .5, 2}, {"pant", BeastPant(), .5, 3}, {"claws", ClawStep(), .1, .6}, {"sole", SoleStep(), .1, .6}, {"mumble", StealerMumble(), 1, 5}, {"shed", StealerShed(), 2, 5},
-      {"shriek", BeastShriek(), 1, 4}, {"grin", SmilerGrin(), 1, 4}, {"thump", BodyThump(), .2, 1}, {"blackout", Blackout(), 4, 8}};
+      {"shriek", BeastShriek(), 1, 4}, {"grin", SmilerGrin(), 1, 4}, {"thump", BodyThump(), .2, 1}, {"blackout", Blackout(), 4, 8},
+      {"moan", WretchMoan(), 1, 4}, {"scratch", WallScratch(), 1, 4}, {"party horn", PartyHorn(), .5, 3}, {"rising", RiseSplash(), 1, 4}, {"skitter", ClumpSkitter(), .4, 2}, {"flutter", MothFlutter(), .3, 2}};
   for (const auto& q : lock) {
     int top = 0;
     double mean = 0, first = 0;
@@ -316,7 +317,7 @@ TEST(sounds_valid_and_seamless) {
     const double len = static_cast<double>(q.s.samples.size()) / q.s.rate;
     std::printf("    %s: %.1f s, peak %d\n", q.name, len, top);
     CHECK(!q.s.loop && q.s.samples.back() == 0 && top > 3000 && top < 32767 && len > q.least && len < q.most, "%s: ends on silence, unclipped (%d), %.2f s", q.name, top, len);
-    const bool swells = !std::strcmp(q.name, "horn") || !std::strcmp(q.name, "hull") || !std::strcmp(q.name, "canvas") || !std::strcmp(q.name, "far off") || !std::strcmp(q.name, "growl") || !std::strcmp(q.name, "mumble") || !std::strcmp(q.name, "shed") || !std::strcmp(q.name, "grin"); // come by themselves, from afar: nobody waits for them
+    const bool swells = !std::strcmp(q.name, "horn") || !std::strcmp(q.name, "hull") || !std::strcmp(q.name, "canvas") || !std::strcmp(q.name, "far off") || !std::strcmp(q.name, "growl") || !std::strcmp(q.name, "mumble") || !std::strcmp(q.name, "shed") || !std::strcmp(q.name, "grin") || !std::strcmp(q.name, "moan") || !std::strcmp(q.name, "rising") || !std::strcmp(q.name, "flutter"); // come by themselves, from afar: nobody waits for them
     CHECK((swells || first > 0.1 * top) && std::abs(mean / static_cast<double>(q.s.samples.size())) < 100, "%s: answers at once, no offset", q.name);
   }
   const struct { const char* name; Sound s; int seconds; double step; } bed[] = {{"pipes", PipeLoop(), 8, 3000}, {"magnet", MagnetLoop(), 4, 6000}, {"inn", InnLoop(), 8, 3000}, {"waltz", InnWaltz(), 0, 9000},

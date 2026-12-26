@@ -47,6 +47,12 @@ namespace
 		case Sound::Shriek: return TEXT("S_YRBeastShriek");
 		case Sound::Steps: return TEXT("S_YRBeastSteps");
 		case Sound::Grin: return TEXT("S_YRBeastGrin");
+		case Sound::Moan: return TEXT("S_YRBeastMoan");
+		case Sound::Scratch: return TEXT("S_YRBeastScratch");
+		case Sound::Horn: return TEXT("S_YRBeastHorn");
+		case Sound::Splash: return TEXT("S_YRBeastSplash");
+		case Sound::Skitter: return TEXT("S_YRBeastSkitter");
+		case Sound::Flutter: return TEXT("S_YRBeastFlutter");
 		default: return TEXT("S_YRBeastThump");
 		}
 	}
@@ -139,6 +145,7 @@ bool AYRCreature::Move(int32 Suit, const yr::beast::Beast& Now, double Time, dou
 			YRUpload::ToSection(Moved, Out->Hides[K], false, bFlip);
 		}
 		Out->At = YRConv::ToUE(Beast.at.x, Beast.at.z);
+		Out->At.Z += Beast.height * YRConv::M; // of the floor it is on; a moth: of itself
 		Out->Yaw = ActorYaw(Beast.yaw);
 		if (Beast.kind == yr::beast::Kind::Stealer && Beast.bare > 0)
 		{
@@ -187,7 +194,12 @@ void UYRCreatures::Open(int32 Level, const yr::World* World, const UYRPlanLevel*
 	Library = InLibrary;
 	if (Library) Library->LoadBodies();
 	if (Place)
-		Field = std::make_unique<yr::beast::PlanField>(*Place->GetMap(), [Place](const yr::plan::Prop& P) { return Place->WalksOver(P); }, [Place](int K) { return static_cast<double>(Place->GivesNow(K)); });
+	{
+		std::unique_ptr<yr::beast::PlanField> Plan = std::make_unique<yr::beast::PlanField>(*Place->GetMap(), [Place](const yr::plan::Prop& P) { return Place->WalksOver(P); }, [Place](int K) { return static_cast<double>(Place->GivesNow(K)); });
+		Plan->floor = [Place](yr::plan::P2 Q) { return Place->FloorAt(Q); };
+		Plan->wet = [Place](yr::plan::P2 Q) { return Place->IsWet(Q); };
+		Field = std::move(Plan);
+	}
 	else if (World) Field = std::make_unique<yr::beast::WorldField>(*World);
 	else return;
 	Pack = std::make_unique<yr::beast::Pack>(*Field, yr::beast::HerdOf(Level), Seed);
@@ -265,7 +277,8 @@ void UYRCreatures::Sounds()
 FString UYRCreatures::DebugText() const
 {
 	if (!Pack) return FString();
-	static const TCHAR* const Kinds[] = {TEXT("smiler"), TEXT("hound"), TEXT("skin-stealer"), TEXT("faceling")};
+	static const TCHAR* const Kinds[] = {TEXT("smiler"), TEXT("hound"), TEXT("skin-stealer"), TEXT("faceling"), TEXT("wretch"), TEXT("duller"), TEXT("partygoer"), TEXT("drowner"), TEXT("clump"), TEXT("moth")};
+	static_assert(sizeof(Kinds) / sizeof(Kinds[0]) == yr::beast::kKinds, "a name for each");
 	static const TCHAR* const Moods[] = {TEXT("roams"), TEXT("watches"), TEXT("comes"), TEXT("cowers"), TEXT("sheds"), TEXT("chases"), TEXT("searches"), TEXT("leaves")};
 	FString Out = FString::Printf(TEXT("creatures %d"), static_cast<int32>(Pack->All().size()));
 	for (const yr::beast::Beast& B : Pack->All())

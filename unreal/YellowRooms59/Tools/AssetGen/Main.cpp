@@ -80,7 +80,8 @@ int main(int argc, char** argv) {
              {"S_YRMuseumLoop.wav", MuseumLoop}, {"S_YRPictureTake.wav", PictureTake}, {"S_YRPictureHang.wav", PictureHang}, {"S_YRPaintThrough.wav", PaintThrough}, {"S_YRCanvasPaint.wav", CanvasPaint},
              {"S_YRFarShift.wav", FarShift}, {"S_YRBoardCreak.wav", BoardCreak},
              {"S_YRBeastGrowl.wav", HoundGrowl}, {"S_YRBeastBark.wav", HoundBark}, {"S_YRBeastPant.wav", BeastPant}, {"S_YRBeastClaws.wav", ClawStep}, {"S_YRBeastMumble.wav", StealerMumble},
-             {"S_YRBeastRip.wav", StealerShed}, {"S_YRBeastShriek.wav", BeastShriek}, {"S_YRBeastSteps.wav", SoleStep}, {"S_YRBeastGrin.wav", SmilerGrin}, {"S_YRBeastThump.wav", BodyThump}, {"S_YRBlackout.wav", Blackout}};
+             {"S_YRBeastRip.wav", StealerShed}, {"S_YRBeastShriek.wav", BeastShriek}, {"S_YRBeastSteps.wav", SoleStep}, {"S_YRBeastGrin.wav", SmilerGrin}, {"S_YRBeastThump.wav", BodyThump}, {"S_YRBlackout.wav", Blackout},
+             {"S_YRBeastMoan.wav", WretchMoan}, {"S_YRBeastScratch.wav", WallScratch}, {"S_YRBeastHorn.wav", PartyHorn}, {"S_YRBeastSplash.wav", RiseSplash}, {"S_YRBeastSkitter.wav", ClumpSkitter}, {"S_YRBeastFlutter.wav", MothFlutter}};
   int failed = 0;
   for (const T& t : tex) {
     const std::string p = dir + "/" + t.name;
