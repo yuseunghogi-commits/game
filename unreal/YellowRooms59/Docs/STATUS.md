@@ -381,7 +381,7 @@ ray tracer (direct light only, like the game without Lumen). It is not an Unreal
 
 - **Dark on purpose** (user's review of the first pictures: far too bright, everything could be seen). `TubeLumens`
   went from 8000 to 3500 and then, after a second review ("still bright under the lamps"), to 2200; `TubeBounceFraction` from
-  0.45 to 0.25; `TubeAmbientLux` from 140 to 32. The lit floor under a tube is less than half as bright as in the first
+  0.45 to 0.25; `TubeAmbientLux` from 140 to 32 (now 40, at the user's choice). The lit floor under a tube is less than half as bright as in the first
   dark version. Each working tube makes a pool of light and there are only outlines between them. The unlit hall is not quite black: there is no
   torch, so columns and walls must still be found. `TubeAmbientLux` decides how much can be made out there.
 

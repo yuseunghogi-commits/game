@@ -135,7 +135,7 @@ public:
 	/** Light the concrete floor sends back up, as a fraction of the tube's flux (see BounceFraction). */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)", meta = (ClampMin = "0", ClampMax = "1")) float TubeBounceFraction = 0.25f;
 	/** Even light everywhere (lux; see AmbientLux). Decides how much can be made out away from the tubes; 0 is black. */
-	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)", meta = (ClampMin = "0", ClampMax = "400")) float TubeAmbientLux = 32.f;
+	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)", meta = (ClampMin = "0", ClampMax = "400")) float TubeAmbientLux = 40.f;
 
 	/** With real light: a tube's flux against TubeLumens, and the even light against TubeAmbientLux. */
 	UPROPERTY(Config, EditAnywhere, Category = "Lighting (Level 1)") float TubeRealGain = 1.19f;
