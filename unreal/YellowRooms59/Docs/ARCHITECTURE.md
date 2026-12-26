@@ -392,6 +392,9 @@ It shares the frame of the later levels (`UYRPlanLevel`: streaming, saves, start
   found with it (`SomewhereNear`).
 - **Bodies** (`BuildBody`) are skeleton and `Hide`s: vertices with up to four joints each. `PoseOf` makes a `Limbs` from a `Beast`, `Move` bends the
   hide. A skin-stealer has two bodies; `DrawnOut` says how much of each there is while it changes.
+- **Human shapes** (`YRFigure`): `Mixed` blends eight shapes, `Into` brings the result into any skeleton (longer arms, on all fours),
+  `Covered` gives it skin, `Around` tells clothes how far away it is, `Limb` cuts out one arm or leg. The data is `YRFigureData.inl`;
+  `Tools/Figures/make_figures.py` makes it and is not needed for building.
 - **Movement:** `motion::At(clip, place)` gives one moment of a recording as turns of 19 bones; `MannerOf(beast)` names the stand, walk and run
   of each creature. `OnTwo` mixes them, sets the length of a step by the speed, and puts the feet where `PlantedOf` says they stand still. `OnFours`,
   `Knotted` and `Winged` need no recording.

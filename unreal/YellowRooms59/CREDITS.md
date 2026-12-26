@@ -33,6 +33,13 @@ they live in, how fast they are and how long they keep at it were set for this g
 **What was not used:** the pages' text, photographs and drawings. Bodies, movement, skin and sounds were made for this game by the
 code in this folder. Some of the pages show pictures under other licences: none of them was used, nor were bodies modelled after them.
 
+## How they are built
+
+**MakeHuman base mesh and targets**, from *MPFB2* by the MakeHuman community: the shape under the people and most creatures (heads,
+hands, bodies). Released under CC0 1.0, so no credit is required; it is given gladly. `Tools/Figures/make_figures.py` turns that data
+into `YRFigureData.inl`: poses it as our skeleton stands, smooths what nobody needs to see, and makes the figure without a face.
+None of MakeHuman's or MPFB2's program code is used.
+
 ## How they move
 
 Everybody who goes on two feet moves after recordings of real people:

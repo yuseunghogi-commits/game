@@ -19,6 +19,8 @@ struct Shape {
   std::vector<Lump> lumps;
   std::function<double(V3)> relief;                 // m outwards (small)
   std::function<double(V3, double)> cut;            // the distance once more, after everything: hems, slits
+  std::function<double(V3)> also;                   // something else that is in the way (hair and clothes lie on it)
+  double melt = 0;                                       // how softly that and the lumps run together
   double most = .012;                               // the most the relief gives
   double At(V3 p) const;
   /** Without relief and cuts. */

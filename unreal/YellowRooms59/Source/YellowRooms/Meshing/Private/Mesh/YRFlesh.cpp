@@ -53,6 +53,7 @@ double Shape::Plain(V3 p) const {
     if (l.out) { const double h = std::clamp(.5 - .5 * (d + e) / l.run, 0.0, 1.0); d = Mix(d, -e, h) + l.run * h * (1 - h); }
     else { const double h = std::clamp(.5 + .5 * (d - e) / l.run, 0.0, 1.0); d = d > 1e8 ? e : Mix(d, e, h) - l.run * h * (1 - h); }
   }
+  if (also) { const double o = also(p), h = std::max(0.0, melt - std::abs(d - o)); d = std::min(d, o) - (melt > 0 ? h * h / (4 * melt) : 0); }
   return d;
 }
 
@@ -108,7 +109,7 @@ Hide::Pull PullOf(V3 p, const Skeleton& s) {
 
 void Push(Hide& h, V3 p, V3 n, double u, double v, V3 c, const Hide::Pull& pull, double a) {
   Buffer& b = h.rest;
-  const double r = RepeatMetres(h.surface);
+  const double r = RepeatMetres(h.surface) * (h.surface == Surface::Cloth ? .16 : 1); // a finer weave than that of the levels' cloth
   for (double q : {p.x, p.y, p.z}) b.pos.push_back(static_cast<float>(q));
   for (double q : {n.x, n.y, n.z}) b.nrm.push_back(static_cast<float>(q));
   b.uv0.push_back(static_cast<float>(u / r)); b.uv0.push_back(static_cast<float>(v / r));
@@ -149,7 +150,8 @@ Hide Wrap(const Shape& s, const Skin& skin, V3 low, V3 high, const Skeleton& bon
   }
   const auto Normal = [c](const Shape& of, V3 p) {
     const double e = std::max(.0016, c * .35);
-    return Unit(V3{of.At(p + V3{e, 0, 0}) - of.At(p - V3{e, 0, 0}), of.At(p + V3{0, e, 0}) - of.At(p - V3{0, e, 0}), of.At(p + V3{0, 0, e}) - of.At(p - V3{0, 0, e})});
+    const V3 n = V3{of.At(p + V3{e, 0, 0}) - of.At(p - V3{e, 0, 0}), of.At(p + V3{0, e, 0}) - of.At(p - V3{0, e, 0}), of.At(p + V3{0, 0, e}) - of.At(p - V3{0, 0, e})};
+    return Length(n) > 1e-12 ? Unit(n) : V3{0, 1, 0}; // deep inside there is no telling
   };
   // a net with one knot in every cell the surface goes through
   std::vector<int> knot(d.size(), -1);
@@ -241,14 +243,14 @@ void AddStrand(Hide& to, const Strand& s, const Skeleton& bones) {
       const float h = static_cast<float>(s.hang * Step01(.05, .75, t));
       pull = {{static_cast<uint8_t>(kHead), static_cast<uint8_t>(kHang), 0, 0}, {1 - h, h, 0, 0}};
     }
-    // a strip bent over its middle, so that it takes the light like a lock and not like paper
-    const V3 c = s.colour * (.62 + .5 * t);
-    Push(to, s.line[k] - side * (w / 2), Unit(up - side * .8), gone, 0, c, pull);
-    Push(to, s.line[k] + up * (w * .22), up, gone, w / 2, c, pull);
-    Push(to, s.line[k] + side * (w / 2), Unit(up + side * .8), gone, w, c, pull);
+    // it takes the light as if it were a little round
+    const V3 c = s.colour * (.86 + .16 * t);
+    const double other = s.line[0].x * 7.3 + s.line[0].y * 3.1; // no two show the same hairs
+    Push(to, s.line[k] - side * (w / 2), Unit(up - side * .20), gone, other, c, pull);
+    Push(to, s.line[k] + side * (w / 2), Unit(up + side * .20), gone, other + w, c, pull);
   }
-  for (size_t k = 0; k + 1 < n; ++k) for (uint32_t h = 0; h < 2; ++h) {
-    const uint32_t a = first + static_cast<uint32_t>(k) * 3 + h, b = a + 1, c = a + 3, d = a + 4;
+  for (size_t k = 0; k + 1 < n; ++k) {
+    const uint32_t a = first + static_cast<uint32_t>(k) * 2, b = a + 1, c = a + 2, d = a + 3;
     for (uint32_t i : {a, b, c, b, d, c}) to.rest.idx.push_back(i);
   }
 }

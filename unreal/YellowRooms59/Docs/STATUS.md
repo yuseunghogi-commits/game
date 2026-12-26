@@ -1136,6 +1136,10 @@ some way back along one's own path, with everything done in the level still done
 
 ### Bodies: tested here (`YRBeastMesh`)
 
+- Skin-stealers, facelings, drowners, hounds, wretches, dullers and the limbs of a clump are real human shapes now (`YRFigure`, from
+  MakeHuman's CC0 mesh; before, they were put together from rounded lumps): faces with lids, lips and teeth, hands with nails, ribs and
+  knees. Clothes are laid over that shape. A partygoer's trunk and legs are too; its head, arms and smile, the moth and the smiler are not.
+- One takes up to 1.2 s to make here, on a worker thread; there is a gap that long before a creature nobody has met yet can be seen.
 - Built from bones, flesh and cloth, moved by the joints; feet stay where they are set down while the body passes over them.
 - Found while filming them: bodies drawn by `BeastPiece`, and turned heads everywhere, were turned the wrong way about. A test now
   compares where they look with where the plan says. The grin was too small and too dim to be seen at ten metres: it is 1.45 times as large,

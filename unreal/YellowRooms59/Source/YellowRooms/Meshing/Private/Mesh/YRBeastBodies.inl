@@ -1,14 +1,7 @@
 // The bodies of the six that came later: a wretch, a duller, a partygoer, a drowner, a clump and a moth. Part of
 // YRBeastBody.cpp. After the descriptions of the Backrooms Wiki (CREDITS.md), in our own shapes.
 
-/** What somebody is like who wears nothing but their skin. */
-struct Frame3 {
-  double tall = 1.75, chest = 1, waist = 1, arm = 1, leg = 1; // how thick, against a lean body
-  double longArm = 0;                                        // m that the arms are longer
-  bool hands = true, bony = true;
-  V3 tone{.4, .3, .25};
-};
-
+/** Upright, with arms that much longer. */
 Skeleton Lengthened(double more) {
   Skeleton s = Upright();
   if (more <= 0) return s;
@@ -23,182 +16,96 @@ Skeleton Lengthened(double more) {
   return s;
 }
 
-/** Trunk, neck and limbs, without head, hands and feet. */
-void Trunk3(std::vector<Lump>& b, const Skeleton& s, const Frame3& f) {
-  const auto L = [&](int j) { return s.at[static_cast<size_t>(j)]; };
-  const auto E = [&](int j) { return s.tip[static_cast<size_t>(j)]; };
-  const double c = f.chest, w = f.waist, a = f.arm, l = f.leg;
-  b.push_back(Cone({-.062 * c, 1.335, .024}, {.062 * c, 1.335, .024}, .080 * c, .080 * c, .05));
-  b.push_back(Cone({-.050 * c, 1.235, .018}, {.050 * c, 1.235, .018}, .072 * c, .072 * c, .06));
-  b.push_back(Cone({-.030 * w, 1.13, .018}, {.030 * w, 1.13, .018}, .064 * w, .064 * w, .07));
-  b.push_back(Cone({-.052 * w, 1.00, .014}, {.052 * w, 1.00, .014}, .070 * w, .070 * w, .06));
-  b.push_back(Cone({0, 1.27, .020}, {0, .99, .014}, .060 * w, .062 * w, .06));
-  Pair(b, Egg({-.046, .925, .058}, {.052 * l, .058, .048}, .05));
-  Pair(b, Cone({-.03, 1.452, .032}, {-.142, 1.428, .028}, .026 * a, .031 * a, .045));
-  b.push_back(Cone({0, 1.42, .030}, {0, 1.575, .008}, .046 * std::sqrt(a), .042 * std::sqrt(a), .03));
-  Pair(b, Egg(L(kArmL), {.040 * a, .042 * a, .041 * a}, .03));
-  Pair(b, Cone(L(kArmL), E(kArmL), .035 * a, .027 * a, .03));
-  Pair(b, Egg(Blend(L(kArmL), E(kArmL), .45) + V3{0, 0, -.010}, {.030 * a, .075, .030 * a}, .025));
-  Pair(b, Egg(L(kForeL), {.029 * a, .031, .031 * a}, .02));
-  Pair(b, Cone(L(kForeL), E(kForeL), .028 * a, .020 * a, .02));
-  Pair(b, Egg(Blend(L(kForeL), E(kForeL), .25), {.032 * a, .068, .032 * a}, .03));
-  Pair(b, Cone(L(kThighL), E(kThighL), .062 * l, .042 * l, .04));
-  Pair(b, Egg(Blend(L(kThighL), E(kThighL), .33) + V3{-.008, 0, -.014}, {.054 * l, .135, .054 * l}, .04));
-  Pair(b, Egg(L(kShinL) + V3{0, .004, -.010}, {.043 * l, .046, .044 * l}, .02));
-  Pair(b, Cone(L(kShinL), E(kShinL), .038 * l, .026 * l, .03));
-  Pair(b, Egg(Blend(L(kShinL), E(kShinL), .27) + V3{0, 0, .024}, {.038 * l, .090, .038 * l}, .03));
-  if (!f.bony) return;
-  Pair(b, Cone({-.018, 1.452, -.022}, {-.142, 1.456, .010}, .0095, .011, .016)); // collar bones
-  Pair(b, Cone({-.088, 1.055, -.020}, {-.045, .965, -.050}, .016, .012, .025));  // hips
-  Pair(b, Egg({-.080, 1.355, .098}, {.044, .070, .018}, .025));                  // shoulder blades
-  for (double y = 1.00; y < 1.50; y += .040) b.push_back(Egg({0, y, y < 1.25 ? .078 + .10 * (y - 1.0) : .104 - .18 * (y - 1.25)}, {.009, .012, .011}, .012));
-  for (int k = 0; k < 6; ++k) {
-    const double y = 1.385 - k * .029, wide = (.112 - .0018 * std::abs(k - 3) * 3) * c;
-    V3 last{-.018, y + .016, .112};
-    for (int q = 1; q <= 5; ++q) {
-      const double an = q / 5.0 * 2.72;
-      const V3 p{-(.010 + wide * 1.16 * std::sin(an)), y + .016 - .052 * (an / 2.72), .022 + .088 * c * std::cos(an)};
-      Pair(b, Cone(last, p, .0058, .0058, .011));
-      last = p;
-    }
-  }
-}
-void Feet3(std::vector<Lump>& b, const Skeleton& s, double r) {
-  const V3 a = s.at[kFootL], e = s.tip[kFootL];
-  Pair(b, Egg(a + V3{0, 0, .010}, {.028 * r, .029, .034 * r}, .015));
-  Pair(b, Cone(a + V3{0, -.040, .020}, e + V3{0, .008, .03}, .029 * r, .023 * r, .03));
-  for (int t = 0; t < 5; ++t) { const double x = e.x + (t - 2) * .0150 * r + .005; Pair(b, Cone({x + .003, .029, e.z + .034}, {x, .013, e.z - .016 + std::abs(t - 3.4) * .010}, .0100 * r, .0078 * r, .006)); }
-}
-/** A head without a face; `round` 1 for one like ours, more for a rounder one. */
-void Skull3(std::vector<Lump>& b, double round, double r) {
-  b.push_back(Egg({0, 1.655, .010}, V3{.074 * round, .096, .096} * r, .03));
-  b.push_back(Egg({0, 1.600, -.024}, V3{.058 * round, .080, .062} * r, .04));
-}
-/** All of a naked body's surface, finer where it is small. */
-Hide Hull(const Shape& body, Skin skin, const Skeleton& s, double fine) {
-  const double low = s.at[kHandL].y;
-  Hide all = Wrap(body, skin, {-.36, std::min(.88, low + .02), -.16}, {.36, 1.550, .20}, s);
-  Join(all, Wrap(body, skin, {-.222, .085, -.14}, {.222, std::min(.88, low + .02) + .015, .14}, s));
-  if (low + .02 < .88) { // arms that reach further down than that
-    Join(all, Wrap(body, skin, {-.40, low + .02, -.10}, {-.207, .895, .12}, s));
-    Join(all, Wrap(body, skin, {.207, low + .02, -.10}, {.40, .895, .12}, s));
-  }
-  skin.cell = .0052 * fine;
-  Join(all, Wrap(body, skin, {-.13, 1.535, -.15}, {.13, 1.80, .14}, s));
-  Join(all, Wrap(body, skin, {-.20, -.01, -.21}, {-.04, .10, .08}, s));
-  Join(all, Wrap(body, skin, {.04, -.01, -.21}, {.20, .10, .08}, s));
-  return all;
-}
-void Hands3(Hide& to, const Skeleton& s, Skin skin, double w, double r, double claw, double fine) {
-  Shape hands;
-  Hand(hands.lumps, s.at[kHandL], s.tip[kHandL], s.tip[kFingerL], {0, .06, -1}, {.95, 0, .1}, w, r, claw);
-  Pair(hands.lumps, Cone(Blend(s.at[kForeL], s.at[kHandL], .82), s.at[kHandL], r * 2.2, r * 2.1, .02));
-  skin.cell = .0046 * fine;
-  const double top = s.at[kHandL].y + .05, low = s.tip[kFingerL].y - .05, x = s.at[kHandL].x;
-  Join(to, Wrap(hands, skin, {x - .10, low, -.14}, {x + .09, top, .09}, s));
-  Join(to, Wrap(hands, skin, {-x - .09, low, -.14}, {-x + .10, top, .09}, s));
-}
-
 // ------------------------------------------------------------------ a wretch: skin and bones in what is left of its clothes
 
 Body Wretch(uint32_t look, double fine) {
   Body out;
   Rng r(Hash(look, 0x3E7Cu));
   const uint32_t salt = Hash(look, 0x3E7Du);
-  Frame3 f;
-  f.chest = .98; f.waist = .84; f.arm = .80; f.leg = .80;
-  f.tall = r.Range(1.62, 1.80);
+  const double tall = r.Range(1.62, 1.80);
   const Skeleton s = out.bones = Lengthened(.03);
-  Shape body;
-  std::vector<Lump>& b = body.lumps;
-  Trunk3(b, s, f);
-  Feet3(b, s, .95);
-  Skull3(b, 1, 1);
-  b.push_back(Cone({-.020, 1.545, -.060}, {.020, 1.545, -.060}, .018, .018, .022)); // the chin, far down
-  Pair(b, Cone({-.052, 1.600, .0}, {-.030, 1.550, -.045}, .012, .012, .018));
-  Pair(b, Cone({-.020, 1.633, -.086}, {-.056, 1.612, -.048}, .010, .009, .014)); // cheekbones
-  Pair(b, Cone({-.008, 1.648, -.092}, {-.048, 1.647, -.070}, .010, .009, .013)); // brows
-  Pair(b, Not(Egg({-.030, 1.627, -.098}, {.021, .018, .028}, .010)));
-  Pair(b, Not(Egg({-.040, 1.578, -.070}, {.012, .024, .014}, .016)));
-  Pair(b, Not(Egg({-.006, 1.596, -.100}, {.0045, .010, .012}, .004))); // the nose has gone
-  b.push_back(Not(Egg({0, 1.560, -.088}, {.026, .013, .024}, .005)));   // and the lips
-  Pair(b, Egg({-.077, 1.612, .018}, {.008, .022, .013}, .008));
-  body.relief = [salt](V3 p) { return .0026 * (Ridges(p * 21.0 + V3{salt * .001, 0, 0}, 2) - .55) + .0016 * Noise(p * 62.0) - .0022 * std::max(0.0, Noise(p * 13.0 + V3{0, salt * .002, 0}) - .35) * 3; };
-  body.most = .006;
-  Skin skin;
-  skin.surface = Surface::Skin;
-  skin.cell = .0076 * fine;
-  skin.colour = [salt](V3 p, V3) {
+  figure::Figure figure = figure::Mixed({{figure::kStarved, .95}, {figure::kSouth, r.Range(0, .4)}});
+  figure.Open(r.Range(.16, .34));
+  figure::Fit fit;
+  for (int j : {kPelvis, kSpine, kChest}) fit.thick[static_cast<size_t>(j)] = .96;
+  figure::Into(figure, s, fit);
+  Set(out.bones, kJaw, figure.at[kJaw], figure.tip[kJaw]);
+  figure::Cover skin;
+  skin.relief = [salt](const figure::Spot& q) {
+    if (q.part[figure::kTooth] > 0) return 0.0;
+    const V3 p = q.p;
+    const double calm = 1 - .75 * static_cast<double>(q.part[figure::kFace]);
+    return calm * (.0022 * (Ridges(p * 21.0 + V3{salt * .001, 0, 0}, 2) - .55) - .0045 * std::max(0.0, Noise(p * 13.0 + V3{0, salt * .002, 0}) - .35)) + .0010 * Noise(p * 62.0);
+  };
+  skin.colour = [salt](const figure::Spot& q, V3) {
+    const V3 p = q.p, h = q.home;
+    if (q.part[figure::kTooth] > .5f) return V3{.12, .065, .04};
     const double m = Noise(p * 7.0 + V3{salt * .013, 0, 0}), n = Noise(p * 24.0 + V3{0, salt * .01, 0});
-    V3 c = Blend(V3{.33, .23, .17}, V3{.24, .19, .15}, .5 + .5 * m);
-    c = Blend(c, V3{.30, .135, .095}, Step01(.15, .75, m + .35 * n) * .75);       // raw, where it itches
-    c = Blend(c, V3{.42, .36, .29}, Step01(.35, .8, Noise(p * 40.0) + .3 * n) * .5); // flaking
-    const double v = std::pow(Ridges(p * 13.0 + V3{2, 0, salt * .02}, 2), 12);
-    c = Blend(c, V3{.13, .10, .10}, v * .6);
+    V3 c = Blend(V3{.34, .25, .19}, V3{.24, .20, .16}, .5 + .5 * m) * (1 + .08 * Noise(p * 95.0));
+    c = Blend(c, V3{.27, .115, .085}, Step01(.15, .75, m + .35 * n) * .75);                    // raw, where it itches
+    c = Blend(c, V3{.42, .36, .29}, Step01(.35, .8, Noise(p * 40.0) + .3 * n) * .5);           // flaking
+    c = Blend(c, V3{.13, .10, .10}, std::pow(Ridges(p * 13.0 + V3{2, 0, salt * .02}, 2), 13) * .6);
     c = Blend(c, V3{.075, .058, .045}, std::max(Step01(.95, .74, p.y) * (std::abs(p.x) > .2 ? 1 : 0), Step01(.10, .0, p.y)) * .7);
-    c = c * (1 - .75 * Step01(.034, .012, Length({std::abs(p.x) - .030, p.y - 1.626, p.z + .080})));
-    if (p.y < 1.575 && p.y > 1.42 && p.z < -.01) c = Blend(c, V3{.075, .05, .03}, .75 * Step01(.35, .75, Ridges({p.x * 34, p.y * 3.0, salt * .1}, 1)) * Step01(.045, .015, std::abs(p.x))); // something brown has run down
+    c = Blend(c, V3{.20, .09, .07}, static_cast<double>(q.part[figure::kLips]) * .6);
+    c = Blend(c, V3{.25, .08, .06}, static_cast<double>(q.part[figure::kLids]) * .55);
+    c = c * (1 - .55 * std::exp(-std::pow(Length(V3{std::abs(h.x) - .029, h.y - 1.632, h.z + .135}) / .022, 2)));
+    if (h.y < 1.56 && h.y > 1.40 && h.z < -.02) c = Blend(c, V3{.075, .05, .03}, .75 * Step01(.35, .75, Ridges({h.x * 34, h.y * 3.0, salt * .1}, 1)) * Step01(.045, .015, std::abs(h.x))); // something brown has run down
     return c;
   };
-  Hide hide = Hull(body, skin, s, fine);
-  Hands3(hide, s, skin, .080, .0090, .5, fine);
-  out.hides.push_back(std::move(hide));
+  out.hides.push_back(figure::Covered(fine <= 1 ? figure.Finer() : figure, skin));
 
   // what is left of a shirt and of trousers
-  std::vector<Lump> cloth;
-  Frame3 wide = f;
-  wide.bony = false; wide.chest = 1.06; wide.waist = 1.02; wide.arm = 1.12; wide.leg = 1.12;
-  Trunk3(cloth, s, wide);
   Shape shirt, trousers;
-  shirt.lumps = trousers.lumps = cloth;
+  const std::function<double(V3)> skinAt = figure::Around(figure.Cut([](const figure::Spot& q) { return q.home.y < 1.49 && q.home.y > .05; }));
+  shirt.also = [skinAt](V3 p) { return skinAt(p) - .007 - .010 * Step01(1.30, 1.12, p.y); };
+  const std::function<double(V3)> legsAt = figure::Around(figure.Cut([](const figure::Spot& q) { return q.home.y < 1.15 && q.home.y > .05 && q.share[kForeL] + q.share[kForeR] + q.share[kHandL] + q.share[kHandR] + q.share[kFingerL] + q.share[kFingerR] < .1f; }));
+  trousers.also = [legsAt](V3 p) { return legsAt(p) - .009 - .006 * Step01(.70, .30, p.y); };
+  shirt.lumps = {Cone({-.070, 1.27, -.050}, {.070, 1.27, -.050}, .045, .045, .04), Cone({-.085, 1.33, .022}, {.085, 1.33, .022}, .070, .070, .03), Cone({-.050, 1.10, .015}, {.050, 1.10, .015}, .080, .080, .06)};
+  trousers.lumps = {Cone({-.055, .98, .014}, {.055, .98, .014}, .070, .070, .06)};
+  shirt.melt = trousers.melt = .014;
   const double hem = r.Range(.98, 1.10), sleeveL = r.Range(1.08, 1.34), sleeveR = r.Range(1.02, 1.30), legL = r.Range(.18, .52), legR = r.Range(.14, .46);
   const auto Torn = [salt](V3 p, double off) { return .035 * Noise(p * 17.0 + V3{off, salt * .003, 0}) + .018 * Noise(p * 48.0 + V3{off, 0, 0}); };
   const auto Holes = [salt](V3 p) { return .010 - .05 * std::max(0.0, Noise(p * 8.5 + V3{salt * .02, 3, 0}) - .42); };
-  shirt.relief = [salt](V3 p) { return .0040 * (Ridges({p.x * 9, p.y * 5 + 2 * p.x, p.z * 9 + salt * .01}, 2) - .5); };
+  shirt.relief = [salt](V3 p) { return .0090 * (Ridges({p.x * 8, p.y * 5 + 3 * p.x, p.z * 8 + salt * .01}, 2) - .5); };
   trousers.relief = shirt.relief;
-  shirt.most = trousers.most = .006;
+  shirt.most = trousers.most = .009;
   shirt.cut = [=](V3 p, double d) {
-    d = std::max({d, p.y - 1.462 + 2.0 * std::max(0.0, .05 - std::abs(p.x)) + .3 * std::max(0.0, -p.z), (hem - p.y) + Torn(p, 1)});
+    d = std::max({d, p.y - 1.485 + 2.0 * std::max(0.0, .05 - std::abs(p.x)) + .3 * std::max(0.0, -p.z), (hem - p.y) + Torn(p, 1)});
     if (std::abs(p.x) > .185) d = std::max(d, (p.x < 0 ? sleeveL : sleeveR) - p.y + Torn(p, 2));
     return std::max(d, -Holes(p));
   };
-  trousers.cut = [=](V3 p, double d) { d = std::max({d, p.y - 1.045 + .3 * Torn(p, 3), (p.x < 0 ? legL : legR) - p.y + Torn(p, 4), std::abs(p.x) - .205}); return p.y > .76 ? d : std::max(d, -Holes(p + V3{1, 0, 0})); };
+  trousers.cut = [=](V3 p, double d) { d = std::max({d, p.y - 1.035 + .3 * Torn(p, 3), (p.x < 0 ? legL : legR) - p.y + Torn(p, 4), std::abs(p.x) - .205}); return p.y > .76 ? d : std::max(d, -Holes(p + V3{1, 0, 0})); };
   static const std::vector<V3> shirts = {{.17, .16, .13}, {.10, .11, .12}, {.20, .15, .10}, {.12, .13, .10}}, legs = {{.050, .048, .046}, {.075, .062, .045}, {.045, .052, .070}};
   const V3 a = r.Pick(shirts), t = r.Pick(legs);
   const auto Dirt = [salt](V3 c) { return [c, salt](V3 p, V3) { return Blend(c * (1 + .16 * Noise(p * 6.0)), V3{.060, .046, .032}, .65 * Step01(-.1, .6, Noise(p * 4.0 + V3{salt * .01, 1, 0}))); }; };
   Skin worn;
   worn.cell = .0088 * fine;
   worn.colour = Dirt(a);
-  Hide rags = Wrap(shirt, worn, {-.36, .92, -.16}, {.36, 1.50, .20}, s);
+  Hide rags = Wrap(shirt, worn, {-.36, .92, -.18}, {.36, 1.52, .20}, s);
   worn.colour = Dirt(t);
   Join(rags, Wrap(trousers, worn, {-.24, .08, -.16}, {.24, 1.08, .20}, s));
   out.hides.push_back(std::move(rags));
 
   Hide wet;
   wet.surface = Surface::Gloss;
-  for (int side : {-1, 1}) { // no lids: the whole of them shows, and they do not look the same way
-    const V3 way = Unit(V3{side * r.Range(-.1, .5), r.Range(-.2, .5), -1});
-    AddBall(wet, {side * .030, 1.626, -.0755}, {.0142, .0142, .0142}, kHead, [way](V3 w) { const double off = std::acos(std::clamp(Dot(w, way), -1.0, 1.0)); return off < .22 ? V3{.015, .013, .01} : off < .46 ? V3{.20, .19, .13} : Blend(V3{.52, .44, .33}, V3{.42, .16, .10}, Step01(.8, 1.7, off)); }, 18);
-  }
-  for (int up : {0, 1}) for (int k = 0; k < 11; ++k) { // teeth where there were some, and where there were none
-    const double an = (k - 5) / 5.5 * 1.15, x = std::sin(an) * .025, z = -.064 - std::cos(an) * .018;
-    if (r.Chance(.12)) continue;
-    AddSpike(wet, {x, up ? 1.5715 : 1.5485, z}, {x + r.Range(-.003, .003), up ? 1.5600 - r.Range(0, .005) : 1.5575 + r.Range(0, .004), z - r.Range(0, .005)}, r.Range(.0026, .0038), V3{.36, .29, .17} * r.Range(.7, 1.1), up ? kHead : kJaw, {}, 5);
-  }
+  // they do not look the same way
+  EyesOf(wet, figure, {.20, .19, .14}, 1, salt, {V3{r.Range(-.35, .1), r.Range(-.2, .3), -1}, V3{r.Range(-.1, .35), r.Range(-.2, .3), -1}});
+  TeethOf(wet, figure, .0080, .0032, {.34, .27, .15}, .30, .003, r); // where there were some, and where there were none
   out.hides.push_back(std::move(wet));
 
   Hide hair;
   hair.surface = Surface::Hair;
+  const figure::Crown top = figure::CrownOf(figure);
   Shape head;
-  Skull3(head.lumps, 1, 1);
+  head.also = [top](V3 p) { return Length(p - top.middle) < .20 ? top.At(p) : .05; };
   Comb c;
-  c.length = r.Range(.07, .20); c.width = .0030; c.sink = .55; c.stand = .16; c.hang = .4; c.aim = 0; c.count = static_cast<int>(420 / fine); c.steps = 7;
+  c.length = r.Range(.07, .20); c.width = .0014; c.sink = .55; c.stand = .16; c.hang = .4; c.aim = 0; c.count = static_cast<int>(1500 / fine); c.steps = 7;
   c.colour = {.055, .046, .038};
   c.way = [](V3, V3 d) { return Unit(V3{d.x * .8, -.6, d.z * .4 + .3}); };
   c.grows = [salt](V3 d) { return d.y > .12 && (d.z > -.55 || d.y > .75) && Noise(d * 3.1 + V3{salt * .011, 0, 0}) > -.05; }; // in patches
-  Grow(hair, head, {0, 1.655, .010}, V3{.076, .098, .098}, c, s, r);
+  Grow(hair, head, top.middle, V3{.070, .088, .088}, c, s, r);
   out.hides.push_back(std::move(hair));
-  Scale(out, f.tall / 1.75);
+  Scale(out, tall / 1.75);
   return out;
 }
 
@@ -207,36 +114,29 @@ Body Wretch(uint32_t look, double fine) {
 Body Duller(uint32_t look, double fine) {
   Body out;
   Rng r(Hash(look, 0xD011u));
-  Frame3 f;
-  f.chest = .86; f.waist = .70; f.arm = .74; f.leg = .72; f.bony = false;
-  f.tall = r.Range(2.02, 2.12);
+  const double tall = r.Range(2.02, 2.12);
   const Skeleton s = out.bones = Lengthened(.19);
   const uint32_t salt = Hash(look, 0xD012u);
-  Shape body;
-  std::vector<Lump>& b = body.lumps;
-  Trunk3(b, s, f);
-  Feet3(b, s, .9);
-  Skull3(b, .92, .98);
-  b.push_back(Egg({0, 1.608, -.046}, {.044, .066, .036}, .05)); // smooth where a face would be
-  Pair(b, Not(Egg({-.030, 1.630, -.112}, {.026, .020, .020}, .045)));
-  for (int k = 0; k < 6; ++k) Pair(b, Cone({-.024, 1.375 - k * .032, -.055}, {-.082, 1.360 - k * .034, -.026}, .0050, .0050, .024));
-  for (double y = 1.02; y < 1.50; y += .042) b.push_back(Egg({0, y, y < 1.25 ? .070 + .07 * (y - 1.0) : .092 - .16 * (y - 1.25)}, {.008, .011, .010}, .013));
-  body.relief = [salt](V3 p) { return .0013 * (Ridges({p.x * 30, p.y * 11, p.z * 30 + salt * .01}, 2) - .5) + .0007 * Noise(p * 80.0); };
-  body.most = .003;
-  Skin skin;
-  skin.surface = Surface::Skin;
-  skin.cell = .0076 * fine;
-  skin.colour = [salt](V3 p, V3) {
+  figure::Figure figure = figure::Mixed({{figure::kBlank, 1}});
+  figure::Fit fit;
+  fit.thick.fill(.80);
+  for (int j : {kPelvis, kSpine, kChest}) fit.thick[static_cast<size_t>(j)] = .84;
+  for (int j : {kHead, kJaw}) fit.thick[static_cast<size_t>(j)] = .96;
+  for (int j : {kHandL, kHandR, kFingerL, kFingerR}) fit.thick[static_cast<size_t>(j)] = .92;
+  figure::Into(figure, s, fit);
+  figure::Cover skin;
+  skin.relief = [salt](const figure::Spot& q) { return .0013 * (Ridges({q.p.x * 30, q.p.y * 11, q.p.z * 30 + salt * .01}, 2) - .5) * (1 - .6 * static_cast<double>(q.part[figure::kFace])) + .0006 * Noise(q.p * 80.0); };
+  skin.colour = [salt](const figure::Spot& q, V3) {
+    const V3 p = q.p;
     const double m = Noise(p * 5.0 + V3{salt * .01, 0, 0});
     V3 c = V3{.066, .068, .072} * (1 + .22 * m + .12 * Noise(p * 31.0));
     c = Blend(c, V3{.12, .122, .126}, .5 * Step01(.2, .7, Noise(p * 13.0)));
-    if (p.y > 1.55 && p.z < -.02) c = c * 1.25;
+    c = Blend(c, V3{.030, .031, .036}, .7 * std::pow(Ridges(p * 12.0 + V3{0, salt * .02, 0}, 2), 13));
+    c = c * (1 + .25 * static_cast<double>(q.part[figure::kFace]));
     return Blend(c, V3{.022, .022, .024}, .8 * Step01(.86, .62, p.y) * (std::abs(p.x) > .2 ? 1 : 0));
   };
-  Hide hide = Hull(body, skin, s, fine);
-  Hands3(hide, s, skin, .078, .0086, .25, fine);
-  out.hides.push_back(std::move(hide));
-  Scale(out, f.tall / 1.75);
+  out.hides.push_back(figure::Covered(fine <= 1 ? figure.Finer() : figure, skin));
+  Scale(out, tall / 1.75);
   return out;
 }
 
@@ -245,9 +145,7 @@ Body Duller(uint32_t look, double fine) {
 Body Partygoer(uint32_t look, double fine) {
   Body out;
   Rng r(Hash(look, 0xFA47u));
-  Frame3 f;
-  f.chest = 1.12; f.waist = 1.02; f.arm = .92; f.leg = 1.42; f.bony = false;
-  f.tall = r.Range(1.92, 2.02);
+  const double tall = r.Range(1.92, 2.02);
   const Skeleton s = out.bones = Lengthened(.26);
   const uint32_t salt = Hash(look, 0xFA48u);
   Shape body;
@@ -255,20 +153,22 @@ Body Partygoer(uint32_t look, double fine) {
   const auto L = [&](int j) { return s.at[static_cast<size_t>(j)]; };
   const auto E = [&](int j) { return s.tip[static_cast<size_t>(j)]; };
   // trunk and thick, blocky legs; the arms are hoses
-  b.push_back(Cone({-.064, 1.335, .022}, {.064, 1.335, .022}, .092, .092, .06));
-  b.push_back(Cone({-.056, 1.18, .016}, {.056, 1.18, .016}, .086, .086, .07));
-  b.push_back(Cone({-.062, 1.01, .014}, {.062, 1.01, .014}, .088, .088, .06));
-  Pair(b, Cone({-.03, 1.450, .032}, {-.150, 1.425, .028}, .034, .036, .06));
-  b.push_back(Cone({0, 1.42, .030}, {0, 1.58, .006}, .056, .052, .05));
+  figure::Figure man = figure::Mixed({{figure::kBroad, .25}, {figure::kBlank, .75}});
+  figure::Into(man, s);
+  body.also = [at = figure::Around(man.Cut([](const figure::Spot& q) { return q.home.y < 1.47 && q.home.y > .12 && q.share[kArmL] + q.share[kArmR] < .25f && q.share[kForeL] + q.share[kForeR] + q.share[kHandL] + q.share[kHandR] + q.share[kFingerL] + q.share[kFingerR] < .01f; }))](V3 p) { return at(p) - .010 * Step01(.165, .135, std::abs(p.x)) * Step01(1.48, 1.44, p.y) - .010 * Step01(.9, .5, p.y); };
+  body.melt = .020;
+  b.push_back(Cone({0, 1.42, .030}, {0, 1.58, .006}, .066, .056, .05));
+  Pair(b, Cone({-.09, 1.395, .024}, L(kArmL), .056, .050, .05));
+  Pair(b, Cone({-.11, 1.35, .020}, L(kArmL) + V3{.02, -.04, 0}, .050, .040, .05));
   Pair(b, Cone(L(kArmL), E(kArmL), .034, .029, .03));
   Pair(b, Cone(L(kForeL), E(kForeL), .029, .030, .02));
   Pair(b, Cone(L(kHandL), Blend(L(kFingerL), E(kFingerL), .25), .030, .050, .02)); // and open out at their ends
   Pair(b, Not(Cone(Blend(L(kFingerL), E(kFingerL), .12), Blend(L(kFingerL), E(kFingerL), .75), .030, .043, .010)));
-  Pair(b, Cone(L(kThighL), E(kThighL), .086, .070, .05));
+  Pair(b, Cone(L(kThighL) + V3{0, -.1, 0}, E(kThighL), .070, .064, .05));
   Pair(b, Cone(L(kShinL), E(kShinL) + V3{0, -.03, 0}, .070, .064, .04));
   Pair(b, Cone(L(kFootL) + V3{0, -.040, .025}, E(kFootL) + V3{0, .018, .02}, .050, .046, .04));
   // the shell over its chest, shut down the middle
-  b.push_back(Egg({0, 1.295, -.026}, {.128, .130, .082}, .008));
+  b.push_back(Egg({0, 1.290, -.034}, {.128, .135, .082}, .012));
   b.push_back(Not(Cone({0, 1.42, -.106}, {0, 1.17, -.106}, .0050, .0050, .005)));
   // the head: round, smooth, and a smile cut into it
   b.push_back(Egg({0, 1.660, .004}, {.100, .116, .104}, .03));
@@ -301,8 +201,8 @@ Body Partygoer(uint32_t look, double fine) {
     const double mouth = std::abs(p.x) > .22 ? Step01(.030, .018, std::abs(p.x - (p.x < 0 ? -1 : 1) * .287)) * Step01(.66, .60, p.y) : 0;
     return Blend(c, V3{.09, .018, .015}, mouth * .85);
   };
-  Hide hide = Wrap(body, skin, {-.40, .89, -.17}, {.40, 1.560, .19}, s);
-  Join(hide, Wrap(body, skin, {-.23, .095, -.16}, {.23, .905, .16}, s));
+  Hide hide = Wrap(body, skin, {-.40, .89, -.22}, {.40, 1.560, .24}, s);
+  Join(hide, Wrap(body, skin, {-.27, .095, -.20}, {.27, .905, .22}, s));
   skin.cell = .0050 * fine;
   Join(hide, Wrap(body, skin, {-.14, 1.545, -.15}, {.14, 1.80, .14}, s));
   Join(hide, Wrap(body, skin, {-.24, -.02, -.24}, {-.02, .11, .12}, s));
@@ -322,7 +222,7 @@ Body Partygoer(uint32_t look, double fine) {
     }
   }
   out.hides.push_back(std::move(teeth));
-  Scale(out, f.tall / 1.75);
+  Scale(out, tall / 1.75);
   return out;
 }
 
@@ -381,10 +281,11 @@ Body Clump(uint32_t look, double fine) {
   static const int limb[6][4] = {{kArmR, kForeR, kHandR, kFingerR}, {kArmL, kForeL, kHandL, kFingerL}, {kThighL, kShinL, kFootL, -1}, {kThighR, kShinR, kFootR, -1}, {kSpine, kChest, kNeck, -1}, {kHead, kJaw, kHang, -1}};
   static const double way[6] = {.20, -.95, -2.05, 2.25, 1.25, 3.05}; // from the front to its right
   static const double thick[6] = {.80, 1, 1.35, 1.25, .92, 1.1};
-  Shape body, ends;
+  Shape body;
   std::vector<Lump>& b = body.lumps;
   b = {Egg(mid, {.165, .125, .175}, .05), Egg(mid + V3{.07, .06, .06}, {.10, .085, .10}, .05), Egg(mid + V3{-.08, .03, -.03}, {.11, .10, .10}, .05), Egg(mid + V3{-.02, -.05, .09}, {.10, .08, .10}, .05)};
-  std::vector<V3> knees;
+  std::vector<figure::Figure> arms;
+  const figure::Figure thin = figure::Mixed({{figure::kStarved, .8}}), stout = figure::Mixed({{figure::kOld, .8}, {figure::kStarved, .2}});
   for (int q = 0; q < 6; ++q) {
     const V3 o{std::sin(way[q]), 0, -std::cos(way[q])};
     const double far = (q == 0 ? .66 : .56) + r.Range(-.03, .03), k = thick[q];
@@ -393,44 +294,26 @@ Body Clump(uint32_t look, double fine) {
     Set(s, limb[q][1], knee, wrist);
     Set(s, limb[q][2], wrist, limb[q][3] >= 0 ? Blend(wrist, tip, .5) : tip);
     if (limb[q][3] >= 0) Set(s, limb[q][3], Blend(wrist, tip, .5), tip);
-    knees.push_back(knee);
-    b.push_back(Cone(mid + o * .06, root, .070, .052 * k, .06));
-    b.push_back(Cone(root, knee, .044 * k, .031 * k, .03));
-    b.push_back(Egg(Blend(root, knee, .45) + V3{0, .008, 0}, {.044 * k, .042 * k, .044 * k}, .05));
-    b.push_back(Egg(knee, V3{.036, .034, .036} * k, .02));
-    b.push_back(Cone(knee, wrist, .031 * k, .021 * k, .02));
-    b.push_back(Egg(Blend(knee, wrist, .25), V3{.036, .050, .036} * k, .03));
-    // a hand put down flat, or a foot
-    const V3 side = Unit(Cross(o, {0, 1, 0}));
-    const V3 knuckle = o * (far + .070) + V3{0, .030, 0};
-    ends.lumps.push_back(Cone(Blend(knee, wrist, .85), wrist, .023 * k, .022 * k, .02));
-    ends.lumps.push_back(Cone(wrist, knuckle - side * .020, .024, .018, .014));
-    ends.lumps.push_back(Cone(wrist, knuckle + side * .020, .024, .018, .014));
-    for (int f = 0; f < 5; ++f) {
-      const double off = (f - 2) / 2.0, len = (f == 0 ? .055 : .082 - .012 * std::abs(off - .1));
-      const V3 from = f == 0 ? Blend(wrist, knuckle, .4) - side * .026 : knuckle + side * (off * .034), d = Unit(o + side * (off * (f == 0 ? 1.3 : .42))), m = from + d * (len * .5) + V3{0, .012, 0}, e = from + d * len + V3{0, .010 - from.y, 0};
-      ends.lumps.push_back(Cone(from, m, .0098, .0088, .006));
-      ends.lumps.push_back(Cone(m, e, .0088, .0064, .004));
-    }
+    b.push_back(Cone(mid + o * .06, Blend(root, knee, .22), .070, .040 * k, .06)); // what it grows out of
+    const bool arm = q != 2 && q != 3;
+    figure::Figure one = figure::Limb(q % 2 ? thin : stout, arm, q % 2 == 0, root, knee, wrist, tip, {0, -1, 0}, arm ? .95 * k : .62 * k);
+    figure::Follow(one, [&](int j) { const int at = arm ? (j - kArmL) % 4 : (j - kThighL) % 3; return limb[q][at == 3 && limb[q][3] < 0 ? 2 : at]; });
+    arms.push_back(std::move(one));
   }
   // others that reach nothing, folded over one another
   for (int k = 0; k < 13; ++k) {
     const double a = k * 2.4 + r.Range(-.5, .5), up = r.Range(.05, 1.25);
     const V3 o{std::sin(a) * std::cos(up), std::sin(up), -std::cos(a) * std::cos(up)}, from = mid + o * .11, el = from + Unit(o + V3{r.Range(-.6, .6), r.Range(-.2, .8), r.Range(-.6, .6)}) * r.Range(.10, .16), end = el + Unit(mid - el + V3{r.Range(-.25, .25), r.Range(-.05, .2), r.Range(-.25, .25)}) * r.Range(.09, .15);
-    const double t = r.Range(.6, .95);
-    b.push_back(Cone(from, el, .036 * t, .027 * t, .03));
-    b.push_back(Egg(el, V3{.030, .030, .030} * t, .015));
-    b.push_back(Cone(el, end, .027 * t, .019 * t, .015));
-    const V3 d = Unit(end - el), side = Unit(Cross(d, {.3, 1, .2}));
-    for (int f = 0; f < 4; ++f) b.push_back(Cone(end + side * ((f - 1.5) * .011), end + d * .055 + side * ((f - 1.5) * .017) - o * .02, .0082, .0060, .006));
+    const V3 last = end + Unit(end - el) * .10;
+    figure::Figure one = figure::Limb(k % 3 ? thin : stout, true, k % 2 == 0, from, el, end, last, Unit(mid - end), r.Range(.62, .86));
+    figure::Follow(one, [](int) { return static_cast<int>(kPelvis); });
+    arms.push_back(std::move(one));
   }
   const V3 mouth = mid + V3{0, -.015, -.185};
   b.push_back(Egg(mouth + V3{0, 0, .04}, {.085, .070, .060}, .04));
   b.push_back(Not(Egg(mouth, {.056, .036, .070}, .012)));
   body.relief = [salt](V3 p) { return .0040 * (Ridges(p * 15.0 + V3{salt * .001, 0, 0}, 2) - .5) + .0020 * (Ridges(p * 48.0, 1) - .5) + .0009 * Noise(p * 90.0); };
   body.most = .008;
-  ends.relief = [](V3 p) { return .0016 * (Ridges(p * 55.0, 1) - .5); };
-  ends.most = .003;
   Skin skin;
   skin.surface = Surface::Skin;
   skin.cell = .0066 * fine;
@@ -443,9 +326,15 @@ Body Clump(uint32_t look, double fine) {
     c = Blend(c, V3{.13, .10, .075}, .6 * Step01(.10, .0, p.y));
     return Blend(c, V3{.050, .014, .012}, Step01(.075, .040, Length(p - mouth)));
   };
-  Hide hide = Wrap(body, skin, {-.62, .07, -.75}, {.62, .72, .68}, s);
-  skin.cell = .0050 * fine;
-  for (int q = 0; q < 6; ++q) { const V3 c = Blend(s.at[static_cast<size_t>(limb[q][2])], V3{std::sin(way[q]), 0, -std::cos(way[q])} * .72, .4); Join(hide, Wrap(ends, skin, {c.x - .13, -.01, c.z - .13}, {c.x + .13, .16, c.z + .13}, s)); }
+  Hide hide = Wrap(body, skin, {-.40, .07, -.45}, {.40, .72, .45}, s);
+  figure::Cover cover;
+  cover.relief = [salt](const figure::Spot& q) { return .0018 * (Ridges(q.p * 48.0, 1) - .5) + .0009 * Noise(q.p * 90.0 + V3{salt * .01, 0, 0}); };
+  int which = 0;
+  for (const figure::Figure& one : arms) {
+    const V3 own = V3{1, 1, 1} * r.Range(.72, 1.18) + V3{.06, -.03, -.05} * r.Range(-1, 1); // not all from one body
+    cover.colour = [base = skin.colour, own](const figure::Spot& q, V3 n) { const V3 c = base(q.p, n); return Blend(V3{c.x * own.x, c.y * own.y, c.z * own.z}, V3{.20, .16, .10}, static_cast<double>(q.part[figure::kNails]) * .7); };
+    Join(hide, figure::Covered(which++ < 6 && fine <= 1 ? one.Finer() : one, cover));
+  }
   out.hides.push_back(std::move(hide));
   Hide wet;
   wet.surface = Surface::Gloss;
