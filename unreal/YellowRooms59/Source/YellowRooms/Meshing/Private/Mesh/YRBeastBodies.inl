@@ -142,6 +142,15 @@ Body Duller(uint32_t look, double fine) {
 
 // ------------------------------------------------------------------ a partygoer =)
 
+/** The end of one of its arms: a lamprey's mouth, a funnel that opens along `way`. */
+struct Sucker {
+  V3 at, way;
+  static constexpr double kDeep = .050, kWide = .043, kThroat = .009;
+  double Along(V3 p) const { return Dot(p - at, way); }                                  // 0 at the rim, less inside
+  double Off(V3 p) const { return Length(p - at - way * Along(p)); }
+  static double Radius(double h) { return Mix(kThroat, kWide, std::sqrt(std::clamp(1 + h / kDeep, 0.0, 1.0))); }
+};
+
 Body Partygoer(uint32_t look, double fine) {
   Body out;
   Rng r(Hash(look, 0xFA47u));
@@ -152,76 +161,165 @@ Body Partygoer(uint32_t look, double fine) {
   std::vector<Lump>& b = body.lumps;
   const auto L = [&](int j) { return s.at[static_cast<size_t>(j)]; };
   const auto E = [&](int j) { return s.tip[static_cast<size_t>(j)]; };
-  // trunk and thick, blocky legs; the arms are hoses
+  // somebody is in there: trunk, legs and arms as far as the wrists are a person's
   figure::Figure man = figure::Mixed({{figure::kBroad, .25}, {figure::kBlank, .75}});
-  figure::Into(man, s);
-  body.also = [at = figure::Around(man.Cut([](const figure::Spot& q) { return q.home.y < 1.47 && q.home.y > .12 && q.share[kArmL] + q.share[kArmR] < .25f && q.share[kForeL] + q.share[kForeR] + q.share[kHandL] + q.share[kHandR] + q.share[kFingerL] + q.share[kFingerR] < .01f; }))](V3 p) { return at(p) - .010 * Step01(.165, .135, std::abs(p.x)) * Step01(1.48, 1.44, p.y) - .010 * Step01(.9, .5, p.y); };
+  figure::Fit fit;
+  for (int j : {kArmL, kArmR}) fit.thick[static_cast<size_t>(j)] = .84;
+  for (int j : {kForeL, kForeR}) fit.thick[static_cast<size_t>(j)] = .80;
+  figure::Into(man, s, fit);
+  const double wrist = E(kForeL).y;
+  body.also = [wrist, at = figure::Around(man.Cut([](const figure::Spot& q) { return q.home.y > .12; }))](V3 p) {
+    const double arm = Step01(.20, .22, std::abs(p.x));
+    double d = at(p) - .010 * Step01(.165, .135, std::abs(p.x)) * Step01(1.48, 1.44, p.y) - .010 * Step01(.9, .5, p.y) * (1 - arm);
+    return d + .06 * Step01(1.45, 1.535, p.y) + .06 * arm * Step01(wrist + .10, wrist - .02, p.y); // its head and hands sink into what follows
+  };
   body.melt = .020;
-  b.push_back(Cone({0, 1.42, .030}, {0, 1.58, .006}, .066, .056, .05));
-  Pair(b, Cone({-.09, 1.395, .024}, L(kArmL), .056, .050, .05));
-  Pair(b, Cone({-.11, 1.35, .020}, L(kArmL) + V3{.02, -.04, 0}, .050, .040, .05));
-  Pair(b, Cone(L(kArmL), E(kArmL), .034, .029, .03));
-  Pair(b, Cone(L(kForeL), E(kForeL), .029, .030, .02));
-  Pair(b, Cone(L(kHandL), Blend(L(kFingerL), E(kFingerL), .25), .030, .050, .02)); // and open out at their ends
-  Pair(b, Not(Cone(Blend(L(kFingerL), E(kFingerL), .12), Blend(L(kFingerL), E(kFingerL), .75), .030, .043, .010)));
+  b.push_back(Cone({0, 1.42, .030}, {0, 1.56, .012}, .064, .057, .05));
+  b.push_back(Cone({-.055, .915, -.034}, {.055, .915, -.034}, .092, .092, .06)); // plain in front
+  b.push_back(Cone({0, .88, -.030}, {0, .80, -.022}, .080, .060, .06));
+  // from the elbows on they are less and less an arm
+  Pair(b, Cone(Blend(L(kForeL), E(kForeL), .25), E(kForeL), .024, .031, .05));
+  Pair(b, Cone(E(kForeL), L(kFingerL), .031, .034, .03));
+  Pair(b, Cone(L(kFingerL), Blend(L(kFingerL), E(kFingerL), .45), .034, .051, .03));
+  std::array<Sucker, 2> ends;
+  for (int side = 0; side < 2; ++side) { const V3 a = L(side ? kFingerR : kFingerL), e = E(side ? kFingerR : kFingerL); ends[static_cast<size_t>(side)] = {Blend(a, e, .58), Unit(e - a)}; }
+  for (int side = 0; side < 2; ++side) for (int k = 0; k < 7; ++k) { // the seven holes a lamprey has behind its head
+    const V3 a = L(side ? kForeR : kForeL), e = L(side ? kFingerR : kFingerL), way = Unit(e - a), away = Unit(V3{side ? 1.0 : -1.0, 0, -.45} - way * Dot(V3{side ? 1.0 : -1.0, 0, -.45}, way));
+    b.push_back(Not(Egg(e - way * (.030 + .0165 * k) + away * .032, {.0042, .0055, .0042}, .004)));
+  }
   Pair(b, Cone(L(kThighL) + V3{0, -.1, 0}, E(kThighL), .070, .064, .05));
   Pair(b, Cone(L(kShinL), E(kShinL) + V3{0, -.03, 0}, .070, .064, .04));
   Pair(b, Cone(L(kFootL) + V3{0, -.040, .025}, E(kFootL) + V3{0, .018, .02}, .050, .046, .04));
   // the shell over its chest, shut down the middle
   b.push_back(Egg({0, 1.290, -.034}, {.128, .135, .082}, .012));
   b.push_back(Not(Cone({0, 1.42, -.106}, {0, 1.17, -.106}, .0050, .0050, .005)));
-  // the head: round, smooth, and a smile cut into it
-  b.push_back(Egg({0, 1.660, .004}, {.100, .116, .104}, .03));
-  Pair(b, Not(Egg({-.034, 1.696, -.106}, {.0125, .024, .030}, .004)));
-  const int bits = 12;
-  for (int k = 0; k < bits; ++k) {
-    const auto At = [](double u) { const double x = (u - .5) * .128; return V3{x, 1.604 + 9.4 * x * x, -std::sqrt(std::max(.0, 1 - x * x / .0100 - std::pow((1.604 + 9.4 * x * x - 1.660) / .116, 2))) * .104 - .001}; };
-    b.push_back(Not(Cone(At(k / static_cast<double>(bits)), At((k + 1.0) / bits), .0082, .0082, .003)));
-  }
-  body.relief = [salt](V3 p) {
-    const double fold = std::abs(p.x) > .2 ? .0030 * std::sin((p.y + .3 * p.x) * 210) : 0; // rings round the hoses
-    return fold + .0016 * (Ridges(p * 17.0 + V3{salt * .01, 0, 0}, 2) - .5) + .0008 * Noise(p * 75.0);
+  // the head: a skull, with hide drawn so tightly over it that hardly anything of a face is left
+  b.push_back(Egg({0, 1.682, .010}, {.087, .101, .103}, .03));
+  b.push_back(Egg({0, 1.632, -.030}, {.074, .092, .068}, .04));
+  b.push_back(Egg({0, 1.562, -.052}, {.040, .026, .036}, .035));        // chin
+  Pair(b, Cone({-.052, 1.655, -.062}, {-.074, 1.665, -.010}, .020, .018, .035)); // cheekbones
+  Pair(b, Cone({-.012, 1.722, -.082}, {-.050, 1.720, -.066}, .015, .015, .03));  // brows
+  b.push_back(Cone({0, 1.690, -.090}, {0, 1.655, -.097}, .0075, .0100, .022));   // where a nose is pressed flat
+  Shape whole;
+  for (const Lump& l : b) if (!l.out && l.a.y > 1.5) whole.lumps.push_back(l);
+  // a smile: a slit that somebody made, and two holes above it
+  const auto Slit = [](V3 p) { // less than 0 in the slit, seen from in front
+    const double line = 1.592 + 8.2 * p.x * p.x, u = p.x / .060, slope = 16.4 * p.x;
+    const double half = .0080 * std::sqrt(std::max(0.0, 1 - u * u)) + .0008 * Noise({p.x * 130, 2, 0});
+    return std::max(std::abs(p.y - line) / std::sqrt(1 + slope * slope) - half, (std::abs(p.x) - .060) * .8);
+  };
+  const auto Hole = [](V3 p) { const double x = (std::abs(p.x) - .0325) / .0135, y = (p.y - 1.690) / .0205; const double q = std::sqrt(x * x + y * y); return (q - 1) * .0155 + .0008 * Noise({p.x * 90, p.y * 90, 5}); };
+  body.cut = [=](V3 p, double d) {
+    if (p.y > 1.5) {
+      if (p.z > -.035) return d;
+      const double a = std::min(Slit(p), Hole(p));
+      if (a > .03) return d;
+      const double skin = d - .0034 * std::exp(-std::pow((a - .0035) / .0050, 2)); // the edges have healed thick
+      return std::max(skin, -std::max(a, -(d + .024)));
+    }
+    if (std::abs(p.x) > .2 && p.y < .9) {
+      const Sucker& q = ends[p.x < 0 ? 0 : 1];
+      const double h = q.Along(p), o = q.Off(p);
+      if (h < -.08 || o > .10) return d;
+      const double rim = std::sqrt(std::pow(std::max(0.0, o - .040), 2) + h * h); // soft lip round it
+      d = std::max(d, h) - .0022 * std::exp(-std::pow(rim / .008, 2));
+      return h < -Sucker::kDeep ? d : std::max(d, -(o - Sucker::Radius(h)) * .8);
+    }
+    return d;
+  };
+  body.relief = [=](V3 p) {
+    double e = .0016 * (Ridges(p * 17.0 + V3{salt * .01, 0, 0}, 2) - .5) + .0007 * Noise(p * 75.0);
+    if (std::abs(p.x) > .2 && p.y < 1.2) {
+      const double low = Step01(1.12, .92, p.y);
+      e = e * (1 - .7 * low) - low * .0012 * std::pow(.5 + .5 * std::sin((p.y + .6 * std::abs(p.z - .02) + .016 * Noise(p * 17.0)) * 330), 5) * Step01(-.3, .4, Noise(p * 11.0)); // folds across it, as on an eel
+    }
+    if (p.y > 1.53 && p.z < .02) { // drawn towards the corners of the smile, and in round the holes
+      const V3 c{std::abs(p.x) - .060, p.y - 1.6215, 0};
+      const double far = Length(c), an = std::atan2(c.y, c.x);
+      e -= .0016 * Step01(.050, .010, far) * std::pow(.5 + .5 * std::sin(an * 13 + 2 * Noise(p * 40.0)), 3);
+      const V3 h{std::abs(p.x) - .0325, (p.y - 1.690) * .7, 0};
+      e -= .0011 * Step01(.036, .016, Length(h)) * std::pow(.5 + .5 * std::sin(std::atan2(h.y, h.x) * 17 + 2 * Noise(p * 33.0)), 3);
+    }
+    return e;
   };
   body.most = .005;
-  static const std::vector<V3> tones = {{.72, .47, .035}, {.72, .47, .035}, {.72, .47, .035}, {.70, .44, .05}, {.50, .055, .040}, {.060, .16, .42}};
+  static const std::vector<V3> tones = {{.64, .43, .050}, {.64, .43, .050}, {.64, .43, .050}, {.62, .40, .06}, {.46, .060, .045}, {.065, .15, .38}};
   const V3 tone = r.Pick(tones);
   Skin skin;
   skin.surface = Surface::Skin;
-  skin.cell = .0076 * fine;
-  skin.colour = [tone, salt](V3 p, V3 n) {
-    V3 c = tone * (1 + .14 * Noise(p * 6.0 + V3{salt * .01, 0, 0}) + .06 * Noise(p * 33.0));
+  skin.cell = .0070 * fine;
+  skin.colour = [=](V3 p, V3 n) {
+    V3 c = tone * (1 + .16 * Noise(p * 6.0 + V3{salt * .01, 0, 0}) + .07 * Noise(p * 33.0) + .05 * Noise(p * 110.0));
+    c = Blend(c, V3{tone.x * .62, tone.y * .42, tone.z * .55}, .45 * Step01(.1, .7, Noise(p * 9.0 + V3{0, 0, salt * .02}))); // blood under it, here and there
     c = Blend(c, V3{.16, .10, .03}, .55 * Step01(.35, .85, Ridges(p * 7.0 + V3{0, salt * .01, 0}, 3) * Ridges(p * 2.2, 1) * 1.5));
     c = Blend(c, V3{.12, .085, .035}, .6 * Step01(.16, .0, p.y));
-    if (p.y > 1.55 && p.z < -.055) { // what was cut is dark inside, and has run a little
-      const double u = p.x / .128, line = 1.604 + 9.4 * p.x * p.x, in = std::abs(u) < .54 ? Step01(.0125, .0080, std::abs(p.y - line)) : 0, eye = Step01(1.25, .95, Length({(std::abs(p.x) - .034) / .0125, (p.y - 1.696) / .024, 0}));
-      c = Blend(c, V3{.020, .010, .006}, std::max(in, eye) * (.88 + .1 * n.z));
-      const double run = Step01(.62, .85, Ridges({p.x * 60, 3, salt * .1}, 1)) * Step01(.050, .0, std::min(line, 1.68) - p.y) * (p.y < line && std::abs(u) < .5 ? 1 : 0);
-      c = Blend(c, V3{.06, .028, .010}, run * .7);
+    if (p.y > 1.53 && p.z < -.03) {
+      const double slit = Slit(p), hole = Hole(p), a = std::min(slit, hole);
+      c = Blend(c, V3{.23, .085, .035}, .65 * Step01(.011, .001, a));
+      c = Blend(c, V3{.030, .011, .008}, std::max(Step01(.0006, -.0022, a), a < .003 ? Step01(.0025, .0080, -whole.Plain(p)) : 0) * (.92 + .06 * n.z));
+      const double line = 1.592 + 8.2 * p.x * p.x, under = std::abs(p.x) < .056 ? line - p.y : -1;
+      c = Blend(c, V3{.09, .042, .014}, .55 * Step01(.62, .85, Ridges({p.x * 60, 3, salt * .1}, 1)) * Step01(.055, .008, under) * (under > .006 ? 1 : 0)); // it has run a little
     }
-    const double mouth = std::abs(p.x) > .22 ? Step01(.030, .018, std::abs(p.x - (p.x < 0 ? -1 : 1) * .287)) * Step01(.66, .60, p.y) : 0;
-    return Blend(c, V3{.09, .018, .015}, mouth * .85);
+    if (std::abs(p.x) > .2 && p.y < 1.2) {
+      const Sucker& q = ends[p.x < 0 ? 0 : 1];
+      const double low = Step01(1.12, .86, p.y), out_ = p.x < 0 ? -n.x : n.x, h = q.Along(p), o = q.Off(p);
+      c = Blend(c, V3{.15, .115, .035}, low * .62 * Step01(-.35, .75, out_ + .5 * n.z + .55 * Noise(p * 26.0)));   // dark and mottled on the outside, as eels are
+      if (h > -.03) c = Blend(c, V3{.33, .15, .085}, .75 * Step01(-.022, -.002, h));                               // the lip is raw
+      if (h > -Sucker::kDeep - .02 && o < Sucker::Radius(h) + .0035) c = Blend(V3{.030, .007, .007}, V3{.27, .085, .060}, Step01(.012, .040, o)) * (1 + .2 * Noise(p * 120.0));
+    }
+    return c;
   };
-  Hide hide = Wrap(body, skin, {-.40, .89, -.22}, {.40, 1.560, .24}, s);
+  Hide hide = Wrap(body, skin, {-.40, .89, -.22}, {.40, 1.540, .24}, s);
   Join(hide, Wrap(body, skin, {-.27, .095, -.20}, {.27, .905, .22}, s));
+  skin.cell = .0036 * fine;
+  Join(hide, Wrap(body, skin, {-.13, 1.525, -.15}, {.13, 1.81, .14}, s));
   skin.cell = .0050 * fine;
-  Join(hide, Wrap(body, skin, {-.14, 1.545, -.15}, {.14, 1.80, .14}, s));
   Join(hide, Wrap(body, skin, {-.24, -.02, -.24}, {-.02, .11, .12}, s));
   Join(hide, Wrap(body, skin, {.02, -.02, -.24}, {.24, .11, .12}, s));
-  Join(hide, Wrap(body, skin, {-.42, .42, -.14}, {-.216, .905, .14}, s));
-  Join(hide, Wrap(body, skin, {.216, .42, -.14}, {.42, .905, .14}, s));
-  out.hides.push_back(std::move(hide));
-  Hide teeth;
-  teeth.surface = Surface::Gloss;
-  for (int side = 0; side < 2; ++side) { // hooks round the mouths at the ends of its arms, in two rows
+  skin.cell = .0040 * fine;
+  Join(hide, Wrap(body, skin, {-.44, .42, -.16}, {-.216, .905, .14}, s));
+  Join(hide, Wrap(body, skin, {.216, .42, -.16}, {.44, .905, .14}, s));
+
+  Hide wet;
+  wet.surface = Surface::Gloss;
+  for (int side = 0; side < 2; ++side) {
     const int j = side ? kFingerR : kFingerL;
-    const V3 a = L(j), e = E(j), along = Unit(e - a), u = Unit(Cross(along, {0, 0, 1})), w = Cross(along, u);
-    for (int row = 0; row < 2; ++row) for (int k = 0; k < 11; ++k) {
-      const double an = (k + .5 * row) / 11.0 * 2 * 3.14159265, rad = row ? .031 : .039;
-      const V3 out3 = u * std::cos(an) + w * std::sin(an), from = Blend(a, e, row ? .22 : .34) + out3 * rad;
-      AddSpike(teeth, from, from - out3 * .017 + along * .012, .0034, {.50, .42, .26}, j, along * .006, 5);
+    const Sucker& q = ends[static_cast<size_t>(side)];
+    const V3 u = Unit(Cross(q.way, {0, 0, 1})), w = Cross(q.way, u);
+    for (int k = 0; k < 34; ++k) { // a fringe round the lip
+      const double an = (k + r.Range(-.2, .2)) / 34 * 2 * 3.14159265;
+      const V3 away = u * std::cos(an) + w * std::sin(an);
+      AddSpike(hide, q.at + away * .0455 - q.way * .003, q.at + away * r.Range(.048, .052) + q.way * r.Range(.004, .008), .0030, tone * .45 + V3{.10, .035, .02}, j, away * .001, 5);
+    }
+    const int counts[] = {23, 19, 15, 10, 6};
+    for (int row = 0; row < 5; ++row) for (int k = 0; k < counts[row]; ++k) { // hooks in rings, larger towards the throat, all bent inwards
+      const double h = -.004 - .0095 * row, an = (k + .5 * (row % 2) + r.Range(-.14, .14)) / counts[row] * 2 * 3.14159265, big = .0058 + .0013 * row;
+      const V3 away = u * std::cos(an) + w * std::sin(an), from = q.at + q.way * h + away * (Sucker::Radius(h) + .001);
+      AddSpike(wet, from, from - away * (big * .85) + q.way * (big * .45), .0017 + .00022 * row, V3{.47, .33, .13} * r.Range(.75, 1.1), j, q.way * (big * .25), 5);
     }
   }
-  out.hides.push_back(std::move(teeth));
+  for (size_t v = 0; v < hide.pulls.size(); ++v) { // it has no jaw that moves: chest, neck and head run into each other
+    const V3 p{hide.rest.pos[v * 3], hide.rest.pos[v * 3 + 1], hide.rest.pos[v * 3 + 2]};
+    if (p.y < 1.40 || std::abs(p.x) > .14 || (p.y < 1.50 && std::abs(p.x) > .085)) continue;
+    const double head = Step01(1.500, 1.595, p.y + .9 * std::max(0.0, -p.z - .045)), chest = (1 - head) * Step01(1.500, 1.415, p.y);
+    hide.pulls[v] = {{kHead, kNeck, kChest, 0}, {static_cast<float>(head), static_cast<float>(1 - head - chest), static_cast<float>(chest), 0}};
+  }
+  out.hides.push_back(std::move(hide));
+  // whoever is behind it still looks out, and still has teeth
+  for (int side = 0; side < 2; ++side) {
+    const V3 at{side ? .0320 : -.0320, 1.688, -.0610};
+    const V3 gaze = Unit(V3{side ? -.05 : .05, -.03, -1});
+    AddBall(wet, at, {.0128, .0128, .0128}, kHead, [gaze](V3 way) {
+      const double an = std::acos(std::clamp(Dot(Unit(way), gaze), -1.0, 1.0));
+      return an < .20 ? V3{.004, .004, .004} : an < .44 ? V3{.040, .032, .020} * (1 + .3 * Noise(way * 30.0)) : Blend(V3{.135, .115, .085}, V3{.075, .028, .018}, Step01(.5, 1.2, an));
+    }, 14);
+  }
+  for (int k = 0; k < 12; ++k) {
+    const double x = (k - 5.5) * .0083;
+    const double z = -.098 * std::sqrt(std::max(.05, 1 - x * x / (.080 * .080))) + .023;
+    AddBall(wet, {x, 1.5985 + 8.2 * x * x, z}, {.0040, .0068, .0032}, kHead, [](V3 way) { return Blend(V3{.120, .095, .055}, V3{.045, .022, .014}, Step01(.1, .9, way.y)); }, 7);
+  }
+  out.hides.push_back(std::move(wet));
   Scale(out, tall / 1.75);
   return out;
 }

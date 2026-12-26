@@ -1138,7 +1138,9 @@ some way back along one's own path, with everything done in the level still done
 
 - Skin-stealers, facelings, drowners, hounds, wretches, dullers and the limbs of a clump are real human shapes now (`YRFigure`, from
   MakeHuman's CC0 mesh; before, they were put together from rounded lumps): faces with lids, lips and teeth, hands with nails, ribs and
-  knees. Clothes are laid over that shape. A partygoer's trunk and legs are too; its head, arms and smile, the moth and the smiler are not.
+  knees. Clothes are laid over that shape. A partygoer's trunk, legs and arms down to the wrists are too.
+  Its head is a skull with hide drawn over it, with a slit and two holes in it and somebody's eyes and teeth behind; its arms turn into
+  a lamprey's (seven gill holes, a funnel with five rings of hooks), as the wiki describes. The moth and the smiler are as they were.
 - One takes up to 1.2 s to make here, on a worker thread; there is a gap that long before a creature nobody has met yet can be seen.
 - Built from bones, flesh and cloth, moved by the joints; feet stay where they are set down while the body passes over them.
 - Found while filming them: bodies drawn by `BeastPiece`, and turned heads everywhere, were turned the wrong way about. A test now
