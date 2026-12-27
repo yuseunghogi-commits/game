@@ -250,6 +250,16 @@ void AddStrand(Hide& to, const Strand& s, const Skeleton& bones) {
     if (s.hang > 0) {
       const float h = static_cast<float>(s.hang * Step01(.05, .75, t));
       pull = {{static_cast<uint8_t>(kHead), static_cast<uint8_t>(kHang), 0, 0}, {1 - h, h, 0, 0}};
+    } else if (s.tied) {
+      const float h = static_cast<float>(Step01(0, .5, t));
+      size_t to2 = 0;
+      for (size_t q = 1; q < 4; ++q) if (pull.share[q] < pull.share[to2]) to2 = q;
+      for (size_t q = 0; q < 4; ++q) if (pull.joint[q] == kHead && pull.share[q] > 0) to2 = q;
+      if (pull.joint[to2] != kHead) { pull.joint[to2] = static_cast<uint8_t>(kHead); pull.share[to2] = 0; }
+      float sum = 0;
+      for (float& f : pull.share) sum += f;
+      for (float& f : pull.share) f *= (1 - h) / sum;
+      pull.share[to2] += h;
     }
     // it takes the light as if it were a little round
     const V3 c = s.colour * (.86 + .16 * t);

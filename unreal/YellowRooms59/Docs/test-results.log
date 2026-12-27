@@ -488,23 +488,23 @@
 8 tests, 771 checks, 0 failed
 
 == yr_beast_tests
-    Level 1: 66 ways, 0.8 ms each, 4.9 ms the longest
-    Level 2: 27 ways, 2.9 ms each, 7.1 ms the longest
-    Level 3: 27 ways, 3.5 ms each, 7.0 ms the longest
-    Level 4: 30 ways, 7.3 ms each, 25.4 ms the longest
-    Level 5: 48 ways, 10.5 ms each, 45.6 ms the longest
-    Level 6: 77 ways, 3.4 ms each, 34.5 ms the longest
-    Level 7: 43 ways, 11.1 ms each, 24.8 ms the longest
-    Level 13: 35 ways, 12.6 ms each, 35.5 ms the longest
+    Level 1: 66 ways, 0.8 ms each, 5.0 ms the longest
+    Level 2: 27 ways, 3.1 ms each, 8.1 ms the longest
+    Level 3: 27 ways, 5.0 ms each, 13.1 ms the longest
+    Level 4: 30 ways, 6.1 ms each, 22.4 ms the longest
+    Level 5: 48 ways, 3.1 ms each, 11.0 ms the longest
+    Level 6: 77 ways, 1.1 ms each, 9.2 ms the longest
+    Level 7: 43 ways, 4.4 ms each, 14.4 ms the longest
+    Level 13: 35 ways, 5.9 ms each, 19.9 ms the longest
 [  OK] ways_keep_clear_of_walls_and_things
-    Level 1, 27 minutes of walking about: 11 hounds, 15 skin-stealers, 77 moths, caught 11 times; a step 0.08 ms, 35.4 ms at most
-    Level 2, 27 minutes of walking about: 4 smilers, 14 wretchs, 6 clumps, caught 7 times; a step 0.04 ms, 28.0 ms at most
-    Level 3, 27 minutes of walking about: 22 skin-stealers, 11 dullers, 5 clumps, caught 5 times; a step 0.12 ms, 37.6 ms at most
-    Level 4, 27 minutes of walking about: 23 facelings, 12 dullers, caught 0 times; a step 0.16 ms, 44.8 ms at most
-    Level 5, 27 minutes of walking about: 70 facelings, 13 partygoers, caught 5 times; a step 0.17 ms, 45.0 ms at most
-    Level 6, 27 minutes of walking about: 66 facelings, 16 wretchs, caught 5 times; a step 0.08 ms, 23.7 ms at most
-    Level 7, 27 minutes of walking about: 36 drowners, caught 6 times; a step 0.03 ms, 21.9 ms at most
-    Level 13, 27 minutes of walking about: 9 dullers, 7 partygoers, caught 2 times; a step 0.04 ms, 22.2 ms at most
+    Level 1, 27 minutes of walking about: 11 hounds, 15 skin-stealers, 77 moths, caught 11 times; a step 0.07 ms, 43.9 ms at most
+    Level 2, 27 minutes of walking about: 4 smilers, 14 wretchs, 6 clumps, caught 7 times; a step 0.03 ms, 30.4 ms at most
+    Level 3, 27 minutes of walking about: 22 skin-stealers, 11 dullers, 5 clumps, caught 5 times; a step 0.10 ms, 58.3 ms at most
+    Level 4, 27 minutes of walking about: 23 facelings, 12 dullers, caught 0 times; a step 0.14 ms, 47.0 ms at most
+    Level 5, 27 minutes of walking about: 70 facelings, 13 partygoers, caught 5 times; a step 0.19 ms, 72.4 ms at most
+    Level 6, 27 minutes of walking about: 66 facelings, 16 wretchs, caught 5 times; a step 0.10 ms, 48.9 ms at most
+    Level 7, 27 minutes of walking about: 36 drowners, caught 6 times; a step 0.04 ms, 44.0 ms at most
+    Level 13, 27 minutes of walking about: 9 dullers, 7 partygoers, caught 2 times; a step 0.05 ms, 27.6 ms at most
 [  OK] nothing_appears_before_ones_eyes_or_in_a_wall
 [  OK] a_smiler_lets_one_go_who_backs_away
 [  OK] a_smiler_comes_after_one_who_runs_and_stops_at_the_light
@@ -561,35 +561,35 @@
 
 == yr_beast_mesh_tests
     smiler 0: 3192 vertices, 5208 triangles, 1 ms; 1.84 m high, 0.47 wide, lowest 1.449; 0 triangles seen from behind
-    smiler 3: 3192 vertices, 5208 triangles, 0 ms; 1.84 m high, 0.47 wide, lowest 1.449; 0 triangles seen from behind
-    hound 1: 131898 vertices, 175232 triangles, 87 ms; 0.89 m high, 0.57 wide, lowest 0.000; 87 triangles seen from behind
-    hound 2: 131898 vertices, 175232 triangles, 78 ms; 0.91 m high, 0.57 wide, lowest 0.000; 87 triangles seen from behind
-    seeming person 3: 162847 vertices, 228450 triangles, 1422 ms; 1.82 m high, 0.53 wide, lowest 0.001; 143 triangles seen from behind
-    skin-stealer 5: 70658 vertices, 118832 triangles, 86 ms; 1.68 m high, 0.58 wide, lowest 0.000; 66 triangles seen from behind
-    faceling 1: 122297 vertices, 168690 triangles, 647 ms; 1.63 m high, 0.46 wide, lowest 0.001; 568 triangles seen from behind
-    faceling 8: 136816 vertices, 184362 triangles, 683 ms; 1.55 m high, 0.45 wide, lowest 0.001; 205 triangles seen from behind
-    faceling 15: 122100 vertices, 168206 triangles, 654 ms; 1.58 m high, 0.45 wide, lowest 0.001; 526 triangles seen from behind
-    faceling 22: 118984 vertices, 162916 triangles, 761 ms; 1.71 m high, 0.79 wide, lowest 0.001; 229 triangles seen from behind
-    faceling 29: 138780 vertices, 188456 triangles, 778 ms; 1.58 m high, 0.45 wide, lowest 0.001; 230 triangles seen from behind
-    faceling 36: 107032 vertices, 155084 triangles, 753 ms; 1.66 m high, 0.64 wide, lowest 0.001; 203 triangles seen from behind
-    faceling 43: 106171 vertices, 153278 triangles, 750 ms; 1.78 m high, 0.51 wide, lowest 0.001; 221 triangles seen from behind
-    faceling 50: 136913 vertices, 184626 triangles, 708 ms; 1.45 m high, 0.50 wide, lowest 0.001; 193 triangles seen from behind
-    faceling 57: 140608 vertices, 201844 triangles, 1027 ms; 1.68 m high, 0.45 wide, lowest 0.001; 685 triangles seen from behind
-    faceling 64: 137379 vertices, 186010 triangles, 805 ms; 1.60 m high, 0.46 wide, lowest 0.001; 216 triangles seen from behind
-    faceling 71: 136806 vertices, 184194 triangles, 703 ms; 1.59 m high, 0.46 wide, lowest 0.001; 195 triangles seen from behind
-    faceling 78: 140649 vertices, 201596 triangles, 1049 ms; 1.62 m high, 0.47 wide, lowest 0.001; 652 triangles seen from behind
-    wretch 1: 123452 vertices, 188126 triangles, 646 ms; 1.60 m high, 0.54 wide, lowest 0.000; 257 triangles seen from behind
-    wretch 3: 120331 vertices, 182810 triangles, 605 ms; 1.60 m high, 0.58 wide, lowest 0.000; 240 triangles seen from behind
-    duller 1: 64130 vertices, 107024 triangles, 71 ms; 2.00 m high, 1.23 wide, lowest 0.002; 236 triangles seen from behind
-    duller 3: 64130 vertices, 107021 triangles, 70 ms; 2.02 m high, 1.32 wide, lowest 0.002; 293 triangles seen from behind
-    partygoer 1: 112758 vertices, 203648 triangles, 3790 ms; 1.95 m high, 0.65 wide, lowest 0.000; 91 triangles seen from behind
-    partygoer 3: 112669 vertices, 203555 triangles, 3820 ms; 1.92 m high, 0.73 wide, lowest 0.000; 91 triangles seen from behind
-    drowner 1: 120037 vertices, 207712 triangles, 1076 ms; 1.94 m high, 0.65 wide, lowest 0.000; 32 triangles seen from behind
-    drowner 3: 119998 vertices, 207430 triangles, 1018 ms; 1.93 m high, 0.66 wide, lowest 0.000; 50 triangles seen from behind
-    clump 1: 114138 vertices, 181318 triangles, 228 ms; 0.63 m high, 1.25 wide, lowest 0.000; 170 triangles seen from behind
-    clump 3: 114126 vertices, 181330 triangles, 228 ms; 0.63 m high, 1.31 wide, lowest 0.000; 218 triangles seen from behind
-    moth 1: 10760 vertices, 14196 triangles, 10 ms; 1.11 m high, 0.55 wide, lowest 0.927; 4 triangles seen from behind
-    moth 3: 9871 vertices, 12566 triangles, 9 ms; 1.10 m high, 0.42 wide, lowest 0.950; 0 triangles seen from behind
+    smiler 3: 3192 vertices, 5208 triangles, 1 ms; 1.84 m high, 0.47 wide, lowest 1.449; 0 triangles seen from behind
+    hound 1: 131898 vertices, 175232 triangles, 227 ms; 0.89 m high, 0.57 wide, lowest 0.000; 87 triangles seen from behind
+    hound 2: 131898 vertices, 175232 triangles, 137 ms; 0.91 m high, 0.57 wide, lowest 0.000; 87 triangles seen from behind
+    seeming person 3: 162847 vertices, 228450 triangles, 1572 ms; 1.82 m high, 0.53 wide, lowest 0.001; 143 triangles seen from behind
+    skin-stealer 5: 70658 vertices, 118832 triangles, 90 ms; 1.68 m high, 0.58 wide, lowest 0.000; 66 triangles seen from behind
+    faceling 1: 138097 vertices, 182690 triangles, 1360 ms; 1.59 m high, 0.46 wide, lowest 0.001; 649 triangles seen from behind
+    faceling 8: 136816 vertices, 184362 triangles, 1448 ms; 1.55 m high, 0.45 wide, lowest 0.001; 205 triangles seen from behind
+    faceling 15: 137900 vertices, 182206 triangles, 1253 ms; 1.56 m high, 0.45 wide, lowest 0.001; 624 triangles seen from behind
+    faceling 22: 118984 vertices, 162916 triangles, 1284 ms; 1.71 m high, 0.79 wide, lowest 0.001; 229 triangles seen from behind
+    faceling 29: 138780 vertices, 188456 triangles, 1286 ms; 1.58 m high, 0.45 wide, lowest 0.001; 230 triangles seen from behind
+    faceling 36: 107032 vertices, 155084 triangles, 1129 ms; 1.66 m high, 0.64 wide, lowest 0.001; 203 triangles seen from behind
+    faceling 43: 106171 vertices, 153278 triangles, 870 ms; 1.78 m high, 0.51 wide, lowest 0.001; 221 triangles seen from behind
+    faceling 50: 136913 vertices, 184626 triangles, 1039 ms; 1.45 m high, 0.50 wide, lowest 0.001; 193 triangles seen from behind
+    faceling 57: 156408 vertices, 215844 triangles, 1371 ms; 1.64 m high, 0.45 wide, lowest 0.001; 767 triangles seen from behind
+    faceling 64: 137379 vertices, 186010 triangles, 1163 ms; 1.60 m high, 0.46 wide, lowest 0.001; 216 triangles seen from behind
+    faceling 71: 136806 vertices, 184194 triangles, 941 ms; 1.59 m high, 0.46 wide, lowest 0.001; 195 triangles seen from behind
+    faceling 78: 156449 vertices, 215596 triangles, 1395 ms; 1.61 m high, 0.47 wide, lowest 0.001; 771 triangles seen from behind
+    wretch 1: 123452 vertices, 188126 triangles, 747 ms; 1.60 m high, 0.54 wide, lowest 0.000; 257 triangles seen from behind
+    wretch 3: 120331 vertices, 182810 triangles, 894 ms; 1.60 m high, 0.58 wide, lowest 0.000; 240 triangles seen from behind
+    duller 1: 64130 vertices, 107024 triangles, 68 ms; 2.00 m high, 1.23 wide, lowest 0.002; 236 triangles seen from behind
+    duller 3: 64130 vertices, 107021 triangles, 74 ms; 2.02 m high, 1.32 wide, lowest 0.002; 293 triangles seen from behind
+    partygoer 1: 112758 vertices, 203648 triangles, 5209 ms; 1.95 m high, 0.65 wide, lowest 0.000; 91 triangles seen from behind
+    partygoer 3: 112669 vertices, 203555 triangles, 6198 ms; 1.92 m high, 0.73 wide, lowest 0.000; 91 triangles seen from behind
+    drowner 1: 120037 vertices, 207712 triangles, 1370 ms; 1.94 m high, 0.65 wide, lowest 0.000; 32 triangles seen from behind
+    drowner 3: 119998 vertices, 207430 triangles, 2811 ms; 1.93 m high, 0.66 wide, lowest 0.000; 50 triangles seen from behind
+    clump 1: 114138 vertices, 181318 triangles, 403 ms; 0.63 m high, 1.25 wide, lowest 0.000; 170 triangles seen from behind
+    clump 3: 114126 vertices, 181330 triangles, 295 ms; 0.63 m high, 1.31 wide, lowest 0.000; 218 triangles seen from behind
+    moth 1: 10760 vertices, 14196 triangles, 14 ms; 1.11 m high, 0.55 wide, lowest 0.927; 4 triangles seen from behind
+    moth 3: 9871 vertices, 12566 triangles, 12 ms; 1.10 m high, 0.42 wide, lowest 0.950; 0 triangles seen from behind
 [  OK] bodies_are_whole
 [  OK] the_same_one_is_built_again
     528 poses, lowest 0.000
@@ -657,7 +657,7 @@
 [  OK] hands_keep_out_of_the_clothes
     for 6.0 s it rises and sinks by 0.102 m, at up to 0.97 m/s
 [  OK] a_face_in_the_dark_does_not_shake
-    a step of eight takes 0.069 ms, 0.28 ms at most; a pose 0.004 ms
+    a step of eight takes 0.151 ms, 4.12 ms at most; a pose 0.007 ms
 [  OK] it_does_not_take_long
 
 10 tests, 505 checks, 0 failed

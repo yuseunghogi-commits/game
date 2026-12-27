@@ -75,7 +75,7 @@ double Creases(V3 p, const std::vector<Crease>& all, uint32_t salt) {
 }
 
 /** Hair that grows out of an egg, follows a direction, sinks and lies on whatever is under it. */
-struct Comb { double length, width, sink, stand, hang, aim; int count, steps; V3 colour; std::function<V3(V3 root, V3 out)> way; std::function<bool(V3 dir)> grows; };
+struct Comb { double length, width, sink, stand, hang, aim; int count, steps; V3 colour; std::function<V3(V3 root, V3 out)> way; std::function<bool(V3 dir)> grows; bool tied = false; };
 void Grow(Hide& to, const Shape& over, V3 at, V3 radii, const Comb& c, const Skeleton& bones, Rng& r) {
   for (int k = 0, tries = 0; k < c.count && tries < c.count * 20; ++tries) {
     const double z = r.Range(-1, 1), a = r.Range(0, 6.283185307), s = std::sqrt(1 - z * z);
@@ -105,6 +105,7 @@ void Grow(Hide& to, const Shape& over, V3 at, V3 radii, const Comb& c, const Ske
     h.width = c.width * r.Range(.7, 1.3);
     h.colour = c.colour * r.Range(.90, 1.10);
     h.hang = c.hang;
+    h.tied = c.tied;
     AddStrand(to, h, bones);
   }
 }
@@ -526,10 +527,10 @@ Body Someone(const Person& who, uint32_t salt, double fine) {
   Hide hair;
   hair.surface = Surface::Hair;
   const V3 skull = crown.middle, round{.070, .088, .088};
-  const auto Line = [&who](V3 d) { return d.y > .50 - .95 * std::max(0.0, d.z) - (std::abs(d.x) > .72 && d.z > -.40 ? .34 : 0) - .10 * std::abs(d.x) && !(who.cut == 3 && (d.y > .55 || d.z < -.30)) && !(who.wear == 5 && (d.z > -.70 || std::abs(d.x) > .45)); };
+  const auto Line = [&who](V3 d) { return d.y > .50 - .95 * std::max(0.0, d.z) - (std::abs(d.x) > .72 && d.z > -.40 ? .34 : 0) - .10 * std::abs(d.x) - (who.cut == 2 ? 2.2 * std::max(0.0, d.z - .35) : 0) && !(who.cut == 3 && (d.y > .55 || d.z < -.30)) && !(who.wear == 5 && (d.z > -.70 || std::abs(d.x) > .45)); };
   Comb c{.042, .0026, .10, .16, 0, .10, static_cast<int>(5200 / fine), 3, who.hair, [](V3, V3 d) { return d.z < -.35 || d.y > .75 ? V3{.85, -.05, -.30} : V3{d.x * .3, -.9, .45}; }, Line};
   if (who.cut == 1) { c.length = .33; c.width = .0038; c.sink = .95; c.stand = .05; c.steps = 9; c.count = static_cast<int>(3000 / fine); c.aim = 0; c.way = [](V3, V3 d) { return Unit(V3{d.x > 0 ? 1.0 : -1.0, -.35, .60}); }; }
-  if (who.cut == 2) { c.length = .135; c.width = .0028; c.sink = 0; c.stand = .04; c.steps = 6; c.count = static_cast<int>(2600 / fine); c.aim = 1.2; c.way = [skull](V3 p, V3) { return Unit(V3{0, skull.y + .035, skull.z + .12} - p); }; }
+  if (who.cut == 2) { c.length = .135; c.width = .0028; c.sink = 0; c.stand = .04; c.steps = 6; c.count = static_cast<int>(3400 / fine); c.aim = 1.2; c.tied = true; c.way = [skull](V3 p, V3) { return Unit(V3{0, skull.y + .035, skull.z + .12} - p); }; }
   if (who.cut == 3) { c.length = .024; c.count = static_cast<int>(3600 / fine); }
   Shape lying;
   lying.also = [crown](V3 p) { return Length(p - crown.middle) < .20 ? crown.At(p) : .05; };
@@ -537,10 +538,11 @@ Body Someone(const Person& who, uint32_t salt, double fine) {
   Grow(hair, lying, skull, round, c, s, r);
   if (who.cut == 2) { // the knot
     Comb k = c;
-    k.length = .07; k.count = static_cast<int>(700 / fine); k.steps = 6; k.stand = .1; k.aim = .5;
-    k.way = [](V3, V3 d) { return Unit(Cross(d, V3{.3, .2, 1})); };
-    k.grows = [](V3) { return true; };
     const V3 at = skull + V3{0, .030, .108};
+    k.length = .085; k.count = static_cast<int>(800 / fine); k.steps = 8; k.stand = .02; k.aim = 1.8;
+    // wound round it, and back to it where they stand off
+    k.way = [at](V3 p, V3) { const V3 o = Unit(p - at); return Unit(Cross(o, Unit(V3{.3, .2, 1})) - o * std::clamp((Length(p - at) - .031) * 60, 0.0, 1.2)); };
+    k.grows = [](V3) { return true; };
     Shape knot;
     knot.lumps = {Egg(at, {.030, .032, .026})};
     Grow(hair, knot, at, {.030, .032, .026}, k, s, r);

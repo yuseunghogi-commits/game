@@ -1154,6 +1154,7 @@ some way back along one's own path, with everything done in the level still done
 - One takes up to 1.5 s to make here, a partygoer 3.7 s (half of what it was: most of that went into measuring the empty air round it), on a
   worker thread; there is a gap that long before a creature nobody has met yet can be seen.
 - Built from bones, flesh and cloth, moved by the joints; feet stay where they are set down while the body passes over them.
+- Tied-up hair starts at the nape, is wound round its knot, and goes with the head when that bends.
 - Found while filming them: bodies drawn by `BeastPiece`, and turned heads everywhere, were turned the wrong way about. A test now
   compares where they look with where the plan says. The grin was too small and too dim to be seen at ten metres: it is 1.45 times as large,
   and its light went from 14 to 160.

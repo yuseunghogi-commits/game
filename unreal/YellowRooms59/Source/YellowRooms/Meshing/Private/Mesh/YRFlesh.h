@@ -37,7 +37,7 @@ struct Skin { Surface surface = Surface::Cloth; double cell = .010; std::functio
 /** The surface of a shape between two corners. */
 Hide Wrap(const Shape& s, const Skin& skin, V3 low, V3 high, const Skeleton& bones);
 /** A strip that follows a line, a little wider than it is thick, for hair. `hang`: how much its end follows kHang. */
-struct Strand { std::vector<V3> line; V3 out; double width = .005; V3 colour; double hang = 0; };
+struct Strand { std::vector<V3> line; V3 out; double width = .005; V3 colour; double hang = 0; bool tied = false; /* its end goes with the head, wherever it grows */ };
 void AddStrand(Hide& to, const Strand& s, const Skeleton& bones);
 /** Teeth, claws, eyes: closed shapes bound to one joint. */
 void AddSpike(Hide& to, V3 root, V3 tip, double r, V3 colour, int joint, V3 bend = {0, 0, 0}, int sides = 7);
