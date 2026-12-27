@@ -16,7 +16,7 @@ using drift::Length;
 using drift::Unit;
 
 int Skeleton::Parent(int j) {
-  static const int of[kJoints] = {-1, kPelvis, kSpine, kChest, kNeck, kHead, kChest, kArmL, kForeL, kHandL, kChest, kArmR, kForeR, kHandR, kPelvis, kThighL, kShinL, kPelvis, kThighR, kShinR, kHead};
+  static const int of[kJoints] = {-1, kPelvis, kSpine, kChest, kNeck, kHead, kChest, kArmL, kForeL, kHandL, kChest, kArmR, kForeR, kHandR, kPelvis, kThighL, kShinL, kPelvis, kThighR, kShinR, kHead, kFootL, kFootR};
   return of[j];
 }
 
@@ -35,6 +35,28 @@ void Pair(std::vector<Lump>& to, Lump l) {
   to.push_back(l);
 }
 double Limb(V3 p, V3 a, V3 b) { const V3 ab = b - a; return Dot(p - a, ab) / Dot(ab, ab); }
+/** A vertex follows that joint so much more, and whichever it followed least a little less. */
+void Lend(Hide::Pull& q, int joint, float much) {
+  size_t to = 0;
+  for (size_t k = 1; k < 4; ++k) if (q.share[k] < q.share[to]) to = k;
+  for (size_t k = 0; k < 4; ++k) if (q.joint[k] == joint) to = k;
+  if (q.joint[to] != joint) { q.joint[to] = static_cast<uint8_t>(joint); q.share[to] = 0; }
+  q.share[to] += much;
+  float sum = 0;
+  for (float f : q.share) sum += f;
+  for (float& f : q.share) f /= sum;
+}
+/** A shoe goes with the foot, its heel as well: only its top gives way to the shin. */
+void Firm(Hide& shoes, const Skeleton& s) {
+  for (size_t v = 0; v < shoes.rest.Verts(); ++v) {
+    const int foot = shoes.rest.pos[v * 3] < 0 ? kFootL : kFootR;
+    const double high = s.at[static_cast<size_t>(foot)].y;
+    const float on = static_cast<float>(Step01(high + .030, high - .010, static_cast<double>(shoes.rest.pos[v * 3 + 1])));
+    if (on <= 0) continue;
+    for (float& f : shoes.pulls[v].share) f *= 1 - on;
+    Lend(shoes.pulls[v], foot, on);
+  }
+}
 double Gap(V3 p, V3 a, V3 b) { const double t = std::clamp(Limb(p, a, b), 0.0, 1.0); return Length(p - a - (b - a) * t); }
 
 /** Cloth over a limb or a trunk: creases across it, deep where it bends. */
@@ -248,7 +270,9 @@ Body Someone(const Person& who, uint32_t salt, double fine) {
   const auto Tip = [&](int j) { return s.tip[static_cast<size_t>(j)]; };
 
   // head and neck, hands, and shins if they show: a human body, brought into this skeleton
-  figure::Figure whole = figure::Mixed(who.shape);
+  std::vector<figure::Share> shape = who.shape;
+  shape.push_back({figure::kLoose, 1}); // hands that hang down
+  figure::Figure whole = figure::Mixed(shape);
   figure::Into(whole, s);
   Set(out.bones, kJaw, whole.at[kJaw], whole.tip[kJaw]);
   const auto Shows = [&who](const figure::Spot& q) {
@@ -272,7 +296,7 @@ Body Someone(const Person& who, uint32_t salt, double fine) {
     const double chest = Step01(1.10, 1.20, q.home.y) * Step01(1.42, 1.36, q.home.y) * static_cast<double>(q.share[kChest] + q.share[kSpine]);
     return V3{q.p.x, q.p.y, q.p.z < -.070 ? Mix(q.p.z, -.070, (man ? .85 : .60) * chest) : q.p.z};
   });
-  const std::function<double(V3)> skinAt = figure::Around(worn);
+  const std::function<double(V3)> skinAt = figure::Around(worn), clear = figure::Clear(worn);
   const std::function<double(V3)> legsAt = figure::Around(worn.Cut([](const figure::Spot& q) { return q.home.y < 1.15 && std::abs(q.home.x) < .30 && q.share[kArmL] + q.share[kArmR] + q.share[kForeL] + q.share[kForeR] < .1f; }));
   const bool coated = who.wear == 1 || who.wear == 2 || who.wear >= 4;
   const auto Legs = [legsAt, coated](double off) { return [legsAt, off, coated](V3 p) { return legsAt(p) - off - (coated ? 0 : .008) * Step01(.96, 1.02, p.y); }; };
@@ -304,8 +328,43 @@ Body Someone(const Person& who, uint32_t salt, double fine) {
     if (low < .9) t.push_back(Cone({0, .96, .014}, {0, low, .012}, .108 + off, .115 + off * 1.4, .06));
     Pair(t, Cone({-.045, 1.448, .034}, {-.142 * br, 1.413, .030}, .022 + off, .024 + off * .8, .045));
     t.push_back(Cone({0, 1.43, .030}, {0, 1.468, .026}, .062 + off * .8, .055 + off * .6, .03));
+  };
+  const auto Sleeves = [&](std::vector<Lump>& t, double off) {
     Pair(t, Cone(shoulder + V3{.004, -.012, 0}, elbow, .036 + off * 1.2, .036 + off, .030));
     Pair(t, Cone(elbow, wrist, .040 + off, .032 + off, .025));
+  };
+  // Below the armpit a sleeve and what it hangs beside are two things: they neither grow together nor follow each other's bones.
+  const auto Arm = [](const figure::Spot& q) { float w = 0; for (int j = kArmL; j <= kFingerR; ++j) w += q.share[static_cast<size_t>(j)]; return w > .5f; };
+  const std::function<double(V3)> armAt = figure::Around(worn.Cut(Arm)), trunkAt = figure::Around(worn.Cut([Arm](const figure::Spot& q) { return !Arm(q); }));
+  const auto Beside = [&](double off, double low) { // less than 0: nearer to the arm; m, half the way across
+    std::vector<Lump> trunk, sleeve;
+    Trunk(trunk, off, low);
+    Sleeves(sleeve, off);
+    sleeve.push_back(Cone(wrist, Tip(kFingerL), .030 + off, .012 + off));
+    return [trunk, sleeve, armAt, trunkAt, off](V3 p) {
+      double a = armAt(p) - off, t = trunkAt(p) - off;
+      const V3 q{-std::abs(p.x), p.y, p.z}; // all of it is made in pairs
+      for (const Lump& l : sleeve) if (l.a.x < 0) a = std::min(a, DistanceTo(l, q));
+      for (const Lump& l : trunk) t = std::min(t, DistanceTo(l, p));
+      return (a - t) / 2;
+    };
+  };
+  const auto Apart = [wide = .0072 * fine](double y) { return wide * Step01(1.325, 1.265, y); }; // more than the net's cells let slip through
+  /** `d` once more, with a slit between sleeve and trunk. */
+  const auto Slit = [Apart](const std::function<double(V3)>& beside, V3 p, double d) {
+    const double gap = Apart(p.y);
+    return gap > 0 && d < gap && std::abs(p.x) > .10 ? std::max(d, gap - std::abs(beside(p))) : d;
+  };
+  const auto Settle = [&s, hem](Hide& h, const std::function<double(V3)>& beside) {
+    for (size_t v = 0; v < h.pulls.size(); ++v) {
+      const V3 p{h.rest.pos[v * 3], h.rest.pos[v * 3 + 1], h.rest.pos[v * 3 + 2]};
+      const bool arm = p.y < 1.325 && std::abs(p.x) > .06 && beside(p) < 0;
+      if (p.y < 1.325 && std::abs(p.x) > .06) h.pulls[v] = PullOf(p, s, arm ? 1 : 2);
+      if (hem < .6 && !arm && p.y < 1.0) { // one piece of cloth round both legs: its front goes with whichever is there
+        const double low = Step01(1.0, .74, p.y), left = Step01(.075, -.075, p.x);
+        h.pulls[v] = {{static_cast<uint8_t>(kPelvis), static_cast<uint8_t>(kThighL), static_cast<uint8_t>(kThighR), 0}, {static_cast<float>(1 - low), static_cast<float>(low * left), static_cast<float>(low * (1 - left)), 0}};
+      }
+    }
   };
   std::vector<Crease> folds;
   for (int side : {-1, 1}) {
@@ -319,17 +378,20 @@ Body Someone(const Person& who, uint32_t salt, double fine) {
   if (who.wear < 4) { // a shirt or blouse, under a jacket or by itself
     Shape shirt;
     Trunk(shirt.lumps, .002, .95);
+    Sleeves(shirt.lumps, .002);
+    const std::function<double(V3)> beside = Beside(.004, .95);
     shirt.also = Off(.004);
+    shirt.clear = clear;
     shirt.melt = .012;
     shirt.lumps.push_back(Cone({0, 1.455, .026}, {0, 1.485, .018}, .061, .059, .006)); // its collar
     shirt.relief = Reliefs(folds, 1, 0);
-    shirt.cut = [Cuff](V3 p, double d) {
-      d = std::max(d, .915 - p.y);
+    shirt.cut = [Cuff, Slit, beside, tail = .990](V3 p, double d) { // tucked in: nothing of it below the belt
+      d = std::max(d, tail - p.y);
       // the placket down the front
       if (p.z < 0 && std::abs(p.x) < .014 && p.y < 1.45) d -= .0016;
       // open at the neck
       if (p.z < .012 && p.y > 1.415) d = std::max(d, (p.y - 1.425) * .42 - std::abs(p.x));
-      return std::max(Cuff(p, d), p.y - (1.494 - .3 * std::max(0.0, -p.z - .02)));
+      return Slit(beside, p, std::max(Cuff(p, d), p.y - (1.494 - .3 * std::max(0.0, -p.z - .02))));
     };
     Skin cloth;
     cloth.cell = .0088 * fine;
@@ -337,6 +399,7 @@ Body Someone(const Person& who, uint32_t salt, double fine) {
     cloth.colour = [c, salt](V3 p, V3) { return c * (1 + .06 * Noise(p * 7.0 + V3{salt * 1.0, 0, 0}) - .12 * Step01(.98, .92, p.y)); };
     const bool hidden = who.wear == 1 || who.wear == 2; // only its front and collar can be seen
     Hide made = Wrap(shirt, cloth, hidden ? V3{-.10, .90, -.20} : V3{-.36, .88, -.21}, hidden ? V3{.10, 1.52, .11} : V3{.36, 1.52, .20}, s);
+    Settle(made, beside);
     out.hides.push_back(std::move(made));
     // buttons
     Hide buttons;
@@ -367,8 +430,11 @@ Body Someone(const Person& who, uint32_t salt, double fine) {
   if (who.wear == 1 || who.wear == 2 || who.wear >= 4) { // a jacket, a coat, a jumper, a raincoat
     Shape coat;
     Trunk(coat.lumps, loose, hem < .9 ? hem : .95);
+    Sleeves(coat.lumps, loose);
+    const std::function<double(V3)> beside = Beside(loose * .8 + .003, hem < .9 ? hem : .95);
     const bool wool = who.wear >= 4;
     coat.also = Off(loose * .8 + .003);
+    coat.clear = clear;
     coat.melt = .016;
     if (!wool) {
       // lapels: two flat lengths that run into the front, and a collar behind the neck
@@ -379,8 +445,8 @@ Body Someone(const Person& who, uint32_t salt, double fine) {
       more.push_back({{0, .80, 0}, {0, 0, 1}, .004, .3});
       coat.relief = Reliefs(more, 2, 0);
     } else coat.relief = Reliefs(folds, 3, who.wear == 4 ? .0010 : 0);
-    coat.cut = [hem, wool, Cuff](V3 p, double d) {
-      d = Cuff(p, d);
+    coat.cut = [hem, wool, Cuff, Slit, beside](V3 p, double d) {
+      d = Slit(beside, p, Cuff(p, d));
       d = std::max(d, hem - p.y + (wool ? 0 : .02 * std::sin(p.x * 9)));
       if (wool) return std::max(d, p.y - (1.488 - .35 * std::max(0.0, -p.z - .02)));
       if (p.z < .01) { // open in front: a V above the button, a gap under it
@@ -393,7 +459,9 @@ Body Someone(const Person& who, uint32_t salt, double fine) {
     cloth.cell = .0088 * fine;
     const V3 c = who.top;
     cloth.colour = [c, salt](V3 p, V3) { return c * (1 + .07 * Noise(p * 6.0 + V3{0, salt * 1.0, 0}) + .10 * std::max(0.0, Noise(p * 2.3)) ); };
-    out.hides.push_back(Wrap(coat, cloth, {-.38, hem - .03, -.24}, {.38, 1.53, .24}, s));
+    Hide made = Wrap(coat, cloth, {-.38, hem - .03, -.24}, {.38, 1.53, .24}, s);
+    Settle(made, beside);
+    out.hides.push_back(std::move(made));
   }
 
   // legs
@@ -402,6 +470,7 @@ Body Someone(const Person& who, uint32_t salt, double fine) {
     Shape skirt;
     skirt.lumps = {Cone({-.050, 1.03, .012}, {.050, 1.03, .012}, .104 + st * .036, .104 + st * .036, .05), Cone({-.066, .94, .014}, {-.085, .52, .010}, .112, .125, .06), Cone({.066, .94, .014}, {.085, .52, .010}, .112, .125, .06), Cone({0, .94, .014}, {0, .52, .010}, .118, .140, .06)};
     skirt.also = Legs(.012);
+    skirt.clear = clear;
     skirt.melt = .02;
     skirt.relief = [salt](V3 p) { const double a = std::atan2(p.z, p.x), low = Step01(1.0, .55, p.y); return low * .014 * std::sin(a * 13 + 1.5 * Noise(p * 5.0 + V3{salt * .3, 0, 0})) + .002 * Noise(p * 21.0); };
     skirt.most = .018;
@@ -430,9 +499,10 @@ Body Someone(const Person& who, uint32_t salt, double fine) {
       bends.push_back({Flip(hip + V3{.02, -.03, -.05}, side), Unit(V3{side * -.5, 1, 0}), .007, .14});
     }
     legs.also = Legs(.006);
+    legs.clear = clear;
     legs.melt = .012;
     legs.relief = Reliefs(bends, 5, 0);
-    legs.cut = [](V3 p, double d) { if (p.y > 1.022) d -= .002; if (p.z < -.02 && p.y > .25 && p.y < 1.0) d -= .0025 * std::exp(-std::pow((std::abs(p.x) - .098) / .004, 2)); return std::max({d, .052 - (p.z > .03 ? .012 : 0) - p.y, p.y - 1.055}); };
+    legs.cut = [top = who.wear == 5 ? .60 : 1.055](V3 p, double d) { if (p.y > 1.022) d -= .002; if (p.z < -.02 && p.y > .25 && p.y < 1.0) d -= .0025 * std::exp(-std::pow((std::abs(p.x) - .098) / .004, 2)); return std::max({d, .052 - (p.z > .03 ? .012 : 0) - p.y, p.y - top}); };
     Skin cloth;
     cloth.cell = .0092 * fine;
     const V3 c = who.legs;
@@ -449,7 +519,8 @@ Body Someone(const Person& who, uint32_t salt, double fine) {
   const V3 boot = who.shoes;
   leather.colour = [boot](V3 p, V3) { return p.y < .016 ? V3{.03, .028, .026} : boot * (1 + .15 * Noise(p * 30.0)); };
   leather.surface = Surface::Skin;
-  out.hides.push_back(Wrap(shoes, leather, {-.18, -.008, -.23}, {.18, .125, .09}, s));
+  out.hides.push_back(Wrap(shoes, leather, {-.18, -.008, -.25}, {.18, .125, .09}, s));
+  Firm(out.hides.back(), s);
 
   // hair
   Hide hair;
@@ -462,7 +533,7 @@ Body Someone(const Person& who, uint32_t salt, double fine) {
   if (who.cut == 3) { c.length = .024; c.count = static_cast<int>(3600 / fine); }
   Shape lying;
   lying.also = [crown](V3 p) { return Length(p - crown.middle) < .20 ? crown.At(p) : .05; };
-  if (who.cut == 1) { Trunk(lying.lumps, loose + .004, .95); }
+  if (who.cut == 1) { Trunk(lying.lumps, loose + .004, .95); Sleeves(lying.lumps, loose + .004); }
   Grow(hair, lying, skull, round, c, s, r);
   if (who.cut == 2) { // the knot
     Comb k = c;
@@ -486,13 +557,14 @@ Body Someone(const Person& who, uint32_t salt, double fine) {
 }
 
 Person PersonOf(uint32_t look, bool face) {
-  Rng r(Hash(look, 0xFACEu));
+  Rng r(Hash(look, beast::kDressing));
+  const beast::Dress d = beast::DressOf(r);
   Person p;
   p.face = face;
-  p.stout = std::max(0.0, r.Range(-.8, 1.0));
-  p.wear = r.Int(5);
-  p.cut = p.wear == 3 ? 1 + r.Int(2) : r.Chance(.3) ? 1 + r.Int(2) : r.Chance(.2) ? 3 : 0;
-  p.tall = p.wear == 3 ? r.Range(1.58, 1.72) : r.Range(1.64, 1.88);
+  p.stout = d.stout;
+  p.wear = d.wear;
+  p.cut = d.cut;
+  p.tall = d.tall;
   p.broad = p.wear == 3 ? .88 : r.Range(.94, 1.1);
   static const std::vector<V3> skins = {{.62, .43, .33}, {.55, .37, .27}, {.44, .28, .19}, {.30, .18, .12}, {.64, .47, .38}, {.50, .34, .24}};
   static const std::vector<V3> hairs = {{.020, .015, .012}, {.045, .028, .018}, {.10, .06, .033}, {.24, .22, .20}, {.17, .10, .05}, {.028, .022, .02}};
@@ -550,7 +622,7 @@ Body Stealer(uint32_t look, double fine) {
   };
   const auto Where = [salt](V3 p) { return Step01(-.15, .35, Noise(p * 5.0 + V3{salt * .01, 0, 0}) + (p.z > .06 ? .35 : 0) + (p.y > 1.5 ? .05 : 0) - (p.y > 1.93 && p.z < -.09 ? .9 : 0)); };
   // somebody, starved and drawn out: the skin has gone hard over what is left
-  figure::Figure f = figure::Mixed({{figure::kStarved, .78}});
+  figure::Figure f = figure::Mixed({{figure::kStarved, .78}, {figure::kLoose, .80}});
   f.Open(.20);
   const V3 crown = f.at[kHead], mouth = figure::BiteOf(f).middle;
   f.Move([crown, mouth](const figure::Spot& q) {
@@ -748,6 +820,57 @@ Body Smiler(uint32_t look, double) {
 }
 
 #include "YRBeastBodies.inl"
+/** Feet bend at their balls: what is ahead of those goes with the toes. */
+void Toes(Body& b) {
+  Skeleton& s = b.bones;
+  const auto At = [&s](int j) { return s.at[static_cast<size_t>(j)]; };
+  const bool hound = b.kind == beast::Kind::Hound; // goes on its toes
+  const double size = hound ? 1 : (At(kThighL).y - At(kFootL).y) / .835;
+  for (int left = 0; left < 2; ++left) {
+    const int foot = left ? kFootL : kFootR, toe = left ? kToeL : kToeR;
+    const V3 a = At(foot), d = s.tip[static_cast<size_t>(foot)] - a, along = Unit(hound ? d : V3{d.x, 0, d.z});
+    const double ball = hound ? .62 * Length(d) : .125 * size;
+    double end = ball;
+    const auto Each = [&](auto fn) {
+      for (Hide& h : b.hides) for (size_t v = 0; v < h.rest.Verts(); ++v) {
+        Hide::Pull& q = h.pulls[v];
+        for (size_t k = 0; k < 4; ++k) if (q.joint[k] == foot && q.share[k] > 0) fn(q, k, Dot(V3{h.rest.pos[v * 3], h.rest.pos[v * 3 + 1], h.rest.pos[v * 3 + 2]} - a, along));
+      }
+    };
+    Each([&](const Hide::Pull& q, size_t k, double far) { if (q.share[k] > .6f) end = std::max(end, far); });
+    V3 joint = a + along * ball, tip = a + along * end;
+    if (!hound) { joint.y = .022 * size; tip.y = .012 * size; }
+    Set(s, toe, joint, tip);
+    Each([&](Hide::Pull& q, size_t k, double far) {
+      const float much = q.share[k] * static_cast<float>(Step01(ball - .022 * size, ball + .022 * size, far));
+      if (much <= 0) return;
+      q.share[k] -= much;
+      Lend(q, toe, much);
+    });
+  }
+}
+
+Girth GirthOf(const Body& b) {
+  Girth g;
+  const double hip = b.bones.at[kThighL].y;
+  g.low = .62 * hip;
+  g.step = .62 * hip / (Girth::kMany - 1);
+  for (const Hide& h : b.hides) {
+    if (h.surface == Surface::Hair) continue;
+    for (size_t v = 0; v < h.rest.Verts(); ++v) {
+      float arm = 0;
+      for (size_t k = 0; k < 4; ++k) if (h.pulls[v].joint[k] >= kArmL && h.pulls[v].joint[k] <= kFingerR) arm += h.pulls[v].share[k];
+      if (arm > .4f) continue;
+      const double x = std::abs(static_cast<double>(h.rest.pos[v * 3])), z = static_cast<double>(h.rest.pos[v * 3 + 2]) - b.bones.at[kPelvis].z, at = (static_cast<double>(h.rest.pos[v * 3 + 1]) - g.low) / g.step;
+      if (at < -.5 || at > Girth::kMany - .5) continue;
+      const size_t k = static_cast<size_t>(at + .5);
+      g.wide[k] = std::max(g.wide[k], x);
+      g.fore[k] = std::max(g.fore[k], -z);
+      g.aft[k] = std::max(g.aft[k], z);
+    }
+  }
+  return g;
+}
 } // namespace
 
 Body BuildBody(beast::Kind kind, uint32_t look, bool bare, double detail) {
@@ -781,6 +904,20 @@ Body BuildBody(beast::Kind kind, uint32_t look, bool bare, double detail) {
     Join(*it, h);
   }
   b.hides = std::move(one);
+  if (beast::OnTwoFeet(kind) || kind == beast::Kind::Hound) Toes(b);
+  if (beast::OnTwoFeet(kind)) b.girth = GirthOf(b);
+  if (kind == beast::Kind::Clump) {
+    static const int ends[6] = {kHandR, kHandL, kFootL, kFootR, kNeck, kHang};
+    for (size_t i = 0; i < 6; ++i) {
+      double low = 1;
+      for (const Hide& h : b.hides) for (size_t v = 0; v < h.rest.Verts(); ++v) {
+        float mine = 0;
+        for (size_t k = 0; k < 4; ++k) if (h.pulls[v].joint[k] == ends[i]) mine += h.pulls[v].share[k];
+        if (mine > .6f) low = std::min(low, static_cast<double>(h.rest.pos[v * 3 + 1]));
+      }
+      b.under[i] = low < 1 ? low : 0;
+    }
+  }
   return b;
 }
 

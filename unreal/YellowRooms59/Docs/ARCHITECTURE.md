@@ -395,9 +395,15 @@ It shares the frame of the later levels (`UYRPlanLevel`: streaming, saves, start
 - **Human shapes** (`YRFigure`): `Mixed` blends eight shapes, `Into` brings the result into any skeleton (longer arms, on all fours),
   `Covered` gives it skin, `Around` tells clothes how far away it is, `Limb` cuts out one arm or leg. The data is `YRFigureData.inl`;
   `Tools/Figures/make_figures.py` makes it and is not needed for building.
-- **Movement:** `motion::At(clip, place)` gives one moment of a recording as turns of 19 bones; `MannerOf(beast)` names the stand, walk and run
-  of each creature. `OnTwo` mixes them, sets the length of a step by the speed, and puts the feet where `PlantedOf` says they stand still. `OnFours`,
-  `Knotted` and `Winged` need no recording.
+- **Movement:** a mood only says what a creature wants (`Beast::want`: where to, how fast, what to look at). `Pack::Advance` (`YRBeastWalk.cpp`) makes a
+  way with round corners of it, keeps clear of the others and writes down where the creature means to be a third, two thirds and a whole second later.
+  `motion::Move` looks for the recorded moment that fits that best and to how the body holds itself (`Mover`), within the recordings its
+  `Cast` allows. The difference to the moment before dies away with the speed it had, so nothing jumps.
+- **Feet** (`Beast::soles`) are places in the level, not in the body: one that stands is held there until the recording lifts it and it is too far off.
+  `OnTwo` in `YRBeastPose.cpp` puts the recorded turns on the skeleton and bends the legs to reach their soles. `OnFours` and `Knotted` have
+  soles too but no recordings, `Winged` has neither.
+- **The recordings** are `YRMotionData.inl` (whole numbers, written as text) and `YRMotionReels.inl` (their names), made by `Tools/Recordings/recordings.py`, which is not needed
+  for building. It makes the same files again from the same data.
 - **Turning:** a body at rest faces -z. `Heading` in the poses counts as the plan does; the game turns the actor by `YawToUE(yaw) + 90`.
 - **The game** (`UYRCreatures`, owned by the world subsystem) steps the pack after the level, gives each beast an `AYRCreature`, and hands
   `Caught` and `Push` back. The blackout and the waking up are the subsystem's (`BlackOut`, `WakeUp`): `beast::Trail` remembers where the player

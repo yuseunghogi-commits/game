@@ -49,9 +49,10 @@ Transformations and Local Motion Phases*, 2022, [doi 10.1145/3522618](https://do
 [doi 10.5281/zenodo.8127870](https://doi.org/10.5281/zenodo.8127870), licensed under
 [Creative Commons Attribution 4.0](https://creativecommons.org/licenses/by/4.0/).
 
-**What was changed:** short stretches were cut out, made to go round without a seam, put on a smaller skeleton, thinned out and stored
-as whole numbers (`YRMotionData.inl`); feet are held still while they stand; lean, looking about, reaching and mixing of movements are this
-game's. The recordings' authors have nothing to do with this game and do not endorse it.
+**What was changed:** eleven minutes in 162 stretches were cut out of 40 of the recordings, thinned out to thirty moments a second, put on a
+smaller skeleton and stored as whole numbers (`YRMotionData.inl`); the lean of somebody who runs in circles was taken out. Which moment
+follows which, feet that are held still while they stand, lean, looking about and reaching are this game's.
+`Tools/Recordings/recordings.py` does the cutting. The recordings' authors have nothing to do with this game and do not endorse it.
 
 ## What is heard
 

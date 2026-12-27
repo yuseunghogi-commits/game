@@ -2,6 +2,7 @@
 
 #include "YRAcoustics.h"
 #include "Async/Async.h"
+#include "Core/YRMotion.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "ProceduralMeshComponent.h"
@@ -20,7 +21,8 @@ struct FYRBodyFrame
 	std::vector<YRUpload::FSection> Hides; // as Body::hides
 	FVector At = FVector::ZeroVector;
 	double Yaw = 0;
-	FVector Scale = FVector::OneVector;
+	double Size = 1;
+	bool bLies = false; // the skin somebody has left: it does not move any more
 };
 
 namespace
@@ -112,7 +114,8 @@ void AYRCreature::Show(int32 Suit, const FYRBodyFrame& Frame)
 	}
 	S.bUp = true;
 	M->SetWorldLocationAndRotation(Frame.At, FRotator(0.0, Frame.Yaw, 0.0));
-	M->SetWorldScale3D(Frame.Scale);
+	M->SetWorldScale3D(FVector(Frame.Size));
+	S.bLies = Frame.bLies;
 }
 
 bool AYRCreature::Move(int32 Suit, const yr::beast::Beast& Now, double Time, double EveryS)
@@ -130,12 +133,14 @@ bool AYRCreature::Move(int32 Suit, const yr::beast::Beast& Now, double Time, dou
 		Show(Suit, *S.Moving.Get());
 		S.Moving = TFuture<std::shared_ptr<const FYRBodyFrame>>();
 	}
+	if (S.bLies) return true;
 	if (S.LastS >= 0 && Time - S.LastS < EveryS) return S.bUp;
 	S.LastS = Time;
 	S.Moving = Async(EAsyncExecution::ThreadPool, [Body = S.Body, Beast = Now, Time, bBare = IsBare(Suit), bFlip = UYRSettings::Get().bFlipWinding]()
 	{
 		const std::shared_ptr<FYRBodyFrame> Out = std::make_shared<FYRBodyFrame>();
 		const yr::mesh::Limbs Pose = yr::mesh::PoseOf(*Body, Beast, Time);
+		const bool bLeft = Beast.kind == yr::beast::Kind::Stealer && !bBare; // what it comes out of
 		Out->Hides.resize(Body->hides.size());
 		for (size_t K = 0; K < Body->hides.size(); ++K)
 		{
@@ -143,18 +148,15 @@ bool AYRCreature::Move(int32 Suit, const yr::beast::Beast& Now, double Time, dou
 			yr::mesh::Move(Body->hides[K], Pose, Body->bones, Moved);
 			if (Beast.kind == yr::beast::Kind::Smiler)
 				for (size_t C = 0; C < Moved.col.size(); ++C) if (C % 4 < 3) Moved.col[C] *= static_cast<float>(Beast.shown);
+			if (bLeft) yr::mesh::Drop(Moved, Beast.bare);
 			YRUpload::ToSection(Moved, Out->Hides[K], false, bFlip);
 		}
-		Out->At = YRConv::ToUE(Beast.at.x, Beast.at.z);
-		Out->At.Z += Beast.height * YRConv::M; // of the floor it is on; a moth: of itself
-		Out->Yaw = ActorYaw(Beast.yaw);
-		if (Beast.kind == yr::beast::Kind::Stealer && Beast.bare > 0)
-		{
-			// the person sinks together round what gets up out of them
-			const yr::mesh::Drawn D = yr::mesh::DrawnOut(Beast.bare, bBare);
-			Out->Scale = FVector(D.wide, D.wide, FMath::Max(0.01, D.high));
-			Out->At.Z += D.up * YRConv::M;
-		}
+		const yr::mesh::Spot Where = yr::mesh::SpotOf(Beast, bBare);
+		Out->At = YRConv::ToUE(Where.at.x, Where.at.z);
+		Out->At.Z += Where.height * YRConv::M; // of the floor it is on; a moth: of itself
+		Out->Yaw = ActorYaw(Where.yaw);
+		if (bBare) Out->Size = yr::mesh::SizeOut(Beast.bare, true);
+		Out->bLies = bLeft && Beast.bare >= yr::mesh::kLies;
 		return std::shared_ptr<const FYRBodyFrame>(Out);
 	});
 	return S.bUp;
@@ -168,11 +170,10 @@ void AYRCreature::Follow(const yr::beast::Beast& Now, double Time, double AwayM,
 	const bool bStealer = Kind == yr::beast::Kind::Stealer;
 	// what is inside is built as soon as it may be wanted: long before it is seen
 	if (bStealer && Now.mood != yr::beast::Mood::Roam) { Ask(3); Ask(2); }
-	const bool bOuter = !bStealer || yr::mesh::DrawnOut(Now.bare, false).high > 0;
-	const bool bInner = bStealer && yr::mesh::DrawnOut(Now.bare, true).high > 0;
+	const bool bInner = bStealer && yr::mesh::SizeOut(Now.bare, true) > 0;
 	for (int32 Pair = 0; Pair < 2; ++Pair)
 	{
-		const bool bOn = Pair ? bInner : bOuter;
+		const bool bOn = Pair == 0 || bInner; // the skin it has left stays where it fell
 		const int32 Best = Pair * 2 + (bFine ? 0 : 1), Other = Pair * 2 + (bFine ? 1 : 0);
 		bool bBest = false, bOther = false;
 		if (bOn)
@@ -204,6 +205,7 @@ void UYRCreatures::Open(int32 Level, const yr::World* World, const UYRPlanLevel*
 	else if (World) Field = std::make_unique<yr::beast::WorldField>(*World);
 	else return;
 	Pack = std::make_unique<yr::beast::Pack>(*Field, yr::beast::HerdOf(Level), Seed);
+	Async(EAsyncExecution::ThreadPool, []() { yr::motion::Ready(); }); // how people move is unpacked before anybody comes
 	Range = NewObject<USoundAttenuation>(this);
 	YRAcoustics::Shape(*Range, 150.f, 2400.f);
 }

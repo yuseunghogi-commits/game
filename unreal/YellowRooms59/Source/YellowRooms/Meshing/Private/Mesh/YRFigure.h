@@ -8,7 +8,7 @@ namespace yr {
 namespace mesh {
 namespace figure {
 
-enum Of : int { kMan, kWoman, kOld, kBroad, kEast, kSouth, kStarved, kBlank, kKinds }; // as in YRFigureData.inl
+enum Of : int { kMan, kWoman, kOld, kBroad, kEast, kSouth, kStarved, kBlank, kLoose, kKinds }; // as in YRFigureData.inl
 enum Part : int { kLips, kLids, kEars, kNails, kInside, kFace, kTooth, kParts };
 
 /** One place on a body. `home`: where it lies on the plain man, 1.75 m tall, standing; says which part of a body it is. */
@@ -54,6 +54,8 @@ struct Bite { V3 middle; std::array<V3, 14> up, low; }; // the edges of the uppe
 Bite BiteOf(const Figure& f);
 /** How far away the skin is (less than 0: inside), for clothes to lie on; .05 where it is not near. */
 std::function<double(V3)> Around(const Figure& f);
+/** How far the nearest place on somebody's skin is. */
+std::function<double(V3)> Clear(const Figure& f);
 /** One arm (or leg) of it alone, laid along root, knee, wrist and tip; `palm`: which way the inside of the hand (the sole) looks. */
 Figure Limb(const Figure& f, bool arm, bool left, V3 root, V3 knee, V3 wrist, V3 tip, V3 palm, double thick);
 

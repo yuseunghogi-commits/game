@@ -1,7 +1,9 @@
 #include "YRFigure.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <unordered_map>
 
@@ -295,29 +297,32 @@ Bite BiteOf(const Figure& f) {
 
 std::function<double(V3)> Around(const Figure& f) {
   constexpr double kCell = .040, kNear = .016;
-  constexpr int kSide = 128; // cells each way: more than anybody's reach
-  struct Skin { std::vector<V3> p, n; std::vector<int> first, of; int low[3], many[3]; std::vector<bool> in; };
-  const auto Slot = [](int i, int j, int k) { return static_cast<size_t>(((k & (kSide - 1)) * kSide + (j & (kSide - 1))) * kSide + (i & (kSide - 1))); };
+  // the places on the skin, those of a cell one after another, and the cells of a row too
+  struct Skin { std::vector<V3> p, n; std::vector<int> first; int low[3], many[3]; std::vector<bool> in; };
   const auto In = [](double v) { return static_cast<int>(std::floor(v / kCell)); };
   auto skin = std::make_shared<Skin>();
-  skin->n = f.Normals();
-  skin->first.assign(static_cast<size_t>(kSide * kSide * kSide) + 1, 0);
-  for (const Spot& s : f.spots) skin->p.push_back(s.p);
-  std::vector<size_t> where;
-  for (V3 p : skin->p) { where.push_back(Slot(In(p.x), In(p.y), In(p.z))); ++skin->first[where.back() + 1]; }
-  for (size_t c = 1; c < skin->first.size(); ++c) skin->first[c] += skin->first[c - 1];
-  std::vector<int> next = skin->first;
-  skin->of.resize(skin->p.size());
-  for (size_t v = 0; v < where.size(); ++v) skin->of[static_cast<size_t>(next[where[v]]++)] = static_cast<int>(v);
-  // farther from the skin than that it is enough to know on which side one is
   int high[3] = {-999, -999, -999};
   for (int& v : skin->low) v = 999;
-  for (V3 v : skin->p) { const int c[3] = {In(v.x), In(v.y), In(v.z)}; for (int a = 0; a < 3; ++a) { skin->low[a] = std::min(skin->low[a], c[a]); high[a] = std::max(high[a], c[a]); } }
+  for (const Spot& s : f.spots) { const int c[3] = {In(s.p.x), In(s.p.y), In(s.p.z)}; for (int a = 0; a < 3; ++a) { skin->low[a] = std::min(skin->low[a], c[a]); high[a] = std::max(high[a], c[a]); } }
   for (int a = 0; a < 3; ++a) skin->many[a] = std::max(0, high[a] - skin->low[a] + 1);
+  const size_t cells = static_cast<size_t>(skin->many[0]) * static_cast<size_t>(skin->many[1]) * static_cast<size_t>(skin->many[2]);
+  std::vector<size_t> where;
+  skin->first.assign(cells + 1, 0);
+  for (const Spot& s : f.spots) {
+    where.push_back(static_cast<size_t>(((In(s.p.z) - skin->low[2]) * skin->many[1] + In(s.p.y) - skin->low[1]) * skin->many[0] + In(s.p.x) - skin->low[0]));
+    ++skin->first[where.back() + 1];
+  }
+  for (size_t c = 1; c < skin->first.size(); ++c) skin->first[c] += skin->first[c - 1];
+  std::vector<int> next = skin->first;
+  const std::vector<V3> normals = f.Normals();
+  skin->p.resize(where.size());
+  skin->n.resize(where.size());
+  for (size_t v = 0; v < where.size(); ++v) { const size_t to = static_cast<size_t>(next[where[v]]++); skin->p[to] = f.spots[v].p; skin->n[to] = normals[v]; }
+  // farther from the skin than that it is enough to know on which side one is
   std::vector<std::pair<V3, V3>> rough; // a place and a direction for each cell with skin in it
-  for (size_t c = 0; c + 1 < skin->first.size(); ++c) if (skin->first[c + 1] > skin->first[c]) {
+  for (size_t c = 0; c < cells; ++c) if (skin->first[c + 1] > skin->first[c]) {
     V3 at, out;
-    for (int q = skin->first[c]; q < skin->first[c + 1]; ++q) { const size_t v = static_cast<size_t>(skin->of[static_cast<size_t>(q)]); at = at + skin->p[v]; out = out + skin->n[v]; }
+    for (int q = skin->first[c]; q < skin->first[c + 1]; ++q) { at = at + skin->p[static_cast<size_t>(q)]; out = out + skin->n[static_cast<size_t>(q)]; }
     rough.push_back({at * (1.0 / (skin->first[c + 1] - skin->first[c])), out});
   }
   for (int k = 0; k < skin->many[2]; ++k) for (int j = 0; j < skin->many[1]; ++j) for (int i = 0; i < skin->many[0]; ++i) {
@@ -327,29 +332,48 @@ std::function<double(V3)> Around(const Figure& f) {
     for (const std::pair<V3, V3>& r : rough) { const V3 d = mid - r.first; const double far = Dot(d, d); if (far < nearest) { nearest = far; in = Dot(d, r.second) < -.6 * std::sqrt(far) * Length(r.second); } } // beside an opening is not inside
     skin->in.push_back(in);
   }
-  return [skin, Slot, In](V3 p) {
-    double sum = 0, all = 0, least = 9;
-    const int i0 = In(p.x), j0 = In(p.y), k0 = In(p.z);
-    for (int pass = 0; pass < 2; ++pass) {
-     if (pass == 1 && least > .0016) {
-      const int x = i0 - skin->low[0], y = j0 - skin->low[1], z = k0 - skin->low[2];
-      const bool known = x >= 0 && y >= 0 && z >= 0 && x < skin->many[0] && y < skin->many[1] && z < skin->many[2];
-      return known && skin->in[static_cast<size_t>((z * skin->many[1] + y) * skin->many[0] + x)] ? -.05 : .05;
-     }
-     for (int k = -1; k <= 1; ++k) for (int j = -1; j <= 1; ++j) for (int i = -1; i <= 1; ++i) {
-      const size_t c = Slot(i0 + i, j0 + j, k0 + k);
-      for (int q = skin->first[c]; q < skin->first[c + 1]; ++q) {
-        const size_t v = static_cast<size_t>(skin->of[static_cast<size_t>(q)]);
-        const V3 d = p - skin->p[v];
-        const double far = Dot(d, d);
-        if (pass == 0) { least = std::min(least, far); continue; }
-        const double w = std::exp(-(far - least) / (kNear * kNear));
-        sum += w * Dot(d, skin->n[v]);
-        all += w;
-      }
-     }
+  return [skin, In](V3 p) {
+    const int i0 = In(p.x) - skin->low[0], j0 = In(p.y) - skin->low[1], k0 = In(p.z) - skin->low[2];
+    const int from = std::max(0, i0 - 1), to = std::min(skin->many[0], i0 + 2);
+    int row[9][2], rows = 0;
+    if (from < to) for (int k = std::max(0, k0 - 1); k < std::min(skin->many[2], k0 + 2); ++k) for (int j = std::max(0, j0 - 1); j < std::min(skin->many[1], j0 + 2); ++j) {
+      const size_t c = static_cast<size_t>((k * skin->many[1] + j) * skin->many[0]);
+      const int a = skin->first[c + static_cast<size_t>(from)], b = skin->first[c + static_cast<size_t>(to)];
+      if (a < b) { row[rows][0] = a; row[rows++][1] = b; }
     }
-    return all > 0 ? std::clamp(sum / all, -.05, .05) : .05;
+    double least = 9;
+    for (int r = 0; r < rows; ++r) for (int q = row[r][0]; q < row[r][1]; ++q) { const V3 d = p - skin->p[static_cast<size_t>(q)]; least = std::min(least, Dot(d, d)); }
+    if (least > .0016) {
+      const bool known = i0 >= 0 && j0 >= 0 && k0 >= 0 && i0 < skin->many[0] && j0 < skin->many[1] && k0 < skin->many[2];
+      return known && skin->in[static_cast<size_t>((k0 * skin->many[1] + j0) * skin->many[0] + i0)] ? -.05 : .05;
+    }
+    double sum = 0, all = 0;
+    for (int r = 0; r < rows; ++r) for (int q = row[r][0]; q < row[r][1]; ++q) {
+      const V3 d = p - skin->p[static_cast<size_t>(q)];
+      const double w = std::exp(-(Dot(d, d) - least) / (kNear * kNear));
+      sum += w * Dot(d, skin->n[static_cast<size_t>(q)]);
+      all += w;
+    }
+    return std::clamp(sum / all, -.05, .05);
+  };
+}
+
+std::function<double(V3)> Clear(const Figure& f) {
+  constexpr double kCell = .08;
+  struct Heap { V3 middle; double reach = 0; std::vector<V3> of; };
+  std::map<std::array<int, 3>, Heap> sorted;
+  for (const Spot& s : f.spots) sorted[{static_cast<int>(std::floor(s.p.x / kCell)), static_cast<int>(std::floor(s.p.y / kCell)), static_cast<int>(std::floor(s.p.z / kCell))}].of.push_back(s.p);
+  auto heaps = std::make_shared<std::vector<Heap>>();
+  for (auto& [cell, heap] : sorted) {
+    for (V3 p : heap.of) heap.middle = heap.middle + p * (1.0 / static_cast<double>(heap.of.size()));
+    for (V3 p : heap.of) heap.reach = std::max(heap.reach, Length(p - heap.middle));
+    heaps->push_back(std::move(heap));
+  }
+  return [heaps](V3 p) {
+    double near = 1e9;
+    for (const Heap& h : *heaps) near = std::min(near, Length(p - h.middle) + h.reach);
+    for (const Heap& h : *heaps) if (Length(p - h.middle) - h.reach < near) for (V3 q : h.of) near = std::min(near, Length(p - q));
+    return near;
   };
 }
 

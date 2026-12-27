@@ -189,8 +189,9 @@ def arc(a, b):
     return np.eye(3) if s < 1e-9 else rot(c, math.atan2(s, a @ b))
 
 
-def stood(v):
-    """In metres, looking along -z, arms down, fingers a little bent. Gives the places of the vertices and of the joints."""
+def stood(v, loose=False):
+    """In metres, looking along -z, arms down, fingers a little bent. Gives the places of the vertices and of the joints.
+    loose: with hands that hang down and do nothing: the fingers beside each other, the little one bent the most."""
     # the mesh stands on y = ground, looks along +z, with its left at +x
     T = lambda p: np.stack([-p[..., 0], p[..., 1], -p[..., 2]], -1) * .1
     ground = cube(v, 'ground')[1]
@@ -221,13 +222,25 @@ def stood(v):
             turn[n + '.' + s], move[n + '.' + s] = R, (c, d)
         # fingers: about the line across the knuckles
         line = P[f'{side}-finger-2-1'] - P[f'{side}-finger-5-1']
+        out = np.cross(Rh @ line, Rh @ (kn - wr))
+        out /= np.linalg.norm(out)
+        along = {f: Rh @ (P[f'{side}-finger-{f}-4'] - P[f'{side}-finger-{f}-1']) for f in range(1, 6)}
+        apart = {f: math.atan2(out @ np.cross(along[3], along[f]), along[3] @ along[f]) for f in along}
         for f in range(1, 6):
             R, c, d = Rh, wr, wr2
             for k in range(1, 4):
                 p = P[f'{side}-finger-{f}-{k}']
                 q = d + R @ (p - c)
                 bend = ({1: .06, 2: .12, 3: .10} if f == 1 else {1: .20 + .05 * (f - 2), 2: .36 + .04 * (f - 2), 3: .22})[k]
-                R = rot(R @ line, bend * (1 if side == 'l' else -1) * SIGN) @ R
+                axis = R @ line
+                if loose:
+                    bend = ({1: .10, 2: .16, 3: .26} if f == 1 else {1: .30 + .09 * (f - 2), 2: .56 + .06 * (f - 2), 3: .30})[k]
+                    if k == 1:
+                        want = math.copysign(.46, apart[1]) if f == 1 else .22 * apart[f]
+                        R = rot(out, want - apart[f]) @ R
+                    d_ = R @ (P[f'{side}-finger-{f}-{k + 1}'] - p)
+                    axis = np.cross(np.cross(d_, axis), d_)  # across this finger, wherever it points
+                R = rot(axis, bend * (1 if side == 'l' else -1) * SIGN) @ R
                 c, d = p, q
                 turn[f'finger{f}-{k}.{s}'], move[f'finger{f}-{k}.{s}'] = R, (c, d)
     r = np.zeros_like(w)
@@ -306,6 +319,11 @@ for _ in range(14):  # and lets the edge of it run out into the rest
     blank[inner] += .5 * step
 blank[teeth_up + teeth_low] = hub
 made.append(('Blank', blank, made[0][2]))
+
+# hands that do nothing: only the hands differ, and the joints stay, so that they fit into a skeleton as open ones do
+limp, _ = stood(shapes[0][1], True)
+hands = coarse[:, [J['HandL'], J['FingerL'], J['HandR'], J['FingerR']]].sum(1, keepdims=True)
+made.append(('Loose', man + (limp - man) * np.minimum(hands, 1) * (np.arange(len(man)) < BODY)[:, None], made[0][2]))
 
 JOINTS = 'Pelvis Spine Chest Neck Head Jaw JawTip Top EyeL EyeR ArmL ForeL HandL FingerL TipL ArmR ForeR HandR FingerR TipR ThighL ShinL FootL ToeL ThighR ShinR FootR ToeR'.split()
 number = {int(i): k for k, i in enumerate(keep)}

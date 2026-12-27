@@ -20,7 +20,8 @@ enum Joint : int {
   kPelvis, kSpine, kChest, kNeck, kHead, kJaw,
   kArmL, kForeL, kHandL, kFingerL, kArmR, kForeR, kHandR, kFingerR,
   kThighL, kShinL, kFootL, kThighR, kShinR, kFootR,
-  kHang, // hair: hangs from the head, whichever way that is held
+  kHang,        // hair: hangs from the head, whichever way that is held
+  kToeL, kToeR, // what is ahead of the balls of the feet
   kJoints
 };
 
@@ -47,10 +48,19 @@ struct Hide {
   std::vector<Pull> pulls;              // one a vertex
 };
 
+/** How wide its hips are with what it wears, at several heights at rest: its hands keep outside of that. */
+struct Girth {
+  static constexpr int kMany = 14;
+  double low = 0, step = 0;                       // m
+  std::array<double, kMany> wide{}, fore{}, aft{}; // m from the middle: to either side, to the front, to the back
+};
+
 struct Body {
   beast::Kind kind = beast::Kind::Faceling;
   Skeleton bones;
   std::vector<Hide> hides;
+  Girth girth;                                    // of those on two feet
+  std::array<double, 6> under{};                  // of a clump: how high the lowest of each limb's end is at rest
   size_t Verts() const { size_t n = 0; for (const Hide& h : hides) n += h.rest.Verts(); return n; }
 };
 
@@ -66,12 +76,17 @@ Limbs PoseOf(const Body& body, const beast::Beast& b, double t);
 /** One surface in that pose. Only places and normals change (and, on a smiler, how much of it is to be seen). */
 void Move(const Hide& hide, const Limbs& pose, const Skeleton& bones, Buffer& out);
 
-/** A skin-stealer coming out: how much of the person is left standing (1 to 0), and how far what was in it has come up (0 to 1). */
-double PersonLeft(double bare);
-double RisenOut(double bare);
-/** The same as how a body is drawn out: `high` along its height and `wide` across, and moved up by `up` m. Not there at all: `high` 0. */
-struct Drawn { double high = 1, wide = 1, up = 0; };
-Drawn DrawnOut(double bare, bool inside);
+/**
+ * A skin-stealer coming out. The person hangs down more and more, then the skin opens along the back and drops off what
+ * was in it; that is as large as the person at first (drawn at `SizeOut` of its size; 0: not to be seen yet).
+ */
+double SizeOut(double bare, bool inside);
+/** The person's skin on its way to the floor, and lying there: moves what `Move` has made. */
+void Drop(Buffer& skin, double bare);
+constexpr double kLies = .90;           // `bare` from which on it lies still
+/** Where a body stands: what a skin-stealer has left lies where it came off. */
+struct Spot { beast::P2 at; double yaw = 0, height = 0; };
+Spot SpotOf(const beast::Beast& b, bool inside);
 
 /** The creature as it is now, where it is, all of it (pictures, tests). */
 Piece BeastPiece(const Body& body, const Body* inside, const beast::Beast& b, double t, double floor = 0);

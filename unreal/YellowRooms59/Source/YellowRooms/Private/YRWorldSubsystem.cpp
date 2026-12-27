@@ -374,6 +374,7 @@ void UYRWorldSubsystem::TickCreatures(APawn* Pawn, const yr::Camera2D& Cam, floa
 	{
 		OutFor += DeltaSeconds;
 		if (OutFor >= kOutFor) WakeUp(Pawn, Cam);
+		else if (Creatures && OutFor < kOutSeconds) Creatures->Tick(Cam, 0.0, false, DeltaSeconds); // until it is dark they do not freeze
 		return;
 	}
 	const int32 Number = Place ? PlaceKind == YRDriftKind() ? 0 : PlaceKind + 2 : IsHall() ? 1 : 0;

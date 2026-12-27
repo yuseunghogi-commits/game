@@ -24,7 +24,7 @@ Body Wretch(uint32_t look, double fine) {
   const uint32_t salt = Hash(look, 0x3E7Du);
   const double tall = r.Range(1.62, 1.80);
   const Skeleton s = out.bones = Lengthened(.03);
-  figure::Figure figure = figure::Mixed({{figure::kStarved, .95}, {figure::kSouth, r.Range(0, .4)}});
+  figure::Figure figure = figure::Mixed({{figure::kStarved, .95}, {figure::kSouth, r.Range(0, .4)}, {figure::kLoose, .85}});
   figure.Open(r.Range(.16, .34));
   figure::Fit fit;
   for (int j : {kPelvis, kSpine, kChest}) fit.thick[static_cast<size_t>(j)] = .96;
@@ -58,6 +58,7 @@ Body Wretch(uint32_t look, double fine) {
   Shape shirt, trousers;
   const std::function<double(V3)> skinAt = figure::Around(figure.Cut([](const figure::Spot& q) { return q.home.y < 1.49 && q.home.y > .05; }));
   shirt.also = [skinAt](V3 p) { return skinAt(p) - .007 - .010 * Step01(1.30, 1.12, p.y); };
+  shirt.clear = trousers.clear = figure::Clear(figure);
   const std::function<double(V3)> legsAt = figure::Around(figure.Cut([](const figure::Spot& q) { return q.home.y < 1.15 && q.home.y > .05 && q.share[kForeL] + q.share[kForeR] + q.share[kHandL] + q.share[kHandR] + q.share[kFingerL] + q.share[kFingerR] < .1f; }));
   trousers.also = [legsAt](V3 p) { return legsAt(p) - .009 - .006 * Step01(.70, .30, p.y); };
   shirt.lumps = {Cone({-.070, 1.27, -.050}, {.070, 1.27, -.050}, .045, .045, .04), Cone({-.085, 1.33, .022}, {.085, 1.33, .022}, .070, .070, .03), Cone({-.050, 1.10, .015}, {.050, 1.10, .015}, .080, .080, .06)};
@@ -117,7 +118,7 @@ Body Duller(uint32_t look, double fine) {
   const double tall = r.Range(2.02, 2.12);
   const Skeleton s = out.bones = Lengthened(.19);
   const uint32_t salt = Hash(look, 0xD012u);
-  figure::Figure figure = figure::Mixed({{figure::kBlank, 1}});
+  figure::Figure figure = figure::Mixed({{figure::kBlank, 1}, {figure::kLoose, .85}});
   figure::Fit fit;
   fit.thick.fill(.80);
   for (int j : {kPelvis, kSpine, kChest}) fit.thick[static_cast<size_t>(j)] = .84;
@@ -168,11 +169,15 @@ Body Partygoer(uint32_t look, double fine) {
   for (int j : {kForeL, kForeR}) fit.thick[static_cast<size_t>(j)] = .80;
   figure::Into(man, s, fit);
   const double wrist = E(kForeL).y;
-  body.also = [wrist, at = figure::Around(man.Cut([](const figure::Spot& q) { return q.home.y > .12; }))](V3 p) {
-    const double arm = Step01(.20, .22, std::abs(p.x));
-    double d = at(p) - .010 * Step01(.165, .135, std::abs(p.x)) * Step01(1.48, 1.44, p.y) - .010 * Step01(.9, .5, p.y) * (1 - arm);
-    return d + .06 * Step01(1.45, 1.535, p.y) + .06 * arm * Step01(wrist + .10, wrist - .02, p.y); // its head and hands sink into what follows
+  // its head and hands sink into what follows: most of them need not be looked at
+  const figure::Figure most = man.Cut([wrist](const figure::Spot& q) { return q.home.y > .12 && q.home.y < 1.64 && (q.p.y > wrist - .06 || q.share[kHandL] + q.share[kHandR] + q.share[kFingerL] + q.share[kFingerR] < .5f); });
+  body.also = [wrist, at = figure::Around(most)](V3 p) {
+    const double arm = Step01(.20, .22, std::abs(p.x)), sunk = std::max(Step01(1.45, 1.535, p.y), arm * Step01(wrist + .10, wrist - .02, p.y));
+    double d = at(p);
+    if (std::abs(p.x) > .185 && p.y < wrist + .10 && d <= -.05) d = .05; // beyond the edge, not within: no wrist is that thick
+    return d - .010 * Step01(.165, .135, std::abs(p.x)) * Step01(1.48, 1.44, p.y) - .010 * Step01(.9, .5, p.y) * (1 - arm) + .06 * sunk;
   };
+  body.clear = figure::Clear(most);
   body.melt = .020;
   b.push_back(Cone({0, 1.42, .030}, {0, 1.56, .012}, .064, .057, .05));
   b.push_back(Cone({-.055, .915, -.034}, {.055, .915, -.034}, .092, .092, .06)); // plain in front
@@ -358,7 +363,9 @@ Body Drowner(uint32_t look, double fine) {
   Pair(boots.lumps, Cone(s.at[kFootL] + V3{0, -.030, .022}, s.tip[kFootL] + V3{0, .022, .02}, .050, .047, .04));
   boots.cut = [](V3 q, double d) { return std::max(d, q.y - .405); };
   rubber.colour = [](V3 q, V3) { return V3{.016, .017, .018} * (1 + .5 * std::max(0.0, Noise(q * 9.0))); };
-  Join(more, Wrap(boots, rubber, {-.23, -.02, -.24}, {.23, .43, .14}, s));
+  Hide rubbers = Wrap(boots, rubber, {-.23, -.02, -.24}, {.23, .43, .14}, s);
+  Firm(rubbers, s);
+  Join(more, rubbers);
   out.hides.push_back(std::move(more));
   Scale(out, p.tall / 1.75);
   return out;

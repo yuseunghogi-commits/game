@@ -1,4 +1,5 @@
 // The creatures: how they find their way, what they notice, and that there is always something one can do about them.
+#include "BeastPlaces.h"
 #include "PlanChecks.h"
 
 #include "Core/YRBays.h"
@@ -59,16 +60,6 @@ std::vector<Ground>& Grounds() {
   all.push_back({std::make_unique<PlanField>(v.map, [](const plan::Prop&) { return false; }, [](int k) { return v.map.lamps[static_cast<size_t>(k)].power; }), {v.start.x, v.start.z}, 13});
   return all;
 }
-
-/** A plain place: a hall with a corridor round a block, lit at one end. */
-struct Hall : Field {
-  double lit = 1e9; // light where x is more than this
-  bool Fits(P2 q, double r) const override { return q.x > r && q.z > r && q.x < 60 - r && q.z < 40 - r && !(q.x > 20 - r && q.x < 40 + r && q.z > 10 - r && q.z < 30 + r); }
-  bool Sees(P2 a, P2 b) const override { for (int k = 0; k <= 200; ++k) { const P2 q = a + (b - a) * (k / 200.0); if (q.x > 20 && q.x < 40 && q.z > 10 && q.z < 30) return false; } return true; }
-  double Light(P2 q) const override { return q.x > lit ? 1 : 0; }
-  void Extent(P2& low, P2& high) const override { low = {0, 0}; high = {60, 40}; }
-};
-double YawTo(P2 from, P2 to) { return plan::YawOf(plan::Unit(to - from)); }
 
 /** Somebody who walks about: to one place after another, at a pace. */
 struct Wanderer {
@@ -241,23 +232,28 @@ TEST(a_hound_can_be_stared_down_for_a_while) {
     if (pack.Caught()) until = k / 30.0;
   }
   CHECK(cowered > kHoundNerve - .5 && cowered < kHoundNerve + 1.5 && until > cowered, "it cowers for %.1f s and has one after %.1f s", cowered, until);
-  // round the corner while it cowers, and on
+  // looking at it, backwards round the corner while it cowers, and then as fast as one can
   Pack again(hall, {}, 4);
-  again.Put(Kind::Hound, {5, 5}, YawTo({5, 5}, {5, 25}));
-  who.at = {10, 26};
-  std::vector<P2> way{{15, 33}, {30, 35}, {50, 35}, {55, 8}};
+  who.at = {14, 31};
+  again.Put(Kind::Hound, {8, 20}, YawTo({8, 20}, who.at));
+  std::vector<P2> way{{17, 34}, {30, 35}, {50, 35}, {55, 8}};
   bool caught = false;
+  double after = 0;
+  cowered = 0;
   for (int k = 0; k < 30 * 40; ++k) {
     const P2 h = again.All().empty() ? P2{5, 5} : again.All()[0].at;
     if (k > 45 && !way.empty()) {
-      const double d = plan::Length(way[0] - who.at), v = hall.Sees(h, who.at) && k < 200 ? 1.5 : 3.4;
+      const double d = plan::Length(way[0] - who.at), v = hall.Sees(h, who.at) && k < 400 ? 1.5 : 3.4;
       if (d < .2) way.erase(way.begin()); else who.at = who.at + (way[0] - who.at) * (std::min(d, v / 30) / d);
       who.speed = v;
     } else who.speed = 0;
     who.yaw = hall.Sees(h, who.at) ? YawTo(who.at, h) : 0;
     again.Step(who, 1 / 30.0);
     caught = caught || again.Caught();
+    if (!again.All().empty()) { const Mood m = again.All()[0].mood; cowered += (m == Mood::Cower) / 30.0; after += (m == Mood::Come || m == Mood::Chase) / 30.0; }
   }
+  std::printf("    backing off: it came for %.1f s and cowered for %.1f s\n", after, cowered);
+  CHECK(after > 2 && cowered > 3, "it did not mind anybody: came for %.1f s, cowered for %.1f s", after, cowered);
   CHECK(!caught, "backing off round the corner does not help");
 }
 
@@ -394,33 +390,119 @@ TEST(where_it_is_dark) {
   CHECK(dark > all / 50 && bright > all / 5, "%d dark, %d bright of %d", dark, bright, all);
 }
 
-int main(int argc, char** argv) { return RunTests(argc, argv, "creatures"); }
-
 TEST(people_and_hounds_do_walk_about) {
-  for (Kind kind : {Kind::Faceling, Kind::Stealer, Kind::Hound}) {
-    const Ground& g = Grounds()[kind == Kind::Hound ? 0 : 5];
+  // whoever wanders about goes somewhere, looks where it goes, does not spin, and never stands there for good
+  struct Walks { Kind kind; size_t ground; };
+  for (const Walks& o : {Walks{Kind::Faceling, 5}, Walks{Kind::Stealer, 5}, Walks{Kind::Hound, 0}, Walks{Kind::Wretch, 5}, Walks{Kind::Duller, 3}, Walks{Kind::Partygoer, 4}, Walks{Kind::Clump, 2}}) {
+    const Ground& g = Grounds()[o.ground];
     Pack pack(*g.field, {}, 7);
     pack.closed = true;
-    std::map<int, std::pair<P2, double>> way;
+    struct Way { P2 at; double far = 0, stands = 0, longest = 0; };
+    std::map<int, Way> way;
     Wanderer w(*g.field, g.start, 9);
     for (int k = 0; k < 90 && way.size() < 5; ++k) {
       const double a = w.rng.Range(0, 6.283);
       const P2 q = g.start + P2{std::cos(a), std::sin(a)} * w.rng.Range(2, 14);
       if (!g.field->Fits(q, .5)) continue;
-      const int id = pack.Put(kind, q, a, static_cast<uint32_t>(k + 1)).id;
-      way[id] = {q, 0};
+      const int id = pack.Put(o.kind, q, a, static_cast<uint32_t>(k + 1)).id;
+      way[id].at = q;
     }
     Watcher who; // somebody quite still, a good way off
     who.at = g.start + P2{0, 32};
     who.stooped = true;
-    for (int k = 0; k < 40 * 30; ++k) {
+    std::vector<double> aside, turns;
+    for (int k = 0; k < 75 * 30; ++k) {
       pack.Step(who, 1 / 30.0);
-      for (const Beast& b : pack.All()) { auto& q = way[b.id]; q.second += plan::Length(b.at - q.first); q.first = b.at; }
+      for (const Beast& b : pack.All()) {
+        if (!way.count(b.id)) continue;
+        Way& q = way[b.id];
+        const double went = plan::Length(b.at - q.at);
+        if (went < 1) q.far += went; // a duller goes into a wall and comes out of another
+        q.at = b.at;
+        q.stands = b.speed < .08 ? q.stands + 1 / 30.0 : 0;
+        q.longest = std::max(q.longest, q.stands);
+        if (b.mood != Mood::Roam) continue;
+        turns.push_back(std::abs(b.turning));
+        if (b.speed > .3 && plan::Length(b.goes) > .3) aside.push_back(std::acos(std::max(-1.0, std::min(1.0, plan::Dot(plan::Unit(b.goes), plan::Facing(b.yaw))))));
+      }
     }
+    for (auto it = way.begin(); it != way.end();) it = pack.Find(it->first) ? std::next(it) : way.erase(it); // some are gone by then
     int walked = 0;
-    double all = 0;
-    for (const auto& q : way) { walked += q.second.second > 4; all += q.second.second; }
-    std::printf("    %s: %.0f m each in forty seconds\n", kNames[static_cast<int>(kind)], all / static_cast<double>(std::max<size_t>(1, way.size())));
-    CHECK(way.size() >= 3 && walked + 1 >= static_cast<int>(way.size()), "%s: %d of %zu went anywhere", kNames[static_cast<int>(kind)], walked, way.size());
+    double all = 0, longest = 0;
+    for (const auto& q : way) { walked += q.second.far > 6; all += q.second.far; longest = std::max(longest, q.second.longest); }
+    std::sort(aside.begin(), aside.end());
+    std::sort(turns.begin(), turns.end());
+    const double off = aside.empty() ? 9 : aside[aside.size() * 99 / 100] * 57.3, turn = turns.empty() ? 0 : turns.back() * 57.3;
+    std::printf("    %-12s %.0f m each in 75 s; stands for %.0f s at most; goes %.0f degrees aside of where it looks, turns by %.0f a second at most\n", kNames[static_cast<int>(o.kind)], all / static_cast<double>(std::max<size_t>(1, way.size())), longest, off, turn);
+    CHECK(way.size() >= 3 && walked + 1 >= static_cast<int>(way.size()), "%s: %d of %zu went anywhere", kNames[static_cast<int>(o.kind)], walked, way.size());
+    CHECK(longest < 25, "%s stands there for %.0f s", kNames[static_cast<int>(o.kind)], longest);
+    CHECK(off < 25 && turn < 260, "%s goes %.0f degrees aside, and turns by %.0f a second", kNames[static_cast<int>(o.kind)], off, turn);
   }
 }
+
+TEST(two_who_meet_in_a_doorway_let_each_other_by) {
+  /** Two rooms with a door between them that is wide enough for one. */
+  struct Rooms : Field {
+    bool Fits(P2 q, double r) const override {
+      if (q.x < r || q.z < r || q.x > 8 - r || q.z > 16.2 - r) return false;
+      // the wall on either side of the opening
+      for (double side : {-1.0, 1.0}) {
+        const P2 on{side < 0 ? std::min(q.x, 3.5) : std::max(q.x, 4.5), std::max(8.0, std::min(8.2, q.z))};
+        if (plan::Length(q - on) < r) return false;
+      }
+      return true;
+    }
+    bool Sees(P2 a, P2 b) const override { for (int k = 0; k <= 100; ++k) if (!Fits(a + (b - a) * (k / 100.0), .02)) return false; return true; }
+    double Light(P2) const override { return 0; }
+    void Extent(P2& low, P2& high) const override { low = {0, 0}; high = {8, 16.2}; }
+    bool Lamp(P2, double, P2&, double&) const override { return false; }
+  } rooms;
+  for (Kind kind : {Kind::Faceling, Kind::Stealer, Kind::Hound, Kind::Wretch, Kind::Partygoer, Kind::Clump}) for (double beside : {0.0, .7}) {
+    Pack pack(rooms, {}, 3);
+    pack.closed = true;
+    int id[2];
+    const P2 from[2] = {{4, 4.5}, {4 + beside, 11.7}};
+    for (int k = 0; k < 2; ++k) {
+      Beast& b = pack.Put(kind, from[k], YawTo(from[k], from[1 - k]), static_cast<uint32_t>(k * 7 + 1));
+      id[k] = b.id;
+      b.path = {{4, 8.1}, from[1 - k]};
+      b.goal = b.last = from[1 - k];
+      b.pause = 0;
+      b.hunger = 0;
+    }
+    Watcher who;
+    who.at = {4, -16}; // on the other side of a wall
+    who.stooped = true;
+    double through[2] = {-1, -1}, near = 9;
+    for (int k = 0; k < 45 * 30 && (through[0] < 0 || through[1] < 0); ++k) {
+      pack.Step(who, 1 / 30.0);
+      const Beast *a = pack.Find(id[0]), *b = pack.Find(id[1]);
+      if (!a || !b) break;
+      near = std::min(near, plan::Length(a->at - b->at));
+      if (a->at.z > 9.2 && through[0] < 0) through[0] = k / 30.0;
+      if (b->at.z < 7.0 && through[1] < 0) through[1] = k / 30.0;
+    }
+    std::printf("    %-12s %.1f aside: one is through after %.0f s, the other after %.0f; %.2f m apart at the nearest\n", kNames[static_cast<int>(kind)], beside, through[0], through[1], near);
+    CHECK((through[0] >= 0) + (through[1] >= 0) >= 1 && near > .29, "%s: they stand in each other's way", kNames[static_cast<int>(kind)]);
+  }
+}
+
+TEST(moths_keep_to_their_lamp) {
+  Hall hall;
+  hall.lamp = true;
+  Pack pack(hall, {}, 5);
+  pack.closed = true;
+  std::vector<int> ids;
+  for (uint32_t k = 0; k < 4; ++k) ids.push_back(pack.Put(Kind::Moth, {7.0 + .4 * k, 5.5}, k, k + 1).id);
+  Watcher who;
+  who.at = {50, 35};
+  double high = 0, low = 9, far = 0;
+  int out = 0;
+  for (int k = 0; k < 60 * 30; ++k) {
+    pack.Step(who, 1 / 30.0);
+    if (k > 10 * 30) for (int id : ids) if (const Beast* b = pack.Find(id)) { high = std::max(high, b->height); low = std::min(low, b->height); far = std::max(far, plan::Length(b->at - hall.lampAt)); out += !hall.Fits(b->at, .05); }
+  }
+  CHECK(high < hall.lampHigh + .25 && low > .6 && far < 3.2 && !out, "between %.2f and %.2f m high, up to %.2f m off, %d times in a wall", low, high, far, out);
+}
+
+int main(int argc, char** argv) { return RunTests(argc, argv, "creatures"); }

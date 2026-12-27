@@ -27,6 +27,9 @@
 #   ./build/core/yr_level13_tests # Level 13: the courts' layout, their windows and the way out
 #   ./build/core/yr_level13_mesh_tests # Level 13: meshes and collision
 #   ./build/core/yr_shape_tests # the shapes the levels share, and the walls over openings
+#   ./build/core/yr_beast_tests # the creatures: finding their way, what they notice, and what one can do about them
+#   ./build/core/yr_beast_mesh_tests # the creatures' bodies
+#   ./build/core/yr_beast_motion_tests # how the creatures move: feet, joints, clothes
 #   ./build/core/yr_asset_tests # the pictures and sounds
 #   ./build/core/yr_relief_tests # the surfaces in full: relief and shine, and what the meshes bring for them
 cmake_minimum_required(VERSION 3.16)
@@ -138,7 +141,9 @@ find_package(Threads REQUIRED)
 target_link_libraries(yr_beast_tests PRIVATE yr_core Threads::Threads)
 add_executable(yr_beast_mesh_tests ${CMAKE_CURRENT_SOURCE_DIR}/BeastMeshTests.cpp)
 target_link_libraries(yr_beast_mesh_tests PRIVATE yr_mesh)
-foreach(t yr_beast_tests yr_beast_mesh_tests)
+add_executable(yr_beast_motion_tests ${CMAKE_CURRENT_SOURCE_DIR}/BeastMotionTests.cpp)
+target_link_libraries(yr_beast_motion_tests PRIVATE yr_mesh)
+foreach(t yr_beast_tests yr_beast_mesh_tests yr_beast_motion_tests)
   if(NOT MSVC)
     target_compile_options(${t} PRIVATE -Wall -Wextra -Wshadow -Werror -fno-exceptions -fno-rtti)
   endif()

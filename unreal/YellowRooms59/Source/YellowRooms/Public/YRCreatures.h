@@ -46,6 +46,7 @@ private:
 		TFuture<std::shared_ptr<const FYRBodyFrame>> Moving; // the pose being worked out
 		double LastS = -1;                                   // when that was asked for
 		bool bUp = false;                                    // its sections exist
+		bool bLies = false;                                  // it is done moving for good
 	};
 	void Ask(int32 Suit);
 	/** Take in what is ready and have the next pose worked out; true when it can be shown. */

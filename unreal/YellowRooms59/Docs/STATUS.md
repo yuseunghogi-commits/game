@@ -1126,13 +1126,23 @@ some way back along one's own path, with everything done in the level still done
   only way out leads past the creature are left out). That test showed that a wretch had its breath back too soon, and a creature pushed
   back out of the player's way could jump half a metre through a wall's corner; both are mended.
 
-### Movement: tested here (`YRMotion`, `YRBeastPose.cpp`)
+### Movement: tested here (`YRMotion`, `YRBeastWalk.cpp`, `YRBeastPose.cpp`)
 
-- Whoever goes on two feet moves after recordings of real people (37 short pieces of 100STYLE, CC BY 4.0, see `CREDITS.md`), mixed by speed and mood.
-  Weight shifts, shoulders and arms go with it, one leans into a bend and forwards when setting off, and stops with a step or two.
-- No recording of a four-legged animal with a licence that fits was found: the hound's, the clump's and the moth's movements are worked out by hand.
-- Feet that stand, stand: they slide at 0.01 to 0.13 m/s (it was up to 0.88 at a run before the feet were corrected step by step). The hound's
-  and the clump's slide at up to 0.34 m/s at a run.
+- Whoever goes on two feet moves after recordings of real people: 162 stretches, eleven minutes in all, of 40 recordings of 100STYLE (CC BY 4.0,
+  see `CREDITS.md`), with their starts, stops, turns and changes of pace. Nothing is a loop any more. Several times a second a creature looks
+  through everything it may do for the moment that fits best to how it holds itself and to where it is going, and passes over to that.
+- A foot that stands stays where it was set down until it is lifted, also while the body turns, and bends at the ball: it slides by 0.002 to
+  0.023 m a step. Before, feet slid at up to 4 m/s for moments, bodies turned at up to 430 degrees a second, and legs went on walking while
+  the body stood.
+- No recording of a four-legged animal with a licence that fits was found. The hound and the clump are worked out by hand: each hand and foot
+  is set down for itself, shoulders and hips ride over their own limbs, and the body has weight and gives when it lands.
+- Ways have round corners. Shoulders, hips and head turn one after another; a turn on the spot is made of steps. The drowner sits up, draws its
+  feet in and stands before it turns; the skin-stealer climbs out of its skin, which sinks to the floor and stays there.
+- Whoever meets somebody sees it coming and walks round them. Where there is no room, one of the two stands aside.
+- Measured in every kind and mood, thirty times a second: no bone's turning changes by more than 60 rad/s from one picture to the next, nobody goes
+  sideways by more than 25 degrees for long, hands keep out of the clothes, and a face in the dark does not shake.
+- Found by these tests: a creature that had reached a place with a last bit of its way left never looked for the next place, and stood there for
+  good. Two that met in a narrow door stood against each other for ever. Both have a test of their own now.
 
 ### Bodies: tested here (`YRBeastMesh`)
 
@@ -1141,7 +1151,8 @@ some way back along one's own path, with everything done in the level still done
   knees. Clothes are laid over that shape. A partygoer's trunk, legs and arms down to the wrists are too.
   Its head is a skull with hide drawn over it, with a slit and two holes in it and somebody's eyes and teeth behind; its arms turn into
   a lamprey's (seven gill holes, a funnel with five rings of hooks), as the wiki describes. The moth and the smiler are as they were.
-- One takes up to 1.2 s to make here, on a worker thread; there is a gap that long before a creature nobody has met yet can be seen.
+- One takes up to 1.5 s to make here, a partygoer 3.7 s (half of what it was: most of that went into measuring the empty air round it), on a
+  worker thread; there is a gap that long before a creature nobody has met yet can be seen.
 - Built from bones, flesh and cloth, moved by the joints; feet stay where they are set down while the body passes over them.
 - Found while filming them: bodies drawn by `BeastPiece`, and turned heads everywhere, were turned the wrong way about. A test now
   compares where they look with where the plan says. The grin was too small and too dim to be seen at ten metres: it is 1.45 times as large,

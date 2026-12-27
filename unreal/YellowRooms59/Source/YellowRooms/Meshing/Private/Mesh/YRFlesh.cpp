@@ -46,13 +46,18 @@ double DistanceTo(const Lump& l, V3 p) {
   return Length(p - l.a - ab * t) - Mix(l.ra, l.rb, t);
 }
 
-double Shape::Plain(V3 p) const {
+double Shape::Lumps(V3 p) const {
   double d = 1e9;
   for (const Lump& l : lumps) {
     const double e = DistanceTo(l, p);
     if (l.out) { const double h = std::clamp(.5 - .5 * (d + e) / l.run, 0.0, 1.0); d = Mix(d, -e, h) + l.run * h * (1 - h); }
     else { const double h = std::clamp(.5 + .5 * (d - e) / l.run, 0.0, 1.0); d = d > 1e8 ? e : Mix(d, e, h) - l.run * h * (1 - h); }
   }
+  return d;
+}
+
+double Shape::Plain(V3 p) const {
+  double d = Lumps(p);
   if (also) { const double o = also(p), h = std::max(0.0, melt - std::abs(d - o)); d = std::min(d, o) - (melt > 0 ? h * h / (4 * melt) : 0); }
   return d;
 }
@@ -76,22 +81,24 @@ double Shape::At(V3 p) const {
   return d;
 }
 
-Hide::Pull PullOf(V3 p, const Skeleton& s) {
+Hide::Pull PullOf(V3 p, const Skeleton& s, int side) {
+  const auto Out = [side](int j) { return side != 0 && (j >= kArmL && j <= kFingerR) != (side == 1); };
   double away[kJoints];
-  int near = 0;
+  int near = side == 1 ? kArmL : 0;
   for (int j = 0; j < kHang; ++j) {
     const V3 ab = s.tip[static_cast<size_t>(j)] - s.at[static_cast<size_t>(j)];
     const double t = std::clamp(Dot(p - s.at[static_cast<size_t>(j)], ab) / std::max(1e-12, Dot(ab, ab)), 0.0, 1.0);
     // the trunk is thick: what lies on it is nearer to it than to the arm beside it
     const double thick = j == kChest ? .125 : j <= kSpine ? .10 : j == kHead ? .05 : j == kThighL || j == kThighR ? .035 : .015;
     away[j] = std::max(0.0, Length(p - s.at[static_cast<size_t>(j)] - ab * t) - thick);
+    if (Out(j)) away[j] = 1e3;
     if (away[j] < away[near]) near = j;
   }
   // it follows the nearest bone and those joined to that
   double share[kJoints] = {};
   for (int j = 0; j < kHang; ++j) {
     const bool kin = j == near || Skeleton::Parent(j) == near || Skeleton::Parent(near) == j || (Skeleton::Parent(j) == Skeleton::Parent(near) && Skeleton::Parent(j) >= 0 && j != kJaw && near != kJaw);
-    if (kin) share[j] = std::exp(-(away[j] - away[near]) / .016);
+    if (kin && !Out(j)) share[j] = std::exp(-(away[j] - away[near]) / .016);
   }
   Hide::Pull out{};
   double sum = 0;
@@ -142,8 +149,9 @@ Hide Wrap(const Shape& s, const Skin& skin, V3 low, V3 high, const Skeleton& bon
   constexpr int kBlock = 6;
   for (int k0 = 0; k0 < nz; k0 += kBlock) for (int j0 = 0; j0 < ny; j0 += kBlock) for (int i0 = 0; i0 < nx; i0 += kBlock) {
     const V3 middle = Place(i0, j0, k0) + V3{kBlock * c / 2, kBlock * c / 2, kBlock * c / 2};
-    const double half = kBlock * c / 2, mid = s.Plain(middle);
-    const bool close = std::abs(mid) < half * 1.75 * 1.6 + s.most + .006 || (s.cut && mid < .06);
+    const double half = kBlock * c / 2, mid = s.Plain(middle), most = half * 1.75 * 1.6 + s.most + .006;
+    bool close = std::abs(mid) < most || (s.cut && mid < .06);
+    if (close && mid > 0 && s.clear && s.Lumps(middle) > std::max(most, .06)) close = s.clear(middle) < half * 1.75 + .06; // in the open air
     const Shape few = close ? s.Around(middle, half * 1.75 + .03) : Shape();
     for (int k = k0; k < std::min(nz, k0 + kBlock); ++k) for (int j = j0; j < std::min(ny, j0 + kBlock); ++j) for (int i = i0; i < std::min(nx, i0 + kBlock); ++i)
       d[Id(i, j, k)] = static_cast<float>(close ? few.At(Place(i, j, k)) : mid);

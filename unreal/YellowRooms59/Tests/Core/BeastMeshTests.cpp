@@ -1,4 +1,4 @@
-// The bodies of the creatures: whole, on the ground, and moving without their feet sliding.
+// The bodies of the creatures: whole, on the ground, and looking where they go. How they move: BeastMotionTests.cpp.
 #include "PlanChecks.h"
 
 #include "Mesh/YRBeastMesh.h"
@@ -79,8 +79,9 @@ TEST(bodies_are_whole) {
     CHECK(at.lo[1] > -.03, "%s: under the floor by %.3f", All()[k].name, at.lo[1]);
     static const std::map<Kind, std::pair<double, double>> tall = {{Kind::Hound, {.7, 1.5}}, {Kind::Wretch, {1.45, 1.9}}, {Kind::Duller, {1.9, 2.3}}, {Kind::Partygoer, {1.8, 2.2}}, {Kind::Drowner, {1.7, 2.15}}, {Kind::Clump, {.55, 1.0}}, {Kind::Moth, {1.0, 1.4}}};
     const auto it = tall.find(All()[k].kind);
-    const double low = it != tall.end() ? it->second.first : All()[k].bare ? 2.0 : 1.3, high = it != tall.end() ? it->second.second : All()[k].bare ? 2.4 : 2.05;
+    const double low = it != tall.end() ? it->second.first : All()[k].bare ? 1.55 : 1.3, high = it != tall.end() ? it->second.second : All()[k].bare ? 2.1 : 2.05;
     CHECK(at.hi[1] > low && at.hi[1] < high, "%s is %.2f m high", All()[k].name, at.hi[1]);
+    if (All()[k].bare) CHECK(b.bones.tall > 2.1 && b.bones.tall < 2.4, "it would be %.2f m if it stood upright", b.bones.tall); // but it crouches
   }
 }
 
@@ -88,43 +89,6 @@ TEST(the_same_one_is_built_again) {
   const Body a = BuildBody(Kind::Faceling, 8, false), b = BuildBody(Kind::Faceling, 8, false), c = BuildBody(Kind::Faceling, 8, false, 2);
   CHECK(a.hides.size() == b.hides.size() && a.Verts() == b.Verts() && a.hides[0].rest.pos == b.hides[0].rest.pos, "the same dice, the same body");
   CHECK(c.Verts() * 5 < a.Verts() * 3, "half as fine: %zu of %zu", c.Verts(), a.Verts());
-}
-
-TEST(feet_stay_where_they_are_set_down) {
-  struct Go { size_t who; double speed; Mood mood; };
-  for (const Go& g : {Go{6, beast::kFacelingWalk, Mood::Roam}, Go{6, beast::kFacelingAngry, Mood::Chase}, Go{4, beast::kStealerWalk, Mood::Roam}, Go{5, beast::kStealerChase, Mood::Chase}, Go{2, 1.1, Mood::Roam}, Go{2, beast::kHoundChase, Mood::Chase}, Go{18, beast::kWretchWalk, Mood::Roam}, Go{18, beast::kWretchChase, Mood::Chase}, Go{20, beast::kDullerWalk, Mood::Roam}, Go{20, beast::kDullerFlee, Mood::Leave}, Go{22, beast::kPartyWalk, Mood::Roam}, Go{22, beast::kPartyChase, Mood::Chase}, Go{24, beast::kDrownerDry, Mood::Chase}, Go{24, beast::kDrownerWet, Mood::Chase}, Go{26, beast::kClumpWalk, Mood::Roam}, Go{26, beast::kClumpChase, Mood::Chase}}) {
-    const Body& body = Of(g.who);
-    Beast b = At(All()[g.who]);
-    b.speed = g.speed; b.mood = g.mood; b.since = 5; b.reach = g.mood == Mood::Chase ? 1 : 0;
-    const double dt = 1 / 120.0;
-    const int feet[4] = {kFootL, kFootR, kHandL, kHandR}, n = g.who == 2 ? 4 : 2;
-    V3 was[4];
-    bool down[4] = {false, false, false, false}, up[4] = {false, false, false, false};
-    double slid = 0, held = 0, deepest = 9, jump = 0;
-    int steps[4] = {0, 0, 0, 0};
-    for (int i = 0; i < 480; ++i) {
-      b.way += g.speed * dt; b.gait += g.speed * dt / beast::StrideOf(b); b.at.z -= g.speed * dt;
-      const Limbs l = PoseOf(body, b, i * dt);
-      V3 now[4];
-      for (int f = 0; f < n; ++f) { now[f] = l.at[static_cast<size_t>(feet[f])] + V3{b.at.x, 0, b.at.z}; }
-      for (int f = 0; f < n; ++f) {
-        const double rest = body.bones.at[static_cast<size_t>(feet[f])].y;
-        const bool on = now[f].y < rest + (g.who == 2 ? .025 : .012);
-        if (i && on && down[f]) { slid += std::hypot(now[f].x - was[f].x, now[f].z - was[f].z); held += dt; }
-        if (now[f].y > rest + .035) up[f] = true;
-        if (on && up[f]) { ++steps[f]; up[f] = false; } // a step is one that was lifted before
-        if (i) jump = std::max(jump, Length(now[f] - was[f]) / dt);
-        down[f] = on; was[f] = now[f];
-      }
-      if (i % 24 == 0) deepest = std::min(deepest, BoxOf(BeastPiece(body, &body, b, i * dt)).lo[1]);
-    }
-    const double slide = held > 0 ? slid / held : 9;
-    std::printf("    %s at %.2f m/s: on the ground a foot slides at %.2f m/s; %d and %d steps in 4 s; fastest foot %.1f m/s; lowest %.3f\n", All()[g.who].name, g.speed, slide, steps[0], steps[1], jump, deepest);
-    CHECK(slide < .15 * g.speed + .05, "feet slide at %.2f m/s", slide);
-    CHECK(deepest > -.05, "a foot goes %.3f into the floor", deepest);
-    CHECK(jump < 5 * g.speed + 4, "a foot leaps at %.1f m/s", jump);
-    CHECK(steps[0] >= 2 && std::abs(steps[0] - steps[1]) <= 1, "it walks with both");
-  }
 }
 
 TEST(every_mood_can_be_drawn) {
@@ -143,12 +107,6 @@ TEST(every_mood_can_be_drawn) {
   }
   std::printf("    %d poses, lowest %.3f\n", drawn, low);
   CHECK(!bad && low > -.08, "%d bad, lowest %.3f", bad, low);
-}
-
-TEST(a_skin_is_left_behind) {
-  double left = 1.01, up = -.01;
-  for (double b = 0; b <= 1.0001; b += .02) { CHECK(PersonLeft(b) <= left + 1e-9 && RisenOut(b) >= up - 1e-9, "it goes one way"); left = PersonLeft(b); up = RisenOut(b); }
-  CHECK(PersonLeft(0) == 1 && RisenOut(0) == 0 && RisenOut(1) == 1, "from the one to the other");
 }
 
 int main(int argc, char** argv) { return RunTests(argc, argv, "bodies"); }
@@ -187,34 +145,6 @@ TEST(they_face_where_they_are_going) {
       CHECK(std::abs(beast::AngleTo(look, to2)) < .35, "kind %d looks %.2f instead of %.2f", static_cast<int>(kind), to2, look);
     }
   }
-}
-
-TEST(recorded_movements_go_round_without_a_seam) {
-  using namespace yr::motion;
-  double worst = 0, still = 0;
-  int bad = 0;
-  for (int c = 0; c < static_cast<int>(Clip::kCount); ++c) {
-    const Track& t = Of(static_cast<Clip>(c));
-    const double all = t.strides > 0 ? t.strides : t.secs, step = all / t.frames;
-    CHECK(t.frames > 10 && all > 0, "clip %d is empty", c);
-    double most = 0, seam = 0;
-    Frame was = At(static_cast<Clip>(c), 0);
-    for (int k = 1; k <= t.frames; ++k) { // the last one is the first again
-      const Frame now = At(static_cast<Clip>(c), k * step);
-      double turn = 0;
-      for (int j = 0; j < kBones; ++j) {
-        const Quat &a = was.turn[static_cast<size_t>(j)], &b = now.turn[static_cast<size_t>(j)];
-        bad += !std::isfinite(b.w) || std::abs(b.w * b.w + b.x * b.x + b.y * b.y + b.z * b.z - 1) > .01;
-        turn = std::max(turn, 2 * std::acos(std::min(1.0, std::abs(a.w * b.w + a.x * b.x + a.y * b.y + a.z * b.z))));
-      }
-      if (k == t.frames) seam = turn; else most = std::max(most, turn);
-      was = now;
-    }
-    worst = std::max(worst, seam / std::max(.02, most));
-    still = std::max(still, most);
-  }
-  std::printf("    %d movements; where one ends and begins again it moves at most %.2f times as far as elsewhere\n", static_cast<int>(Clip::kCount), worst);
-  CHECK(!bad && worst < 1.3 && still < 1.2, "%d bad, seam %.2f, %.2f rad at once", bad, worst, still);
 }
 
 TEST(an_arm_comes_through_the_wall) {

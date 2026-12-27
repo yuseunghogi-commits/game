@@ -20,11 +20,14 @@ struct Shape {
   std::function<double(V3)> relief;                 // m outwards (small)
   std::function<double(V3, double)> cut;            // the distance once more, after everything: hems, slits
   std::function<double(V3)> also;                   // something else that is in the way (hair and clothes lie on it)
+  std::function<double(V3)> clear;                  // how far away that is at least: `also` itself need not know when it is far
   double melt = 0;                                       // how softly that and the lumps run together
   double most = .012;                               // the most the relief gives
   double At(V3 p) const;
   /** Without relief and cuts. */
   double Plain(V3 p) const;
+  /** The lumps alone. */
+  double Lumps(V3 p) const;
   /** The same shape as far as anything within r of a place goes. */
   Shape Around(V3 p, double r) const;
 };
@@ -39,7 +42,8 @@ void AddStrand(Hide& to, const Strand& s, const Skeleton& bones);
 /** Teeth, claws, eyes: closed shapes bound to one joint. */
 void AddSpike(Hide& to, V3 root, V3 tip, double r, V3 colour, int joint, V3 bend = {0, 0, 0}, int sides = 7);
 void AddBall(Hide& to, V3 at, V3 radii, int joint, const std::function<V3(V3 way)>& colour, int fine = 12);
-Hide::Pull PullOf(V3 p, const Skeleton& bones);
+/** The bones a place follows. `side`: 1 only those of an arm, 2 only the others, 0 whichever is near. */
+Hide::Pull PullOf(V3 p, const Skeleton& bones, int side = 0);
 inline Hide::Pull One(int joint) { return {{static_cast<uint8_t>(joint), 0, 0, 0}, {1, 0, 0, 0}}; }
 void Push(Hide& h, V3 p, V3 n, double u, double v, V3 colour, const Hide::Pull& pull, double a = 1);
 /** A triangle, turned so that it faces the way its corners' normals do. */

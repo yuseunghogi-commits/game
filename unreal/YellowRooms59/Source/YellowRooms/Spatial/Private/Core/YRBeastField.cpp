@@ -231,6 +231,27 @@ std::vector<P2> Ways::Find(P2 from, P2 to, double most) const {
   return way;
 }
 
+void Ways::Ease(P2 from, std::vector<P2>& way) const {
+  // the shortest way scrapes along every corner; people keep off it, and so have room to go round in a bend
+  P2 before = from;
+  double gone = 0;
+  for (size_t k = 0; k + 1 < way.size() && gone < 30; ++k) {
+    const P2 c = way[k], in = plan::Unit(c - before), out = plan::Unit(way[k + 1] - c);
+    const double bend = std::acos(std::clamp(plan::Dot(in, out), -1.0, 1.0));
+    if (bend > .15) {
+      const P2 off = plan::Unit(in - out); // away from what it goes round
+      for (double by = std::min(.55, .25 + .3 * bend); by > .09; by -= .1) {
+        const P2 q = c + off * by;
+        if (!field_.Fits(q, radius_ + .06) || !Straight(before, q) || !Straight(q, way[k + 1])) continue;
+        way[k] = q;
+        break;
+      }
+    }
+    gone += plan::Length(way[k] - before);
+    before = way[k];
+  }
+}
+
 // ------------------------------------------------------------------ where the player has been
 
 void Trail::Walk(P2 at, double yaw) {
