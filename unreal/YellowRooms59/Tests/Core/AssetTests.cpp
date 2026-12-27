@@ -265,51 +265,23 @@ TEST(car_dust) {
 }
 
 TEST(sounds_valid_and_seamless) {
-  const Sound hum = HumLoop(), buzz = FlickerBuzz();
-  CHECK(hum.loop && hum.samples.size() == static_cast<size_t>(hum.rate * 4), "4 s loop");
-  // the jump across the loop point is no bigger than ordinary sample-to-sample steps
-  double maxStep = 0;
-  for (size_t i = 1; i < hum.samples.size(); ++i) maxStep = std::max(maxStep, std::abs(static_cast<double>(hum.samples[i]) - hum.samples[i - 1]));
-  const double wrap = std::abs(static_cast<double>(hum.samples.front()) - hum.samples.back());
-  std::printf("    hum loop: wrap step %.0f, largest step %.0f\n", wrap, maxStep);
-  CHECK(wrap <= maxStep, "seamless loop point");
-  int peak = 0;
-  for (int16_t s : hum.samples) peak = std::max(peak, std::abs(static_cast<int>(s)));
-  CHECK(peak < 32767 && peak > 3000, "hum level sane and unclipped (%d)", peak);
-  CHECK(buzz.samples.back() == 0, "buzz ends on silence");
-  const Sound hall = GarageLoop(), drip = Drip();
-  maxStep = 0; peak = 0;
-  double low = 0, sum = 0;
-  for (size_t i = 1; i < hall.samples.size(); ++i) {
-    maxStep = std::max(maxStep, std::abs(static_cast<double>(hall.samples[i]) - hall.samples[i - 1]));
-    peak = std::max(peak, std::abs(static_cast<int>(hall.samples[i])));
-    low += std::abs(static_cast<double>(hall.samples[i]));
-    sum += hall.samples[i];
-  }
-  std::printf("    hall loop: wrap step %.0f, largest step %.0f, peak %d, mean level %.0f\n", std::abs(static_cast<double>(hall.samples.front()) - hall.samples.back()), maxStep, peak, low / hall.samples.size());
-  CHECK(hall.loop && hall.samples.size() == static_cast<size_t>(hall.rate * 8), "8 s loop");
-  CHECK(std::abs(static_cast<double>(hall.samples.front()) - hall.samples.back()) <= maxStep, "seamless loop point");
-  CHECK(peak < 32767 && peak > 3000 && maxStep < 2500 && std::abs(sum / hall.samples.size()) < 200, "a low, unclipped rumble (peak %d, step %.0f)", peak, maxStep);
-  peak = 0;
-  for (int16_t s : drip.samples) peak = std::max(peak, std::abs(static_cast<int>(s)));
-  CHECK(!drip.loop && drip.samples.back() == 0 && peak > 3000 && peak < 32767, "drop ends on silence, unclipped (%d)", peak);
   const struct { const char* name; Sound s; double least, most; } lock[] = {{"key", ExitKey(), 0.05, 0.5}, {"denied", ExitDenied(), 0.3, 2}, {"open", ExitOpen(), 2, 4},
-      {"knock", PipeKnock(), 1, 3}, {"tube", TubeTurn(), 0.5, 1.5}, {"iron", IronDoor(), 2, 4},
-      {"tidy", InnTidy(), .1, 1.5}, {"switch", InnSwitch(), .1, 1}, {"lever", InnLever(), .5, 4}, {"bolt", InnBolt(), .3, 3},
-      {"bell", SchoolBell(), 3, 6}, {"strike", SchoolStrike(), 1, 3}, {"wheel", SchoolWheel(), .5, 2}, {"doors", SchoolDoors(), 2, 4},
+      {"tube", TubeTurn(), 0.5, 1.5}, 
+      {"tidy", InnTidy(), .1, 1.5}, {"lever", InnLever(), .5, 4}, {"bolt", InnBolt(), .3, 3},
+      {"bell", SchoolBell(), 3, 6}, {"strike", SchoolStrike(), 1, 3}, {"wheel", SchoolWheel(), .5, 2}, 
       {"turn", MallTurn(), 1.5, 4}, {"handle", MallHandle(), .8, 3}, {"stuck", MallStuck(), .3, 2}, {"drawn", MallBolt(), .5, 3}, {"gate", MallGate(), 2, 5},
-      {"flag", BoxFlag(), .3, 1.5}, {"rattle", DoorRattle(), .5, 2}, {"knocks", DoorKnock(), .8, 3}, {"latch", HouseLatch(), .5, 3}, {"front door", HouseDoor(), 1.2, 4},
-      {"wade a", WadeA(), .3, 2}, {"wade b", WadeB(), .3, 2}, {"wade c", WadeC(), .3, 2}, {"pool drop", PoolDrop(), .3, 5}, {"under", PoolUnder(), 1, 6},
+      {"flag", BoxFlag(), .3, 1.5}, 
+      {"under", PoolUnder(), 1, 6},
       {"climbing in", CourtClimb(), .5, 3}, {"curtain rings", CourtRail(), .5, 3},
       {"a leap", DriftLeap(), .5, 3}, {"landing", DriftLand(), .5, 3}, {"pieces", DriftWhole(), 2, 5},
-      {"stair", StairStep(), .5, 2}, {"can taken", CanTake(), .3, 2}, {"can let go", CanLetGo(), .3, 2}, {"can set down", CanDown(), .3, 2}, {"can in passing", CanTing(), 1, 3}, {"can lands", CanLand(), 2, 5}, {"can caught", CanClang(), 3, 8}, {"the end", RingBreak(), 5, 12},
-      {"horn", HornFar(), 5, 12}, {"hull", HullCreak(), 1, 5}, {"splash", Splash(), .3, 2}, {"mud a", MudStepA(), .3, 1.5}, {"mud b", MudStepB(), .3, 1.5}, {"plank", PlankStep(), .3, 1.5}, {"iron deck", HullStep(), .5, 3},
-      {"joint", RailBeat(), .3, 1.5}, {"train doors", TrainDoors(), 1, 3}, {"train chime", TrainChime(), 1, 3}, {"brake handle", BrakeHandle(), 1, 4}, {"lights out", LightsOut(), 1, 4}, {"tiles", TileStep(), .3, 1.5},
-      {"belts start", BeltStart(), 1, 8}, {"shutter", ShutterUp(), 1, 8}, {"read", ReaderGood(), .1, 1.5}, {"nothing read", ReaderBad(), .1, 1.5}, {"case up", CaseUp(), .2, 1.5}, {"case down", CaseDown(), .2, 1.5}, {"flaps", FlapBrush(), .3, 2}, {"tag", TagTear(), .2, 1.5}, {"carpet", CarpetStep(), .2, 1.5},
-      {"picture off", PictureTake(), .3, 2}, {"picture up", PictureHang(), .3, 2}, {"through", PaintThrough(), .5, 3}, {"canvas", CanvasPaint(), 2, 8}, {"far off", FarShift(), 2, 8}, {"board", BoardCreak(), .2, 1.5},
-      {"growl", HoundGrowl(), 1, 4}, {"bark", HoundBark(), .5, 2}, {"pant", BeastPant(), .5, 3}, {"claws", ClawStep(), .1, .6}, {"sole", SoleStep(), .1, .6}, {"mumble", StealerMumble(), 1, 5}, {"shed", StealerShed(), 2, 5},
-      {"shriek", BeastShriek(), 1, 4}, {"grin", SmilerGrin(), 1, 4}, {"thump", BodyThump(), .2, 1}, {"blackout", Blackout(), 4, 8},
-      {"moan", WretchMoan(), 1, 4}, {"scratch", WallScratch(), 1, 4}, {"party horn", PartyHorn(), .5, 3}, {"rising", RiseSplash(), 1, 4}, {"skitter", ClumpSkitter(), .4, 2}, {"flutter", MothFlutter(), .3, 2}};
+      {"can taken", CanTake(), .3, 2}, {"can let go", CanLetGo(), .3, 2}, {"can set down", CanDown(), .3, 2}, {"can in passing", CanTing(), 1, 3}, {"can lands", CanLand(), 2, 5}, {"can caught", CanClang(), 3, 8}, {"the end", RingBreak(), 5, 12},
+      {"horn", HornFar(), 5, 12}, 
+      {"joint", RailBeat(), .3, 1.5}, {"train doors", TrainDoors(), 1, 3}, {"train chime", TrainChime(), 1, 3}, {"brake handle", BrakeHandle(), 1, 4}, 
+      {"belts start", BeltStart(), 1, 8}, {"shutter", ShutterUp(), 1, 8}, {"read", ReaderGood(), .1, 1.5}, {"nothing read", ReaderBad(), .1, 1.5}, {"case up", CaseUp(), .2, 1.5}, {"case down", CaseDown(), .2, 1.5}, {"flaps", FlapBrush(), .3, 2}, {"tag", TagTear(), .2, 1.5}, 
+      {"picture off", PictureTake(), .3, 2}, {"picture up", PictureHang(), .3, 2}, {"through", PaintThrough(), .5, 3}, {"canvas", CanvasPaint(), 2, 8}, {"far off", FarShift(), 2, 8}, 
+      
+      
+      };
   for (const auto& q : lock) {
     int top = 0;
     double mean = 0, first = 0;
@@ -320,12 +292,12 @@ TEST(sounds_valid_and_seamless) {
     const bool swells = !std::strcmp(q.name, "horn") || !std::strcmp(q.name, "hull") || !std::strcmp(q.name, "canvas") || !std::strcmp(q.name, "far off") || !std::strcmp(q.name, "growl") || !std::strcmp(q.name, "mumble") || !std::strcmp(q.name, "shed") || !std::strcmp(q.name, "grin") || !std::strcmp(q.name, "moan") || !std::strcmp(q.name, "rising") || !std::strcmp(q.name, "flutter"); // come by themselves, from afar: nobody waits for them
     CHECK((swells || first > 0.1 * top) && std::abs(mean / static_cast<double>(q.s.samples.size())) < 100, "%s: answers at once, no offset", q.name);
   }
-  const struct { const char* name; Sound s; int seconds; double step; } bed[] = {{"pipes", PipeLoop(), 8, 3000}, {"magnet", MagnetLoop(), 4, 6000}, {"inn", InnLoop(), 8, 3000}, {"waltz", InnWaltz(), 0, 9000},
-      {"school", SchoolLoop(), 8, 3000}, {"children", SchoolChildren(), 16, 6000}, {"organ", SchoolOrgan(), 0, 9000},
-      {"mall", MallLoop(), 8, 3000}, {"ruin", MallRuin(), 16, 7000}, {"music", MallMusic(), 0, 9000},
-      {"night", NightLoop(), 16, 6000}, {"box", MusicBox(), 0, 9000},
-      {"baths", PoolLoop(), 16, 4000}, {"lapping", LapLoop(), 8, 6000}, {"yards", CourtLoop(), 16, 3000}, {"mist", DriftLoop(), 16, 3000},
-      {"stairwell", StairLoop(), 16, 3000}, {"falling", CanFallLoop(), 4, 9000}, {"wind", WindLoop(), 16, 5000},
+  const struct { const char* name; Sound s; int seconds; double step; } bed[] = {{"magnet", MagnetLoop(), 4, 6000}, {"waltz", InnWaltz(), 0, 9000},
+      {"organ", SchoolOrgan(), 0, 9000},
+      {"ruin", MallRuin(), 16, 7000}, {"music", MallMusic(), 0, 9000},
+      {"box", MusicBox(), 0, 9000},
+      {"yards", CourtLoop(), 16, 3000}, {"mist", DriftLoop(), 16, 3000},
+      {"stairwell", StairLoop(), 16, 3000}, {"falling", CanFallLoop(), 4, 9000}, 
       {"wide mud", SeaLoop(), 16, 4000}, {"tide", TideLoop(), 8, 7000}, {"below", UnderLoop(), 16, 3000},
       {"train", TrainLoop(), 12, 5000}, {"train brake", TrainBrake(), 6, 7000}, {"station", StationLoop(), 12, 4000},
       {"airport", AirportLoop(), 14, 4000}, {"belts", BeltLoop(), 6, 6000}, {"moving walk", WalkLoop(), 6, 6000}, {"museum", MuseumLoop(), 16, 4000}};
@@ -338,8 +310,55 @@ TEST(sounds_valid_and_seamless) {
     CHECK(q.s.loop && (q.seconds ? q.s.samples.size() == static_cast<size_t>(q.s.rate * q.seconds) : n > 25.0 * q.s.rate && n < 45.0 * q.s.rate) && over <= step, "%s: a seamless loop of %d s", q.name, q.seconds);
     CHECK(top > 3000 && top < 32767 && step < q.step && std::abs(mean / n) < 200, "%s: unclipped (%d), step %.0f, offset %.0f", q.name, top, step, mean / n);
   }
-  const std::vector<uint8_t> wav = EncodeWav(hum);
-  CHECK(wav.size() == 44 + hum.samples.size() * 2 && std::memcmp(wav.data(), "RIFF", 4) == 0 && std::memcmp(&wav[8], "WAVE", 4) == 0, "wav header");
+  const Sound box = MusicBox();
+  const std::vector<uint8_t> wav = EncodeWav(box);
+  CHECK(wav.size() == 44 + box.samples.size() * 2 && std::memcmp(wav.data(), "RIFF", 4) == 0 && std::memcmp(&wav[8], "WAVE", 4) == 0, "wav header");
+}
+
+/** The sounds made of recordings (Tools/Sounds) lie ready in the project: every one the game asks for, whole, clean at its ends, as loud as its kind should be. */
+TEST(recorded_sounds) {
+  const struct { const char* name; int count; bool loop; double least, most, low, high; } all[] = {
+      // name, how many of it, a loop, seconds, how loud (mean square root of the whole)
+      {"LampLoop", 1, true, 6, 6, .10, .22}, {"HumLoop", 1, true, 12, 12, .08, .18}, {"RoomLoop", 1, true, 16, 16, .03, .10}, {"GarageLoop", 1, true, 16, 16, .05, .14}, {"PipeLoop", 1, true, 16, 16, .05, .14},
+      {"InnLoop", 1, true, 16, 16, .02, .08}, {"SchoolLoop", 1, true, 16, 16, .02, .08}, {"SchoolChildren", 1, true, 16, 16, .03, .10}, {"MallLoop", 1, true, 16, 16, .02, .09}, {"NightLoop", 1, true, 16, 16, .02, .09},
+      {"PoolLoop", 1, true, 16, 16, .03, .10}, {"LapLoop", 1, true, 8, 8, .05, .14}, {"WindLoop", 1, true, 16, 16, .04, .14},
+      {"Flicker", 1, false, .2, 1, .02, .3}, {"Far", 5, false, 4, 11, .01, .2}, {"StepCarpet", 4, false, .2, .6, .01, .2}, {"StepConcrete", 4, false, .2, .6, .01, .2}, {"StepTile", 4, false, .2, .6, .01, .2},
+      {"TileStep", 4, false, .3, 1.5, .01, .2}, {"CarpetStep", 3, false, .2, 1.5, .01, .2}, {"PlankStep", 3, false, .2, 1.5, .01, .2}, {"HullStep", 3, false, .5, 3, .01, .2}, {"StairStep", 3, false, .5, 2, .01, .2},
+      {"MudStepA", 2, false, .3, 1.5, .01, .2}, {"MudStepB", 2, false, .3, 1.5, .01, .2}, {"WadeA", 1, false, .3, 2, .01, .2}, {"WadeB", 1, false, .3, 2, .01, .2}, {"WadeC", 1, false, .3, 2, .01, .2},
+      {"Drip", 3, false, 1, 3, .005, .2}, {"PoolDrop", 2, false, 1, 5, .005, .2}, {"Splash", 1, false, .3, 2, .02, .3}, {"PipeKnock", 2, false, 1, 3, .01, .3}, {"IronDoor", 1, false, 2, 4, .02, .3}, {"BoardCreak", 2, false, .2, 1.5, .01, .2},
+      {"HullCreak", 1, false, 1, 5, .02, .3}, {"DoorRattle", 1, false, .5, 2, .02, .3}, {"DoorKnock", 1, false, .8, 3, .02, .3}, {"HouseLatch", 1, false, .5, 3, .01, .3}, {"HouseDoor", 1, false, 1.2, 4, .01, .3},
+      {"LightsOut", 1, false, 1, 4, .02, .3}, {"InnSwitch", 1, false, .1, 1, .01, .3}, {"SchoolDoors", 1, false, 2, 4, .02, .3},
+      {"BeastGrowl", 3, false, 1, 4, .05, .4}, {"BeastBark", 3, false, .5, 2, .05, .4}, {"BeastPant", 2, false, .5, 3, .03, .3}, {"BeastClaws", 4, false, .1, .6, .02, .3}, {"BeastSteps", 4, false, .1, .6, .02, .3}, {"BeastMumble", 3, false, 1, 5, .02, .3},
+      {"BeastRip", 1, false, 2, 5, .05, .4}, {"BeastShriek", 2, false, 1, 4, .08, .5}, {"BeastGrin", 2, false, 1, 4, .03, .3}, {"BeastThump", 2, false, .2, 1, .04, .4}, {"BeastMoan", 3, false, 1, 4, .04, .3}, {"BeastScratch", 2, false, 1, 4, .03, .3},
+      {"BeastHorn", 2, false, .5, 4, .02, .3}, {"BeastSplash", 2, false, 1, 4, .03, .3}, {"BeastSkitter", 3, false, .4, 2, .03, .3}, {"BeastFlutter", 2, false, .3, 2, .03, .3}, {"Blackout", 1, false, 4, 8, .03, .3}};
+  int files = 0;
+  for (const auto& q : all)
+    for (int k = 1; k <= q.count; ++k) {
+      const std::string name = std::string("S_YR") + q.name + (k > 1 ? std::to_string(k) : "");
+      std::vector<uint8_t> b;
+      if (FILE* f = std::fopen((std::string(YR_PROJECT) + "/Content/SourceArt/" + name + ".wav").c_str(), "rb")) {
+        uint8_t part[65536];
+        for (size_t got; (got = std::fread(part, 1, sizeof part, f)) > 0;) b.insert(b.end(), part, part + got);
+        std::fclose(f);
+      }
+      const bool whole = b.size() > 44 && !std::memcmp(&b[0], "RIFF", 4) && !std::memcmp(&b[8], "WAVE", 4) && b[22] == 1 && (b[24] + 256 * b[25] == 24000 || b[24] + 256 * b[25] == 12000) && b[34] == 16;
+      CHECK(whole, "%s: a mono file of 24 or 12 kHz, 16 bit (%zu bytes)", name.c_str(), b.size());
+      if (!whole) continue;
+      ++files;
+      std::vector<double> v((b.size() - 44) / 2);
+      for (size_t i = 0; i < v.size(); ++i) v[i] = static_cast<int16_t>(b[44 + 2 * i] | b[45 + 2 * i] << 8) / 32768.0;
+      double sum = 0, square = 0, top = 0, step = 0;
+      size_t flat = 0;
+      for (size_t i = 0; i < v.size(); ++i) { sum += v[i]; square += v[i] * v[i]; top = std::max(top, std::abs(v[i])); if (i) step = std::max(step, std::abs(v[i] - v[i - 1])); }
+      for (double x : v) flat += std::abs(x) > .995 * top;
+      const double len = static_cast<double>(v.size()) / (b[24] + 256 * b[25]), loud = std::sqrt(square / static_cast<double>(v.size()));
+      CHECK(len > q.least - .01 && len < q.most + .01, "%s: %.2f s", name.c_str(), len);
+      CHECK(loud > q.low && loud < q.high && top < .95, "%s: loudness %.3f, peak %.2f", name.c_str(), loud, top);
+      CHECK(std::abs(sum / static_cast<double>(v.size())) < .004 && flat < v.size() / 200 + 4, "%s: no offset, not cut off at the top (%zu)", name.c_str(), flat);
+      if (q.loop) CHECK(std::abs(v.front() - v.back()) <= step, "%s: no jump where it begins again (%.4f, %.4f)", name.c_str(), std::abs(v.front() - v.back()), step);
+      else CHECK(v.back() == 0 && std::abs(v.front()) < .02, "%s: begins and ends on silence", name.c_str());
+    }
+  std::printf("    %d files\n", files);
 }
 
 /** The colours of a creature are given so that skin, hair and cloth come out as meant once their pictures are laid on. */
@@ -356,19 +375,19 @@ TEST(creatures_keep_their_colours) {
 }
 
 TEST(deterministic) {
-  CHECK(Wallpaper().px == Wallpaper().px && Carpet().px == Carpet().px && HumLoop().samples == HumLoop().samples, "same bytes every run");
-  CHECK(ConcreteWall().px == ConcreteWall().px && Timber().px == Timber().px && ColumnMarks().px == ColumnMarks().px && GarageLoop().samples == GarageLoop().samples && Drip().samples == Drip().samples, "Level 1's too");
+  CHECK(Wallpaper().px == Wallpaper().px && Carpet().px == Carpet().px && WalkLoop().samples == WalkLoop().samples, "same bytes every run");
+  CHECK(ConcreteWall().px == ConcreteWall().px && Timber().px == Timber().px && ColumnMarks().px == ColumnMarks().px, "Level 1's too");
   CHECK(BlockWall().px == BlockWall().px && Stains().px == Stains().px && CarDust().px == CarDust().px && ExitKey().samples == ExitKey().samples && ExitDenied().samples == ExitDenied().samples && ExitOpen().samples == ExitOpen().samples, "and the cars' and the lock's");
-  CHECK(PeelPaint().px == PeelPaint().px && BrickWall().px == BrickWall().px && PipeWrap().px == PipeWrap().px && RustMetal().px == RustMetal().px && PipeLoop().samples == PipeLoop().samples && IronDoor().samples == IronDoor().samples && TubeTurn().samples == TubeTurn().samples, "and Level 2's");
+  CHECK(PeelPaint().px == PeelPaint().px && BrickWall().px == BrickWall().px && PipeWrap().px == PipeWrap().px && RustMetal().px == RustMetal().px && TubeTurn().samples == TubeTurn().samples, "and Level 2's");
   CHECK(BellPaper().px == BellPaper().px && WovenCarpet().px == WovenCarpet().px && Panelling().px == Panelling().px && Wood().px == Wood().px && Pictures().px == Pictures().px && InnWaltz().samples == InnWaltz().samples && InnLever().samples == InnLever().samples, "and Level 3's");
-  CHECK(FloorTile().px == FloorTile().px && Books().px == Books().px && Ground().px == Ground().px && ChalkSheet().px == ChalkSheet().px && SchoolOrgan().samples == SchoolOrgan().samples && SchoolChildren().samples == SchoolChildren().samples && SchoolDoors().samples == SchoolDoors().samples, "and Level 4's");
+  CHECK(FloorTile().px == FloorTile().px && Books().px == Books().px && Ground().px == Ground().px && ChalkSheet().px == ChalkSheet().px && SchoolOrgan().samples == SchoolOrgan().samples, "and Level 4's");
   CHECK(Terrazzo().px == Terrazzo().px && Foliage().px == Foliage().px && Displays().px == Displays().px && SignBoxes().px == SignBoxes().px && MallMusic().samples == MallMusic().samples && MallRuin().samples == MallRuin().samples && MallGate().samples == MallGate().samples, "and Level 5's");
-  CHECK(Siding().px == Siding().px && Lawn().px == Lawn().px && Crown().px == Crown().px && Panes().px == Panes().px && Waysigns().px == Waysigns().px && NightLoop().samples == NightLoop().samples && MusicBox().samples == MusicBox().samples && HouseDoor().samples == HouseDoor().samples, "and Level 6's");
-  CHECK(PoolTile().px == PoolTile().px && Mosaic().px == Mosaic().px && WaterLight().px == WaterLight().px && PoolLoop().samples == PoolLoop().samples && WadeA().samples == WadeA().samples && PoolUnder().samples == PoolUnder().samples, "and Level 7's");
+  CHECK(Siding().px == Siding().px && Lawn().px == Lawn().px && Crown().px == Crown().px && Panes().px == Panes().px && Waysigns().px == Waysigns().px && MusicBox().samples == MusicBox().samples, "and Level 6's");
+  CHECK(PoolTile().px == PoolTile().px && Mosaic().px == Mosaic().px && WaterLight().px == WaterLight().px && PoolUnder().samples == PoolUnder().samples, "and Level 7's");
   CHECK(Papers().px == Papers().px, "papers");
   CHECK(StairLoop().samples == StairLoop().samples && RingBreak().samples == RingBreak().samples && CanLand().samples == CanLand().samples, "Level 8's");
-  CHECK(Mud().px == Mud().px && MudBump().px == MudBump().px && SeaBump().px == SeaBump().px && SeaLoop().samples == SeaLoop().samples && HullCreak().samples == HullCreak().samples, "Level 9's");
-  CHECK(TrainLoop().samples == TrainLoop().samples && LightsOut().samples == LightsOut().samples, "Level 10's");
+  CHECK(Mud().px == Mud().px && MudBump().px == MudBump().px && SeaBump().px == SeaBump().px && SeaLoop().samples == SeaLoop().samples, "Level 9's");
+  CHECK(TrainLoop().samples == TrainLoop().samples, "Level 10's");
   CHECK(Slab().px == Slab().px && AirportLoop().samples == AirportLoop().samples && FlapBrush().samples == FlapBrush().samples, "Level 11's");
   CHECK(Damask().px == Damask().px && Oil().px == Oil().px && MuseumLoop().samples == MuseumLoop().samples && CanvasPaint().samples == CanvasPaint().samples, "Level 12's");
   CHECK(PileCarpet().px == PileCarpet().px && DriftLoop().samples == DriftLoop().samples && DriftWhole().samples == DriftWhole().samples, "and Level 0.5's");

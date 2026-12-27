@@ -31,6 +31,7 @@ class AYRLightRig;
 class AYRSeamCorridor;
 class UYRMaterialLibrary;
 class UYRCollisionSet;
+class UYRAcoustics;
 class UYRCreatures;
 class UYRSaveGame;
 class UAudioComponent;
@@ -182,6 +183,7 @@ private:
 	UPROPERTY() TObjectPtr<AYRLightRig> Rig;
 	UPROPERTY() TObjectPtr<UAudioComponent> Hum;
 	UPROPERTY() TObjectPtr<UAudioComponent> RoomTone;
+	UPROPERTY() TObjectPtr<UYRAcoustics> Acoustics;
 	UPROPERTY() TObjectPtr<USoundAttenuation> DripRange;
 	UPROPERTY() TObjectPtr<APostProcessVolume> PostProcess;
 	double NextDrip = 0, NextStrike = 0;

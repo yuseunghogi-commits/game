@@ -182,6 +182,17 @@ FRotator UYRSchoolLevel::StartRotation() const { return FRotator(0.f, static_cas
 
 FYRChunkJob UYRSchoolLevel::ChunkWork(int32 Chunk) const { return [Made = Held, Chunk, Minutes = Works.minutes]() { return yr::mesh::BuildSchoolChunk(In(Made), Chunk, Minutes); }; }
 
+const TCHAR* UYRSchoolLevel::StepAt(yr::plan::P2 At) const
+{
+	const int32 Shape = Map->FloorAt(At);
+	switch (Shape < 0 ? -1 : Map->shapes[static_cast<size_t>(Shape)].kind)
+	{
+	case yr::school::Class: case yr::school::Odd: case yr::school::Store: case yr::school::Staff: case yr::school::Clock: case yr::school::Library: case yr::school::Gym: case yr::school::Assembly: return TEXT("S_YRPlankStep");
+	case yr::school::Yard: return TEXT("S_YRStepConcrete");
+	default: return nullptr;
+	}
+}
+
 float UYRSchoolLevel::LampPower(int32 Lamp) const
 {
 	const double Full = Map->lamps[static_cast<size_t>(Lamp)].power;

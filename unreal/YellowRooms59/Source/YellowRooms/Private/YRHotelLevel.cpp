@@ -167,6 +167,17 @@ FRotator UYRHotelLevel::StartRotation() const { return FRotator(0.f, static_cast
 
 FYRChunkJob UYRHotelLevel::ChunkWork(int32 Chunk) const { return [Made = Held, Chunk, Now = Keeper]() { return yr::mesh::BuildHotelChunk(In(Made), Chunk, Now); }; }
 
+const TCHAR* UYRHotelLevel::StepAt(yr::plan::P2 At) const
+{
+	const int32 Shape = Map->FloorAt(At);
+	switch (Shape < 0 ? -1 : Map->shapes[static_cast<size_t>(Shape)].kind)
+	{
+	case yr::hotel::Dining: case yr::hotel::Ball: case yr::hotel::Doorway: case yr::hotel::WayOut: return TEXT("S_YRPlankStep");
+	case yr::hotel::Bath: return TEXT("S_YRStepTile");
+	default: return nullptr;
+	}
+}
+
 float UYRHotelLevel::LampPower(int32 Lamp) const
 {
 	return Keeper.Untidy(yr::hotel::LampThing(Lamp)) ? 0.f : FMath::Min(1.f, static_cast<float>(Map->lamps[static_cast<size_t>(Lamp)].power));

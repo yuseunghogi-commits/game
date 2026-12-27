@@ -32,6 +32,7 @@ public:
 
 protected:
 	virtual float LampPower(int32 Lamp) const override;
+	virtual const TCHAR* StepAt(yr::plan::P2 At) const override;
 	virtual FVector2D LampSize(int32 Lamp) const override;
 	virtual FLinearColor LampColour(int32 Lamp) const override;
 	virtual bool GoesOver(int32 Lamp) const override;

@@ -265,57 +265,6 @@ Image WindowHaze() {
 
 // ------------------------------------------------------------------ sounds
 
-Sound SchoolLoop() {
-  // corridors in the late afternoon: air, a pane that trembles now and then
-  Sound s;
-  const int n = s.rate * 8, fade = s.rate;
-  Whiten w{411};
-  double a = 0, b = 0, c = 0, d = 0;
-  std::vector<double> raw(static_cast<size_t>(n + fade));
-  for (double& x : raw) { const double q = w(); a += .006 * (q - a); b += .006 * (a - b); c += .05 * (q - c); d += .05 * (c - d); x = 17 * b + .30 * (c - d); }
-  std::vector<double> v(static_cast<size_t>(n));
-  double sum = 0;
-  for (int i = 0; i < n; ++i) {
-    double q = raw[static_cast<size_t>(i)];
-    if (i < fade) { const double t = static_cast<double>(i) / fade; q = q * std::sqrt(t) + raw[static_cast<size_t>(n + i)] * std::sqrt(1 - t); }
-    const double t = static_cast<double>(i) / s.rate, gust = std::max(0.0, std::sin(2 * kPi * .125 * t + .6));
-    v[static_cast<size_t>(i)] = q * (.75 + .45 * gust) + .012 * gust * gust * std::sin(2 * kPi * 57 * t) * std::sin(2 * kPi * 171 * t);
-    sum += v[static_cast<size_t>(i)];
-  }
-  for (double& x : v) x -= sum / n;
-  s = Shut(v, s.rate, .5 / Peak(v));
-  s.loop = true;
-  return s;
-}
-
-Sound SchoolChildren() {
-  // a playground somewhere behind many walls: calls without words, one ball
-  const int rate = 24000;
-  const size_t n = static_cast<size_t>(rate) * 16;
-  std::vector<double> v(n, 0.0);
-  Whiten w{8821};
-  const auto R = [&](double lo, double hi) { return lo + (hi - lo) * (w() + .5); };
-  static const double vowel[][2] = {{850, 1500}, {480, 2350}, {620, 1100}, {390, 2700}, {720, 1900}};
-  for (int k = 0; k < 74; ++k) {
-    const double at = R(0, 16), len = R(.10, .42), f0 = R(290, 560), bend = R(-.25, .35), loud = R(.15, 1) * R(.3, 1);
-    const int from = static_cast<int>(R(0, 4.99)), to = static_cast<int>(R(0, 4.99));
-    double ph = 0;
-    for (size_t j = 0, m = static_cast<size_t>(len * rate); j < m; ++j) {
-      const double t = static_cast<double>(j) / m, f = f0 * (1 + bend * std::sin(kPi * t * .8)) * (1 + .012 * std::sin(2 * kPi * 6 * t * len));
-      ph += f / rate;
-      const double f1 = vowel[from][0] + (vowel[to][0] - vowel[from][0]) * t, f2 = vowel[from][1] + (vowel[to][1] - vowel[from][1]) * t;
-      double x = 0;
-      for (int h = 1; h <= 8; ++h) { const double q = f * h, g = std::exp(-std::pow((q - f1) / 260, 2)) + .5 * std::exp(-std::pow((q - f2) / 380, 2)) + .04; x += g / std::sqrt(h) * std::sin(2 * kPi * h * ph); }
-      v[(static_cast<size_t>(at * rate) + j) % n] += loud * x * std::pow(std::sin(kPi * std::min(1.0, t * 1.02)), .6);
-    }
-  }
-  for (int k = 0; k < 5; ++k) { const double at = 3.1 + .62 * k - .05 * k * k; for (size_t j = 0; j < static_cast<size_t>(rate / 5); ++j) { const double t = static_cast<double>(j) / rate; v[(static_cast<size_t>(at * rate) + j) % n] += .9 * std::sin(2 * kPi * 128 * t * (1 - t)) * std::exp(-t * 30); } }
-  Far(v, rate, .16, .75);
-  Sound s = Shut(v, rate, .62 / Peak(v));
-  s.loop = true;
-  return s;
-}
-
 Sound SchoolOrgan() {
   // a reed organ and sixteen bars written for this game; one reed is flat and nobody will mend it
   struct Note { double at; int note; double beats; };
@@ -378,29 +327,6 @@ Sound SchoolWheel() {
   double under = 0;
   for (double& x : v) { under += .004 * (x - under); x -= under; } // nine knocks in a row add up to a push to one side
   return InHall(v, rate, .7, .46);
-}
-
-Sound SchoolDoors() {
-  // two tall shutters that have not been opened for a long time
-  const int rate = Sound().rate;
-  std::vector<double> v(static_cast<size_t>(rate * 34 / 10), 0.0);
-  Knock(v, rate, 0, .8, 320, .05, 1.6, 171);
-  Knock(v, rate, .11, .5, 270, .06, 1.2, 172);
-  Whiten w{90210};
-  for (int leaf = 0; leaf < 2; ++leaf) {
-    double a = 0, b = 0;
-    const double from = .28 + .22 * leaf, len = 1.7 + .3 * leaf;
-    for (size_t i = 0; i < static_cast<size_t>(len * rate); ++i) {
-      const double t = static_cast<double>(i) / rate, p = t / len, hz = (leaf ? 420 : 560) * (1 + .35 * std::sin(3.1 * p + leaf) + .06 * std::sin(2 * kPi * 7 * t)), f = 2 * kPi * hz / rate;
-      const double grip = std::pow(.5 + .5 * std::sin(2 * kPi * (21 - 9 * p) * t), 3);
-      a += f * (w() * grip - a * .10 - b);
-      b += f * a;
-      v[static_cast<size_t>(from * rate) + i] += .15 * a * std::sin(kPi * p) * (1 - .4 * p);
-    }
-  }
-  Knock(v, rate, 2.28, .7, 140, .09, 1.8, 173);
-  Knock(v, rate, 2.52, .5, 150, .09, 1.4, 174);
-  return InHall(v, rate, .8, .42);
 }
 
 } // namespace yrart

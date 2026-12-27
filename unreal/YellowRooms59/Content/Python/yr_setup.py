@@ -193,38 +193,13 @@ def keep_cover(t):
 
 
 def import_sounds():
-    for name in ("S_YRHumLoop.wav", "S_YRGarageLoop.wav", "S_YRPipeLoop.wav", "S_YRMagnetLoop.wav",
-                 "S_YRInnLoop.wav", "S_YRInnWaltz.wav",
-                 "S_YRSchoolLoop.wav", "S_YRSchoolChildren.wav", "S_YRSchoolOrgan.wav",
-                 "S_YRMallMusic.wav", "S_YRMallLoop.wav", "S_YRMallRuin.wav",
-                 "S_YRNightLoop.wav", "S_YRMusicBox.wav",
-                 "S_YRPoolLoop.wav", "S_YRLapLoop.wav", "S_YRCourtLoop.wav", "S_YRDriftLoop.wav",
-                 "S_YRStairLoop.wav", "S_YRCanFallLoop.wav", "S_YRWindLoop.wav",
-                 "S_YRSeaLoop.wav", "S_YRTideLoop.wav", "S_YRUnderLoop.wav",
-                 "S_YRTrainLoop.wav", "S_YRTrainBrake.wav", "S_YRStationLoop.wav",
-                 "S_YRAirportLoop.wav", "S_YRBeltLoop.wav", "S_YRWalkLoop.wav",
-                 "S_YRMuseumLoop.wav"):
-        loop = import_file(name, ROOT + "/Audio")
-        loop.set_editor_property("looping", True)
-        EAL.save_loaded_asset(loop)
-    for name in ("S_YRFlicker.wav", "S_YRDrip.wav", "S_YRExitKey.wav", "S_YRExitDenied.wav", "S_YRExitOpen.wav",
-                 "S_YRPipeKnock.wav", "S_YRTubeTurn.wav", "S_YRIronDoor.wav",
-                 "S_YRInnTidy.wav", "S_YRInnSwitch.wav", "S_YRInnLever.wav", "S_YRInnBolt.wav",
-                 "S_YRSchoolBell.wav", "S_YRSchoolStrike.wav", "S_YRSchoolWheel.wav", "S_YRSchoolDoors.wav",
-                 "S_YRMallTurn.wav", "S_YRMallHandle.wav", "S_YRMallStuck.wav", "S_YRMallBolt.wav", "S_YRMallGate.wav",
-                 "S_YRBoxFlag.wav", "S_YRDoorRattle.wav", "S_YRDoorKnock.wav", "S_YRHouseLatch.wav", "S_YRHouseDoor.wav",
-                 "S_YRWadeA.wav", "S_YRWadeB.wav", "S_YRWadeC.wav", "S_YRPoolDrop.wav", "S_YRPoolUnder.wav",
-                 "S_YRCourtClimb.wav", "S_YRCourtRail.wav",
-                 "S_YRDriftLeap.wav", "S_YRDriftLand.wav", "S_YRDriftWhole.wav",
-                 "S_YRStairStep.wav", "S_YRCanTake.wav", "S_YRCanLetGo.wav", "S_YRCanDown.wav", "S_YRCanTing.wav", "S_YRCanLand.wav", "S_YRCanClang.wav", "S_YRRingBreak.wav",
-                 "S_YRHornFar.wav", "S_YRHullCreak.wav", "S_YRSplash.wav", "S_YRMudStepA.wav", "S_YRMudStepB.wav", "S_YRPlankStep.wav", "S_YRHullStep.wav",
-                 "S_YRRailBeat.wav", "S_YRTrainDoors.wav", "S_YRTrainChime.wav", "S_YRBrakeHandle.wav", "S_YRLightsOut.wav", "S_YRTileStep.wav",
-                 "S_YRBeltStart.wav", "S_YRShutterUp.wav", "S_YRReaderGood.wav", "S_YRReaderBad.wav", "S_YRCaseUp.wav", "S_YRCaseDown.wav", "S_YRFlapBrush.wav", "S_YRTagTear.wav", "S_YRCarpetStep.wav",
-                 "S_YRPictureTake.wav", "S_YRPictureHang.wav", "S_YRPaintThrough.wav", "S_YRCanvasPaint.wav", "S_YRFarShift.wav", "S_YRBoardCreak.wav",
-                 "S_YRBeastGrowl.wav", "S_YRBeastBark.wav", "S_YRBeastPant.wav", "S_YRBeastClaws.wav", "S_YRBeastMumble.wav", "S_YRBeastRip.wav",
-                 "S_YRBeastShriek.wav", "S_YRBeastSteps.wav", "S_YRBeastGrin.wav", "S_YRBeastThump.wav", "S_YRBlackout.wav",
-                 "S_YRBeastMoan.wav", "S_YRBeastScratch.wav", "S_YRBeastHorn.wav", "S_YRBeastSplash.wav", "S_YRBeastSkitter.wav", "S_YRBeastFlutter.wav"):
-        import_file(name, ROOT + "/Audio")
+    """Every sound that lies in SourceArt; those called ...Loop.wav, and the music, are played round and round."""
+    music = ("S_YRInnWaltz", "S_YRSchoolOrgan", "S_YRSchoolChildren", "S_YRMallMusic", "S_YRMallRuin", "S_YRMusicBox", "S_YRTrainBrake")
+    for file in sorted(f for f in os.listdir(SRC) if f.startswith("S_YR") and f.endswith(".wav")):
+        sound = import_file(file, ROOT + "/Audio")
+        if file.endswith("Loop.wav") or file[:-4] in music:
+            sound.set_editor_property("looping", True)
+            EAL.save_loaded_asset(sound)
 
 
 # ------------------------------------------------------------------------------------- materials

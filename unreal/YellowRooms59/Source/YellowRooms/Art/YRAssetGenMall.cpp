@@ -370,29 +370,6 @@ Sound MallMusic() {
   return s;
 }
 
-Sound MallLoop() {
-  // air from many grilles, and far below it the steps that no longer run
-  Sound s;
-  const int n = s.rate * 8, fade = s.rate;
-  Whiten w{977};
-  double a = 0, b = 0, c = 0, d = 0;
-  std::vector<double> raw(static_cast<size_t>(n + fade));
-  for (double& x : raw) { const double q = w(); a += .010 * (q - a); b += .010 * (a - b); c += .11 * (q - c); d += .045 * (c - d); x = 9 * b + .42 * (c - d); }
-  std::vector<double> v(static_cast<size_t>(n));
-  double sum = 0;
-  for (int i = 0; i < n; ++i) {
-    double q = raw[static_cast<size_t>(i)];
-    if (i < fade) { const double t = static_cast<double>(i) / fade; q = q * std::sqrt(t) + raw[static_cast<size_t>(n + i)] * std::sqrt(1 - t); }
-    const double t = static_cast<double>(i) / s.rate;
-    v[static_cast<size_t>(i)] = q * (.92 + .08 * std::sin(2 * kPi * .25 * t)) + .020 * std::sin(2 * kPi * 60 * t) + .010 * std::sin(2 * kPi * 120 * t + 1) + .004 * std::sin(2 * kPi * 240 * t);
-    sum += v[static_cast<size_t>(i)];
-  }
-  for (double& x : v) x -= sum / n;
-  s = Shut(v, s.rate, .45 / Peak(v));
-  s.loop = true;
-  return s;
-}
-
 Sound MallRuin() {
   // wind through torn roofs, water that finds its way, and two birds that do not mind
   const int rate = 24000;

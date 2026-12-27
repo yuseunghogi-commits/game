@@ -1,5 +1,6 @@
 #include "YRSuburbLevel.h"
 
+#include "YRAcoustics.h"
 #include "Components/AudioComponent.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
@@ -90,7 +91,7 @@ void UYRSuburbLevel::Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAu
 	if (!Far)
 	{
 		Far = NewObject<USoundAttenuation>(this);
-		Far->Attenuation.FalloffDistance = 4200.f;
+		YRAcoustics::Shape(*Far, 400.f, 4200.f);
 	}
 	UAudioComponent* Outside = nullptr;
 	if (USoundBase* Loop = Library->Find(TEXT("S_YRNightLoop"))) Outside = UGameplayStatics::CreateSound2D(this, Loop, 1.f, 1.f, 0.f, nullptr, true, false);
@@ -196,6 +197,18 @@ FVector UYRSuburbLevel::StartLocation() const { return YRConv::ToUE(Estate->star
 FRotator UYRSuburbLevel::StartRotation() const { return FRotator(0.f, static_cast<float>(YRConv::YawToUE(Estate->start.yaw)), 0.f); }
 
 FYRChunkJob UYRSuburbLevel::ChunkWork(int32 Chunk) const { return [Made = Held, Chunk]() { return yr::mesh::BuildSuburbChunk(In(Made), Chunk); }; }
+
+const TCHAR* UYRSuburbLevel::StepAt(yr::plan::P2 At) const
+{
+	const int32 Shape = Map->FloorAt(At);
+	switch (Shape < 0 ? -1 : Map->shapes[static_cast<size_t>(Shape)].kind)
+	{
+	case yr::suburb::Hall: case yr::suburb::Store: return TEXT("S_YRPlankStep");
+	case yr::suburb::Living: case yr::suburb::Bedroom: case yr::suburb::Odd: case yr::suburb::Lawn: return TEXT("S_YRStepCarpet");
+	case yr::suburb::Kitchen: case yr::suburb::Bath: return TEXT("S_YRStepTile");
+	default: return nullptr;
+	}
+}
 
 float UYRSuburbLevel::LampPower(int32 Lamp) const { return static_cast<float>(Map->lamps[static_cast<size_t>(Lamp)].power); }
 

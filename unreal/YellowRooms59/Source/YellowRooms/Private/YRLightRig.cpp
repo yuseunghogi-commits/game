@@ -76,6 +76,7 @@ void AYRLightRig::SetLight(int32 K, bool bOn, const FVector& Where, float Radius
 	RadiusCm = ReachCm(RadiusCm);
 	if (Real.bOn) Lumens *= Real.Gain;
 	Slots[K].bLight = bOn;
+	Slots[K].bWindow = bSideways;
 	Slots[K].Lumens = Lumens;
 	if (Real.bOn) PlaceUpward(K, Where, RadiusCm, bOn && bGlass ? Lumens * Real.Up : 0.f, Colour);
 	if (!bOn) { Apply(K); return; }
@@ -85,6 +86,19 @@ void AYRLightRig::SetLight(int32 K, bool bOn, const FVector& Where, float Radius
 	L->SetAttenuationRadius(RadiusCm);
 	L->SetLightColor(Colour);
 	Apply(K);
+}
+
+void AYRLightRig::Nearest(const FVector& Eye, int32 Count, float WithinCm, TArray<FBurning>& Out) const
+{
+	Out.Reset();
+	for (int32 K = 0; K < Slots.Num(); ++K)
+	{
+		if (!Slots[K].bLight || Slots[K].bWindow) continue;
+		const FVector At = Lights[K]->GetComponentLocation();
+		if (FVector::DistSquared(At, Eye) < FMath::Square(static_cast<double>(WithinCm))) Out.Add({K, At, Slots[K].Share});
+	}
+	Out.Sort([&Eye](const FBurning& A, const FBurning& B) { return FVector::DistSquared(A.Where, Eye) < FVector::DistSquared(B.Where, Eye); });
+	if (Out.Num() > Count) Out.SetNum(Count);
 }
 
 void AYRLightRig::PlaceUpward(int32 K, const FVector& Where, float RadiusCm, float Lumens, const FLinearColor& Colour)

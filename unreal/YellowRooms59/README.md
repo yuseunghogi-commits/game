@@ -83,7 +83,8 @@ YellowRooms59/
   Source/YellowRooms/Art/         generator of the textures (PNG) and sounds (WAV), C++17; Tools/AssetGen is it as a program
   Tools/check_compilers.sh        checks that g++ and clang lay out the same maps from the same seeds
   Tools/check_core_sync.sh        checks the rest of Spatial/ is still identical to the 5.4 baseline
-  Content/SourceArt/              generated textures and sounds (inputs of the editor import)
+  Content/SourceArt/              textures and sounds (inputs of the editor import)
+  Tools/Sounds/                   makes the recorded sounds (sources and authors: CREDITS.md)
   Content/Python/yr_setup.py      editor script: imports SourceArt, builds the materials
   Config/                         engine, game and input settings
   Docs/                           ARCHITECTURE, STATUS (verified / unverified / risks), MIGRATION; preview images (in the repository only, not in the ZIP)

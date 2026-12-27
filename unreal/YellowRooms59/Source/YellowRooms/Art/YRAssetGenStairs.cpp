@@ -72,34 +72,6 @@ Sound CanFallLoop() {
   return Looped(v, rate, .44, .42);
 }
 
-Sound WindLoop() {
-  // open air behind a door, wide and slow; under it, very far off, water that comes and goes
-  const int rate = 24000;
-  Whiten w{8401}, z{8402};
-  Band f, g;
-  double a = 0;
-  std::vector<double> v = Bed(rate, 16, [&](double t, size_t) {
-    const double q = w(), s = 2 * kPi * t / 16, gust = .55 + .25 * std::sin(s + .3) + .16 * std::sin(3 * s + 1.7) + .10 * std::sin(5 * s + .9);
-    a += .20 * (z() - a);
-    const double wave = std::pow(.5 + .5 * std::sin(2 * s - .8), 3);
-    return .9 * f(q, 250 + 330 * gust, .55, rate) * gust + .22 * g(q, 900 + 500 * gust, .35, rate) * gust * gust + .34 * a * wave;
-  });
-  return Looped(v, rate, .46, .24);
-}
-
-Sound StairStep() {
-  // a sole on concrete, and the shaft that hears it
-  const int rate = 24000;
-  std::vector<double> v(static_cast<size_t>(rate * 13 / 10), 0.0);
-  Whiten w{8501};
-  Band f, g;
-  for (size_t i = 0; i < v.size(); ++i) {
-    const double t = static_cast<double>(i) / rate, q = w(), heel = std::exp(-t * 62) * std::min(1.0, t * 1800), ball = t < .055 ? 0 : std::exp(-(t - .055) * 48) * std::min(1.0, (t - .055) * 900);
-    v[i] = .9 * heel * f(q, 420, .5, rate) + .55 * heel * std::sin(2 * kPi * 96 * t) + .5 * ball * g(q, 900, .5, rate) + .10 * ball * q;
-  }
-  return InShaft(v, rate, .62, .42);
-}
-
 Sound CanTake() {
   const int rate = 24000;
   std::vector<double> v(static_cast<size_t>(rate * 6 / 10), 0.0);

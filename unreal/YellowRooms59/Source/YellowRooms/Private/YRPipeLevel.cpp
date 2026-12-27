@@ -1,5 +1,6 @@
 #include "YRPipeLevel.h"
 
+#include "YRAcoustics.h"
 #include "Components/AudioComponent.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
@@ -35,7 +36,7 @@ void AYRIronDoor::Build(const yr::pipes::Level& Level, const UYRMaterialLibrary*
 {
 	AYRPlanDoor::Build(yr::mesh::BuildIronLeaf(Level), InLibrary);
 	Close = NewObject<USoundAttenuation>(this);
-	Close->Attenuation.FalloffDistance = 550.f; // heard at the door, not down the tunnel
+	YRAcoustics::Shape(*Close, 80.f, 550.f); // heard at the door, not down the tunnel
 	Magnet->SetRelativeLocation(YRConv::ToUE(Level.door.x, Level.door.z, Level.door.h));
 	Magnet->AttenuationSettings = Close;
 	if (Library && Library->MagnetLoop()) Magnet->SetSound(Library->MagnetLoop());

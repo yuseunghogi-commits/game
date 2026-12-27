@@ -51,6 +51,10 @@ public:
 	/** How large the lamp is that light `K` stands for (cm: its length and width). Cheap when nothing changed. */
 	void SetSource(int32 K, const FVector2D& SourceCm);
 	int32 NumOn() const;
+	/** A lamp that burns, and how strongly just now. */
+	struct FBurning { int32 Slot = -1; FVector Where = FVector::ZeroVector; float Share = 0.f; };
+	/** The lamps nearest to `Eye` that some light stands for, at most `Count`, none further than WithinCm; those that are off for a moment as well (Share 0), windows not. */
+	void Nearest(const FVector& Eye, int32 Count, float WithinCm, TArray<FBurning>& Out) const;
 
 	/**
 	 * How much brighter a rect light set in lumens showed in UE 5.9 than lumens / pi in candela. Fitted
@@ -69,7 +73,7 @@ private:
 	int32 ShadowedCount = 0;
 
 	/** Light `K` and its companion at full brightness, and how much of that shows. */
-	struct FSlot { bool bLight = false, bBounce = false; float Lumens = 0.f, Candela = 0.f, Share = 1.f; };
+	struct FSlot { bool bLight = false, bBounce = false, bWindow = false; float Lumens = 0.f, Candela = 0.f, Share = 1.f; };
 	TArray<FSlot> Slots;
 	FYRRealLamps Real;
 	void Apply(int32 K);

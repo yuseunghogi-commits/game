@@ -25,21 +25,21 @@ public:
 	void LoadBodies();
 	UMaterialInterface* Body(yr::mesh::Surface S) const;
 	USoundBase* HumLoop() const { return Hum; }
-	/** The sound of the place itself: Level 1's large hall, Level 2's pipes, Level 3's house; null in Level 0. */
+	/** The sound of the place itself: Level 0's dead air, Level 1's large hall, Level 2's pipes, Level 3's house. */
 	USoundBase* RoomLoop() const { return Room; }
 	/** A drop of water; null in Level 0. */
-	USoundBase* Drip() const { return DripSound; }
+	USoundBase* Drip() const { return Find(TEXT("S_YRDrip")); }
 	USoundBase* Flicker() const { return FlickerSound; }
 	/** Level 1's way out: a key of its pad, a wrong number, the door opening. */
 	USoundBase* ExitKey() const { return ExitKeySound; }
 	USoundBase* ExitDenied() const { return ExitDeniedSound; }
 	USoundBase* ExitOpen() const { return ExitOpenSound; }
 	/** Level 2: a knock somewhere along a pipe, a lamp turned in its holder, the lock's magnet, the iron door letting go. */
-	USoundBase* Knock() const { return KnockSound; }
+	USoundBase* Knock() const { return Find(TEXT("S_YRPipeKnock")); }
 	USoundBase* TubeTurn() const { return TubeTurnSound; }
 	USoundBase* MagnetLoop() const { return MagnetSound; }
 	USoundBase* IronDoor() const { return IronDoorSound; }
-	/** Any other sound of the level that is loaded, by its asset name; from Level 3 on. */
+	/** Any other sound of the level that is loaded, by its asset name. Of those recorded several times over it gives any but the one it gave last. */
 	USoundBase* Find(const TCHAR* Name) const;
 	/** The level's light comes with its meshes: the engine lights nothing in it. */
 	bool IsOwnLight() const { return bOwnLight; }
@@ -88,15 +88,15 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> MistMaterial;
 	UPROPERTY() TObjectPtr<USoundBase> Hum;
 	UPROPERTY() TObjectPtr<USoundBase> Room;
-	UPROPERTY() TObjectPtr<USoundBase> DripSound;
 	UPROPERTY() TObjectPtr<USoundBase> FlickerSound;
 	UPROPERTY() TObjectPtr<USoundBase> ExitKeySound;
 	UPROPERTY() TObjectPtr<USoundBase> ExitDeniedSound;
 	UPROPERTY() TObjectPtr<USoundBase> ExitOpenSound;
-	UPROPERTY() TObjectPtr<USoundBase> KnockSound;
 	UPROPERTY() TObjectPtr<USoundBase> TubeTurnSound;
 	UPROPERTY() TObjectPtr<USoundBase> MagnetSound;
 	UPROPERTY() TObjectPtr<USoundBase> IronDoorSound;
 	UPROPERTY() TMap<FString, TObjectPtr<USoundBase>> Named;
+	mutable TMap<FString, int32> Last; // of those there are several of: which it was
+	void Several();
 	bool bComplete = false, bOwnLight = false;
 };

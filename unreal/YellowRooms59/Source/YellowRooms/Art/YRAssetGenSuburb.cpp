@@ -285,36 +285,6 @@ namespace {
 void Level(std::vector<double>& v, double by = .004) { double under = 0; for (double& x : v) { under += by * (x - under); x -= under; } }
 } // namespace
 
-Sound NightLoop() {
-  // wind that hardly moves the leaves, a road that is not there, crickets, and once in a while a drop from a gutter
-  const int rate = 24000;
-  const size_t n = static_cast<size_t>(rate) * 16, fade = static_cast<size_t>(rate) * 2;
-  Whiten w{61006};
-  std::vector<double> raw(n + fade), v(n, 0.0);
-  double a = 0, b = 0, c = 0, d = 0;
-  for (size_t i = 0; i < raw.size(); ++i) { const double q = w(), t = static_cast<double>(i % n) / n; a += .009 * (q - a); b += .009 * (a - b); c += .30 * (q - c); d += .10 * (c - d); raw[i] = 8 * b + (c - d) * (.10 + .09 * std::sin(2 * kPi * 2 * t + 1) * std::sin(2 * kPi * t)); }
-  for (size_t i = 0; i < n; ++i) { double q = raw[i]; if (i < fade) { const double t = static_cast<double>(i) / fade; q = q * std::sqrt(t) + raw[n + i] * std::sqrt(1 - t); } v[i] = q * .5; }
-  // five of them, each at its own pitch and pace; whole numbers of chirps in the loop
-  static const struct { double hz, chirps, pulses, loud, from; } all[] = {{4310, 26, 4, .050, .1}, {3980, 21, 3, .034, .37}, {4620, 29, 4, .022, .72}, {3720, 17, 5, .018, .55}, {4480, 23, 3, .012, .2}};
-  for (const auto& q : all) for (int k = 0; k < static_cast<int>(q.chirps); ++k) {
-    if (Hash2(k, static_cast<int>(q.hz), 1031) < .12) continue; // it listens
-    const double at = 16 * (k + q.from + .06 * Hash2(k, static_cast<int>(q.hz), 1032)) / q.chirps;
-    for (int p = 0; p < static_cast<int>(q.pulses); ++p) for (size_t j = 0, m = static_cast<size_t>(.022 * rate); j < m; ++j) {
-      const double t = static_cast<double>(j) / rate, e = std::sin(kPi * j / m);
-      v[(static_cast<size_t>((at + p * .034) * rate) + j) % n] += q.loud * e * e * std::sin(2 * kPi * q.hz * (1 - .012 * t / .022) * t);
-    }
-  }
-  std::vector<double> wet(n, 0.0);
-  for (double at : {3.1, 7.9, 8.6, 13.4}) for (size_t j = 0; j < static_cast<size_t>(rate / 6); ++j) { const double t = static_cast<double>(j) / rate; wet[static_cast<size_t>(at * rate) + j] += .10 * std::sin(2 * kPi * (620 + 60 * at) * (1 + 1.3 * t) * t) * std::exp(-t * 52) * std::min(1.0, t / .002); }
-  Far(wet, rate, .45, .40);
-  double mean = 0;
-  for (size_t i = 0; i < n; ++i) { v[i] += wet[i]; mean += v[i] / static_cast<double>(n); }
-  for (double& x : v) x -= mean;
-  Sound s = Shut(v, rate, .40 / Peak(v));
-  s.loop = true;
-  return s;
-}
-
 Sound MusicBox() {
   // a small tune in three, written for this game: it goes round, never quite home, and three of its teeth are broken
   struct Note { double at; int note; };
@@ -362,56 +332,6 @@ Sound BoxFlag() {
   Knock(v, rate, .27, .80, 1240, .06, .35, 232);
   Level(v);
   return InHall(v, rate, .25, .46);
-}
-
-Sound DoorRattle() {
-  // a handle that turns, and a door that does not
-  const int rate = Sound().rate;
-  std::vector<double> v(static_cast<size_t>(rate * 13 / 10), 0.0);
-  const double at[] = {0, .11, .24, .36, .47}, loud[] = {.5, .95, .8, .9, .55};
-  for (int k = 0; k < 5; ++k) { Knock(v, rate, at[k], loud[k], 230 + 40 * (k % 2), .02, 1.9, 241 + static_cast<uint32_t>(k)); Knock(v, rate, at[k] + .018, loud[k] * .5, 1450 + 160 * k, .02, .1, 251 + static_cast<uint32_t>(k)); }
-  Level(v);
-  return InHall(v, rate, .30, .42);
-}
-
-Sound DoorKnock() {
-  // the same, from inside another house: three knocks through wood
-  const int rate = Sound().rate;
-  std::vector<double> v(static_cast<size_t>(rate * 16 / 10), 0.0);
-  for (int k = 0; k < 3; ++k) { Knock(v, rate, .27 * k, .9 - .12 * k, 150 + 9 * k, .025, 2.3, 261 + static_cast<uint32_t>(k)); Knock(v, rate, .27 * k + .004, .3, 410, .02, .4, 265 + static_cast<uint32_t>(k)); }
-  double lp = 0;
-  for (double& x : v) { lp += .16 * (x - lp); x = lp; }
-  Level(v);
-  return InHall(v, rate, .8, .40);
-}
-
-Sound HouseLatch() {
-  // the snib goes back, the lock turns over: twice, a moment apart
-  const int rate = Sound().rate;
-  std::vector<double> v(static_cast<size_t>(rate * 15 / 10), 0.0);
-  Knock(v, rate, 0, .55, 1700, .02, .3, 271);
-  Knock(v, rate, .14, 1.0, 620, .05, 1.3, 272);
-  Knock(v, rate, .17, .5, 1900, .03, .2, 273);
-  Knock(v, rate, .56, .38, 600, .05, 1.0, 274);
-  Knock(v, rate, .59, .18, 1840, .03, .1, 275);
-  Level(v);
-  return InHall(v, rate, .55, .44);
-}
-
-Sound HouseDoor() {
-  // it comes away from its frame, the hinges speak, and it stops against something soft
-  const int rate = Sound().rate;
-  std::vector<double> v(static_cast<size_t>(rate * 24 / 10), 0.0);
-  Knock(v, rate, 0, .8, 170, .03, 2.2, 281);
-  Whiten w{2811};
-  Band f, g;
-  for (size_t i = 0; i < static_cast<size_t>(1.25 * rate); ++i) {
-    const double t = static_cast<double>(i) / rate, p = t / 1.25, grip = std::pow(.5 + .5 * std::sin(2 * kPi * (21 + 16 * std::sin(3 * p)) * t), 4), e = std::sin(kPi * std::pow(p, .8));
-    v[static_cast<size_t>(.05 * rate) + i] += .42 * e * f(w() * grip, 610 + 260 * std::sin(2.4 * p), .05, rate) + .05 * e * g(w(), 260, .5, rate);
-  }
-  Knock(v, rate, 1.33, .5, 120, .02, 1.9, 282);
-  Level(v);
-  return InHall(v, rate, .45, .44);
 }
 
 } // namespace yrart

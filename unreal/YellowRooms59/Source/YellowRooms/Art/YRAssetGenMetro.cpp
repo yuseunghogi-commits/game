@@ -104,33 +104,4 @@ Sound BrakeHandle() {
   return InHall(v, rate, .15, .66 / Peak(v));
 }
 
-Sound LightsOut() {
-  // the big switch falls, the converter runs down, one relay after another lets go
-  const int rate = 24000;
-  std::vector<double> v(static_cast<size_t>(rate * 3), 0.0);
-  Knock(v, rate, .0, .50, 88, .10, 1.3, 10701);
-  double p = 0;
-  for (size_t i = 0; i < v.size(); ++i) {
-    const double t = static_cast<double>(i) / rate, hz = 60 + 520 * std::exp(-t * 1.5);
-    p += 2 * kPi * hz / rate;
-    v[i] += .16 * (std::sin(p) + .5 * std::sin(2 * p) + .25 * std::sin(3 * p)) * std::min(1.0, t / .01) * std::exp(-t * 1.6);
-  }
-  const double at[] = {.16, .27, .33, .52, .88, 1.41};
-  for (int k = 0; k < 6; ++k) Knock(v, rate, at[k], .13 / (1 + .25 * k), 620 + 170 * Hash2(k, 0, 10702), .02, .15, static_cast<uint32_t>(10710 + k));
-  return InHall(v, rate, .20, .64 / Peak(v));
-}
-
-Sound TileStep() {
-  // a sole on stone or hard floor, with a wall not far off
-  const int rate = 24000;
-  std::vector<double> v(static_cast<size_t>(rate * 7 / 10), 0.0);
-  Whiten w{10801};
-  Band heel, sole;
-  for (size_t i = 0; i < v.size(); ++i) {
-    const double t = static_cast<double>(i) / rate, q = w(), u = t - .055;
-    v[i] = 1.0 * heel(q, 510, .35, rate) * std::min(1.0, t / .0015) * std::exp(-t * 95) + (u > 0 ? .45 * sole(q, 1650, .6, rate) * std::min(1.0, u / .006) * std::exp(-u * 60) : 0) + .5 * std::sin(2 * kPi * 148 * t) * std::exp(-t * 62) * std::min(1.0, t / .002);
-  }
-  return InHall(v, rate, .28, .55 / Peak(v));
-}
-
 } // namespace yrart

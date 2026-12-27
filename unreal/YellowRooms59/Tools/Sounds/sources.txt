@@ -1,0 +1,46 @@
+# The recordings make_sounds.py cuts from, all CC0 1.0 (read on each page in December 2026). Each goes into a folder
+# named after its page; what is packed is unpacked into x/ inside it. Page: https://opengameart.org/content/<name>
+25-cc0-mud-sfx	25 CC0 mud sfx	rubberduck
+4-door-closes	4 Door Closes	StarNinjas
+40-cc0-water-splash-slime-sfx	40 CC0 water / splash / slime SFX	rubberduck
+7-mechanical-clicks-and-buzzes	7 mechanical clicks and buzzes	qubodup
+airvent-loop	Airvent Loop	Longor
+amb-outside-1	AMB Outside 1	Kresiek The Furry
+bicycle-horn	Bicycle Horn	AntumDeluge
+breathing-tired	Breathing Tired	mikeask
+children-voices	Children voices	Yaroslav_Novikov
+creaky-door-hinge-spooky	Creaky Door Hinge Spooky	the author of that page
+crickets-ambient-noise-loopable	Crickets Ambient Noise - loopable	Wolfgang_
+crowd-shoutingspeaking-ambience	Crowd Shouting/Speaking Ambience	StarNinjas
+dialog-vocal-samples	Dialog vocal samples	MirceaKitsune
+dog-snarl-grunt-grumble	Dog Snarl Grunt Grumble	qubodup
+dog-sounds	Dog sounds	pauliuw
+door-lock-sounds	Door Lock Sounds	Cough-E
+door-open-door-close-set	Door Open, Door Close Set	qubodup
+droning-sound-effects	Droning Sound Effects	bretbernhoft
+electric-buzz	Electric Buzz	themightyglider
+fantozzis-footsteps-grasssand-stone	Fantozzi's Footsteps (Grass/Sand & Stone)	qubodup
+female-scream-1	Female Scream 1	Nocturnal_Vanguard
+footsteps-leather-cloth-armor	Footsteps Leather, Cloth, Armor	HaelDB
+general-household-sound-effects	General Household Sound Effects	bretbernhoft
+ghost-breath	Ghost breath	qubodup
+hungry-ghoul	Hungry ghoul	Darsycho
+insect-sounds	Insect Sounds	fvcalderan
+iron-door	Iron Door	themightyglider
+large-wings-flap	Large Wings Flap	AntumDeluge
+mechanical-sounds	Mechanical Sounds	BMacZero
+metal-footsteps-on-concrete	Metal footsteps on concrete	Thimras
+metal-impact-sounds	Metal Impact Sounds	BMacZero
+monster-snarls	Monster snarls	Darsycho
+muffled-distant-explosion	Muffled Distant Explosion	NenadSimic
+object-dropping-into-water-0	Object Dropping into Water	angeloyazar
+old-elevator-door	old elevator door	sinny
+scrapes	Scrapes	AntumDeluge
+sfx-circuit-breaker	SFX - Circuit breaker	CleytonKauffman
+steam-boiler-sound-loop	Steam boiler sound loop	bart
+steps-in-wood-floor	Steps in wood floor	mikeask
+stone-door	Stone Door	bonebrah
+tree-creaking	Tree Creaking	AntumDeluge
+undead-moans	Undead Moans	AntumDeluge
+water-waves	Water Waves	qubodup
+windy-ambient-noise	windy ambient noise	Some Weirdo

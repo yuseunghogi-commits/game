@@ -196,6 +196,8 @@ public:
 	/** How high the floor is there (m), and whether there is water over it. */
 	virtual double FloorAt(yr::plan::P2 At) const { return 0.0; }
 	virtual bool IsWet(yr::plan::P2 At) const { return false; }
+	/** The sound of a step there, where the floor is not the level's usual one (YRAcoustics); else null. */
+	virtual const TCHAR* StepAt(yr::plan::P2 At) const { return nullptr; }
 	float LastStreamingMs = 0, LastLightingMs = 0, LastBuildMs = 0;
 	int32 Builds = 0;
 

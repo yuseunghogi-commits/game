@@ -184,20 +184,4 @@ Sound FarShift() {
   for (int k = 0; k < 11; ++k) Knock(v, rate, .4 + .34 * k + .1 * Hash2(k, 0, 12602), .20 / (1 + .22 * k), 120 + 50 * Hash2(k, 1, 12602), .05, .9, static_cast<uint32_t>(12610 + k));
   return InHall(v, rate, .46, .56 / Peak(v));
 }
-Sound BoardCreak() {
-  // one board that everybody steps on
-  const int rate = 24000;
-  std::vector<double> v(static_cast<size_t>(rate * 7 / 10), 0.0);
-  double p = 0;
-  for (size_t i = 0; i < v.size(); ++i) {
-    const double t = static_cast<double>(i) / rate, on = Smooth(-.02, .02, t) * (1 - Smooth(.24, .42, t)), hz = 62 + 34 * Smooth(.0, .3, t) + 9 * std::sin(2 * kPi * 7 * t); // it slips and sticks
-    p += hz / rate;
-    const double tick = p - std::floor(p);
-    v[i] = on * std::exp(-tick * 9) * (std::sin(2 * kPi * 540 * tick / hz) + .6 * std::sin(2 * kPi * 1330 * tick / hz));
-  }
-  double low = 0; // every slip pushes the same way: without this the whole creak would lie off the middle
-  for (double& x : v) { low += (x - low) * 2 * kPi * 40 / rate; x -= low; }
-  return InHall(v, rate, .20, .42 / Peak(v));
-}
-
 } // namespace yrart

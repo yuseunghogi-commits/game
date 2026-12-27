@@ -1,5 +1,6 @@
 #include "YRStageLevel.h"
 
+#include "YRAcoustics.h"
 #include "Async/Async.h"
 #include "Async/ParallelFor.h"
 #include "Components/AudioComponent.h"
@@ -235,8 +236,8 @@ void UYRStageLevel::Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAud
 	Range = InRange;
 	if (!Range)
 	{
-		Range = NewObject<USoundAttenuation>(this); // spatialised and fading with distance by default
-		Range->Attenuation.FalloffDistance = 3500.f;
+		Range = NewObject<USoundAttenuation>(this);
+		YRAcoustics::Shape(*Range, 300.f, 3500.f, true); // nothing solid stands in these levels for a line of sight to find
 	}
 	if (Hum) Hum->SetVolumeMultiplier(0.001f); // the stage has its own
 	// the flat stand-in materials need a light to be seen by

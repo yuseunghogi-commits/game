@@ -184,16 +184,17 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 	FlickerSound = Sound(TEXT("S_YRFlicker"));
 	const bool bHall = Layout == yr::Layout::Bays;
 	const bool bPipes = Layout == yr::Layout::Pipes;
-	Room = bHall ? Sound(TEXT("S_YRGarageLoop")) : bPipes ? Sound(TEXT("S_YRPipeLoop")) : nullptr;
-	DripSound = bHall || bPipes ? Sound(TEXT("S_YRDrip")) : nullptr;
+	Room = bHall ? Sound(TEXT("S_YRGarageLoop")) : bPipes ? Sound(TEXT("S_YRPipeLoop")) : Layout == yr::Layout::Partitions ? Sound(TEXT("S_YRRoomLoop")) : nullptr;
 	ExitKeySound = bHall ? Sound(TEXT("S_YRExitKey")) : nullptr;
 	ExitDeniedSound = bHall ? Sound(TEXT("S_YRExitDenied")) : nullptr;
 	ExitOpenSound = bHall ? Sound(TEXT("S_YRExitOpen")) : nullptr;
-	KnockSound = bPipes ? Sound(TEXT("S_YRPipeKnock")) : nullptr;
 	TubeTurnSound = bPipes ? Sound(TEXT("S_YRTubeTurn")) : nullptr;
 	MagnetSound = bPipes ? Sound(TEXT("S_YRMagnetLoop")) : nullptr;
 	IronDoorSound = bPipes ? Sound(TEXT("S_YRIronDoor")) : nullptr;
 	Named.Reset();
+	for (const TCHAR* Name : {TEXT("S_YRLampLoop"), TEXT("S_YRFar"), TEXT("S_YRStepCarpet"), TEXT("S_YRStepConcrete"), TEXT("S_YRStepTile"), TEXT("S_YRPlankStep")}) Named.Add(Name, Sound(Name));
+	if (bHall || bPipes) Named.Add(TEXT("S_YRDrip"), Sound(TEXT("S_YRDrip")));
+	if (bPipes) Named.Add(TEXT("S_YRPipeKnock"), Sound(TEXT("S_YRPipeKnock")));
 	if (Layout == yr::Layout::Inn)
 	{
 		Room = Sound(TEXT("S_YRInnLoop"));
@@ -240,6 +241,7 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 		Room = Sound(TEXT("S_YRDriftLoop"));
 		for (const TCHAR* Name : {TEXT("S_YRDriftLeap"), TEXT("S_YRDriftLand"), TEXT("S_YRDriftWhole")}) Named.Add(Name, Sound(Name));
 	}
+	Several();
 	if (!Hum) UE_LOG(LogYRMaterials, Warning, TEXT("Hum loop not found under %s/Audio: the world will be silent."), *Root);
 }
 
@@ -304,7 +306,36 @@ UMaterialInstanceDynamic* UYRMaterialLibrary::NewOwn(yr::mesh::Surface S)
 USoundBase* UYRMaterialLibrary::Find(const TCHAR* Name) const
 {
 	const TObjectPtr<USoundBase>* S = Named.Find(Name);
-	return S ? S->Get() : nullptr;
+	if (!S || !*S) return nullptr;
+	int32 Of = 1;
+	while (Named.Contains(FString::Printf(TEXT("%s%d"), Name, Of + 1))) ++Of;
+	if (Of == 1) return S->Get();
+	int32& Was = Last.FindOrAdd(Name);
+	Was = (Was + 1 + FMath::RandRange(0, Of - 2)) % Of; // never the same twice running
+	return Was ? Named[FString::Printf(TEXT("%s%d"), Name, Was + 1)].Get() : S->Get();
+}
+
+void UYRMaterialLibrary::Several()
+{
+	// what is heard again and again was recorded several times: S_YRDrip, S_YRDrip2, S_YRDrip3 (Tools/Sounds)
+	const FString Root = UYRSettings::Get().AssetRoot;
+	static const struct { const TCHAR* Name; int32 Of; } Sets[] = {
+		{TEXT("S_YRFar"), 5}, {TEXT("S_YRStepCarpet"), 4}, {TEXT("S_YRStepConcrete"), 4}, {TEXT("S_YRStepTile"), 4}, {TEXT("S_YRDrip"), 3}, {TEXT("S_YRPipeKnock"), 2}, {TEXT("S_YRPoolDrop"), 2},
+		{TEXT("S_YRTileStep"), 4}, {TEXT("S_YRCarpetStep"), 3}, {TEXT("S_YRPlankStep"), 3}, {TEXT("S_YRHullStep"), 3}, {TEXT("S_YRStairStep"), 3}, {TEXT("S_YRMudStepA"), 2}, {TEXT("S_YRMudStepB"), 2}, {TEXT("S_YRBoardCreak"), 2},
+		{TEXT("S_YRBeastGrowl"), 3}, {TEXT("S_YRBeastBark"), 3}, {TEXT("S_YRBeastPant"), 2}, {TEXT("S_YRBeastClaws"), 4}, {TEXT("S_YRBeastSteps"), 4}, {TEXT("S_YRBeastMumble"), 3}, {TEXT("S_YRBeastShriek"), 2},
+		{TEXT("S_YRBeastGrin"), 2}, {TEXT("S_YRBeastThump"), 2}, {TEXT("S_YRBeastMoan"), 3}, {TEXT("S_YRBeastScratch"), 2}, {TEXT("S_YRBeastHorn"), 2}, {TEXT("S_YRBeastSplash"), 2}, {TEXT("S_YRBeastSkitter"), 3}, {TEXT("S_YRBeastFlutter"), 2}};
+	for (const auto& S : Sets)
+	{
+		if (!Named.Contains(S.Name)) continue;
+		for (int32 K = 2; K <= S.Of; ++K)
+		{
+			const FString Name = FString::Printf(TEXT("%s%d"), S.Name, K);
+			if (Named.Contains(Name)) continue;
+			USoundBase* More = LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("%s/Audio/%s.%s"), *Root, *Name, *Name), nullptr, LOAD_Quiet);
+			if (!More) break; // an older import: there is only the one
+			Named.Add(Name, More);
+		}
+	}
 }
 
 void UYRMaterialLibrary::LoadBodies()
@@ -329,6 +360,7 @@ void UYRMaterialLibrary::LoadBodies()
 		TEXT("S_YRBeastShriek"), TEXT("S_YRBeastSteps"), TEXT("S_YRBeastGrin"), TEXT("S_YRBeastThump"), TEXT("S_YRBlackout"),
 		TEXT("S_YRBeastMoan"), TEXT("S_YRBeastScratch"), TEXT("S_YRBeastHorn"), TEXT("S_YRBeastSplash"), TEXT("S_YRBeastSkitter"), TEXT("S_YRBeastFlutter")})
 		Named.Add(Name, LoadObject<USoundBase>(nullptr, *FString::Printf(TEXT("%s/Audio/%s.%s"), *Root, Name, Name), nullptr, LOAD_Quiet));
+	Several();
 }
 
 UMaterialInterface* UYRMaterialLibrary::Body(yr::mesh::Surface S) const

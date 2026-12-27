@@ -1270,6 +1270,27 @@ the look.
    the end of a dark passage; back away from it. Then Level 1: stare at the hound; then run from it, and see whether you wake up further back.
    Level 7: wade into the deep water and wait. Level 3: a tall thin figure that runs away when seen.
 
+## Sound (December 2026)
+
+Before: a hum of five pure sine tones, voices and steps worked out by formulas, no room, no distance, no walls, and no steps at all in
+Levels 0 to 7 and 13. Now:
+
+- **Recordings.** 114 files are cut from 44 sets of CC0 recordings (`Tools/Sounds/make_sounds.py`, credited in `CREDITS.md`): creatures,
+  steps, doors, water, wind, the air of the places. What is heard again and again exists two to five times over and never comes twice running.
+- **Lamps.** The buzz is worked out from what makes it: a choke pulled 120 times a second, dozens of unsteady overtones, loose sheet metal.
+  `S_YRHumLoop` is all lamps of a floor from everywhere; `S_YRLampLoop` hangs under the four nearest lamps, each a little different in
+  pitch, and stops and starts with the lamp's flicker.
+- **Level 0** has air of its own now (`S_YRRoomLoop`).
+- **Steps** of the player on carpet, wood, concrete or tiles, as the floor of the room is, in Levels 0 to 7 and 13, by pace, softer when crouching.
+- **Something far off**, every one to three minutes in Levels 0 to 5 and 13: a door, a thud, something dragged, steps, a lift. Nothing is ever there.
+- **Rooms** (`YRAcoustics`): each level answers for its own length of time; sounds grow dull with distance and behind walls.
+
+Tested here: every recorded file is there, has its length and loudness, no offset, no clipping, no jump where a loop begins again; the
+game code was checked against stand-ins of the engine's classes. **Not tested:** nothing was compiled or heard in Unreal, and the
+sounds were judged by measurement and spectrum, not by ear. First to look at in the build: the names in `FSoundAttenuationSettings`
+(`OcclusionTraceChannel`, `ReverbSendMethod`, `LPFFrequencyAtMax`) and `UReverbEffect`. New files need `yr_setup.run()` once more.
+To make the sounds again: put each set of `Tools/Sounds/sources.txt` into a folder of its name and run the script.
+
 ## Not in this milestone
 
 - More creatures of the wiki (some 200 are listed there), and any in Levels 0, 0.5 and 8 to 12.
@@ -1277,4 +1298,3 @@ the look.
 - Menus.
 - Packaging.
 - Final material tuning.
-- Sound beyond the hum and flicker.

@@ -153,36 +153,23 @@ Image MossBed();         // 1024 px per kMossBedRepeat: ground with nothing but 
 Image LimeWall();        // 1024 px per kLimeRepeat: whitewashed concrete
 Image Drape();           // 512 px per kDrapeRepeat: coarse linen; pale, takes the colour it is given
 
-Sound HumLoop();     // 4 s seamless loop: ballast hum and tube buzz
-Sound FlickerBuzz(); // short one-shot: a tube stuttering
-Sound GarageLoop();  // 8 s seamless loop: far-off ventilation in a large hall
-Sound Drip();        // one drop into a puddle, with the hall answering
 Sound ExitKey();     // a key of the pad beside the way out
 Sound ExitDenied();  // the wrong number
 Sound ExitOpen();    // the right one: the bolt, then old hinges
-Sound PipeLoop();    // 8 s seamless loop: machines that never quite stopped, and what still runs in the pipes
 Sound MagnetLoop();  // 4 s seamless loop: the magnet that holds the iron door
-Sound PipeKnock();   // one-shot: a pipe knocking somewhere, twice or three times
 Sound TubeTurn();    // one-shot: a tube turned in its holder, glass and tin
-Sound IronDoor();    // one-shot: the magnet lets go and the iron door gives way
 
 Sound InnWaltz();    // 30 s seamless loop: what the inn's phonographs play, written for this game
-Sound InnLoop();     // 8 s seamless loop: the house at night
 Sound InnTidy();     // one-shot: something small put back
-Sound InnSwitch();   // one-shot: a lamp's little chain
 Sound InnLever();    // one-shot: the lever, and what it moves far away
 Sound InnBolt();     // one-shot: the bolt of the way out
 
-Sound SchoolLoop();     // 8 s seamless loop: corridors in the late afternoon
-Sound SchoolChildren(); // 16 s seamless loop: a playground behind many walls
 Sound SchoolOrgan();    // 36 s seamless loop: what the reed organ plays, written for this game
 Sound SchoolBell();     // one-shot: lessons are over
 Sound SchoolStrike();   // one-shot: one dull stroke of the clock
 Sound SchoolWheel();    // one-shot: a hand wheel turned once
-Sound SchoolDoors();    // one-shot: the two shutters of the way out
 
 Sound MallMusic();   // 41.7 s seamless loop: what comes from the loudspeakers, written for this game; the game plays it slower with every age
-Sound MallLoop();    // 8 s seamless loop: air from many grilles
 Sound MallRuin();    // 16 s seamless loop: wind through torn roofs, water, two birds
 Sound MallTurn();    // one-shot: the light goes and comes back, a year or thirty later
 Sound MallHandle();  // one-shot: a handle turned, and what runs from it through the walls
@@ -190,20 +177,9 @@ Sound MallStuck();   // one-shot: the same handle when rust holds it
 Sound MallBolt();    // one-shot: a long bolt drawn out of the floor
 Sound MallGate();    // one-shot: the two leaves of the gate
 
-Sound NightLoop();   // 16 s seamless loop: a night with crickets and a road that is not there
 Sound MusicBox();    // 30 s seamless loop: a musical box, written for this game
 Sound BoxFlag();     // one-shot: a letter box's flag goes up or down
-Sound DoorRattle();  // one-shot: a front door that is locked
-Sound DoorKnock();   // one-shot: the same, heard inside another house
-Sound HouseLatch();  // one-shot: a lock turned from inside, twice
-Sound HouseDoor();   // one-shot: a front door opens
 
-Sound PoolLoop();    // 16 s seamless loop: a hall of tiles
-Sound LapLoop();     // 8 s seamless loop: small waves against an edge
-Sound WadeA();       // one-shots: a leg drawn through water
-Sound WadeB();
-Sound WadeC();
-Sound PoolDrop();    // one-shot: a drop from high up
 Sound PoolUnder();   // one-shot: the water closes overhead
 Sound CourtLoop();   // 16 s seamless loop: a yard where nothing moves
 Sound CourtClimb();  // one-shot: through a curtain, over the sill and down
@@ -219,8 +195,6 @@ Sound DriftWhole();   // one-shot: pieces that find their places
 // Level 8
 Sound StairLoop();    // 16 s seamless loop: the air of a very deep stairwell
 Sound CanFallLoop();  // 4 s seamless loop: a tin can turning over in the air it falls through
-Sound WindLoop();     // 16 s seamless loop: open air behind a door, and water far off
-Sound StairStep();    // one-shot: a step on concrete, with the shaft's echo
 Sound CanTake();      // one-shot: a can picked up
 Sound CanLetGo();     // one-shot: let go of
 Sound CanDown();      // one-shot: set down on concrete
@@ -239,12 +213,6 @@ Sound SeaLoop();      // 16 s seamless loop: a very wide place, wet and still
 Sound TideLoop();     // 8 s seamless loop: water that runs into channels
 Sound UnderLoop();    // 16 s seamless loop: air and machines out of a passage under the ground
 Sound HornFar();      // one-shot: a ship's horn beyond the haze
-Sound HullCreak();    // one-shot: a hull that has begun to lift
-Sound Splash();       // one-shot: a step into water
-Sound MudStepA();     // one-shots: a foot in mud, and out of it
-Sound MudStepB();
-Sound PlankStep();    // one-shot: a step on boards over nothing
-Sound HullStep();     // one-shot: a step on an iron deck
 
 // Level 10: a train that does not stop, and the station (YRAssetGenMetro.cpp)
 Sound TrainLoop();    // 12 s seamless loop: a car under way, from inside
@@ -254,8 +222,6 @@ Sound RailBeat();     // one-shot: two axles over a joint of the rails
 Sound TrainDoors();   // one-shot: the doors of a car, air and all
 Sound TrainChime();   // one-shot: three notes before they shut
 Sound BrakeHandle();  // one-shot: the emergency brake, pulled
-Sound LightsOut();    // one-shot: the lamps' current fails
-Sound TileStep();     // one-shot: a step on a hard floor
 
 // Level 11: an airport (YRAssetGenPort.cpp)
 constexpr double kSlabRepeat = 2.4;
@@ -271,7 +237,6 @@ Sound CaseUp();       // one-shots: a case is taken, and set down
 Sound CaseDown();
 Sound FlapBrush();    // one-shot: rubber strips over something that comes through them
 Sound TagTear();      // one-shot: a paper tag torn off
-Sound CarpetStep();   // one-shot: a step on carpet
 
 // Level 12: a museum (YRAssetGenMuseum.cpp)
 constexpr double kDamaskRepeat = 1.2, kOilRepeat = 0.8;
@@ -283,29 +248,11 @@ Sound PictureHang();
 Sound PaintThrough(); // one-shot: through a picture
 Sound CanvasPaint();  // one-shot: a brush, when nobody is there
 Sound FarShift();     // one-shot: far off, something heavy moves
-Sound BoardCreak();   // one-shot: a board of the floor
 
 // The creatures (YRAssetGenBeast.cpp)
 constexpr double kSkinRepeat = 0.16, kHairRepeat = 0.10;
 Image Skin();         // 1024 px per kSkinRepeat: skin, close to; takes the colour it is given
 Image Mane();         // 512 px per kHairRepeat: hair lying along v; takes the colour it is given
-Sound HoundGrowl();   // one-shots, all of them
-Sound HoundBark();
-Sound BeastPant();    // breath in and out of a wide mouth
-Sound ClawStep();     // one paw set down
-Sound SoleStep();     // one foot set down on a hard floor
-Sound StealerMumble(); // somebody talking to themselves; there is not a word in it
-Sound StealerShed();  // it comes out of its skin
-Sound BeastShriek();
-Sound SmilerGrin();   // a breath let in through teeth
-Sound BodyThump();    // a shove with both hands
-Sound WretchMoan();   // a throat that has forgotten what it was for
-Sound WallScratch();  // nails on the other side of a wall, and a crack
-Sound PartyHorn();    // a paper horn, a little out of tune
-Sound RiseSplash();   // somebody sits up out of shallow water
-Sound ClumpSkitter(); // many hands and feet, set down quickly
-Sound MothFlutter();  // wings as large as hands
-Sound Blackout();     // caught: the heart goes on, slower and slower, and at last a breath is drawn
 
 // For all the later levels (original too)
 Image Papers();          // 2048 x 1024 px, with a fourth channel (cover): 8 x 4 things of paper and gaps in walls (yr::mesh::kSheetNotice and the others)

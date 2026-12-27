@@ -171,14 +171,4 @@ Sound TagTear() {
   return InHall(v, rate, .10, .50 / Peak(v));
 }
 
-Sound CarpetStep() {
-  // a sole on pile over concrete, in a large room
-  const int rate = 24000;
-  std::vector<double> v(static_cast<size_t>(rate * 5 / 10), 0.0);
-  Whiten w{12001};
-  Band heel, pile;
-  for (size_t i = 0; i < v.size(); ++i) { const double t = static_cast<double>(i) / rate, q = w(), u = t - .06; v[i] = 1.2 * heel(q, 150, .5, rate) * std::min(1.0, t / .004) * std::exp(-t * 48) + (u > 0 ? .30 * pile(q, 1150, .8, rate) * std::min(1.0, u / .012) * std::exp(-u * 42) : 0); }
-  return InHall(v, rate, .10, .46 / Peak(v));
-}
-
 } // namespace yrart

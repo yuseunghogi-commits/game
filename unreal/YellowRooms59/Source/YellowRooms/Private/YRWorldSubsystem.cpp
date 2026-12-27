@@ -16,6 +16,7 @@
 #include "Sound/SoundBase.h"
 #include "YRCollisionSet.h"
 #include "YRConvert.h"
+#include "YRAcoustics.h"
 #include "YRCreatures.h"
 #include "YRLightRig.h"
 #include "YRMaterialLibrary.h"
@@ -72,6 +73,7 @@ void UYRWorldSubsystem::Deinitialize()
 	if (TickFn.IsTickFunctionRegistered()) TickFn.UnRegisterTickFunction();
 	if (Hum) Hum->Stop();
 	if (RoomTone) RoomTone->Stop();
+	if (Acoustics) Acoustics->Close();
 	if (Creatures) Creatures->Close();
 	Director.Reset();
 	if (NextMap.IsValid()) NextMap.Wait(); // it must not outlive the module
@@ -180,12 +182,14 @@ void UYRWorldSubsystem::DressLevel()
 		RoomTone = UGameplayStatics::CreateSound2D(this, Loop, Place ? Place->GetStyle().RoomVolume : 0.7f, 1.f, 0.f, nullptr, true, false);
 		if (RoomTone) RoomTone->Play();
 	}
-	if (Library->Drip() && !DripRange)
+	if (!DripRange)
 	{
-		DripRange = NewObject<USoundAttenuation>(this); // spatialised and fading with distance by default
-		DripRange->Attenuation.FalloffDistance = 2500.f;
+		DripRange = NewObject<USoundAttenuation>(this);
+		YRAcoustics::Shape(*DripRange, 200.f, 2400.f);
 	}
 	NextDrip = World.time + 8.0;
+	if (!Acoustics) Acoustics = NewObject<UYRAcoustics>(this);
+	Acoustics->Enter(Place ? PlaceKind == YRDriftKind() ? YRAcoustics::kDrift : PlaceKind + 2 : IsHall() ? 1 : 0, Library);
 }
 
 void UYRWorldSubsystem::BuildShell()
@@ -360,6 +364,7 @@ void UYRWorldSubsystem::GameTick(float DeltaSeconds)
 	if (Place) Place->Tick(Pawn, Cam, DeltaSeconds);
 	else TickRegions(Pawn, Cam, DeltaSeconds);
 	TickCreatures(Pawn, Cam, DeltaSeconds);
+	if (Acoustics && OutFor < 0) Acoustics->Tick(Pawn, Eye, Rig, Place && Place->IsWet(yr::plan::P2{Cam.x, Cam.z}), Place ? Place->StepAt(yr::plan::P2{Cam.x, Cam.z}) : nullptr, DeltaSeconds);
 }
 
 void UYRWorldSubsystem::TickCreatures(APawn* Pawn, const yr::Camera2D& Cam, float DeltaSeconds)

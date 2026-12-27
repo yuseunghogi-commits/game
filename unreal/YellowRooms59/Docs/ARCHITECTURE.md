@@ -68,7 +68,7 @@ recorded in `Docs/STATUS.md` and left untouched, as required.
 | Lighting | rect light pool, `AssignLights`, leak-free radii | same algorithm, on `AYRLightRig`, with candidates from `yr::LightField` | The Phase 2a leak rules are kept unchanged. The unshadowed floor-bounce light is an upward spot light whose cone stays inside the leak-free radius at every height (`yr::BounceFor`). The pool only holds troffers that light floor in view, and what is known about a troffer survives changes elsewhere in the level. Where the graphics card can trace rays, "Real light" below takes the place of this. |
 | GI for procedural meshes | Lumen on the procedural meshes | Lumen with **traced rays** on the same meshes where the card can; otherwise bounce lights plus an ambient fill | Lumen's software path needs mesh distance fields and surface cards, which procedural meshes do not have. Traced rays need neither. The hidden proxies tried first did not help in 5.9 and are gone. |
 | Materials | built in C++ at runtime (with fallbacks) | assets made by `yr_setup.py` from generated PNG/WAV; flat fallbacks | These are real textures with mips and compression, editable in the editor. The game still runs without them. |
-| Audio | procedural `USoundWaveProcedural` | imported WAVs (seamless 4 s hum loop, flicker buzz) | Simpler and engine-native; the generator is tested for a seamless loop point. |
+| Audio | procedural `USoundWaveProcedural` | imported WAVs (from recordings and from the generator), rooms and lamps by `UYRAcoustics` | Simpler and engine-native; the generator is tested for a seamless loop point. |
 | Settings | `UPROPERTY`s on the manager actor | `UYRSettings` (`UDeveloperSettings`, `DefaultGame.ini`) | Tunable without code, and shared by every system. |
 
 ## Phase 2a fixes: where they live now
@@ -171,7 +171,7 @@ aisle down the middle, a row of two 0.8 m columns, stalls on both sides.
   (`Surface::Stain`): runs, rust, soot, cracks, oil, tyre marks. Without their material they are left out.
 - **Cars** (`YRCarMesh.cpp`) are lofted from a handful of curves per body (saloon, hatchback, estate, van, one under a
   cover); colour, dust, hub caps and steering come from `Car::look`. About 3,000 triangles each, one collision box.
-- **Sound.** A low room tone everywhere, the hum only near a tube, a drop of water now and then somewhere around.
+- **Sound.** A low room tone everywhere, the hum only near a tube, a drop of water now and then somewhere around. What all levels share (rooms, walls, lamps, steps, far-off noises) is in `YRAcoustics`.
 
 ## Levels laid out once (`YRPlan`, from Level 2 on)
 

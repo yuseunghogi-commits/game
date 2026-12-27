@@ -414,35 +414,6 @@ Sound InnWaltz() {
   return s;
 }
 
-Sound InnLoop() {
-  // a house at night: air in the corridors, and now and then the building settling
-  Sound s;
-  s.loop = true;
-  const int n = s.rate * 8, fade = s.rate;
-  uint32_t st = 303;
-  double a = 0, b = 0, c = 0;
-  std::vector<double> raw(static_cast<size_t>(n + fade));
-  for (double& x : raw) {
-    st = st * 1664525u + 1013904223u;
-    const double w = (st >> 8) / 16777216.0 - .5;
-    a += .008 * (w - a); b += .008 * (a - b); c += .03 * (w - c);
-    x = 15 * b + .22 * c;
-  }
-  std::vector<double> v(static_cast<size_t>(n));
-  double sum = 0;
-  for (int i = 0; i < n; ++i) {
-    double q = raw[static_cast<size_t>(i)];
-    if (i < fade) { const double t = static_cast<double>(i) / fade; q = q * std::sqrt(t) + raw[static_cast<size_t>(n + i)] * std::sqrt(1 - t); }
-    const double t = static_cast<double>(i) / s.rate;
-    v[static_cast<size_t>(i)] = q * (1 + .30 * std::sin(2 * kPi * .125 * t) + .15 * std::sin(2 * kPi * .375 * t + 1)) + .035 * std::sin(2 * kPi * 120 * t) + .018 * std::sin(2 * kPi * 240 * t + .4);
-    sum += v[static_cast<size_t>(i)];
-  }
-  for (double& x : v) x -= sum / n;
-  s = Shut(v, s.rate, .55);
-  s.loop = true;
-  return s;
-}
-
 Sound InnTidy() {
   // something small put back where it belongs
   const int rate = Sound().rate;
@@ -450,16 +421,6 @@ Sound InnTidy() {
   Knock(v, rate, 0, .32, 1240, .020, .5, 91);
   Knock(v, rate, .085, .55, 1730, .034, .3, 92);
   return InHall(v, rate, .7, .46);
-}
-
-Sound InnSwitch() {
-  // a little chain drawn down, and let go
-  const int rate = Sound().rate;
-  std::vector<double> v(static_cast<size_t>(rate * 7 / 10), 0.0);
-  for (int k = 0; k < 4; ++k) Knock(v, rate, .012 * k, .10, 3100 + 170 * k, .006, 0, 93 + static_cast<uint32_t>(k));
-  Knock(v, rate, .062, .55, 2150, .010, .5, 97);
-  Knock(v, rate, .205, .34, 2480, .012, .3, 98);
-  return InHall(v, rate, .4, .48);
 }
 
 Sound InnLever() {

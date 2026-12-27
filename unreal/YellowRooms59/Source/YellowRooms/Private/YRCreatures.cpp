@@ -1,5 +1,6 @@
 #include "YRCreatures.h"
 
+#include "YRAcoustics.h"
 #include "Async/Async.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
@@ -204,8 +205,7 @@ void UYRCreatures::Open(int32 Level, const yr::World* World, const UYRPlanLevel*
 	else return;
 	Pack = std::make_unique<yr::beast::Pack>(*Field, yr::beast::HerdOf(Level), Seed);
 	Range = NewObject<USoundAttenuation>(this);
-	Range->Attenuation.AttenuationShapeExtents = FVector(150.f, 0.f, 0.f);
-	Range->Attenuation.FalloffDistance = 2200.f;
+	YRAcoustics::Shape(*Range, 150.f, 2400.f);
 }
 
 void UYRCreatures::Close()
