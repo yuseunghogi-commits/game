@@ -1044,6 +1044,19 @@ void MallScene(Set& s, int marks) {
     for (int k = 1; k < 6; ++k) { const double x = x0 + r + (x1 - x0 - 2 * r) * k / 6; Tube(m, leaf.At(x, 1.05, 0), leaf.At(x, h - .06, 0), .011, .011, 6); }
     Lathe(g, leaf.On((x0 + x1) / 2, .54, .006).Tip(kPi / 2), {{.24, 0}, {.24, .010}, {.20, .010}, {.20, .002}}, 20);
   }
+  if (marks & 4) { // and damp has come through the wall on both sides of the gate
+    Writer b = s.Of(Surface::MossBed, {.66f, .70f, .56f}, .9);
+    for (double t : {-1.0, 1.0}) {
+      constexpr int n = 14;
+      const Base q = e.On(t * 1.165, .95 + .22 * t, .006);
+      double out[2 * n];
+      for (double& o : out) o = s.r.Range(.78, 1.0);
+      const auto Y = [&](int i) { return out[i % (2 * n)] * .64 * std::sin(kPi * i / n); };
+      const auto X = [&](int i) { return out[i % (2 * n)] * .21 * std::cos(kPi * i / n); };
+      for (int k = 0; k < n; ++k) Face(b, {q.o, q.At(X(2 * k), Y(2 * k), 0), q.At(X(2 * k + 1), Y(2 * k + 1), 0), q.At(X(2 * k + 2), Y(2 * k + 2), 0)}, q.z,
+                                       {0, 0, X(2 * k), Y(2 * k), X(2 * k + 1), Y(2 * k + 1), X(2 * k + 2), Y(2 * k + 2)}, {1, 1, 1, 1});
+    }
+  }
   if (marks & 2) { // moss has come in over the floor
     Writer b = s.Of(Surface::MossBed, {.80f, .84f, .70f}, .9);
     const struct { double x, d, r; } beds[] = {{-.72, 2.9, .66}, {.66, 4.0, .72}, {.30, 1.9, .42}};
