@@ -1,5 +1,5 @@
-// Level 4, Starling Lane School (Core/YRSchool.h), in the game: a clock whose hands take the sun with them, and two
-// shutters at the end of a corridor that open when lessons are over.
+// Level 4, Starling Lane School (Core/YRSchool.h), in the game: stairs that are at one corridor's end or another,
+// wherever the bell is heard, until they are left out of sight.
 #pragma once
 
 #include "CoreMinimal.h"
@@ -22,9 +22,7 @@ public:
 	virtual void Tick(APawn* Pawn, const yr::Camera2D& Cam, float DeltaSeconds) override;
 	virtual FVector StartLocation() const override;
 	virtual FRotator StartRotation() const override;
-	virtual FString AimHint(const FVector& Eye, const FVector& Look) const override;
-	virtual void Use(const FVector& Eye, const FVector& Look) override;
-	virtual bool IsWayOutOpen() const override { return Works.open; }
+	virtual bool IsWayOutOpen() const override { return Bell.seen; }
 	virtual bool IsPastWayOut(const FVector& Where) const override;
 	virtual void Save(UYRSaveGame& Into) const override;
 	virtual FString DebugText() const override;
@@ -39,22 +37,19 @@ protected:
 	virtual USoundBase* StrikeSound() const override { return nullptr; }
 
 private:
-	/** The sun, the windows and the sky as they are at that time of day. */
-	void SetTime(double Minutes);
-	void TickClock(float DeltaSeconds, const yr::Camera2D& Cam);
-	/** The children and the organ: nearer to whoever stands still, gone when school is out. */
+	/** Show the stairs where they are, and wall at the other ends. */
+	void ShowStairs();
+	/** The children and the organ: nearer to whoever stands still. */
 	void Listen(const yr::Camera2D& Cam, float DeltaSeconds);
 
 	const yr::school::Level* School = nullptr; // in what the base holds
-	yr::school::Clockwork Works;
-	yr::school::Sun Sun;
-	double SunTime = -1, ShownHands = -1;
-	/** One actor for each shutter; the first one's fixture is the clock. */
-	UPROPERTY() TObjectPtr<AYRPlanDoor> Doors[2];
+	yr::school::Bell Bell;
+	yr::school::Sun Sun; // it has not moved since the clock stopped
+	/** One for each corridor's end: the wall there, or what frames the stairs, and the clock. */
+	UPROPERTY() TArray<TObjectPtr<AYRPlanDoor>> Ends;
+	UPROPERTY() TObjectPtr<AYRPlanDoor> Clock;
+	UPROPERTY() TObjectPtr<USoundAttenuation> Afar;
 	UPROPERTY() TArray<TObjectPtr<UAudioComponent>> Voices;
-	double DoorOpen = 0;
-	int32 Strokes = 0;
-	double NextStroke = 0;
 	yr::plan::P2 Stood;
 	double Still = 0, Hush = 0; // s without a step; how near the voices are, 0 to 1
 };

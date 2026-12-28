@@ -450,31 +450,26 @@ void AirportScene(Set& s, int marks, int how) {
     Patch(s.Of(Surface::Louvre, {.60f, .61f, .60f}), e, -bw, over, bw, y1, .012);
     Bar(m, e, -bw, over, .012, bw, over + .07, .035, false, 1 | 2 | 16);
   }
-  { // the reader's lamps over it: green for what has a tag, red for what has none
-    const Base q = e.On(0, 1.92, 0);
-    Writer b = s.Of(Surface::Gloss, {.05f, .05f, .055f});
-    Bar(b, q, -.38, -.18, 0, .38, .18, .06, false, 16);
-    const bool good = marks & 4;
-    for (int i = 0; i < 2; ++i) {
-      const bool on = good == (i == 0);
-      s.Glow(q.On(i ? .19 : -.19, 0, .062), .125, .125, i ? Tint{1.f, .07f, .03f} : Tint{.10f, 1.f, .36f}, on ? 1 : .03);
-      Rim(m, q.On(i ? .19 : -.19, 0, .058), .125, .125, .018, .03);
-    }
-  }
-  // the case: on the belt with its tag, or left standing without; and two of somebody else's
-  const Piece own = BuildBag(how, !(marks & 2));
+  // the case: on the belt, or somebody has stood beside it and left it; and one of somebody else's
+  const Piece own = BuildBag(how);
   const double lies = BagLies(how);
   if (marks & 2) s.Put(own, s.b.On(-.62, 0, -2.16).Turned(kPi / 2 + .25)); // its broad side to the window
   else if (lies > 0) { Base q = s.b.On(-.05, over + lies, -turn + bw); q.x = {0, 1, 0}; q.y = s.b.Dir(1, 0, 0); q.z = Cross(q.x, q.y); s.Put(own, q.On(0, -.34, 0)); }
   else s.Put(own, s.b.On(-.10, over, -turn + bw).Turned(kPi / 2 + .2));
   const int next = (how + 5) % kBagLooks;
-  s.Put(BuildBag(next, true), s.b.On(1.02, over, -turn + bw).Turned(kPi / 2 - .2));
-  { // a board with nothing on it, and a trolley's rail
+  s.Put(BuildBag(next), s.b.On(1.02, over, -turn + bw).Turned(kPi / 2 - .2));
+  { // a board with nothing on it; or a flight is called
     const Base q = s.b.On(.74, high, -deep + .9);
     Writer b = s.Of(Surface::Gloss, {.06f, .07f, .08f});
     for (double x : {-.36, .36}) Tube(m, q.At(x, 0, 0), q.At(x, -.32, 0), .010, .010, 6);
     Bar(b, q, -.52, -.68, -.05, .52, -.32, .05, false, 0);
-    s.Glow(q.On(0, -.50, .052), .46, .13, {.62f, .80f, .84f}, .30);
+    s.Glow(q.On(0, -.50, .052), .46, .13, marks & 4 ? Tint{1.f, .66f, .16f} : Tint{.62f, .80f, .84f}, marks & 4 ? 1.f : .12f);
+    if (marks & 4) { // what flies
+      const Base o = q.On(0, -.50, .054);
+      Writer f = s.Of(Surface::Gloss, {.03f, .025f, .02f});
+      Patch4(f, o, {-.16, -.014, .12, -.014, .16, 0, -.16, .014}, 0); Patch4(f, o, {-.16, .014, .16, 0, .12, .014, -.16, .014}, 0);
+      Patch4(f, o, {-.05, -.10, -.01, -.10, .05, 0, 0, 0}, .001); Patch4(f, o, {0, 0, .05, 0, -.01, .10, -.05, .10}, .001);
+    }
   }
   Tubes(s, 0, high, kLampDeep, false, .72, 1);
 }
@@ -527,15 +522,22 @@ void MuseumScene(Set& s, int marks, int how) {
   // over the middle a lamp on an arm
   for (double x : {-.16, .16}) Tube(r, mid.At(x, 1.02, 0), mid.At(x, 1.06, .20), .009, .009, 6);
   Tube(r, mid.At(-.30, 1.05, .22), mid.At(.30, 1.05, .22), .026, .026, 9);
-  if (marks & 1) { // the canvas hangs there, and has painted what it faces: panes, and past them a yard of windows
-    Writer c = s.Of(Surface::Cloth, {.82f, .79f, .70f});
-    Bar(c, mid, -w, -h, 0, w, h, .030, true, 16 | 32);
-    const Base q = mid.On(0, 0, .026);
+  if (marks & 1) { // the odd one hangs there: a sky, a yard with bare trees, a gate that stands open
+    Rim(g, mid, w - .03, h - .03, bar, .06);
+    const Base q = mid.On(0, 0, .010);
+    const double a = w - .03, c = h - .03, floor = -c * .30;
     const auto Oil = [&](Tint t, double k = 1) { return s.Of(Surface::Plaster, t, k); };
-    Patch(Oil({.70f, .74f, .70f}), q, -w, -h * .34, w, h, .006);
-    Patch(Oil({.24f, .36f, .15f}), q, -w, -h, w, -h * .34, .006);
-    Patch4(Oil({.62f, .60f, .52f}), q, {-w * .30, -h, w * .10, -h, w * .10, -h * .34, -w * .02, -h * .34}, .007);
-    for (int j = 0; j < 4; ++j) for (int i = 0; i < 5; ++i) { const double x = -w * .84 + i * w * .42, y = -h * .20 + j * h * .30; const bool lit = (i * 7 + j * 5) % 11 == 3; Patch(Oil(lit ? Tint{.86f, .62f, .30f} : Tint{.20f, .30f, .24f}), q, x - w * .11, y - h * .09, x + w * .11, y + h * .10, .008); }
+    Patch(Oil({.80f, .84f, .86f}), q, -a, c * .30, a, c, .006);
+    Patch(Oil({.90f, .89f, .83f}), q, -a, c * .16, a, c * .30, .006);
+    Patch(Oil({.46f, .44f, .38f}), q, -a, floor, a, c * .16, .006);
+    Patch(Oil({.42f, .43f, .34f}), q, -a, -c, a, floor, .006);
+    Patch4(Oil({.60f, .58f, .50f}), q, {-a * .10, -c, a * .50, -c, a * .40, floor, a * .16, floor}, .007);
+    Patch(Oil({.10f, .10f, .09f}), q, a * .14, floor, a * .42, c * .04, .008);
+    for (double x : {-.74, -.42, .72}) { // trees
+      const double foot = floor - c * .10 * (1 + x * .3), top = c * (.62 - .1 * x);
+      Patch4(Oil({.14f, .11f, .08f}), q, {a * x - .013, foot, a * x + .013, foot, a * x + .005, top, a * x - .005, top}, .009);
+      for (int i = 0; i < 4; ++i) { const double e = i % 2 ? 1 : -1, y = foot + (top - foot) * (.42 + .13 * i); Patch4(Oil({.14f, .11f, .08f}), q, {a * x, y, a * x, y + .012, a * x + e * .105, y + .115, a * x + e * .10, y + .108}, .0095); }
+    }
   } else if (marks & 2) { // taken down: the cloth behind it has kept its colour
     Patch(s.Of(Surface::Damask, cloth, 1.35), mid, -w, -h, w, h, .003);
     Tube(r, mid.At(0, h - .06, 0), mid.At(0, h - .06, .05), .012, .012, 7);

@@ -190,6 +190,8 @@ AYRPlanDoor::AYRPlanDoor()
 	Fixture0 = YRUpload::MakeMesh(this, TEXT("Fixture0"), Root);
 	Fixture1 = YRUpload::MakeMesh(this, TEXT("Fixture1"), Root);
 	LeafCollision = YRUpload::MakeCollision(this, TEXT("LeafCollision"), Root);
+	Front = YRUpload::MakeMesh(this, TEXT("Front"), Root);
+	FrontCollision = YRUpload::MakeCollision(this, TEXT("FrontCollision"), Root);
 }
 
 void AYRPlanDoor::Build(const yr::mesh::DoorLeaf& Built, const UYRMaterialLibrary* InLibrary)
@@ -202,6 +204,19 @@ void AYRPlanDoor::Build(const yr::mesh::DoorLeaf& Built, const UYRMaterialLibrar
 }
 
 void AYRPlanDoor::Fit(int32 Which, const yr::mesh::Piece& Piece) { YRUpload::ShowPiece(Which ? Fixture1 : Fixture0, Piece, Library); }
+
+void AYRPlanDoor::Wall(const yr::mesh::ChunkBuild& Built)
+{
+	YRUpload::ShowPiece(Front, Built.main, Library);
+	FrontCollision->SetTurnedBoxes(Built.solid);
+}
+
+void AYRPlanDoor::Hide(bool bHide)
+{
+	Front->SetVisibility(bHide);
+	FrontCollision->SetSolid(bHide);
+	for (UProceduralMeshComponent* Part : {Leaf.Get(), Fixture0.Get(), Fixture1.Get()}) Part->SetVisibility(!bHide);
+}
 
 void AYRPlanDoor::Swing(double Open)
 {

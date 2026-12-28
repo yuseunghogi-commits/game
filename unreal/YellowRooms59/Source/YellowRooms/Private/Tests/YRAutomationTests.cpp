@@ -352,7 +352,7 @@ bool FYRSeamTest::RunTest(const FString& Parameters)
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRInnDoorTest, "YellowRooms.Inn.Door", kFlags)
 bool FYRInnDoorTest::RunTest(const FString& Parameters)
 {
-	// Level 3's dark door stops whoever comes while it is shut, and lets them through once it stands open.
+	// Level 3's dark door stops whoever comes while there is only wall, or it is shut, and lets them through once it stands open.
 	FYRTestWorld T;
 	const FYRMapPtr Made = UYRHotelLevel::LayOut(20190513);
 	if (!TestTrue(TEXT("Level 3 is laid out"), Made.IsValid())) return false;
@@ -362,48 +362,48 @@ bool FYRInnDoorTest::RunTest(const FString& Parameters)
 	const yr::plan::P2 In{FMath::Cos(Inn.door.turn), FMath::Sin(Inn.door.turn)};
 	const FVector P0 = YRConv::ToUE(Inn.door.x - In.x, Inn.door.z - In.z, 1.2), P1 = YRConv::ToUE(Inn.door.x + In.x, Inn.door.z + In.z, 1.2);
 	FHitResult Hit;
+	Door->Wall(yr::mesh::BuildHotelBlank(Inn));
+	Door->Hide(false);
 	Door->Swing(0.0);
 	TestTrue(TEXT("shut: blocks"), TraceHit(T.World, P0, P1, Hit));
 	Door->Swing(1.0);
 	TestFalse(TEXT("open: lets through"), TraceHit(T.World, P0, P1, Hit));
+	Door->Hide(true);
+	TestTrue(TEXT("only wall: blocks"), TraceHit(T.World, P0, P1, Hit));
 	Door->Destroy();
 	return true;
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRSchoolDoorTest, "YellowRooms.School.Door", kFlags)
-bool FYRSchoolDoorTest::RunTest(const FString& Parameters)
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRSchoolStairsTest, "YellowRooms.School.Stairs", kFlags)
+bool FYRSchoolStairsTest::RunTest(const FString& Parameters)
 {
-	// Level 4's two shutters stop whoever comes while they are shut, and let them through once they stand open.
+	// Where Level 4's stairs are one can go on; at the other corridors' ends there is wall.
 	FYRTestWorld T;
 	const FYRMapPtr Made = UYRSchoolLevel::LayOut(20190513);
 	if (!TestTrue(TEXT("Level 4 is laid out"), Made.IsValid())) return false;
 	const yr::school::Level& School = UYRSchoolLevel::In(Made);
-	AYRPlanDoor* Leaves[2];
-	for (int32 K = 0; K < 2; ++K)
+	for (size_t K = 0; K < School.stairs.size(); ++K)
 	{
-		Leaves[K] = T.World->SpawnActor<AYRPlanDoor>();
-		Leaves[K]->Build(yr::mesh::BuildSchoolDoor(School, K), Library(T.World, yr::Layout::School));
-	}
-	const yr::plan::P2 In{FMath::Cos(School.door.turn), FMath::Sin(School.door.turn)}, Across = yr::plan::Left(In);
-	for (double Side : {-0.4, 0.4})
-	{
-		const FVector P0 = YRConv::ToUE(School.door.x - In.x + Across.x * Side, School.door.z - In.z + Across.z * Side, 1.2);
-		const FVector P1 = YRConv::ToUE(School.door.x + In.x + Across.x * Side, School.door.z + In.z + Across.z * Side, 1.2);
+		const yr::school::Stairs& S = School.stairs[K];
+		AYRPlanDoor* End = T.World->SpawnActor<AYRPlanDoor>();
+		End->Furnish(Library(T.World, yr::Layout::School));
+		End->Wall(yr::mesh::BuildStairsBlank(School, static_cast<int>(K)));
+		const FVector P0 = YRConv::ToUE(S.face.x - S.in.x, S.face.z - S.in.z, 1.2), P1 = YRConv::ToUE(S.face.x + S.in.x, S.face.z + S.in.z, 1.2);
 		FHitResult Hit;
-		for (AYRPlanDoor* Leaf : Leaves) Leaf->Swing(0.0);
-		TestTrue(TEXT("shut: blocks"), TraceHit(T.World, P0, P1, Hit));
-		for (AYRPlanDoor* Leaf : Leaves) Leaf->Swing(1.0);
-		TestFalse(TEXT("open: lets through"), TraceHit(T.World, P0, P1, Hit));
+		End->Hide(true);
+		TestTrue(TEXT("only wall: blocks"), TraceHit(T.World, P0, P1, Hit));
+		End->Hide(false);
+		TestFalse(TEXT("stairs: lets through"), TraceHit(T.World, P0, P1, Hit));
+		End->Destroy();
 	}
-	for (AYRPlanDoor* Leaf : Leaves) Leaf->Destroy();
 	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FYRMallGateTest, "YellowRooms.Mall.Gate", kFlags)
 bool FYRMallGateTest::RunTest(const FString& Parameters)
 {
-	// Level 5's gate stops whoever comes while it is bolted and lets them through once it stands open; what bars
-	// the other ways stops them too, and not when it is hidden.
+	// Level 5's gate stops whoever comes while it is bolted and lets them through once it stands open; the grille
+	// before the Well stops them too, and not when it is gone.
 	FYRTestWorld T;
 	const FYRMapPtr Made = UYRMallLevel::LayOut(20190513);
 	if (!TestTrue(TEXT("Level 5 is laid out"), Made.IsValid())) return false;
@@ -426,22 +426,19 @@ bool FYRMallGateTest::RunTest(const FString& Parameters)
 		TestFalse(TEXT("open: lets through"), TraceHit(T.World, P0, P1, Hit));
 	}
 	for (AYRPlanDoor* Leaf : Leaves) Leaf->Destroy();
-	for (int32 K = 0; K < 3; ++K)
-	{
-		const yr::mesh::BarBuild Built = yr::mesh::BuildMallBar(Mall, static_cast<yr::mall::Bar>(K));
-		yr::mesh::DoorLeaf Leaf;
-		Leaf.piece = Built.piece;
-		Leaf.shut = Built.solid;
-		Leaf.x = Leaf.z = Leaf.swing = 0;
-		AYRPlanDoor* Bar = T.World->SpawnActor<AYRPlanDoor>();
-		Bar->Build(Leaf, Library(T.World, yr::Layout::Mall));
-		const yr::mall::Opening& Way = K == 0 ? Mall.grille : Mall.shutOff[K - 1];
-		const FVector P0 = YRConv::ToUE(Way.a.x - Way.n.x, Way.a.z - Way.n.z, 1.2), P1 = YRConv::ToUE(Way.b.x + Way.n.x, Way.b.z + Way.n.z, 1.2);
-		TestTrue(TEXT("a bar blocks"), TraceHit(T.World, P0, P1, Hit));
-		Bar->SetActorEnableCollision(false);
-		TestFalse(TEXT("and not when it is gone"), TraceHit(T.World, P0, P1, Hit));
-		Bar->Destroy();
-	}
+	const yr::mesh::BarBuild Built = yr::mesh::BuildMallGrille(Mall);
+	yr::mesh::DoorLeaf Leaf;
+	Leaf.piece = Built.piece;
+	Leaf.shut = Built.solid;
+	Leaf.x = Leaf.z = Leaf.swing = 0;
+	AYRPlanDoor* Bar = T.World->SpawnActor<AYRPlanDoor>();
+	Bar->Build(Leaf, Library(T.World, yr::Layout::Mall));
+	const yr::mall::Opening& Way = Mall.grille;
+	const FVector P0 = YRConv::ToUE(Way.a.x - Way.n.x, Way.a.z - Way.n.z, 1.2), P1 = YRConv::ToUE(Way.b.x + Way.n.x, Way.b.z + Way.n.z, 1.2);
+	TestTrue(TEXT("the grille blocks"), TraceHit(T.World, P0, P1, Hit));
+	Bar->SetActorEnableCollision(false);
+	TestFalse(TEXT("and not when it is gone"), TraceHit(T.World, P0, P1, Hit));
+	Bar->Destroy();
 	return true;
 }
 
@@ -559,11 +556,12 @@ bool FYRCourtWindowsTest::RunTest(const FString& Parameters)
 	for (int32 K = 0; K < yr::court::kScenes; ++K) Done.how[static_cast<size_t>(K)] = yr::court::kHows[K] - 1;
 	yr::court::State Now = yr::court::Begin(Court, Done), Back;
 	TestTrue(TEXT("a save made before anything has stirred fits"), UYRCourtLevel::Unpack(Court, UYRCourtLevel::Pack(Now), Back) && !Back.stirred && Back.Right(Court) < 0);
-	TestTrue(TEXT("the first climb stirs them"), yr::court::Stir(Court, Now));
+	yr::court::Climb(Court, Now, Court.home == 0 ? 1 : 0);
+	TestTrue(TEXT("the first climb stirs them"), Now.stirred && Now.Right(Court) == Court.home);
 	for (int32 K = 0; K < 3; ++K) for (int32 Yard = 0; Yard < static_cast<int32>(Court.yards.size()); ++Yard) yr::court::Draw(Court, Now, Yard);
 	const TArray<int32> Kept = UYRCourtLevel::Pack(Now);
 	TestTrue(TEXT("a save fits"), UYRCourtLevel::Unpack(Court, Kept, Back));
-	TestTrue(TEXT("and says the same"), UYRCourtLevel::Pack(Back) == Kept && Back.Right(Court) == Now.Right(Court) && Back.lead == Now.lead);
+	TestTrue(TEXT("and says the same"), UYRCourtLevel::Pack(Back) == Kept && Back.Right(Court) == Now.Right(Court));
 	TArray<int32> Cut = Kept;
 	Cut.Pop();
 	TestFalse(TEXT("one of another map does not"), UYRCourtLevel::Unpack(Court, Cut, Back));

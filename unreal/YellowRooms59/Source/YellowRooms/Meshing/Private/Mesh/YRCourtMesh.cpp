@@ -891,20 +891,16 @@ void InnScene(Set& s, int marks) {
   Door(s.Left(half, 0, 2.2), .43, 2.03, wood, true);
   Door(s.Right(half, 0, 1.4), .43, 2.03, wood, true);
   Door(s.Right(half, 0, 3.3), .43, 2.03, wood, true);
-  // at the end: a door unlike the others, a picture, a lever
+  // at the end: a picture, a lamp, and a door unlike the others, or only wall
   const Base e = s.Back(0, 0, deep);
   constexpr double w = .50, h = 2.08;
-  Door(e, w, h, dark, !(marks & 4));
   Writer d = s.Of(Surface::Wood, dark), g = s.Of(Surface::Gloss, kBrass);
   if (marks & 4) {
+    Door(e, w, h, dark, false);
     s.Black(e, -w, 0, w, h, .004);
     const Base leaf = Hinged(s, -w, deep - .05, 1.25, 1);
     Bar(d, leaf, .006, .006, -.02, 2 * w - .006, h - .006, .02, true, 0);
     Leaf(d, leaf.On(w, 0, 0), w, h, .020, .012);
-  } else { // barred
-    Paint(g, {.36f, .27f, .13f});
-    Bar(g, e, -w - .14, 1.235, .060, w + .14, 1.30, .085, false, 0);
-    for (double x : {-w - .07, w + .07}) { Bar(g, e, x - .025, 1.18, .04, x + .025, 1.235, .11, false, 0); Bar(g, e, x - .025, 1.235, .095, x + .025, 1.33, .11, false, 0); }
   }
   { // it hung askew
     const Base q = e.On(-1.0, 1.62, 0).Roll(marks & 1 ? 0 : .24);
@@ -913,16 +909,16 @@ void InnScene(Set& s, int marks) {
     for (double t : {-1.0, 1.0}) { Bar(m, q, std::min(t * x, t * (x - f)), -y, .002, std::max(t * x, t * (x - f)), y, .040, true, 16); Bar(m, q, -x + f, std::min(t * y, t * (y - f)), .002, x - f, std::max(t * y, t * (y - f)), .038, false, 1 | 2 | 16); }
     Cell(c, q.At(0, 0, .012), q.Dir(x - f, 0, 0), q.Dir(0, -(y - f), 0), q.z, s.r.Int(12), kPictureCols, kPictureRows, .84, .985);
   }
-  { // the lever beside it
-    const Base q = e.On(1.0, 1.32, 0);
-    Soft(d, q.On(0, 0, -.004).Tip(kPi / 2), -.19, 0, -.44, .19, .034, .44, .02);
+  { // the lamp on the wall beside it burns, or somebody has put it out
+    const Base q = e.On(1.0, 1.62, 0);
+    const bool out = marks & 2;
     Paint(g, kBrass);
-    Bar(g, q, -.075, -.36, .030, .075, .36, .036, true, 16);
-    const Base arm = q.On(0, 0, .045).Tip(marks & 2 ? 2.80 : .34);
-    Tube(g, q.At(-.06, 0, .045), q.At(.06, 0, .045), .028, .028, 10);
-    Tube(g, arm.At(0, 0, 0), arm.At(0, .32, 0), .028, .022, 8);
-    Paint(g, {.60f, .06f, .055f});
-    Ball(g, arm.At(0, .36, 0), .085, 16, 9);
+    Lathe(g, q.Tip(kPi / 2), {{.075, 0}, {.075, .012}, {.030, .022}, {0, .024}}, 16);
+    Tube(g, q.At(0, 0, .02), q.At(0, 0, .12), .012, .012, 8);
+    Tube(g, q.At(0, -.03, .12), q.At(0, .05, .12), .030, .034, 10);
+    Writer c = s.Of(Surface::ShadeGlass, out ? Tint{.20f, .19f, .17f} : Tint{1, 1, 1});
+    Lathe(c, q.On(0, .13, .12), {{.030, -.085}, {.062, -.050}, {.074, .010}, {.092, .070, .03}, {.112, .092, .05}, {.080, .066, .03}, {.050, 0}}, 14);
+    if (!out) s.Glow(q.On(0, .10, .004), .20, .26, {1.f, .72f, .38f}, .30);
   }
   // the lamp
   Writer sh = s.Of(Surface::ShadeGlass, {1, 1, 1});
@@ -955,33 +951,30 @@ void SchoolScene(Set& s, int marks) {
   }
   const Base e = s.Back(0, 0, deep);
   Writer w = s.Of(Surface::Wood, leafT), v = s.Of(Surface::Louvre, leafT), g = s.Of(Surface::Gloss, iron, 1.3);
-  { // the door that lets one go when the lessons are over
-    constexpr double x = .62, wide = .60, h = 2.08, r = .085;
+  if (marks & 4) { // stairs that go down, where else there is only wall
+    constexpr double x = .62, wide = .60, h = 2.08;
     const Base q = e.On(x, 0, 0);
-    Paint(w, {.40f, .26f, .15f});
-    for (double t : {-1.0, 1.0}) Bar(w, q, std::min(t * wide, t * (wide + .09)), 0, 0, std::max(t * wide, t * (wide + .09)), h + .09, .05, true, 4 | 16);
-    Bar(w, q, -wide, h, 0, wide, h + .09, .05, false, 1 | 2 | 16);
-    Paint(w, leafT);
-    const bool open = marks & 4;
-    if (open) s.Black(q, -wide, 0, wide, h, .004);
-    for (double t : {-1.0, 1.0}) {
-      const Base leaf = open ? Hinged(s, x + t * wide, deep - .06, 1.15, -t) : q.On(t * wide, 0, .03);
-      const double a = t < 0 || open ? .004 : -wide + .004, c = a + wide - .008;
-      const double x0 = open && t > 0 ? -wide + .004 : a, x1 = open && t > 0 ? -.004 : c;
-      for (double y : {x0, x1 - r}) Bar(w, leaf, y, .006, -.02, y + r, h - .006, .02, true, 0);
-      const double ys[] = {.006, .95, h - .006 - r};
-      for (double y : ys) Bar(w, leaf, x0 + r, y, -.02, x1 - r, y + r, .02, false, 1 | 2);
-      for (double f : {.008, -.008}) if (f > 0 || open) for (int k = 0; k < 2; ++k) Face(v, {leaf.At(x0 + r, ys[k] + r, f), leaf.At(x1 - r, ys[k] + r, f), leaf.At(x1 - r, ys[k + 1], f), leaf.At(x0 + r, ys[k + 1], f)}, leaf.Dir(0, 0, f > 0 ? 1 : -1), {x0, -ys[k] - r, x1, -ys[k] - r, x1, -ys[k + 1], x0, -ys[k + 1]}, kOne);
-    }
+    for (double t : {-1.0, 1.0}) Bar(w, q, std::min(t * wide, t * (wide + .10)), 0, 0, std::max(t * wide, t * (wide + .10)), h + .10, .05, true, 4 | 16);
+    Bar(w, q, -wide, h, 0, wide, h + .10, .05, false, 1 | 2 | 16);
+    s.Black(q, -wide, 0, wide, h, .004);
   }
-  { // the clock over it
+  if (marks & 1) { // the bell that was rung, on the floor
+    const Base q = s.b.On(-.42, 0, -2.3).Turned(.5);
+    Writer c = s.Of(Surface::Gloss, {.62f, .45f, .17f});
+    Lathe(c, q, {{.105, .004}, {.100, .030}, {.080, .075}, {.066, .130}, {.052, .165}, {.020, .182}, {0, .184}}, 20);
+    Paint(w, {.26f, .15f, .08f});
+    Tube(w, q.At(0, .18, 0), q.At(0, .36, 0), .016, .022, 10);
+    Ball(w, q.At(0, .365, 0), .027, 10, 6);
+    Paint(w, leafT);
+  }
+  { // the clock, which stands still
     const Base q = e.On(-.40, 2.22, 0);
     constexpr double r = .40;
     Writer f = s.Of(Surface::Plaster, {.93f, .90f, .80f}), k = s.Of(Surface::Gloss, {.05f, .045f, .05f});
     Lathe(g, q.Tip(kPi / 2), {{r, 0}, {r, .035}, {r * .97, .046}, {r * .90, .039}, {r * .89, .018}}, 28);
     Disc(f, q.At(0, 0, .019), q.z, r * .90, 28);
     for (int i = 0; i < 12; ++i) { const double t = i % 3 ? .006 : .012; Bar(k, q.Roll(-i * kPi / 6), -t, r * .68, .017, t, r * .84, .022, true, 1 | 2 | 4 | 8 | 16); }
-    const double minutes = marks & 1 ? 21 * 60 : 17 * 60 + 40;
+    constexpr double minutes = 17 * 60 + 40;
     const auto Hand = [&](double a, double l, double t, double z) { Bar(k, q.Roll(-a), -t, -l * .22, z, t, l, z + .005, true, 16); };
     Hand(std::fmod(minutes, 720) / 720 * 2 * kPi, r * .52, r * .085, .024);
     Hand(std::fmod(minutes, 60) / 60 * 2 * kPi, r * .80, r * .055, .032);
@@ -1025,7 +1018,8 @@ void MallScene(Set& s, int marks) {
     Bar(m, q, -w, 1.98, 0, w, 2.52, .06, false, 1 | 2 | 16);
     const int n = 3;
     for (int k = 0; k < n; ++k) { const double a = -w + 2 * w * k / n, c = -w + 2 * w * (k + 1) / n; Face(l, {q.At(a, 0, .012), q.At(c, 0, .012), q.At(c, 1.98, .012), q.At(a, 1.98, .012)}, q.z, {a, 0, c, 0, c, -1.98, a, -1.98}, {.7f, .7f, 1, 1}); }
-    b.a = .5f;
+    b.a = marks & 4 ? 0 : .5f; // burnt out by now
+    if (marks & 4) Paint(b, {.42f, .41f, .38f});
     const double u = std::min(w - .06, 1.1);
     Cell(b, q.At(0, 2.25, .0615), q.Dir(u, 0, 0), q.Dir(0, -u / kSignAspect, 0), q.z, name, kSignCols, kSignRows, .99, .96);
   };
@@ -1050,20 +1044,20 @@ void MallScene(Set& s, int marks) {
     for (int k = 1; k < 6; ++k) { const double x = x0 + r + (x1 - x0 - 2 * r) * k / 6; Tube(m, leaf.At(x, 1.05, 0), leaf.At(x, h - .06, 0), .011, .011, 6); }
     Lathe(g, leaf.On((x0 + x1) / 2, .54, .006).Tip(kPi / 2), {{.24, 0}, {.24, .010}, {.20, .010}, {.20, .002}}, 20);
   }
-  for (int k = 0; k < 2; ++k) { // what moves its bolts
-    const Base q = e.On(k ? 1.13 : -1.13, 1.30, 0);
-    const bool turned = marks & (k ? 4 : 2);
-    Writer b = s.Of(Surface::Metal, {.44f, .46f, .45f}), c = s.Of(Surface::Gloss, {.60f, .46f, .22f});
-    Bar(b, q, -.19, -.30, 0, .19, .32, .05, true, 16);
-    Bar(b, q, -.05, .32, 0, .05, high - 1.30, .045, true, 4 | 8 | 16);
-    Tube(c, q.At(0, 0, .05), q.At(0, 0, .17), .050, .042, 12);
-    Disc(c, q.At(0, 0, .17), q.z, .042, 12);
-    const Base l = q.On(0, 0, .14).Roll(turned ? -1.9 : 0);
-    Tube(c, l.At(0, -.06, 0), l.At(0, .30, .015), .036, .032, 8);
-    Paint(c, k ? Tint{.24f, .42f, .56f} : Tint{.80f, .56f, .16f});
-    Tube(c, l.At(0, .20, .03), l.At(0, .52, .04), .064, .064, 12);
-    Disc(c, l.At(0, .52, .04), l.y, .064, 12);
-    Disc(c, l.At(0, .20, .03), l.Dir(0, -1, 0), .064, 12);
+  if (marks & 2) { // moss has come in over the floor
+    Writer b = s.Of(Surface::MossBed, {.80f, .84f, .70f}, .9);
+    const struct { double x, d, r; } beds[] = {{-.72, 2.9, .66}, {.66, 4.0, .72}, {.30, 1.9, .42}};
+    int rise = 0;
+    for (const auto& a : beds) {
+      constexpr int n = 18;
+      const Base q = s.b.On(a.x, .006 + .003 * rise++, -a.d);
+      double out[2 * n];
+      for (double& o : out) o = a.r * s.r.Range(.80, 1.0);
+      const auto At = [&](int i) { const double t = kPi * i / n; return q.At(out[i % (2 * n)] * std::cos(t), 0, -out[i % (2 * n)] * std::sin(t)); };
+      const auto U = [&](int i) { return out[i % (2 * n)] * std::cos(kPi * i / n); };
+      const auto V = [&](int i) { return out[i % (2 * n)] * std::sin(kPi * i / n); };
+      for (int k = 0; k < n; ++k) Face(b, {q.o, At(2 * k), At(2 * k + 1), At(2 * k + 2)}, {0, 1, 0}, {0, 0, U(2 * k), V(2 * k), U(2 * k + 1), V(2 * k + 1), U(2 * k + 2), V(2 * k + 2)}, {1, 1, 1, 1});
+    }
   }
   // a panel of light
   Writer t = s.Of(Surface::TubeLens, {1, 1, 1});

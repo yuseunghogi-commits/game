@@ -1,5 +1,6 @@
 #include "YRSchoolLevel.h"
 
+#include "YRAcoustics.h"
 #include "Components/AudioComponent.h"
 #include "Engine/Level.h"
 #include "Engine/World.h"
@@ -17,9 +18,6 @@ DEFINE_LOG_CATEGORY_STATIC(LogYRSchool, Log, All);
 
 namespace
 {
-	constexpr double kLeafSeconds = 2.6, kStrokeSeconds = 1.5;
-	yr::school::V3 Core(const FVector& V, double Scale) { return {V.X / Scale, V.Z / Scale, V.Y / Scale}; }
-	double Eased(double T) { return T * T * (3.0 - 2.0 * T); }
 	FLinearColor Colour(double Much, double R, double G, double B) { return FLinearColor(static_cast<float>(Much * R), static_cast<float>(Much * G), static_cast<float>(Much * B)); }
 }
 
@@ -28,7 +26,7 @@ void UYRSchoolLevel::Take(const FYRMapPtr& InMap)
 	Super::Take(InMap);
 	School = &In(InMap);
 	Map = &School->map;
-	Works = yr::school::Clockwork();
+	Bell = yr::school::Bell();
 	const FYRPlanLighting& L = UYRSettings::Get().SchoolLight;
 	Style.Lumens = L.Lumens;
 	Style.RadiusCm = L.RadiusCm;
@@ -51,12 +49,11 @@ void UYRSchoolLevel::Take(const FYRMapPtr& InMap)
 
 bool UYRSchoolLevel::Restore(const UYRSaveGame& From)
 {
-	Works = yr::school::Clockwork();
+	Bell = yr::school::Bell();
 	if (From.MapPrint != static_cast<int64>(yr::school::Print(*School))) return false;
-	if (From.Changed.Num() != 1 || From.Changed[0] < 0 || From.Changed[0] >= yr::school::kDay || From.Changed[0] % yr::school::kStep) return true;
-	Works.minutes = From.Changed[0];
-	Works.shown = Works.minutes;
-	Works.open = Works.minutes == School->week.Right();
+	if (From.Changed.Num() != 2 || From.Changed[0] < 0 || static_cast<size_t>(From.Changed[0]) >= School->stairs.size()) return true;
+	Bell.here = From.Changed[0];
+	Bell.times = FMath::Max(0, From.Changed[1]);
 	return true;
 }
 
@@ -64,33 +61,38 @@ void UYRSchoolLevel::Save(UYRSaveGame& Into) const
 {
 	Into.MapPrint = static_cast<int64>(yr::school::Print(*School));
 	Into.Changed.Reset();
-	Into.Changed.Add(Works.minutes);
-}
-
-void UYRSchoolLevel::SetTime(double Minutes)
-{
-	SunTime = Minutes;
-	Sun = yr::school::SunAt(Minutes);
-	Library->SetSun(FVector(Sun.to.x, Sun.to.z, Sun.to.y), Colour(Sun.lux, Sun.r, Sun.g, Sun.b), Colour(Sun.sky.much, Sun.sky.r, Sun.sky.g, Sun.sky.b));
+	Into.Changed.Add(Bell.here);
+	Into.Changed.Add(Bell.times);
 }
 
 void UYRSchoolLevel::Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAudioComponent* InHum, USoundAttenuation* InRange)
 {
 	Library = InLibrary;
-	SetTime(Works.shown); // before the lamps are asked for their power
+	// before the lamps are asked for their power
+	Sun = yr::school::SunAt(yr::school::kStopped);
+	Library->SetSun(FVector(Sun.to.x, Sun.to.z, Sun.to.y), Colour(Sun.lux, Sun.r, Sun.g, Sun.b), Colour(Sun.sky.much, Sun.sky.r, Sun.sky.g, Sun.sky.b));
 	Super::Open(InRig, InLibrary, InHum, InRange);
-	DoorOpen = Works.open ? 1.0 : 0.0;
-	for (int32 K = 0; K < 2; ++K)
+	Afar = NewObject<USoundAttenuation>(this);
+	YRAcoustics::Shape(*Afar, 300.f, 9000.f); // through many corridors
+	const auto Stand = [&](const TCHAR* Name)
 	{
 		FActorSpawnParameters P;
-		P.Name = MakeUniqueObjectName(GetWorld()->PersistentLevel, AYRPlanDoor::StaticClass(), TEXT("YRSchoolDoor"));
-		Doors[K] = GetWorld()->SpawnActor<AYRPlanDoor>(AYRPlanDoor::StaticClass(), FTransform::Identity, P);
-		if (!Doors[K]) continue;
-		Doors[K]->Build(yr::mesh::BuildSchoolDoor(*School, K), Library);
-		Doors[K]->Swing(DoorOpen);
+		P.Name = MakeUniqueObjectName(GetWorld()->PersistentLevel, AYRPlanDoor::StaticClass(), Name);
+		AYRPlanDoor* Made = GetWorld()->SpawnActor<AYRPlanDoor>(AYRPlanDoor::StaticClass(), FTransform::Identity, P);
+		if (Made) Made->Furnish(Library);
+		return Made;
+	};
+	for (size_t K = 0; K < School->stairs.size(); ++K)
+	{
+		AYRPlanDoor* End = Stand(TEXT("YRSchoolStairs"));
+		Ends.Add(End);
+		if (!End) continue;
+		End->Fit(0, yr::mesh::BuildStairsFrame(*School, static_cast<int>(K)));
+		End->Wall(yr::mesh::BuildStairsBlank(*School, static_cast<int>(K)));
 	}
-	ShownHands = Works.shown;
-	if (Doors[0]) Doors[0]->Fit(0, yr::mesh::BuildSchoolClock(*School, ShownHands));
+	ShowStairs();
+	Clock = Stand(TEXT("YRSchoolClock"));
+	if (Clock) Clock->Fit(0, yr::mesh::BuildSchoolClock(*School, yr::school::kStopped));
 	const auto Voice = [&](const TCHAR* Name, yr::plan::P2 At)
 	{
 		if (USoundBase* Sound = Library->Find(Name))
@@ -100,70 +102,39 @@ void UYRSchoolLevel::Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAu
 	for (const yr::plan::P2& At : School->organs) Voice(TEXT("S_YRSchoolOrgan"), At);
 	for (size_t K = 0; K < Map->lamps.size(); ++K)
 		if (School->dayOf[K] == yr::school::kSkyLamp) Voice(TEXT("S_YRSchoolChildren"), {Map->lamps[K].x, Map->lamps[K].z});
-	UE_LOG(LogYRSchool, Log, TEXT("The shutters: at (%.0f, %.0f); the clock at (%.0f, %.0f), %.0f m of walking away"),
-		School->door.x * YRConv::M, School->door.z * YRConv::M, School->clock.x * YRConv::M, School->clock.z * YRConv::M, School->clockWalk);
+	const yr::school::Stairs& First = School->stairs[static_cast<size_t>(Bell.here)];
+	UE_LOG(LogYRSchool, Log, TEXT("The stairs: at (%.0f, %.0f), %.0f m of walking away, one of %d corridors' ends"), First.face.x * YRConv::M, First.face.z * YRConv::M, First.walk, Ends.Num());
 }
 
 void UYRSchoolLevel::Close()
 {
 	for (UAudioComponent* Plays : Voices) if (Plays) { Plays->Stop(); Plays->DestroyComponent(); }
 	Voices.Reset();
-	for (TObjectPtr<AYRPlanDoor>& Door : Doors) { if (Door) Door->Destroy(); Door = nullptr; }
+	for (AYRPlanDoor* End : Ends) if (End) End->Destroy();
+	Ends.Reset();
+	if (Clock) Clock->Destroy();
+	Clock = nullptr;
 	Super::Close();
 }
 
 void UYRSchoolLevel::Tick(APawn* Pawn, const yr::Camera2D& Cam, float DeltaSeconds)
 {
 	Super::Tick(Pawn, Cam, DeltaSeconds);
-	TickClock(DeltaSeconds, Cam);
+	const yr::school::Bell::What Now = Bell.Tick(*School, Cam, DeltaSeconds);
+	if (Now == yr::school::Bell::What::Gone) ShowStairs();
+	if (Now == yr::school::Bell::What::Rings)
+	{
+		const yr::school::Stairs& At = School->stairs[static_cast<size_t>(Bell.here)];
+		if (USoundBase* Sound = Library->Find(TEXT("S_YRSchoolHandBell")))
+			UGameplayStatics::PlaySoundAtLocation(this, Sound, YRConv::ToUE(At.face.x + At.in.x, At.face.z + At.in.z, 1.1), 1.f, FMath::FRandRange(0.985f, 1.015f), 0.f, Afar);
+	}
 	Listen(Cam, DeltaSeconds);
 }
 
-void UYRSchoolLevel::TickClock(float DeltaSeconds, const yr::Camera2D& Cam)
+void UYRSchoolLevel::ShowStairs()
 {
-	const auto Play = [&](const TCHAR* Name, double X, double Z, double Y, float Volume)
-	{ if (USoundBase* Sound = Library->Find(Name)) UGameplayStatics::PlaySoundAtLocation(this, Sound, YRConv::ToUE(X, Z, Y), Volume, 1.f, 0.f, Range); };
-	const bool bRested = Works.Tick(DeltaSeconds, School->week);
-	if (Works.shown != ShownHands)
-	{
-		ShownHands = Works.shown;
-		if (Doors[0]) Doors[0]->Fit(0, yr::mesh::BuildSchoolClock(*School, ShownHands));
-		SetTime(ShownHands);
-		PowerChanged(); // what comes in by the windows
-	}
-	if (bRested)
-	{
-		// every clock in the building follows, and the dial over the way out
-		StateChanged();
-		const int32 Porch = Map->FloorAt(yr::plan::P2{School->door.x - 0.7 * FMath::Cos(School->door.turn), School->door.z - 0.7 * FMath::Sin(School->door.turn)});
-		for (const int32 C : ChunksUp())
-		{
-			bool bDial = Porch >= 0 && Map->ChunkOf(Porch) == C;
-			for (int H : School->dressing[static_cast<size_t>(C)].hung) bDial |= School->hung[static_cast<size_t>(H)].kind == yr::school::Hung::Dial;
-			if (bDial) Renew(C);
-		}
-		if (Works.open)
-		{
-			if (USoundBase* Bell = Library->Find(TEXT("S_YRSchoolBell"))) UGameplayStatics::PlaySound2D(this, Bell, 0.45f); // it rings in every corridor
-			Play(TEXT("S_YRSchoolDoors"), School->door.x, School->door.z, 1.4, 1.f);
-		}
-		else
-		{
-			Strokes = yr::school::Over(School->week, Works.minutes);
-			NextStroke = Time;
-		}
-	}
-	if (Strokes > 0 && Time >= NextStroke)
-	{
-		--Strokes;
-		NextStroke = Time + kStrokeSeconds;
-		Play(TEXT("S_YRSchoolStrike"), School->clock.x, School->clock.z, 2.7, 0.9f);
-	}
-	if (Works.open && DoorOpen < 1.0)
-	{
-		DoorOpen = FMath::Min(1.0, DoorOpen + DeltaSeconds / kLeafSeconds);
-		for (AYRPlanDoor* Door : Doors) if (Door) Door->Swing(Eased(DoorOpen));
-	}
+	for (int32 K = 0; K < Ends.Num(); ++K) if (Ends[K]) Ends[K]->Hide(K != Bell.here);
+	PowerChanged(); // the lamp over them
 }
 
 void UYRSchoolLevel::Listen(const yr::Camera2D& Cam, float DeltaSeconds)
@@ -171,16 +142,16 @@ void UYRSchoolLevel::Listen(const yr::Camera2D& Cam, float DeltaSeconds)
 	const yr::plan::P2 Here{Cam.x, Cam.z};
 	if (yr::plan::Length(Here - Stood) > 0.25) { Stood = Here; Still = 0; }
 	else Still += DeltaSeconds;
-	const double To = Works.open ? -1.0 : Still > 3.0 ? 1.0 : 0.0;
+	const double To = Still > 3.0 ? 1.0 : 0.0;
 	Hush = To > Hush ? FMath::Min(To, Hush + 0.12 * DeltaSeconds) : FMath::Max(To, Hush - 0.6 * DeltaSeconds);
-	const float Volume = static_cast<float>(Hush < 0.0 ? 0.30 * (1.0 + Hush) : 0.30 + 0.70 * Hush);
+	const float Volume = static_cast<float>(0.30 + 0.70 * Hush);
 	for (UAudioComponent* Plays : Voices) if (Plays) Plays->SetVolumeMultiplier(FMath::Max(0.001f, Volume));
 }
 
 FVector UYRSchoolLevel::StartLocation() const { return YRConv::ToUE(School->start.x, School->start.z, 0.0) + FVector(0, 0, 100); }
 FRotator UYRSchoolLevel::StartRotation() const { return FRotator(0.f, static_cast<float>(YRConv::YawToUE(School->start.yaw)), 0.f); }
 
-FYRChunkJob UYRSchoolLevel::ChunkWork(int32 Chunk) const { return [Made = Held, Chunk, Minutes = Works.minutes]() { return yr::mesh::BuildSchoolChunk(In(Made), Chunk, Minutes); }; }
+FYRChunkJob UYRSchoolLevel::ChunkWork(int32 Chunk) const { return [Made = Held, Chunk]() { return yr::mesh::BuildSchoolChunk(In(Made), Chunk, yr::school::kStopped); }; }
 
 const TCHAR* UYRSchoolLevel::StepAt(yr::plan::P2 At) const
 {
@@ -195,6 +166,8 @@ const TCHAR* UYRSchoolLevel::StepAt(yr::plan::P2 At) const
 
 float UYRSchoolLevel::LampPower(int32 Lamp) const
 {
+	const int32 Over = School->under[static_cast<size_t>(Lamp)];
+	if (Over >= 0 && Over != Bell.here) return 0.f;
 	const double Full = Map->lamps[static_cast<size_t>(Lamp)].power;
 	return static_cast<float>(School->dayOf[static_cast<size_t>(Lamp)] == -1 ? Full : Full * yr::school::Daylight(*School, Lamp, Sun).much);
 }
@@ -217,33 +190,16 @@ FLinearColor UYRSchoolLevel::LampColour(int32 Lamp) const
 	return Colour(1.0, L.r, L.g, L.b);
 }
 
-FString UYRSchoolLevel::AimHint(const FVector& Eye, const FVector& Look) const
-{
-	if (Works.open || yr::school::AimedAt(*School, Core(Eye, YRConv::M), Core(Look, 1.0)) == yr::school::Part::None) return FString();
-	return FString(TEXT("Left click / E: turn the wheel"));
-}
-
-void UYRSchoolLevel::Use(const FVector& Eye, const FVector& Look)
-{
-	const yr::school::Part Wheel = yr::school::AimedAt(*School, Core(Eye, YRConv::M), Core(Look, 1.0));
-	if (Works.open || Wheel == yr::school::Part::None) return;
-	Works.Turn(Wheel);
-	Strokes = 0;
-	const yr::school::V3 At = yr::school::PlaceOf(*School, Wheel);
-	if (USoundBase* Sound = Library->Find(TEXT("S_YRSchoolWheel"))) UGameplayStatics::PlaySoundAtLocation(this, Sound, YRConv::ToUE(At.x, At.z, At.y), 0.7f, Wheel == yr::school::Part::Hours ? 0.86f : 1.12f, 0.f, Range);
-}
-
 bool UYRSchoolLevel::IsPastWayOut(const FVector& Where) const
 {
 	double X, Z;
 	YRConv::FromUE(Where, X, Z);
-	return DoorOpen > 0.6 && yr::school::PastDoor(*School, X, Z);
+	return yr::school::PastDoor(*School, Bell.here, X, Z);
 }
 
 FString UYRSchoolLevel::DebugText() const
 {
-	const auto Clock = [](int32 Minutes) { return FString::Printf(TEXT("%02d:%02d"), 6 + Minutes / 60, Minutes % 60); };
-	return FString::Printf(TEXT("level4 seed %u | shutters (%.0f, %.0f) %s | clock (%.0f, %.0f) at %s, lessons end %s\n"), School->seed,
-		School->door.x * YRConv::M, School->door.z * YRConv::M, Works.open ? TEXT("open") : TEXT("shut"), School->clock.x * YRConv::M, School->clock.z * YRConv::M,
-		*Clock(Works.minutes), *Clock(School->week.Right())) + Super::DebugText();
+	const yr::school::Stairs& At = School->stairs[static_cast<size_t>(Bell.here)];
+	return FString::Printf(TEXT("level4 seed %u | stairs %d of %d (%.0f, %.0f), gone %d times%s\n"), School->seed, Bell.here, Ends.Num(),
+		At.face.x * YRConv::M, At.face.z * YRConv::M, Bell.times, Bell.seen ? TEXT(", seen") : TEXT("")) + Super::DebugText();
 }

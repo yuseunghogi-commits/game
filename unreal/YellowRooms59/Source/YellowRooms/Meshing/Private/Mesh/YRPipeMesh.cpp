@@ -55,9 +55,13 @@ void Upright(ChunkBuild& out, const Level& L, int side) {
   Writer w = W(out.main, f.wall);
   const V3 n{s.n.x, 0, s.n.z};
   const auto part = [&](double y0, double y1, Tint t, float k0, float k1) {
+    const double a = y0, b = y1;
     y0 = std::max(y0, s.y0);
     y1 = std::min(y1, s.y1);
     if (y1 - y0 < 1e-6) return;
+    const float k = k1 - k0;
+    k1 = k0 + k * static_cast<float>((y1 - a) / (b - a)); // as dark as the whole of it would be there
+    k0 += k * static_cast<float>((y0 - a) / (b - a));
     Paint(w, t);
     const V3 c[4] = {{s.a.x, y0, s.a.z}, {s.b.x, y0, s.b.z}, {s.b.x, y1, s.b.z}, {s.a.x, y1, s.a.z}};
     Face(w, c, n, {from, -y0, from + l, -y0, from + l, -y1, from, -y1}, {k0, k0, k1, k1});
@@ -994,29 +998,28 @@ IronLeaf BuildIronLeaf(const Level& L) {
   return out;
 }
 
-Piece BuildIronLock(const Level& L, bool live) {
+Piece BuildIronFrame(const Level& L) {
   Piece out;
   const pipes::DoorOut& d = L.door;
   const Frame f(d.x, d.z, d.turn);
   Writer m = W(out, Surface::Metal);
-  // the frame it shuts against: the recess is 1.3 wide and 2.25 high
+  // what it shuts against: the recess is 1.3 wide and 2.25 high
   Paint(m, {.16f, .155f, .15f});
   for (double s : {-1.0, 1.0}) Block(m, f, -.09, 0, std::min(s * d.w / 2, s * .652), .03, d.h, std::max(s * d.w / 2, s * .652), false);
   Block(m, f, -.09, d.h, -.652, .03, 2.252, .652, false, true);
-  // the magnet over the door, and its lamp
-  Paint(m, {.44f, .45f, .43f});
-  Block(m, f, -.17, d.h - .035, .06, -.088, d.h + .045, .44, true, true);
-  Block(m, f, -.15, d.h + .06, -.10, -.088, d.h + .17, .10, true, true);
-  Writer g = W(out, Surface::KeyGlow);
-  Paint(g, {1.0f, .05f, .03f}, live ? 1.0 : .015);
-  const V3 c = f.At(-.1515, d.h + .115, 0);
-  const V3 v = f.Dir(0, 0, 1), n = f.Dir(-1, 0, 0);
-  constexpr double k = .013;
-  g.Quad(Add(Add(c, v, -k), {0, 1, 0}, -k), Add(Add(c, v, k), {0, 1, 0}, -k), Add(Add(c, v, k), {0, 1, 0}, k), Add(Add(c, v, -k), {0, 1, 0}, k), n);
-  float* uv = &g.b.uv0[(g.b.Verts() - 4) * 2];
-  const double cu = kMarkSolid % kMarkCols, cv = kMarkSolid / kMarkCols, us[4] = {cu + .3, cu + .7, cu + .7, cu + .3}, vs[4] = {cv + .7, cv + .7, cv + .3, cv + .3};
-  for (int i = 0; i < 4; ++i) { uv[i * 2] = static_cast<float>(us[i] / kMarkCols); uv[i * 2 + 1] = static_cast<float>(vs[i] / kMarkRows); }
   Settle(out);
+  return out;
+}
+
+ChunkBuild BuildIronBlank(const Level& L) {
+  ChunkBuild out;
+  Level with = L;
+  for (const plan::Side& s : Blanks(L.map, (L.place.a + L.place.b) * .5, L.place.n, plan::Length(L.place.b - L.place.a))) {
+    with.map.sides.push_back(s);
+    Upright(out, with, static_cast<int>(with.map.sides.size()) - 1);
+    BlankSolid(out, s);
+  }
+  Settle(out.main);
   return out;
 }
 

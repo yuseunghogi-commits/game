@@ -4,10 +4,10 @@
 // places only; rooms laid over them; folded passages that come out somewhere else. Everything is
 // worked out from the seed alone, once: this level does not rebuild itself.
 //
-// The way out: an iron door near the start is held by an electric lock. The lock hangs on the circuit
-// of one lamp far away. Its wire runs there under the ceiling among others, and only the shape of its
-// brackets tells it from them. Taking that lamp out darkens its whole district and frees the door; any
-// other lamp only darkens the few around it.
+// The way out: an iron door that is not there while the lamp beside it burns: there is only wall. The wire of
+// that lamp leads there from the start, under the ceiling among others, and only the shape of its brackets
+// tells it from them. Whoever takes that lamp out stands in the dark, and before the door; any other lamp only
+// darkens the few around it.
 #pragma once
 
 #include "YRPlan.h"
@@ -49,12 +49,15 @@ struct Level {
   std::vector<Room> rooms;
   std::vector<Pipe> pipes;
   std::vector<Fitting> fittings;
-  std::vector<Wire> wires; // the first belongs to the door
+  std::vector<Wire> wires; // the first leads from the start to the door's lamp
   std::vector<Dressing> dressing; // by chunk
   plan::Pose start;
-  DoorOut door;
+  DoorOut door;          // in the wall beside its lamp; there is only wall to be seen while that lamp burns
   int keyLamp = -1;
-  double wireLength = 0; // of the door's wire, m
+  int behind = -1;       // the lamp in the passage behind the door: it burns once the other is out
+  double wireLength = 0; // of the first wire, m
+  /** The door's place in the face of its wall: from `a` to `b`, `n` out of the wall. */
+  struct Place { plan::P2 a, b, n; double h = 2.25; int shape = 0; /* of the tunnel before it */ } place;
 
   int DistrictOf(int lamp) const { return map.shapes[static_cast<size_t>(map.lamps[static_cast<size_t>(lamp)].shape)].zone; }
 };
@@ -79,7 +82,7 @@ struct Fuses {
 };
 /** Does a lamp have current? (It may still be a failing one, YRTube.h.) */
 bool Live(const Level& level, const Fuses& fuses, int lamp);
-/** The lock lets go while the lamp on its circuit is out. */
+/** While the lamp before it is out the door is there, and ajar. */
 inline bool DoorFree(const Level& level, const Fuses& fuses) { return fuses.Has(level.keyLamp); }
 /** Has someone gone through the iron door, into the dark behind it? */
 bool PastDoor(const Level& level, double x, double z);

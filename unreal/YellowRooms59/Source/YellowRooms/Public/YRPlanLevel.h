@@ -114,7 +114,7 @@ struct FYRPlanLook
 
 /**
  * A door that opens, and what belongs to it: the leaf on its hinge with its collision, and two fixtures
- * that show another state now and then (a lock, a bolt, a lever). The way out of a level.
+ * that show another state now and then. The way out of a level; and the wall there is in its place while there is none.
  */
 UCLASS(NotPlaceable)
 class YELLOWROOMS_API AYRPlanDoor : public AActor
@@ -127,6 +127,10 @@ public:
 	void Furnish(const UYRMaterialLibrary* InLibrary) { Library = InLibrary; }
 	/** Show fixture 0 or 1 as this. */
 	void Fit(int32 Which, const yr::mesh::Piece& Piece);
+	/** What stands there while there is no door. */
+	void Wall(const yr::mesh::ChunkBuild& Built);
+	/** No door, only that wall; or the door. */
+	void Hide(bool bHide);
 	/** 0 shut, 1 against the side. It cannot be walked through while it is still in the way. */
 	void Swing(double Open);
 
@@ -136,6 +140,8 @@ protected:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> Fixture0;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> Fixture1;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UYRCollisionSet> LeafCollision;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UProceduralMeshComponent> Front;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UYRCollisionSet> FrontCollision;
 	UPROPERTY() TObjectPtr<const UYRMaterialLibrary> Library;
 	double Turn = 0; // degrees when it stands open
 };

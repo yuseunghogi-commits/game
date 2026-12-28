@@ -1,5 +1,5 @@
 // Tests for Level 3's meshes and collision (YRHotelMesh): what every plan level has to pass (PlanMeshChecks.h), and the
-// inn's own: doors with their numbers, pictures that hang crooked, the bolt, the lever and its row of lights.
+// inn's own: doors with their numbers, pictures that hang crooked, and the wall where a door is now and then.
 #include "PlanMeshChecks.h"
 
 #include "Mesh/YRHotelMesh.h"
@@ -121,37 +121,8 @@ TEST(the_way_out) {
   const Sample& s = The();
   const hotel::DoorOut& d = s.level.door;
   TheDoor(s.built, BuildHotelDoor(s.level), {d.x, d.z}, d.turn, d.w, d.h);
-  const P2 in{std::cos(d.turn), std::sin(d.turn)}, across = plan::Left(in);
-  // the bar lies across the leaf, and stands clear of it when it is drawn
-  const auto Over = [&](double drawn) {
-    const Piece p = BuildHotelBolt(s.level, drawn);
-    PieceIsSound(p, "bolt");
-    double least = 9;
-    const Buffer& b = Surf(p, Surface::Gloss);
-    for (size_t v = 0; v < b.Verts(); ++v) least = std::min(least, plan::Dot(P2{b.pos[v * 3], b.pos[v * 3 + 2]} - P2{d.x, d.z}, across));
-    return least;
-  };
-  CHECK(Over(0) < d.w / 2 - .25 && Over(1) > d.w / 2 - .02, "the bar reaches to %.2f shut and %.2f drawn", Over(0), Over(1));
-  // the lever hangs on its wall, and its row of lights counts
-  const auto Lit = [&](double over, int waiting) {
-    const Piece p = BuildHotelLever(s.level, over, waiting);
-    PieceIsSound(p, "lever");
-    const Buffer& b = Surf(p, Surface::KeyGlow);
-    std::set<int> on, all;
-    for (size_t v = 0; v < b.Verts(); ++v) {
-      const int k = static_cast<int>(std::lround((b.pos[v * 3] * s.level.lever.n.z - b.pos[v * 3 + 2] * s.level.lever.n.x) / .05 - (s.level.lever.x * s.level.lever.n.z - s.level.lever.z * s.level.lever.n.x) / .05 + 5.5));
-      all.insert(k);
-      if (b.col[v * 4] > .5f) on.insert(k);
-    }
-    CHECK(all.size() == static_cast<size_t>(kBulbs), "%zu bulbs", all.size());
-    double out = 0;
-    for (const Buffer& q : p.surf) for (size_t v = 0; v < q.Verts(); ++v) { const double z = plan::Dot(P2{q.pos[v * 3] - s.level.lever.x, q.pos[v * 3 + 2] - s.level.lever.z}, s.level.lever.n); out = std::max(out, z); CHECK(z > -.02, "it is in the wall"); }
-    CHECK(out < .31, "it stands out %.2f m", out);
-    return static_cast<int>(on.size());
-  };
-  CHECK(Lit(0, 0) == 0 && Lit(1, 1) == 1 && Lit(1, 7) == 7 && Lit(.5, 40) == kBulbs, "the row does not count");
-  const auto Knob = [&](double over) { const Piece p = BuildHotelLever(s.level, over, 0); const Buffer& b = Surf(p, Surface::Gloss); double y = 0; int n = 0; for (size_t v = 0; v < b.Verts(); ++v) if (b.col[v * 4] > 5 * b.col[v * 4 + 1]) { y += b.pos[v * 3 + 1]; ++n; } return y / std::max(1, n); };
-  CHECK(Knob(0) > 1.3 && Knob(1) < 1.0, "its knob is at %.2f and %.2f", Knob(0), Knob(1));
+  PieceIsSound(BuildHotelFrame(s.level), "frame");
+  TheBlank(s.built, BuildHotelBlank(s.level), s.level.face, s.level.out, hotel::kGapWide, 2.4);
 }
 
 int main(int argc, char** argv) { return RunTests(argc, argv, "yr_level3_mesh_tests"); }

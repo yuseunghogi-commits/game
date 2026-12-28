@@ -1,5 +1,5 @@
 // Tests for Level 5's meshes and collision (YRMallMesh): what every plan level has to pass (PlanMeshChecks.h), in each of
-// the four ages, and the mall's own: collision that does not age, what grows and what goes, the bars, the gate and the handles.
+// the four ages, and the mall's own: collision that does not age, what grows and what goes, the grille and the gate.
 #include "PlanMeshChecks.h"
 
 #include "Mesh/YRMallMesh.h"
@@ -178,18 +178,18 @@ TEST(the_pictures_in_the_floor) { // acorn, sapling, tree, stump, one in each si
         wrong += plan::Cross(P2{x, z} - L.middle, up) <= 0; // round the Well the way angles grow
       }
     }
-    std::printf("    %d %d %d %d, %d leaves, %d pieces of the lines\n", seen[0], seen[1], seen[2], seen[3], seen[kInlayLeaf], seen[kInlayStripe]);
-    CHECK(wrong == 0 && seen[0] == 1 && seen[1] == 1 && seen[2] == 1 && seen[3] == 1 && seen[kInlayRing] == 4 && seen[kInlayLeaf] > 30 && seen[kInlayStripe] > 100, "%d point the other way", wrong);
+    std::printf("    %d %d %d %d, %d leaves\n", seen[0], seen[1], seen[2], seen[3], seen[kInlayLeaf]);
+    CHECK(wrong == 0 && seen[0] == 1 && seen[1] == 1 && seen[2] == 1 && seen[3] == 1 && seen[kInlayRing] == 4 && seen[kInlayLeaf] > 30, "%d point the other way", wrong);
   }
 }
 
 TEST(what_bars_the_way) {
   const mall::Level& L = Map();
   const Solids solid(Of(0).few);
-  for (mall::Bar what : {mall::Bar::Grille, mall::Bar::Roller, mall::Bar::Boards}) {
-    const BarBuild b = BuildMallBar(L, what);
+  {
+    const BarBuild b = BuildMallGrille(L);
     PieceIsSound(b.piece, "bar");
-    const mall::Opening& o = what == mall::Bar::Grille ? L.grille : L.shutOff[what == mall::Bar::Boards ? 1 : 0];
+    const mall::Opening& o = L.grille;
     const P2 mid = (o.a + o.b) * .5, across = plan::Left(o.n);
     int open = 0, stuck = 0;
     double x0 = 1e9, x1 = -1e9, y1 = -1e9, deep = 0;
@@ -238,22 +238,4 @@ TEST(the_gate) {
     CHECK(std::abs(foot[0] - (.012 + .58 * a)) < .001 && std::abs(foot[1] - (.012 + .58 * b)) < .001, "%.2f %.2f", foot[0], foot[1]);
   }
 }
-TEST(the_handles_themselves) {
-  const mall::Level& L = Map();
-  for (int w = 0; w < 2; ++w) for (int age : {0, 1, 2, 3}) for (double t : {0.0, .5, 1.0}) {
-    const Piece p = BuildMallHandle(L, w, t, age);
-    PieceIsSound(p, "handle");
-    const mall::V3 at = mall::PlaceOf(L, w);
-    double near = 9, out = 0, back = 0, wide = 0;
-    for (const Buffer& b : p.surf) for (size_t v = 0; v < b.Verts(); ++v) {
-      const P2 q = P2{b.pos[v * 3], b.pos[v * 3 + 2]} - P2{L.handle[w].x, L.handle[w].z};
-      out = std::max(out, plan::Dot(q, L.handle[w].n)); back = std::min(back, plan::Dot(q, L.handle[w].n)); wide = std::max(wide, std::abs(plan::Cross(q, L.handle[w].n)));
-      near = std::min(near, std::hypot(b.pos[v * 3] - at.x, b.pos[v * 3 + 1] - at.y, b.pos[v * 3 + 2] - at.z));
-    }
-    CHECK(near < .12 && out < .25 && back > -.02 && wide < .40, "handle %d turned %.1f: %.2f m from where it is taken hold of, %.2f out, %.2f wide", w, t, near, out, wide);
-    const float g = Surf(p, Surface::Metal).col[1] / Surf(p, Surface::Metal).col[0];
-    CHECK((g < .7f) == (age >= 2), "rust shows from the third age on");
-  }
-}
-
 int main(int argc, char** argv) { return RunTests(argc, argv, "yr_level5_mesh_tests"); }

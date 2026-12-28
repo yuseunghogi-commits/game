@@ -423,40 +423,4 @@ Sound InnTidy() {
   return InHall(v, rate, .7, .46);
 }
 
-Sound InnLever() {
-  // brass and wood: the lever goes over, a wire runs off through the walls, and far away a bolt moves
-  const int rate = Sound().rate;
-  std::vector<double> v(static_cast<size_t>(rate * 26 / 10), 0.0);
-  Knock(v, rate, 0, .5, 640, .030, .8, 101);
-  Knock(v, rate, .16, 1.0, 410, .055, 1.7, 102);
-  uint32_t st = 5150;
-  double lp = 0;
-  for (size_t i = static_cast<size_t>(.22 * rate); i < static_cast<size_t>(1.25 * rate); ++i) {
-    const double t = static_cast<double>(i) / rate - .22;
-    st = st * 1664525u + 1013904223u;
-    lp += .20 * ((st >> 8) / 16777216.0 - .5 - lp);
-    v[i] += .55 * lp * std::exp(-t * 2.4) * (.5 + .5 * std::sin(2 * kPi * (26 - 7 * t) * t));
-  }
-  Knock(v, rate, 1.42, .30, 172, .10, 1.6, 103);
-  return InHall(v, rate, .8, .44);
-}
-
-Sound InnBolt() {
-  // the bolt of the dark door, one way or the other
-  const int rate = Sound().rate;
-  std::vector<double> v(static_cast<size_t>(rate * 18 / 10), 0.0);
-  uint32_t st = 777001;
-  double a = 0, b = 0;
-  for (size_t i = 0; i < static_cast<size_t>(.36 * rate); ++i) {
-    const double t = static_cast<double>(i) / rate, f = 2 * kPi * 900 / rate;
-    st = st * 1664525u + 1013904223u;
-    const double w = (st >> 8) / 16777216.0 - .5;
-    a += f * (w - a * .5 - b); b += f * a;
-    v[i] += .42 * a * std::min(1.0, t / .012) * std::cos(kPi / 2 * t / .36) * (.6 + .4 * std::sin(2 * kPi * 34 * t));
-  }
-  Knock(v, rate, .36, .62, 236, .070, 1.3, 111);
-  Knock(v, rate, .43, .3, 198, .080, 1.0, 112);
-  return InHall(v, rate, .9, .46);
-}
-
 } // namespace yrart

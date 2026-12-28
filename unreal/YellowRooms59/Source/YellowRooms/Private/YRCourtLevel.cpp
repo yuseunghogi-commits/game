@@ -137,7 +137,7 @@ void UYRCourtLevel::Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAud
 	NextNoise = Time + 40.0;
 	const yr::plan::P2 Yard = Court->yards[static_cast<size_t>(Court->right)].at;
 	UE_LOG(LogYRCourt, Log, TEXT("The way out is in the yard at (%.0f, %.0f), %.0f m of walking away, behind it the place of Level %d; %d yards, %d windows with something behind them, %d rooms"),
-		Yard.x * YRConv::M, Yard.z * YRConv::M, Court->walk, State.lead, static_cast<int32>(Court->yards.size()), static_cast<int32>(Court->stages.size()), Court->rooms);
+		Yard.x * YRConv::M, Yard.z * YRConv::M, Court->walk, yr::court::kLead, static_cast<int32>(Court->yards.size()), static_cast<int32>(Court->stages.size()), Court->rooms);
 }
 
 void UYRCourtLevel::Close()
@@ -301,8 +301,9 @@ void UYRCourtLevel::Use(const FVector& Eye, const FVector& Look)
 bool UYRCourtLevel::TakesElsewhere(yr::plan::Pose& To)
 {
 	if (Climbing < 0 || Climbed < kDarkSeconds) return false;
-	To = yr::court::Across(*Court, Climbing);
-	if (yr::court::Stir(*Court, State)) // the first time: all the curtains there are run on their rails while it is dark
+	const bool bFirst = !State.stirred;
+	To = yr::court::Climb(*Court, State, Climbing);
+	if (bFirst) // the first time: all the curtains there are run on their rails while it is dark
 	{
 		std::vector<int> Every;
 		for (int Yard = 0; Yard < static_cast<int>(Court->yards.size()); ++Yard) Every.push_back(Yard);
@@ -320,5 +321,5 @@ FString UYRCourtLevel::DebugText() const
 	int32 OpenNow = 0;
 	for (const yr::court::Show& S : State.shows) OpenNow += S.scene >= 0;
 	return FString::Printf(TEXT("level13 seed %u | the way out (%.0f, %.0f) %s, Level %d behind it | %d windows open of %d | yards shown %d\n"), Court->seed,
-		At.x * YRConv::M, At.z * YRConv::M, Right >= 0 ? TEXT("for now") : TEXT("once one has climbed"), State.lead, OpenNow, static_cast<int32>(State.shows.size()), Windows.Num()) + Super::DebugText();
+		At.x * YRConv::M, At.z * YRConv::M, Right >= 0 ? TEXT("for now") : TEXT("once one has climbed"), yr::court::kLead, OpenNow, static_cast<int32>(State.shows.size()), Windows.Num()) + Super::DebugText();
 }

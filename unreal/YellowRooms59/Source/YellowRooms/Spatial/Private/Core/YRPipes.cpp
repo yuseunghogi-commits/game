@@ -597,9 +597,9 @@ struct Builder {
         if (v > best) { best = v; look = e; }
       }
       if (best < 16 || best > 40) continue;
-      const std::vector<double> d = Walk(s, nullptr);
-      std::vector<int> can;
-      for (size_t y = 0; y < L.ways.size(); ++y) { const Way& w = L.ways[y]; const double e = std::min(d[static_cast<size_t>(w.na)], d[static_cast<size_t>(w.nb)]); if (w.whole && plan::Length(w.b - w.a) > 5 && e > 24 && e < 75) can.push_back(static_cast<int>(y)); }
+      std::vector<int> by, can;
+      const std::vector<double> d = Walk(s, &by);
+      for (size_t y = 0; y < L.ways.size(); ++y) { const Way& w = L.ways[y]; const double e = std::min(d[static_cast<size_t>(w.na)], d[static_cast<size_t>(w.nb)]); if (w.whole && plan::Length(w.b - w.a) > 5 && e > 140 && e < 270 && w.zone != nodeZone[static_cast<size_t>(s)]) can.push_back(static_cast<int>(y)); }
       for (int t = 0; t < 40 && !can.empty(); ++t) {
         const int y = can[static_cast<size_t>(r.Int(static_cast<int>(can.size())))];
         const Way& w = L.ways[static_cast<size_t>(y)];
@@ -608,22 +608,24 @@ struct Builder {
         const double face = w.w / 2;
         const Poly behind = plan::Strip(m + n * (face + .15), m + n * (face + 5), 1.9);
         if (!AllSolid(behind) || !Free(behind)) continue;
-        std::vector<int> by;
-        std::vector<double> walk = Walk(w.na, &by);
-        // somewhere far off there must be a lamp to follow its wire to
-        bool far = false;
-        for (size_t o = 0; o < nodes.size(); ++o) far |= walk[o] > 150 && walk[o] < 270 && nodeZone[o] != w.zone && nodeZone[o] != nodeZone[static_cast<size_t>(s)];
-        if (!far) continue;
-        Lay(plan::Strip(m + n * (face - .3), m + n * (face + .34), 1.3), WayOut, w.zone, 2.25);
-        Lay(plan::Strip(m + n * (face + .3), m + n * (face + 4.4), 1.0), WayOut, w.zone, 2.05);
+        // a wire goes there from the start: its beginning hangs before whoever arrives
+        const std::vector<P2> line = Trail(by, d[static_cast<size_t>(w.na)] < d[static_cast<size_t>(w.nb)] ? w.na : w.nb);
+        if (line.size() < 4 || plan::Length(line[1] - line[0]) < 4.5 || View(q, plan::Unit(line[1] - line[0])) < 9) continue;
+        look = plan::Unit(line[1] - line[0]);
+        Lay(plan::Strip(m + n * face, m + n * (face + .34), 1.3), WayOut, w.zone, 2.25);
+        Lay(plan::Strip(m + n * (face + .3), m + n * (face + 4.4), 1.0), WayOut, w.zone, 2.25);
         kept.push_back(plan::Strip(m, m + n * (face + 5), 2.2));
         const P2 sill = m + n * (face + .34);
         L.door = {sill.x, sill.z, std::atan2(n.z, n.x), 1.0, 2.05};
+        const P2 mid = m + n * face, side = plan::Left(n) * .65;
+        L.place.a = mid - side;
+        L.place.b = mid + side;
+        L.place.n = n * -1;
         L.start = {q.x, q.z, plan::YawOf(look)};
         doorWay = y;
-        doorNode = w.na;
+        doorNode = s;
         doorBy = std::move(by);
-        doorWalk = std::move(walk);
+        doorWalk = d;
         return true;
       }
     }
@@ -706,6 +708,8 @@ struct Builder {
         hung += L.map.lamps.size() > before;
       }
     }
+    for (size_t k = 0; k < lampWay.size(); ++k) if (lampWay[k] == doorWay) L.keyLamp = static_cast<int>(k);
+    if (L.keyLamp < 0) lost = true;
     // circuits: some eight lamps around one another in the same district
     const std::vector<plan::Lamp>& lamps = L.map.lamps;
     std::vector<int> order(lamps.size());
@@ -725,6 +729,12 @@ struct Builder {
       ++count;
     }
     for (size_t k = 0; k < lamps.size(); ++k) L.map.lamps[k].zone = circuit[k];
+    // in the passage behind the door
+    const P2 in{std::cos(L.door.turn), std::sin(L.door.turn)}, far = P2{L.door.x, L.door.z} + in * 2.9;
+    L.behind = static_cast<int>(lamps.size());
+    AddLamp(far, 1.99, L.door.turn, .55, L.map.TopAt(far), true, 90001, true);
+    L.map.lamps.back().zone = -1;
+    lampWay.push_back(-1);
   }
 
   // ---------------------------------------------------------------- wires
@@ -748,20 +758,6 @@ struct Builder {
     return line;
   }
   bool Wires() {
-    // the lamp the lock hangs on
-    std::vector<int> can;
-    const int home = ZoneAt({L.start.x, L.start.z}), here = L.ways[static_cast<size_t>(doorWay)].zone;
-    for (size_t k = 0; k < L.map.lamps.size(); ++k) {
-      const int y = lampWay[k];
-      if (y < 0 || !L.ways[static_cast<size_t>(y)].whole) continue;
-      const Way& w = L.ways[static_cast<size_t>(y)];
-      const double d = std::min(doorWalk[static_cast<size_t>(w.na)], doorWalk[static_cast<size_t>(w.nb)]);
-      const int zone = L.DistrictOf(static_cast<int>(k));
-      if (d > 140 && d < 280 && zone != home && zone != here && zone == w.zone) can.push_back(static_cast<int>(k));
-    }
-    if (can.empty()) return false;
-    L.keyLamp = can[static_cast<size_t>(r.Int(static_cast<int>(can.size())))];
-    L.map.lamps[static_cast<size_t>(L.keyLamp)].style = -1;
     std::vector<int> shapes;
     for (int k = 0; k < kBracketShapes; ++k) shapes.push_back(k);
     for (size_t k = shapes.size(); k > 1; --k) std::swap(shapes[k - 1], shapes[static_cast<size_t>(r.Int(static_cast<int>(k)))]);
@@ -783,24 +779,17 @@ struct Builder {
       w.at.push_back({l.x, 2.2, l.z});
       return w;
     };
-    // the door's own
+    // the first: from before the start to the lamp beside the door
     {
-      const Way& dw = L.ways[static_cast<size_t>(doorWay)];
-      const Way& lw = L.ways[static_cast<size_t>(lampWay[static_cast<size_t>(L.keyLamp)])];
+      const Way& lw = L.ways[static_cast<size_t>(doorWay)];
       const int to = doorWalk[static_cast<size_t>(lw.na)] < doorWalk[static_cast<size_t>(lw.nb)] ? lw.na : lw.nb;
       std::vector<P2> line = Trail(doorBy, to);
-      const P2 m = (dw.a + dw.b) * .5;
-      // it starts over the door, in the middle of its tunnel
-      if (line.size() > 1 && plan::Length(line[1] - nodes[static_cast<size_t>(dw.nb)]) < .01) line.erase(line.begin());
-      line.insert(line.begin(), m);
+      line[0] = line[0] + plan::Unit(line[1] - line[0]) * 2.3;
       ToLamp(line, L.keyLamp);
-      const P2 n{std::cos(L.door.turn), std::sin(L.door.turn)};
-      const double side = plan::Dot(plan::Left(plan::Unit(line[1] - line[0])), n) > 0 ? .36 : -.36;
-      Wire w = Hang(line, side, shapes[0], L.keyLamp);
-      // down to the frame over the door
-      const P2 over = P2{L.door.x, L.door.z} - n * .37;
-      w.at.insert(w.at.begin(), V3{over.x, 2.14, over.z});
-      w.at.insert(w.at.begin(), V3{over.x, 2.0, over.z});
+      Wire w = Hang(line, .36, shapes[0], L.keyLamp);
+      // its end hangs down, cut off
+      const V3 top = w.at[0];
+      w.at.insert(w.at.begin(), V3{top.x, 1.22, top.z});
       for (size_t k = 1; k < w.at.size(); ++k) L.wireLength += std::hypot(w.at[k].x - w.at[k - 1].x, w.at[k].z - w.at[k - 1].z);
       L.wires.push_back(std::move(w));
     }
@@ -1364,6 +1353,7 @@ void Fuses::Turn(int lamp) {
 
 bool Live(const Level& level, const Fuses& fuses, int lamp) {
   const int circuit = level.map.lamps[static_cast<size_t>(lamp)].zone;
+  if (lamp == level.behind) return DoorFree(level, fuses);
   if (circuit < 0) return true; // the folded passages have their own
   for (int k : fuses.out) if (level.map.lamps[static_cast<size_t>(k)].zone == circuit || (k == level.keyLamp && level.DistrictOf(k) == level.DistrictOf(lamp))) return false;
   return true;

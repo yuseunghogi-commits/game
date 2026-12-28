@@ -1,5 +1,6 @@
-// Level 11 as it is played: the gates that lead back into the same airport, the cases one can carry about, and the belts,
-// which begin to run when the first of them is put there and carry whoever stands on them as well.
+// Level 11 as it is played: the gates that lead back into the same airport, and the one that is called and does not; the
+// cases one can carry about, and the belts, which begin to run when the first of them is put there and carry whoever
+// stands on them as well.
 #include "Mesh/YRPortMesh.h"
 #include "Mesh/YRMetroMesh.h"
 
@@ -20,7 +21,7 @@ using mesh::parts::Hash01;
 namespace {
 
 constexpr double kPi = 3.14159265358979;
-constexpr double kReach = 1.9;      // m, for cases and for tags
+constexpr double kReach = 1.9;      // m, for cases
 constexpr double kRising = 5.5;     // s until the shutters are up
 constexpr double kNear = 34, kSight = 150; // m
 constexpr double kAhead = 46;       // m round the gate one will come out of
@@ -28,8 +29,6 @@ constexpr int kCross = 50, kWalks = 60; // numbers of what one stands on: where 
 constexpr int kSlots = 72;          // bags at the same time
 constexpr double kBaked = 30;       // the light that what moves is made with
 constexpr double kSkyLight = 50;    // of a white sky
-constexpr double kFlash = 2.6;      // s that the reader's lamps stay on
-constexpr double kGone = 22;        // m along the way out: dark enough
 
 double Smooth(double t) { t = std::max(0.0, std::min(1.0, t)); return t * t * (3 - 2 * t); }
 P2 Flat(V3 q) { return {q.x, q.z}; }
@@ -49,15 +48,17 @@ public:
     for (auto& v : lit_) v.clear();
     each(kTones + 1, [&](int k) {
       if (k < kTones) { mesh::PortLight(L, k, field_[k]); return; }
-      bridge_ = mesh::BuildBridge();
       glow::Field f;
       mesh::BridgeLight(f);
       mesh::Shining how;
       how.lens = kLens;
       how.more = {1.6, 1.6, 1.5};
       how.longest = 1.8;
-      mesh::Shine(bridge_, f, how);
-      mesh::Glow(bridge_, kLens * .9);
+      for (int e = 0; e < 2; ++e) {
+        bridge_[e] = mesh::BuildBridge(e > 0);
+        mesh::Shine(bridge_[e], f, how);
+        mesh::Glow(bridge_[e], kLens * .9);
+      }
     });
     // how much light there is where cases stand and bags go by
     each(kLines + 6 + kTones, [&](int k) {
@@ -81,9 +82,10 @@ public:
     state_.assign(L.cases.size(), {});
     for (size_t k = 0; k < L.cases.size(); ++k) Home(k);
     carried_ = -1;
-    tag_ = false;
-    torn_ = -1;
     tone_ = 0;
+    calls_ = 0;
+    wait_ = kCallFirst;
+    Call(NextCall(L, -1, 0, -1));
     up_ = clock_ = 0;
     crossed_ = 0;
     out_ = false;
@@ -174,7 +176,7 @@ public:
     if (k < 0) return 0;
     if (k < chunks_[1]) { const plan::Chunk& c = L.storeys[1].map.chunks[static_cast<size_t>(k)]; mid = {(c.x0 + c.x1) / 2, (c.z0 + c.z1) / 2}; }
     else if ((k -= chunks_[1]) < stairs_) mid = L.stairs[static_cast<size_t>(k)].At(kStairsLong, 0);
-    else if ((k -= stairs_) < gates_) return 0;
+    else if ((k -= stairs_) < gates_) return k == call_;
     else if ((k -= gates_) < mesh::kBeltParts) { if (k < kLines || k >= 2 * kLines) return 0; mid = {L.belts.in[k - kLines].p[0].x, L.hall[3]}; }
     else if ((k -= mesh::kBeltParts) < walks_) mid = (L.walks[static_cast<size_t>(k)].a + L.walks[static_cast<size_t>(k)].b) * .5;
     else return tone_;
@@ -197,7 +199,7 @@ public:
     k -= chunks_[0] + chunks_[1];
     Piece p;
     if (k < stairs_) p = mesh::BuildPortStairs(L, k);
-    else if ((k -= stairs_) < gates_) { p = bridge_; const Gate& g = L.gates[static_cast<size_t>(k)]; Set(p, g.at, g.turn); Lift(p, kUp); return p; }
+    else if ((k -= stairs_) < gates_) { p = bridge_[look > 0]; const Gate& g = L.gates[static_cast<size_t>(k)]; Set(p, g.at, g.turn); Lift(p, kUp); return p; }
     else if ((k -= gates_) < mesh::kBeltParts) p = mesh::BuildBeltPart(L, k);
     else if ((k -= mesh::kBeltParts) < walks_) p = mesh::BuildWalk(L, k);
     else { p = mesh::BuildOutside(L, k - walks_, look); mesh::Glow(p, kSkyLight); return p; }
@@ -206,8 +208,8 @@ public:
     return p;
   }
 
-  // what moves: belts, shutters, the arm, the reader's lamps, cases, bags, and what one carries
-  int Movers() const override { return static_cast<int>(runners_.size() + L.shutters.size() + 2 + L.cases.size()) + kSlots + 2; }
+  // what moves: belts, shutters, the arm, cases, bags, what one carries, and the lights of the gate that is called
+  int Movers() const override { return static_cast<int>(runners_.size() + L.shutters.size() + 2 + L.cases.size()) + kSlots + 1 + 4; }
   Moved MoverAt(int i) const override {
     Moved m;
     m.piece = -1; // unless it is near enough
@@ -248,7 +250,7 @@ public:
     if (i < 2) {
       if (far({part, line}, 0, 0)) return m;
       if (!i) { const double a = Arm(); m.piece = kPaddle(); m.at = {part - .1, 0, line - .68}; m.x = {std::cos(a), 0, std::sin(a)}; m.z = {-std::sin(a), 0, std::cos(a)}; }
-      else { m.piece = kPaddle() + 1 + (sorter_.lit < kFlash ? sorter_.light : 0); m.at = {part - kReader, 0, line}; }
+      else { m.piece = kPaddle() + 1; m.at = {part - kReader, 0, line}; }
       return m;
     }
     i -= 2;
@@ -256,7 +258,7 @@ public:
       const Own& c = state_[static_cast<size_t>(i)];
       if (c.where != Where::Home && c.where != Where::Put) return m;
       if (far(Flat(c.at), 0, c.at.y > 3 ? 1 : 0)) return m;
-      m.piece = kBag() + L.cases[static_cast<size_t>(i)].look % mesh::kBagLooks * 2 + (c.tag ? 1 : 0);
+      m.piece = kBag() + L.cases[static_cast<size_t>(i)].look % mesh::kBagLooks;
       m.at = c.at;
       m.x = {std::cos(c.turn), 0, std::sin(c.turn)};
       m.z = {-std::sin(c.turn), 0, std::cos(c.turn)};
@@ -271,7 +273,7 @@ public:
       const V3 at = Sorter::Where(L.belts, b);
       if (far(Flat(at), 0, at.y > 3 ? 1 : 0)) return m;
       const int look = b.look % mesh::kBagLooks;
-      m.piece = kBag() + look * 2 + (b.tag ? 1 : 0);
+      m.piece = kBag() + look;
       V3 way = Sorter::Heading(L.belts, b);
       const V3 side = drift::Unit(drift::Cross({0, 1, 0}, way)), over = drift::Cross(way, side);
       const double lies = mesh::BagLies(look), more = b.line >= kRound ? .02 : 0;
@@ -284,25 +286,23 @@ public:
     const V3 f = walker_.Flat(), r{-f.z, 0, f.x};
     if (!i) { // what one carries hangs beside one
       if (carried_ < 0) return m;
-      const Own& c = state_[static_cast<size_t>(carried_)];
-      m.piece = kBag() + L.cases[static_cast<size_t>(carried_)].look % mesh::kBagLooks * 2 + (c.tag ? 1 : 0);
+      m.piece = kBag() + L.cases[static_cast<size_t>(carried_)].look % mesh::kBagLooks;
       const V3 e = walker_.Eye();
       m.at = V3{e.x, e.y - 1.30, e.z} + f * .74 + r * .47;
       m.z = f; m.x = r * -1; // its narrow side ahead
       m.light = here_ * (1 / kBaked);
       return m;
     }
-    if (!tag_) return m;
-    m.piece = kTagPiece();
-    const V3 look = walker_.Fore(), over = walker_.Up(), right = drift::Cross(look, over);
-    m.at = walker_.Eye() + look * .46 - right * .30 - over * .245;
-    m.x = drift::Unit(right * .86 + look * .5);
-    m.y = over;
-    m.z = drift::Cross(m.x, m.y);
-    m.light = here_ * (1 / kBaked);
+    if (!Blinks()) return m;
+    const Lit& o = lights_[i - 1];
+    if (plan::Length(o.at - q) > kSight || y < 3) return m;
+    m.piece = kCall() + (o.sign ? 1 : 0);
+    m.at = {o.at.x, kUp + o.y, o.at.z};
+    m.x = {std::cos(o.turn), 0, std::sin(o.turn)};
+    m.z = {-std::sin(o.turn), 0, std::cos(o.turn)};
     return m;
   }
-  int Pieces() const override { return kTagPiece() + 1; }
+  int Pieces() const override { return kCall() + 2; }
   Piece PieceOf(int k) const override {
     const int runs = static_cast<int>(runners_.size()), shut = static_cast<int>(L.shutters.size());
     mesh::Shining how;
@@ -326,14 +326,15 @@ public:
       return p;
     }
     k -= shut;
-    if (k < 4) {
-      p = k ? mesh::BuildReaderLamps(k - 1) : mesh::BuildPaddle();
-      mesh::ShineEvenly(p, LightOn({kFeed, L.belts.feed.Long() - (k ? kReader : 0), false, 0, -1}), kLens);
+    if (k < 2) {
+      p = k ? mesh::BuildReaderLamps() : mesh::BuildPaddle();
+      mesh::ShineEvenly(p, LightOn({kFeed, L.belts.feed.Long() - (k ? kReader : 0), 0, -1}), kLens);
       mesh::Glow(p, kLens * .9);
       return p;
     }
-    k -= 4;
-    if (k < mesh::kBagLooks * 2) p = mesh::BuildBag(k / 2, k % 2 > 0); else p = mesh::BuildTag();
+    k -= 2;
+    if (k >= mesh::kBagLooks) { p = mesh::BuildCallLight(k > mesh::kBagLooks); mesh::ShineEvenly(p, {kBaked, kBaked, kBaked}, kLens); mesh::Glow(p, kLens * 3.2); return p; }
+    p = mesh::BuildBag(k);
     mesh::ShineEvenly(p, {kBaked, kBaked, kBaked}, kLens);
     return p;
   }
@@ -353,13 +354,16 @@ public:
   void Step(const Wish& w, double dt) override {
     clock_ += dt;
     if (sorter_.on && up_ < 1) up_ = std::min(1.0, up_ + dt / kRising);
-    const double rider = Rider();
-    const Sorter::Seen seen = sorter_.Step(L.belts, dt, rider, tag_);
-    const V3 gate{L.belts.feed.p.back().x - kReader, 2.6, L.belts.feed.p.back().z};
-    if (seen.good) Sound("ReaderGood", gate, false, .7f, 1);
-    if (seen.bad) Sound("ReaderBad", gate, false, .7f, 1);
-    for (int k : seen.gone) state_[static_cast<size_t>(k)].where = Where::Away;
-    for (int k : seen.off) state_[static_cast<size_t>(k)].where = Where::Away;
+    for (int k : sorter_.Step(L.belts, dt)) state_[static_cast<size_t>(k)].where = Where::Away;
+    // the flight that is called: a voice nobody could follow, all over the building, and at its own gate
+    wait_ -= dt;
+    if (wait_ <= 0) {
+      wait_ += kCallEvery;
+      ++calls_;
+      const Gate& g = L.gates[static_cast<size_t>(call_)];
+      Sound("GateCall", walker_.at, true, walker_.at.y > 3 ? .34f : .16f, 1);
+      Sound("GateCall", {g.at.x, kUp + 3, g.at.z}, false, 1, 1);
+    }
     for (size_t k = 0; k < state_.size(); ++k) if (state_[k].where == Where::Away && Unseen(L.cases[k])) Home(k); // it stands there again
     Flaps_();
     Loose();
@@ -373,7 +377,8 @@ public:
     if (at >= 0) {
       const Gate& g = L.gates[static_cast<size_t>(at)];
       const P2 o = g.Of(q);
-      if (o.z > kMidV || (o.x > kBridgeOut + .02 && o.z > kBridgeHalf)) {
+      if (at == call_) { if (o.x > kBoard && o.z > kBridgeHalf) out_ = true; }
+      else if (o.z > kMidV || (o.x > kBridgeOut + .02 && o.z > kBridgeHalf)) {
         double turn = 0;
         const P2 to = Across(L, at, q, &turn);
         walker_.at.x = to.x;
@@ -383,16 +388,17 @@ public:
         walker_.vel = {walker_.vel.x * c - walker_.vel.z * n, walker_.vel.y, walker_.vel.x * n + walker_.vel.z * c};
         tone_ = (tone_ + (g.first ? 1 : kTones - 1)) % kTones;
         ++crossed_;
+        Call(NextCall(L, g.to, crossed_, call_)); // it was the wrong one: the next voice calls another
+        wait_ = std::max(6.0, std::min(wait_, 16.0));
         Loose();
-      }
+      } else if (g.to == call_) Call(NextCall(L, at, crossed_ + 100, call_)); // nobody comes out of the one with the aircraft
     }
     // the light on what one carries follows a little behind
     const V3 now = Around();
     here_ = here_ + (now - here_) * std::min(1.0, dt * 4);
     if (walker_.on == kOut) {
       const double s = L.belts.out.Near(q, nullptr);
-      if (tag_ && s > kGone) out_ = true;
-      else if (!tag_ && s > L.belts.out.Long() - 1.2) { // it slipped by, and comes round again
+      if (s > L.belts.out.Long() - 1.2) { // it slipped by, and comes round again
         const V3 to = L.belts.loops[0].On(.6);
         walker_.Put({to.x, kRoundHigh, to.z}, kPi);
         Loose();
@@ -401,22 +407,10 @@ public:
   }
   std::string Hint() const override {
     if (carried_ >= 0) { double s, aside; return NearBelt(&s, &aside) >= 0 ? "put it on the belt" : Room(nullptr) ? "set it down" : ""; }
-    if (!tag_ && TagAt() != -1) return "tear off the tag";
     return CaseAt() >= 0 ? "take the case" : "";
   }
   void Use() override {
     if (carried_ >= 0) { PutDown(); return; }
-    if (!tag_) {
-      const int k = TagAt();
-      if (k != -1) {
-        if (k >= 0) state_[static_cast<size_t>(k)].tag = false; else { Bag& b = sorter_.bags[static_cast<size_t>(-2 - k)]; b.tag = false; if (b.own >= 0) state_[static_cast<size_t>(b.own)].tag = false; }
-        torn_ = (k >= 0 ? L.cases[static_cast<size_t>(k)].look : sorter_.bags[static_cast<size_t>(-2 - k)].look) % mesh::kBagLooks;
-        tag_ = true;
-        Sound("TagTear", walker_.Eye(), true, .7f, 1);
-        say = "There is nothing on it. It sticks to your sleeve.";
-        return;
-      }
-    }
     const int k = CaseAt();
     if (k < 0) return;
     state_[static_cast<size_t>(k)].where = Where::Carried;
@@ -424,9 +418,9 @@ public:
     Sound("CaseUp", walker_.at, true, .6f, 1);
     Loose();
   }
-  bool WayOutOpen() const override { return tag_ && sorter_.on; }
+  bool WayOutOpen() const override { return calls_ > 0; }
   bool PastWayOut() const override { return out_; }
-  int Deed() const override { return std::max(0, torn_); }
+  int Deed() const override { return L.cases[static_cast<size_t>(CaseNear(L, call_))].look % mesh::kBagLooks; }
   void Hear(std::vector<Loop>& out) const override {
     out.clear();
     const bool above = walker_.at.y > 3;
@@ -447,29 +441,30 @@ public:
     const int s = walker_.at.y > 3 ? 1 : 0, k = L.storeys[s].map.TopAt(Flat(walker_.at));
     std::string out = k < 0 ? "?" : places[std::min(static_cast<int>(sizeof places / sizeof *places) - 1, L.storeys[s].map.shapes[static_cast<size_t>(k)].kind)];
     out += ", light " + std::to_string(tone_) + (sorter_.on ? ", belts on, " + std::to_string(sorter_.bags.size()) + " bags" : ", belts off");
-    if (tag_) out += ", tagged";
+    out += ", gate " + std::to_string(call_) + (calls_ ? " called" : " next");
     if (carried_ >= 0) out += ", carrying " + std::to_string(carried_);
     return out;
   }
 
   void Save(std::vector<double>& to) const override {
-    to = {1, walker_.at.x, walker_.at.y, walker_.at.z, walker_.yaw, walker_.lift, static_cast<double>(tone_), static_cast<double>(torn_ + 1), static_cast<double>(carried_), static_cast<double>(sorter_.on), up_, sorter_.arm, sorter_.wait, static_cast<double>(sorter_.come), static_cast<double>(crossed_), static_cast<double>(state_.size()), static_cast<double>(sorter_.bags.size())};
-    for (const Own& c : state_) { to.push_back(static_cast<double>(static_cast<int>(c.where))); to.push_back(static_cast<double>(c.tag)); for (double x : {c.at.x, c.at.y, c.at.z, c.turn}) to.push_back(x); }
-    for (const Bag& b : sorter_.bags) for (double x : {static_cast<double>(b.line), b.s, static_cast<double>(b.tag), static_cast<double>(b.look), static_cast<double>(b.own), b.aside}) to.push_back(x);
+    to = {2, walker_.at.x, walker_.at.y, walker_.at.z, walker_.yaw, walker_.lift, static_cast<double>(tone_), static_cast<double>(call_), static_cast<double>(carried_), static_cast<double>(sorter_.on), up_, sorter_.wait, static_cast<double>(sorter_.come), static_cast<double>(crossed_), static_cast<double>(calls_), wait_,
+          static_cast<double>(state_.size()), static_cast<double>(sorter_.bags.size())};
+    for (const Own& c : state_) { to.push_back(static_cast<double>(static_cast<int>(c.where))); for (double x : {c.at.x, c.at.y, c.at.z, c.turn}) to.push_back(x); }
+    for (const Bag& b : sorter_.bags) for (double x : {static_cast<double>(b.line), b.s, static_cast<double>(b.look), static_cast<double>(b.own), b.aside}) to.push_back(x);
   }
   bool Load(const std::vector<double>& v) override {
-    constexpr size_t kHead = 17, kOwn = 6, kEach = 6;
-    if (v.size() < kHead || v[0] != 1) return false;
+    constexpr size_t kHead = 18, kOwn = 5, kEach = 5;
+    if (v.size() < kHead || v[0] != 2) return false;
     for (double x : v) if (!std::isfinite(x) || std::fabs(x) > 1e9) return false;
-    const size_t cases = L.cases.size(), bags = static_cast<size_t>(std::max(0.0, v[16]));
-    if (v[15] != static_cast<double>(cases) || bags > static_cast<size_t>(kSlots) || v.size() != kHead + cases * kOwn + bags * kEach) return false;
+    const size_t cases = L.cases.size(), bags = static_cast<size_t>(std::max(0.0, v[17]));
+    if (v[16] != static_cast<double>(cases) || bags > static_cast<size_t>(kSlots) || v.size() != kHead + cases * kOwn + bags * kEach) return false;
     const int carried = static_cast<int>(v[8]);
-    if (carried < -1 || carried >= static_cast<int>(cases) || v[6] < 0 || v[6] >= kTones) return false;
+    if (carried < -1 || carried >= static_cast<int>(cases) || v[6] < 0 || v[6] >= kTones || v[7] < 0 || v[7] >= gates_) return false;
     std::vector<Own> own(cases);
     for (size_t k = 0; k < cases; ++k) {
       const double* a = &v[kHead + k * kOwn];
       if (a[0] < 0 || a[0] > static_cast<double>(static_cast<int>(Where::Away))) return false;
-      own[k] = {static_cast<Where>(static_cast<int>(a[0])), a[1] > .5, {a[2], a[3], a[4]}, a[5], {}};
+      own[k] = {static_cast<Where>(static_cast<int>(a[0])), {a[1], a[2], a[3]}, a[4], {}};
       if ((own[k].where == Where::Carried) != (static_cast<int>(k) == carried)) return false;
     }
     std::vector<Bag> on(bags);
@@ -480,28 +475,27 @@ public:
       b.line = static_cast<int>(a[0]);
       if (b.line < 0 || b.line >= kRound + 3) return false;
       b.s = std::max(0.0, std::min(LineLong(b.line), a[1]));
-      b.tag = a[2] > .5;
-      b.look = static_cast<int>(a[3]);
-      b.own = static_cast<int>(a[4]);
-      b.aside = b.line < kLines ? std::max(-2.5, std::min(2.5, a[5])) : 0;
+      b.look = static_cast<int>(a[2]);
+      b.own = static_cast<int>(a[3]);
+      b.aside = b.line < kLines ? std::max(-2.5, std::min(2.5, a[4])) : 0;
       if (b.look < 0 || b.own < -1 || b.own >= static_cast<int>(cases)) return false;
       if (b.own >= 0) { if (own[static_cast<size_t>(b.own)].where != Where::Belt || has[static_cast<size_t>(b.own)]++) return false; }
     }
     for (size_t k = 0; k < cases; ++k) if (own[k].where == Where::Belt && !has[k]) return false;
     Restart();
     state_ = own;
-    for (size_t k = 0; k < cases; ++k) { if (state_[k].where == Where::Home) { const bool tag = state_[k].tag; Home(k); state_[k].tag = tag; } else state_[k].light = LightAt(state_[k].at); }
+    for (size_t k = 0; k < cases; ++k) { if (state_[k].where == Where::Home) Home(k); else state_[k].light = LightAt(state_[k].at); }
     carried_ = carried;
     tone_ = static_cast<int>(v[6]);
-    tag_ = v[7] > .5;
-    torn_ = std::max(-1, std::min(mesh::kBagLooks, static_cast<int>(v[7])) - 1);
+    calls_ = std::max(0, static_cast<int>(v[14]));
+    wait_ = std::max(0.0, std::min(kCallEvery, v[15]));
+    Call(static_cast<int>(v[7]));
     sorter_.on = v[9] > .5;
     sorter_.bags = on;
-    sorter_.arm = std::max(0.0, std::min(1.0, v[11]));
-    sorter_.wait = std::max(0.0, std::min(kFeedEvery, v[12]));
-    sorter_.come = std::max(0, static_cast<int>(v[13]));
+    sorter_.wait = std::max(0.0, std::min(kFeedEvery, v[11]));
+    sorter_.come = std::max(0, static_cast<int>(v[12]));
     up_ = std::max(0.0, std::min(1.0, v[10]));
-    crossed_ = static_cast<int>(v[14]);
+    crossed_ = static_cast<int>(v[13]);
     walker_.Put({v[1], v[2], v[3]}, v[4]);
     walker_.lift = v[5];
     here_ = Around();
@@ -514,29 +508,34 @@ public:
 private:
   static constexpr double kLens = 62, kLitEach = 1.5;
   enum class Where : int { Home, Put, Carried, Belt, Away };
-  struct Own { Where where = Where::Home; bool tag = false; V3 at; double turn = 0; V3 light; };
+  struct Own { Where where = Where::Home; V3 at; double turn = 0; V3 light; };
   Level L;
   foot::Ground town_;
   glow::Field field_[kTones];
   std::vector<V3> lit_[kLines + 6 + kTones]; // every kLitEach m of each belt; then for each light outside: at the cases and at the runners
   std::vector<mesh::Runner> runners_;
-  Piece bridge_;
+  Piece bridge_[2]; // the second has an aircraft at its end
   foot::Walker walker_;
   Sorter sorter_;
   std::vector<Own> state_;
   int carried_ = -1, tone_ = 0, crossed_ = 0;
-  int torn_ = -1; // the look of the case it was on
-  bool tag_ = false, out_ = false;
+  int call_ = 0, calls_ = 0; // the gate that is called, and how often a voice has been heard
+  double wait_ = 0;          // s until it is heard again
+  Lit lights_[4];
+  bool out_ = false;
   double up_ = 0, clock_ = 0;
   V3 here_{20, 20, 19};
   int chunks_[2] = {0, 0}, stairs_ = 0, gates_ = 0, walks_ = 0;
 
   int kPaddle() const { return static_cast<int>(runners_.size() + L.shutters.size()); }
-  int kBag() const { return kPaddle() + 4; }
-  int kTagPiece() const { return kBag() + mesh::kBagLooks * 2; }
+  int kBag() const { return kPaddle() + 2; }
+  int kCall() const { return kBag() + mesh::kBagLooks; }
+  void Call(int gate) { call_ = gate; CallLights(L, gate, lights_); }
+  /** While the voice speaks the lights go on and off. */
+  bool Blinks() const { const double since = kCallEvery - wait_; return calls_ > 0 && since >= 0 && since < kCallLong && std::fmod(since, kBlink) < kBlink * .58; }
   void Sound(const char* name, V3 at, bool here, float volume, float pitch) { cues.push_back({name, at, here, volume, pitch}); }
   double Raised() const { return Smooth(up_); }
-  double Arm() const { return 1.03 * Smooth(sorter_.arm); }
+  double Arm() const { return 1.03; }
 
   // ---- the belts by their numbers
   const Line& LineOf(int k) const { return k == kBack ? L.belts.back : k == kOut ? L.belts.out : k == kFeed ? L.belts.feed : L.belts.in[k]; }
@@ -546,20 +545,13 @@ private:
   V3 Carry(int tag) const {
     if (!sorter_.on || tag < 0) return {};
     if (tag >= kWalks) { const Moving& m = L.walks[static_cast<size_t>(tag - kWalks)]; const P2 e = plan::Unit(m.b - m.a); return {e.x * kWalkSpeed, 0, e.z * kWalkSpeed}; }
-    if (tag == kCross) return sorter_.arm > .5 ? V3{.12, 0, kBeltSpeed} : V3{kBeltSpeed, 0, 0};
+    if (tag == kCross) return V3{.12, 0, kBeltSpeed};
     const double s = Near(tag, Flat(walker_.at), nullptr);
     const V3 w = tag >= kRound ? L.belts.loops[tag - kRound].Way(s) : LineOf(tag).Way(s), off = On(tag, s) - walker_.at;
     // it dips a little in its middle: whoever stands still is not carried against the side of an opening
     const double in = std::hypot(off.x, off.z), back = in > .12 ? std::min(.45, in * 1.3) / in : 0;
     return {w.x * kBeltSpeed + off.x * back, 0, w.z * kBeltSpeed + off.z * back};
   }
-  /** m before the parting, for whoever stands on the way there. */
-  double Rider() const {
-    if (walker_.on < 0 || walker_.on > kFeed) return 1e9;
-    const Line& l = LineOf(walker_.on);
-    return l.Long() - l.Near(Flat(walker_.at), nullptr);
-  }
-
   // ---- light
   static V3 Fall(glow::Probes& near, V3 p) {
     V3 sum;
@@ -620,7 +612,7 @@ private:
   }
 
   // ---- cases
-  void Home(size_t k) { const Case& c = L.cases[k]; state_[k] = {Where::Home, c.tag, {c.at.x, c.storey * kUp, c.at.z}, c.turn, k < lit_[kLines + 6].size() ? lit_[kLines + 6][k] : V3{20, 20, 20}}; }
+  void Home(size_t k) { const Case& c = L.cases[k]; state_[k] = {Where::Home, {c.at.x, c.storey * kUp, c.at.z}, c.turn, k < lit_[kLines + 6].size() ? lit_[kLines + 6][k] : V3{20, 20, 20}}; }
   bool Unseen(const Case& c) const {
     const V3 d = V3{c.at.x, c.storey * kUp + .3, c.at.z} - walker_.Eye();
     const double l = drift::Length(d);
@@ -642,19 +634,6 @@ private:
       if (state_[k].where != Where::Home && state_[k].where != Where::Put) continue;
       const double g = Looked(state_[k].at + V3{0, .45, 0});
       if (g > most && town_.Ray(walker_.Eye(), drift::Unit(state_[k].at + V3{0, .5, 0} - walker_.Eye()), 3, nullptr) > drift::Length(state_[k].at + V3{0, .5, 0} - walker_.Eye()) - .4) { most = g; best = static_cast<int>(k); }
-    }
-    return best;
-  }
-  /** What has a tag within reach: a case, or -2 - the number of a bag on a belt; -1 for nothing. */
-  int TagAt() const {
-    const int k = CaseAt();
-    if (k >= 0 && state_[static_cast<size_t>(k)].tag) return k;
-    int best = -1;
-    double most = 0;
-    for (size_t j = 0; j < sorter_.bags.size(); ++j) {
-      if (!sorter_.bags[j].tag) continue;
-      const double g = Looked(Sorter::Where(L.belts, sorter_.bags[j]) + V3{0, .15, 0});
-      if (g > most) { most = g; best = -2 - static_cast<int>(j); }
     }
     return best;
   }
@@ -709,7 +688,6 @@ private:
       Bag b;
       b.line = belt;
       b.s = s;
-      b.tag = c.tag;
       b.look = L.cases[static_cast<size_t>(carried_)].look;
       b.own = carried_;
       b.aside = aside;

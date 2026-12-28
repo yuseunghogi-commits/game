@@ -636,6 +636,27 @@ void DressWall(ChunkBuild& out, const plan::Plan& m, int side, const WallLook& f
   WallSolid(out, m, s, f.solid);
 }
 
+std::vector<plan::Side> Blanks(const plan::Plan& m, P2 mid, P2 n, double w) {
+  std::vector<plan::Side> out;
+  const P2 e = plan::Left(n);
+  for (const plan::Side& s : m.sides) {
+    if (s.y0 <= 0 || plan::Dot(s.n, n) < .999) continue;
+    bool in = true;
+    for (P2 q : {s.a, s.b}) in = in && std::fabs(plan::Dot(q - mid, n)) < .02 && std::fabs(plan::Dot(q - mid, e)) < w / 2 + .02;
+    if (!in) continue;
+    out.push_back(s);
+    out.back().y1 = s.y0;
+    out.back().y0 = 0;
+  }
+  return out;
+}
+
+void BlankSolid(ChunkBuild& out, const plan::Side& s) {
+  constexpr double deep = .2; // a wall's own would be thin here, with an opening behind it
+  const P2 e = plan::Unit(s.b - s.a), c = (s.a + s.b) * .5 - s.n * (deep / 2);
+  out.solid.assign(1, {c.x, c.z, std::atan2(e.z, e.x), plan::Length(s.b - s.a) / 2, deep / 2, 0, s.y1});
+}
+
 void Beams(Piece& p, const plan::Shape& s, Tint wood) {
   if (s.p.size() != 4) return;
   P2 u = s.p[1] - s.p[0], v = s.p[3] - s.p[0];

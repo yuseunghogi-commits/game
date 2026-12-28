@@ -169,14 +169,14 @@ struct Builder {
     for (size_t k = 0; k < order.size(); ++k) order[k] = k;
     for (size_t k = order.size(); k > 1; --k) std::swap(order[k - 1], order[static_cast<size_t>(r.Int(static_cast<int>(k)))]);
     for (size_t t : order) {
-      if (sites.size() >= 14) break;
+      if (sites.size() >= 30) break;
       const kit::Way& w = K.ways[t];
       if (w.kind != Hall || plan::Length(w.b - w.a) < 9 || w.w < 2.15) continue;
       const bool far = r.Chance(.5);
       const P2 end = far ? w.b : w.a, n = plan::Unit(far ? w.b - w.a : w.a - w.b), s = plan::Left(n);
       if (end.x < 40 || end.z < 40 || end.x > kWide - 40 || end.z > kDeep - 40) continue;
       bool ok = true;
-      for (const Site& o : sites) ok = ok && plan::Length(o.mid - end) > 30;
+      for (const Site& o : sites) ok = ok && plan::Length(o.mid - end) > 24;
       for (double b : {-w.w / 2 + .2, 0.0, w.w / 2 - .2}) {
         for (double a : {.2, .9, 2.0, 4.0, 6.0}) { const int o = K.Open(end - n * a + s * b); ok = ok && o >= 0 && L.map.shapes[static_cast<size_t>(o)].kind == Hall; }
         ok = ok && K.Open(end + n * .13 + s * b) < 0;
@@ -228,39 +228,42 @@ struct Builder {
     for (size_t k = 0; k < K.rooms.size(); ++k) if (K.rooms[k].kind == Class && plain[static_cast<size_t>(K.rooms[k].shape)]) rooms.push_back(k);
     for (size_t k = rooms.size(); k > 1; --k) std::swap(rooms[k - 1], rooms[static_cast<size_t>(r.Int(static_cast<int>(k)))]);
     const auto Far = [&](const std::vector<float>& d, P2 q) { const int c = K.NearCell(q, passable); return c < 0 ? 1e9 : static_cast<double>(d[static_cast<size_t>(c)]); };
-    for (const Site& s : sites) {
-      const P2 before = s.mid - s.n * 1.2;
-      if (K.Open(before) < 0) continue;
-      const std::vector<float> d = K.Walk(before, passable, 260);
-      const kit::Room *first = nullptr, *works = nullptr;
+    int tried = 0;
+    for (size_t t : rooms) {
+      const kit::Room& o = K.rooms[t];
+      if (std::min(o.lot.W(), o.lot.D()) < 5.5) continue;
+      if (++tried > 40) break;
+      const std::vector<float> d = K.Walk(o.lot.Mid(), passable, 330);
+      std::vector<std::pair<double, size_t>> near;
+      for (size_t k = 0; k < sites.size(); ++k) if (const double far = Far(d, sites[k].mid - sites[k].n * 1.2); far > 60 && far < 300) near.push_back({far, k});
+      if (near.size() < 5) continue;
+      std::sort(near.begin(), near.end());
+      if (near[0].first > 130) continue;
+      if (near.size() > 8) near.resize(8);
+      // the clock stands somewhere on the way
       P2 at, n;
-      for (size_t t : rooms) {
-        const kit::Room& o = K.rooms[t];
-        const double far = Far(d, o.lot.Mid());
-        if (!first && far > 24 && far < 70 && std::min(o.lot.W(), o.lot.D()) > 5.5) {
-          // the nearest dials of a staff room
-          const std::vector<float> e = K.Walk(o.lot.Mid(), passable, 260);
-          double near = 1e9;
-          for (const kit::Room& q : K.rooms) if (q.kind == Staff && plain[static_cast<size_t>(q.shape)] && F.LongestWall(q.shape, 2.4, &at, &n) >= 0) near = std::min(near, Far(e, q.lot.Mid()));
-          if (near < 230) { first = &o; L.staffWalk = near; }
-        }
-        if (works || far < 120 || far > 215 || std::min(o.lot.W(), o.lot.D()) < 5.5 || plan::Length(o.lot.Mid() - s.mid) < 60) continue;
-        if (F.LongestWall(o.shape, 4.4, &at, &n) < 0 || K.NearCell(at + n * .8, passable) < 0) continue;
-        works = &o;
+      const kit::Room* works = nullptr;
+      for (size_t u : rooms) {
+        const kit::Room& q = K.rooms[u];
+        const double far = Far(d, q.lot.Mid());
+        if (u == t || far < 60 || far > 215 || std::min(q.lot.W(), q.lot.D()) < 5.5) continue;
+        if (F.LongestWall(q.shape, 4.4, &at, &n) < 0 || K.NearCell(at + n * .8, passable) < 0) continue;
+        works = &q;
         L.clock = {at.x, at.z, n};
-        L.clockWalk = far;
-        if (first) break;
+        break;
       }
-      if (!first || !works) continue;
-      startShape = first->shape;
+      if (!works) continue;
+      startShape = o.shape;
       clockRoom = works->shape;
-      for (kit::Room& o : K.rooms) if (o.shape == clockRoom) o.kind = Clock;
+      for (kit::Room& q : K.rooms) if (q.shape == clockRoom) q.kind = Clock;
       L.map.shapes[static_cast<size_t>(clockRoom)].kind = Clock;
       L.map.shapes[static_cast<size_t>(clockRoom)].height = HighOf(Clock);
-      const auto Lay = [&](double f, double to, double w, double h) { K.Lay(plan::Strip(s.mid + s.n * f, s.mid + s.n * to, w), WayOut, s.zone, h); };
-      Lay(0, .36, 1.9, 2.75);
-      Lay(.36, 6.0, 1.7, 2.6);
-      L.door = {(s.mid + s.n * .36).x, (s.mid + s.n * .36).z, std::atan2(s.n.z, s.n.x), 1.7, 2.5};
+      for (const auto& e : near) {
+        const Site& s = sites[e.second];
+        K.Lay(plan::Strip(s.mid, s.mid + s.n * kLanding, kStairsWide), WayOut, s.zone, kStairsHigh);
+        K.Lay(plan::Strip(s.mid + s.n * kLanding, s.mid + s.n * kWellLong, kStairsWide), Well, s.zone, kStairsHigh);
+        L.stairs.push_back({s.mid, s.n, e.first});
+      }
       L.map.Finish();
       plain.resize(L.map.shapes.size(), 0);
       return true;
@@ -276,7 +279,8 @@ struct Builder {
     if (t - half < .12 || t + half > Len(side) - .12) return false;
     for (const auto& u : taken[static_cast<size_t>(side)]) if (t + half > u.first && t - half < u.second) return false;
     const P2 q = On(side, t);
-    return plan::Length(q - P2{L.door.x, L.door.z}) > half + 1.7 && plan::Length(q - P2{L.clock.x, L.clock.z}) > half + 2.3;
+    for (const Stairs& s : L.stairs) if (plan::Length(q - s.face) < half + 1.5) return false;
+    return plan::Length(q - P2{L.clock.x, L.clock.z}) > half + 2.3;
   }
   void Take(int side, double t, double half) { taken[static_cast<size_t>(side)].push_back({t - half - .1, t + half + .1}); }
   bool Hang(Hung kind, int side, double t, double y, double w, double h) {
@@ -479,9 +483,10 @@ struct Builder {
       Globe(at, std::min(kLampHeight, HighOf(o.kind) - .5), o.lot.turn, o.kind == Clock ? 1.2 : power);
     }
     for (double side : {-1.95, 1.95}) Globe(P2{L.clock.x, L.clock.z} + L.clock.n * 1.5 + plan::Left(L.clock.n) * side, kLampHeight, std::atan2(L.clock.n.z, L.clock.n.x), .55); // on the clock
-    // behind the shutters it is bright
-    const P2 in{std::cos(L.door.turn), std::sin(L.door.turn)};
-    for (double f : {2.2, 5.4}) if (K.Open(P2{L.door.x, L.door.z} + in * f) >= 0) if (plan::Lamp* l = F.AddLamp(P2{L.door.x, L.door.z} + in * f, 2.5, L.door.turn, 1.5)) l->style = -1;
+    // a lamp over each flight of stairs
+    L.under.assign(L.map.lamps.size(), -1);
+    for (size_t k = 0; k < L.stairs.size(); ++k)
+      if (plan::Lamp* l = F.AddLamp(L.stairs[k].face + L.stairs[k].in * 2.6, 2.3, std::atan2(L.stairs[k].in.z, L.stairs[k].in.x), .9)) { l->style = -1; L.under.resize(L.map.lamps.size(), -1); L.under.back() = static_cast<int>(k); }
   }
 
   // ---------------------------------------------------------------- furniture
@@ -504,9 +509,9 @@ struct Builder {
       }
   }
   void Furnish() {
-    const P2 ck{L.clock.x, L.clock.z}, dr{L.door.x, L.door.z}, in{std::cos(L.door.turn), std::sin(L.door.turn)};
+    const P2 ck{L.clock.x, L.clock.z};
     F.Hold(plan::Strip(ck, ck + L.clock.n * 1.8, 3.6));
-    F.Hold(plan::Strip(dr - in * 3.4, dr, 1.9));
+    for (const Stairs& s : L.stairs) F.Hold(plan::Strip(s.face - s.in * 3.4, s.face, 1.9));
     for (const Window& w : L.windows) { // radiators under windows, and nothing tall before them
       const double tn = TurnTo(w.n);
       const int kind = L.map.shapes[static_cast<size_t>(w.shape)].kind;
@@ -688,8 +693,9 @@ bool Build(Level& level, uint32_t seed) {
   b.Lamps();
   b.Boards();
   b.Furnish();
-  const P2 clock = P2{level.clock.x, level.clock.z} + level.clock.n * .9, in{std::cos(level.door.turn), std::sin(level.door.turn)};
-  if (!b.F.ClearWays({{level.start.x, level.start.z}, clock, P2{level.door.x, level.door.z} - in * 1.6}, 3, -1)) return false;
+  std::vector<P2> to{{level.start.x, level.start.z}, P2{level.clock.x, level.clock.z} + level.clock.n * .9};
+  for (const Stairs& s : level.stairs) to.push_back(s.face - s.in * 1.4);
+  if (!b.F.ClearWays(to, 3, -1)) return false;
   b.AlongCorridors();
   level.map.Group();
   b.Sort();
@@ -699,7 +705,7 @@ bool Build(Level& level, uint32_t seed) {
 uint32_t Print(const Level& level) {
   uint32_t h = Hash(level.seed, static_cast<uint32_t>(level.map.lamps.size()), static_cast<uint32_t>(level.windows.size()));
   for (const plan::Lamp& l : level.map.lamps) h = Hash(h, static_cast<uint32_t>(std::lround(l.x * 20)), static_cast<uint32_t>(std::lround(l.z * 20)));
-  h = Hash(h, static_cast<uint32_t>(level.week.Right()), static_cast<uint32_t>(std::lround(level.clock.x * 20)));
+  h = Hash(h, static_cast<uint32_t>(level.stairs.size()), static_cast<uint32_t>(std::lround(level.clock.x * 20)));
   return h;
 }
 
@@ -744,54 +750,46 @@ double SunThrough(double u, double d, double y, P2 n, int count, double head, co
   return Edge(kPane / 2 - std::abs(x)) * Edge(b - kSill) * Edge(head - b) * Bar(x, .03) * Bar((up - .36) * (head - kSill), .02) * Bar((up - .70) * (head - kSill), .035);
 }
 
-// ------------------------------------------------------------------ the clock
-V3 PlaceOf(const Level& level, Part wheel) {
-  const P2 s = plan::Left(level.clock.n) * (wheel == Part::Hours ? -.62 : wheel == Part::Minutes ? .62 : 0);
-  const P2 at = P2{level.clock.x, level.clock.z} + level.clock.n * .22 + s;
-  return {at.x, wheel == Part::None ? 2.75 : 1.08, at.z};
-}
-Part AimedAt(const Level& level, V3 eye, V3 look) {
-  Part best = Part::None;
-  double least = 1;
-  for (Part p : {Part::Hours, Part::Minutes}) {
-    const V3 at = PlaceOf(level, p), d{at.x - eye.x, at.y - eye.y, at.z - eye.z};
-    const double far2 = d.x * d.x + d.y * d.y + d.z * d.z, ahead = d.x * look.x + d.y * look.y + d.z * look.z;
-    if (far2 > 2.0 * 2.0 || ahead <= 0) continue;
-    const double miss = std::sqrt(std::max(0.0, far2 - ahead * ahead)) / .36;
-    if (miss < least) { least = miss; best = p; }
-  }
-  return best;
+// ------------------------------------------------------------------ the way out
+bool InView(const Level& level, int stairs, const Camera2D& cam) {
+  const Stairs& s = level.stairs[static_cast<size_t>(stairs)];
+  const P2 at = s.face - s.in * .1, d = at - P2{cam.x, cam.z};
+  const double far = plan::Length(d);
+  if (plan::Dot(d, s.in) < 1.2 && far < 3) return true; // at the top of them, or on them
+  if (far > 46) return false;
+  const double ahead = -d.x * std::sin(cam.yaw) - d.z * std::cos(cam.yaw);
+  if (ahead < far * std::cos(std::min(1.5, cam.hfov / 2 + .05)) - .2) return false;
+  return level.map.Sees({cam.x, cam.z}, at) || level.map.Sees({cam.x, cam.z}, at + plan::Left(s.in) * .7) || level.map.Sees({cam.x, cam.z}, at - plan::Left(s.in) * .7);
 }
 
-int Over(const Week& week, int minutes) {
-  int n = 0;
-  for (int e : week.ends) n += e <= minutes;
-  return n;
-}
-void Clockwork::Turn(Part wheel) {
-  if (open || wheel == Part::None) return;
-  minutes = (minutes + (wheel == Part::Hours ? 60 : kStep)) % kDay;
-  rest = 0;
-}
-bool Clockwork::Tick(double seconds, const Week& week) {
-  // the hands go on to where they were set, always forwards
-  double left = std::fmod(minutes - shown + 2.0 * kDay, static_cast<double>(kDay));
-  if (left > 1e-6) {
-    const double step = std::max(40.0, left * 2.2) * seconds;
-    shown = step >= left ? minutes : std::fmod(shown + step, static_cast<double>(kDay));
-    return false;
+Bell::What Bell::Tick(const Level& level, const Camera2D& cam, double seconds) {
+  if (InView(level, here, cam)) { seen = true; unseen = 0; }
+  else if (seen && (unseen += seconds) > kLost) {
+    // on to another, not in sight, among the three that are nearest without being near
+    std::vector<std::pair<double, int>> can;
+    for (size_t k = 0; k < level.stairs.size(); ++k) {
+      const int s = static_cast<int>(k);
+      const double far = plan::Length(level.stairs[k].face - P2{cam.x, cam.z});
+      if (s != here && far > 22 && !InView(level, s, cam)) can.push_back({far, s});
+    }
+    unseen = 0;
+    if (!can.empty()) {
+      std::sort(can.begin(), can.end());
+      here = can[Hash(level.seed, static_cast<uint32_t>(++times), 77) % std::min<size_t>(3, can.size())].second;
+      seen = false;
+      next = 3.5;
+      return What::Gone;
+    }
   }
-  if (rest < 0) return false;
-  rest += seconds;
-  if (rest < kRestSeconds) return false;
-  rest = -1;
-  open = minutes == week.Right();
-  return true;
+  if ((next -= seconds) > 0) return What::Nothing;
+  next = kEvery;
+  return What::Rings;
 }
 
-bool PastDoor(const Level& level, double x, double z) {
-  const P2 in{std::cos(level.door.turn), std::sin(level.door.turn)}, d = P2{x, z} - P2{level.door.x, level.door.z};
-  return plan::Dot(d, in) > 2.2 && plan::Dot(d, in) < 5.8 && std::abs(plan::Cross(in, d)) < level.door.w;
+bool PastDoor(const Level& level, int stairs, double x, double z) {
+  const Stairs& s = level.stairs[static_cast<size_t>(stairs)];
+  const P2 d = P2{x, z} - s.face;
+  return plan::Dot(d, s.in) > kLanding - .15 && plan::Dot(d, s.in) < kWellLong && std::abs(plan::Cross(s.in, d)) < kStairsWide / 2 + .1;
 }
 
 } // namespace school

@@ -1,5 +1,6 @@
 // Level 11: an airport with nobody in it. Whatever people go through leads back into it: every gate is another gate of
-// the same building. What gets out is baggage, and of that only what has a tag.
+// the same building. But one flight is called, over and over: the bridge of that one gate has an aircraft at its end.
+// Whoever comes back into the building by another gate hears a different one called.
 //
 //   upper storey   the check-in hall, a band of passages and rooms behind it, the long hall, six piers with their gates
 //   lower storey   the railway's hall one comes from, service ways, the sorting hall behind its shutters, the baggage claim
@@ -100,14 +101,14 @@ constexpr int kLines = 4;
 struct Belts {
   Line in[kLines];             // from the desks to where the ways part, the last bit of it shared
   Line feed;                   // what comes by itself
-  Line out, back;              // on from there: away, or round again
+  Line out, back;              // on from there: away, which is barred, or round again
   Loop loops[3];               // the first is the one that `back` leads to
 };
-constexpr double kReader = 8;  // m before the parting that a tag is looked for
+constexpr double kReader = 8;  // m before the parting that a frame stands over the belt
 constexpr double kCaged = 20;  // and from where on nobody gets off
 struct Moving { P2 a, b; };    // a floor that carries one from a to b; all of them on the upper storey
 constexpr double kMovingHalf = .6;
-struct Case : Axis { int storey = 1; int look = 0; bool tag = false; };
+struct Case : Axis { int storey = 1; int look = 0; };
 /** Down until the belts run. Across `turn`, which is the side it is seen from. `way`: one walks through there; the others close
     the holes that belts go through. */
 struct Shutter : Axis { double wide = 3, high = 2.4, foot = 0; int storey = 0; bool way = true; };
@@ -147,12 +148,25 @@ int GateAt(const Level& l, P2 q);
 /** Past the middle of a bridge: the same place in the partner's, and by how much one's heading turns. */
 P2 Across(const Level& l, int gate, P2 q, double* turn);
 
-// ---- how baggage is sorted
+// ---- the flight that is called
+/** The gate that is called after one has come out of `from` for the `times`th time; at first `from` is -1. Never one of
+    that pier, nor the one that was called before. */
+int NextCall(const Level& l, int from, int times, int before);
+constexpr double kCallEvery = 48, kCallLong = 13, kCallFirst = 14; // s: from one to the next, how long the lights blink, until the first
+constexpr double kBlink = 1.3;                                     // s, on and off
+/** Its lights: over the opening of the gate, on the sign before it, and on the two signs where its pier begins. */
+struct Lit : Axis { double y = 0; bool sign = false; };  // a mesh faces that way with its z; `sign`: one that hangs, seen from both sides
+void CallLights(const Level& l, int gate, Lit (&out)[4]);
+/** How far into the bridge one is on board. */
+constexpr double kBoard = kBridgeEnd - .55;
+/** The case that stands nearest to a gate. */
+int CaseNear(const Level& l, int gate);
+
+// ---- how baggage goes round
 constexpr int kFeed = kLines, kOut = kLines + 1, kBack = kLines + 2, kRound = kLines + 3; // kRound + k: on loop k
 struct Bag {
   int line = 0;
   double s = 0;
-  bool tag = false;
   int look = 0;
   int own = -1;                // which of Level::cases it is; -1: one that came by itself
   double aside = 0;            // m beside its belt, still on the plate it was put on: to the right of the way there, or the left
@@ -162,20 +176,13 @@ public:
   std::vector<Bag> bags;
   bool on = false;
   double turned = 0;           // m the belts have gone
-  double arm = 1;              // 1: the way out is barred, and what comes goes round again
-  int light = 0;               // of the reader: 0 none, 1 a tag, 2 none on what came
-  double lit = 0;              // s it has been so
-  /** What happened: reader found a tag, or none; and which cases have gone for good, or are taken off the round. */
-  struct Seen { bool good = false, bad = false; std::vector<int> gone, off; };
-  /** `rider`: m before the parting that somebody stands on the way there, 1e9 for nobody; `tagged`: with a tag on. */
-  Seen Step(const Belts& b, double dt, double rider, bool tagged);
+  /** All of it goes round again. Which cases have been taken off the round. */
+  std::vector<int> Step(const Belts& b, double dt);
   static V3 Where(const Belts& b, const Bag& q);
   static V3 Heading(const Belts& b, const Bag& q);
   /** How long until the next comes by itself, and how many have: kept. */
   double wait = 1.5;
   int come = 0;
-private:
-  double rider_ = 1e9;         // where it was
 };
 constexpr double kFeedEvery = 7.6; // s
 constexpr int kMost = 9;           // on the first round

@@ -15,8 +15,10 @@ ChunkBuild BuildPipeChunk(const pipes::Level& level, int chunk, const pipes::Fus
 /** The iron door's leaf; it opens into the dark. */
 using IronLeaf = DoorLeaf;
 IronLeaf BuildIronLeaf(const pipes::Level& level);
-/** The lock over it, in the level's own coordinates; its lamp burns red while there is current. */
-Piece BuildIronLock(const pipes::Level& level, bool live);
+/** The frame it hangs in, in the level's own coordinates. */
+Piece BuildIronFrame(const pipes::Level& level);
+/** What is there while the lamp before it burns: nothing but wall, with what one runs into. */
+ChunkBuild BuildIronBlank(const pipes::Level& level);
 
 } // namespace mesh
 } // namespace yr

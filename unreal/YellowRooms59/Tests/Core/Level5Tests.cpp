@@ -1,5 +1,5 @@
 // Tests for Level 5, Tansy Cross (YRMall): the map every plan level must be, what faces its ways, its four
-// ages and what each of them opens, going round the Well, the two handles, and the way out.
+// ages and what each of them opens, going round the Well, and the way out.
 #include "PlanChecks.h"
 
 #include <map>
@@ -7,7 +7,6 @@
 #include "Core/YRMall.h"
 
 using namespace planchecks;
-using yr::mall::Bar;
 using yr::mall::Level;
 using yr::mall::State;
 using yr::mall::V3;
@@ -33,8 +32,8 @@ TEST(chunks_hold_everything) {
   for (const Level& l : Samples()) {
     ChunksHoldAll(l.map, l.seed, 45, 40);
     size_t n[6] = {};
-    for (const mall::Dressing& d : l.dressing) { n[0] += d.openings.size(); n[1] += d.signs.size(); n[2] += d.shuts.size(); n[3] += d.skies.size(); n[4] += d.lines.size(); n[5] += d.medals.size(); }
-    CHECK(n[0] == l.openings.size() && n[1] == l.signs.size() && n[2] == l.shuts.size() && n[3] == l.skies.size() && n[4] == l.lines.size() && n[5] == l.medals.size(), "each doorway, sign, front, window, line and picture once");
+    for (const mall::Dressing& d : l.dressing) { n[0] += d.openings.size(); n[1] += d.signs.size(); n[2] += d.shuts.size(); n[3] += d.skies.size(); n[5] += d.medals.size(); }
+    CHECK(n[0] == l.openings.size() && n[1] == l.signs.size() && n[2] == l.shuts.size() && n[3] == l.skies.size() && n[5] == l.medals.size(), "each doorway, sign, front, window, line and picture once");
   }
 }
 
@@ -71,7 +70,6 @@ TEST(the_mall_is_large_and_varied) {
 TEST(it_can_be_walked) {
   for (const Level& l : Samples()) {
     std::vector<P2> places{l.grille.a - l.grille.n, l.grille.b + l.grille.n * 2};
-    for (const mall::Fixture& h : l.handle) places.push_back(P2{h.x, h.z} + h.n * .9);
     CanBeWalked(l.map, l.seed, Flat, {l.start.x, l.start.z}, {l.door.x, l.door.z}, l.door.turn, 2.4, places, l.openings);
   }
 }
@@ -214,68 +212,16 @@ TEST(once_round_is_one_age) {
   CHECK(mall::After(1, 1) == 2 && mall::After(3, 1) == 3 && mall::After(0, -1) == 0 && mall::After(1, -1) == 0, "the first and the last have no neighbour");
 }
 
-/** The order in which it can be done, and no other. */
+/** One arrives when all of it is new, and only when it has become a ruin does anything open. */
 TEST(what_each_age_opens) {
   State s;
-  CHECK(s.age == 1 && !s.Open(), "as one arrives");
-  for (int age = 0; age < mall::kAges; ++age) {
-    s.age = age;
-    CHECK(mall::Barred(s, Bar::Grille) == (age < 3) && mall::Barred(s, Bar::Roller) == (age > 0) && mall::Barred(s, Bar::Boards) == (age == 0), "age %d", age);
-    // no age lets one draw both, and in the last neither turns any more
-    const bool a = !mall::Barred(s, Bar::Roller) && mall::Turns(age), b = !mall::Barred(s, Bar::Boards) && mall::Turns(age);
-    CHECK(!(a && b) && (age < 2 ? a != b : !a && !b), "age %d", age);
-    CHECK(mall::Barred(s, Bar::Gate), "both bolts hold");
-  }
-  s.drawn[0] = true;
-  CHECK(mall::Barred(s, Bar::Gate), "one bolt holds");
-  s.drawn[1] = true;
-  for (int age = 0; age < mall::kAges; ++age) { s.age = age; CHECK(!mall::Barred(s, Bar::Gate), "drawn once and for all"); }
-}
-
-TEST(the_handles) {
-  for (const Level& l : Samples()) {
-    const Plan& m = l.map;
-    for (int w = 0; w < 2; ++w) {
-      const mall::Fixture& h = l.handle[w];
-      const P2 at{h.x, h.z}, q = at + h.n * 1.0;
-      const V3 eye{q.x, 1.45, q.z}, to = mall::PlaceOf(l, w);
-      const double dx = to.x - eye.x, dy = to.y - eye.y, dz = to.z - eye.z, n = std::sqrt(dx * dx + dy * dy + dz * dz);
-      CHECK(mall::AimedAt(l, eye, {dx / n, dy / n, dz / n}) == w && mall::AimedAt(l, eye, {-dx / n, dy / n, -dz / n}) == -1, "seed %u: handle %d", l.seed, w);
-      CHECK(FlatOnWall(m, at, h.n, .5, 2.0) && KindAt(l, q) == mall::Stock, "on a wall of a store");
-      CHECK(l.handleWalk[w] > 69 && l.handleWalk[w] < 241, "seed %u: %.0f m away", l.seed, l.handleWalk[w]);
-      // the only doorway of its room is the one that is shut off
-      int doors = 0;
-      for (const mall::Opening& o : l.openings) doors += m.FloorAt(o.a - o.n * .2) == h.shape || m.FloorAt(o.b + o.n * .2) == h.shape;
-      const mall::Opening& o = l.shutOff[w];
-      CHECK(doors == 1 && (m.FloorAt(o.a - o.n * .2) == h.shape || m.FloorAt(o.b + o.n * .2) == h.shape), "seed %u: %d doorways", l.seed, doors);
-    }
-    std::printf("    seed %u: the handles are %.0f and %.0f m from the grille, %.0f m apart\n", l.seed, l.handleWalk[0], l.handleWalk[1], std::hypot(l.handle[0].x - l.handle[1].x, l.handle[0].z - l.handle[1].z));
-    CHECK(std::hypot(l.handle[0].x - l.handle[1].x, l.handle[0].z - l.handle[1].z) > 40, "apart");
-  }
-}
-
-/** Each line runs without a break from before the grille to its handle, on open floor. */
-TEST(the_lines) {
-  for (const Level& l : Samples()) {
-    for (int w = 0; w < 2; ++w) {
-      std::vector<const mall::Line*> own;
-      for (const mall::Line& s : l.lines) if (s.which == w) own.push_back(&s);
-      CHECK(own.size() > 8, "%zu pieces", own.size());
-      if (own.empty()) continue;
-      double most = 0, sum = 0;
-      int off = 0;
-      for (size_t k = 0; k < own.size(); ++k) {
-        sum += plan::Length(own[k]->b - own[k]->a);
-        if (k) most = std::max(most, plan::Length(own[k]->a - own[k - 1]->b));
-        for (double t = .02; t < 1; t += .08) off += l.map.FloorAt(own[k]->a + (own[k]->b - own[k]->a) * t) < 0;
-      }
-      const P2 h{l.handle[w].x, l.handle[w].z};
-      std::printf("    seed %u: line %d is %.0f m long\n", l.seed, w, sum);
-      CHECK(off == 0 && most < .4, "seed %u: %d places in walls, a gap of %.2f m", l.seed, off, most);
-      CHECK(plan::Length(own.front()->a - h) < 1.2 && plan::Length(own.back()->b - (l.grille.a - l.grille.n * 1.3)) < 1, "from the handle to the grille");
-    }
-    // both start in view of the grille
-  }
+  CHECK(s.age == 0 && !s.Open(), "as one arrives");
+  for (int age = 0; age < mall::kAges; ++age) { s.age = age; CHECK(s.Open() == (age == mall::kAges - 1), "age %d", age); }
+  s = State();
+  const Level& l = Samples()[0];
+  int rounds = 0;
+  while (!s.Open() && rounds < 9) { mall::Round r; s.age = mall::After(s.age, GoRound(l, r, .3, 1.02)); ++rounds; }
+  CHECK(rounds == mall::kAges - 1, "%d times round the Well", rounds);
 }
 
 TEST(the_way_out) {
@@ -300,7 +246,7 @@ TEST(the_same_every_time) {
   const auto t1 = std::chrono::steady_clock::now();
   CHECK(mall::Build(again, l.seed), "again");
   const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count();
-  bool same = again.map.sides.size() == l.map.sides.size() && again.map.lamps.size() == l.map.lamps.size() && again.signs.size() == l.signs.size() && again.map.props.size() == l.map.props.size() && again.handle[1].x == l.handle[1].x;
+  bool same = again.map.sides.size() == l.map.sides.size() && again.map.lamps.size() == l.map.lamps.size() && again.signs.size() == l.signs.size() && again.map.props.size() == l.map.props.size();
   for (size_t k = 0; same && k < l.map.props.size(); ++k) same = again.map.props[k].x == l.map.props[k].x && again.map.props[k].turn == l.map.props[k].turn;
   CHECK(same && mall::Print(again) == mall::Print(l) && mall::Print(l) != mall::Print(Samples()[1]), "two builds of one seed differ");
   std::printf("    %.2f s\n", s);

@@ -154,23 +154,6 @@ Sound PaintThrough() {
   }
   return InHall(v, rate, .30, .52 / Peak(v));
 }
-Sound CanvasPaint() {
-  // long strokes and short ones, dabbed on in a hurry, and then it is quiet again
-  const int rate = 24000;
-  std::vector<double> v(static_cast<size_t>(rate * 52 / 10), 0.0);
-  Whiten w{12501};
-  Band hair, body;
-  double from[14], l[14];
-  double at = .15;
-  for (int k = 0; k < 14; ++k) { from[k] = at; l[k] = k % 5 == 2 ? .52 : .14 + .16 * Hash2(k, 0, 12502); at += l[k] + .05 + .12 * Hash2(k, 1, 12502); }
-  for (size_t i = 0; i < v.size(); ++i) {
-    const double t = static_cast<double>(i) / rate, q = w();
-    double on = 0, push = 0;
-    for (int k = 0; k < 14; ++k) { const double s = (t - from[k]) / l[k]; if (s > 0 && s < 1) { on = std::sin(kPi * std::sqrt(s)) * (.6 + .4 * Hash2(k, 2, 12502)); push = 500 * Hash2(k, 3, 12502); } }
-    v[i] = on * (.8 * hair(q, 2100 + push, .7, rate) + .5 * body(q, 520, .6, rate));
-  }
-  return InHall(v, rate, .34, .46 / Peak(v));
-}
 Sound FarShift() {
   // a long way off, room after room, something heavy is moved a hand's breadth
   const int rate = 24000;

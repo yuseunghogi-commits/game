@@ -5,9 +5,9 @@
 //   on foot       six wings of rooms with their doorways in line, ways and small rooms between them: one maze with rings in it
 //   shut rooms    rooms that no doorway leads to: only their pictures do. In each of them a mural, which nobody can take
 //                 down, leads back to where one can walk
-//   the yard      behind the glass of a gallery in the middle. It is what comes next, and there is no picture of it
-//   the canvas    is empty, and stands with its face to the wall in the last of the shut rooms. Hung on a hook and left
-//                 alone, it paints the farthest place that it looks straight at
+//   the yard      behind the glass of a gallery in the middle. It is what comes next, and no door leads into it
+//   the odd one   hangs in the last of the shut rooms, and is the only picture of a place that is no room of the museum:
+//                 the open sky, bare trees, a gate. It is the yard, and whoever steps into it stands there
 //
 // All numbers in metres and seconds; the floor is 0.
 #pragma once
@@ -82,7 +82,7 @@ struct Level {
   std::vector<int> roomOf;          // by shape; -1 for ways and doorways
   std::vector<Walk> ways;
   std::vector<Hook> hooks;
-  std::vector<Picture> pictures;    // the last of them is the canvas
+  std::vector<Picture> pictures;    // the last of them is the odd one, of the yard
   std::vector<Pane> panes;
   std::vector<int> shut;            // the shut rooms; the first is the one with the picture of the second, and that is the studio
   Axis start;                       // the middle of the store; the belt comes out of the wall behind
@@ -90,7 +90,7 @@ struct Level {
   P2 gate, bend, end;               // the way on: from the yard's wall, round a corner, and there it ends
   int glass = -1;                   // the long gallery beside the yard
   double walk = 0;                  // m on foot from the start to it
-  int Canvas() const { return static_cast<int>(pictures.size()) - 1; }
+  int Odd() const { return static_cast<int>(pictures.size()) - 1; }
 };
 
 bool Build(Level& out, uint32_t seed);
@@ -99,37 +99,27 @@ uint64_t PrintOf(const Level& l);
 int RoomAt(const Level& l, P2 q);
 /** Is this wall a pane? */
 bool Glazed(const Level& l, const plan::Side& s);
-/** Straight on from a place, through doorways and glass: where the farthest place begins that one looks into. */
-View Farthest(const Level& l, P2 from, P2 dir);
-
 // ---- what hangs where
 class Hung {
 public:
   std::vector<int> on;       // by hook: a picture, or -1
   int hand = -1;             // the picture one carries
   bool moved = false;        // has any been taken down yet? From then on the pictures know of each other
-  View canvas;               // what is on the canvas
-  bool painted = false;
-  double alone = 0;          // s that the canvas has hung without being seen
   int turns = 0;             // how often anything has been changed
 
   void Restart(const Level& l);
-  const View& ViewOf(const Level& l, int picture) const { return picture == l.Canvas() ? canvas : l.pictures[static_cast<size_t>(picture)].view; }
-  bool Blank(const Level& l, int picture) const { return picture == l.Canvas() && !painted; }
+  const View& ViewOf(const Level& l, int picture) const { return l.pictures[static_cast<size_t>(picture)].view; }
   int HookOf(int picture) const;
   /** The hook one looks at from there within reach, -1 for none. */
   int Reach(const Level& l, V3 eye, V3 dir) const;
   /** Take down, hang up, or change one for the other; false where nothing can be done. */
   bool Use(const Level& l, int hook);
-  /** `seen`: does anybody look at the canvas? True when it has just painted something. */
-  bool Step(const Level& l, double dt, bool seen);
   /** Is somebody with their eye there, looking and going that way, about to step into a picture? Then where to, by how much
       they are turned, and the hook; -1 for no. */
   int Enter(const Level& l, V3 eye, V3 dir, V3 going, P2* to, double* turn) const;
   /** Near one, and going for it: how far beside its middle one is, to be drawn there gently (m, to the right). 0 for not. */
   double Beside(const Level& l, V3 eye, V3 dir, V3 going, P2* right) const;
 };
-constexpr double kAlone = 4;
 
 } // namespace museum
 } // namespace yr

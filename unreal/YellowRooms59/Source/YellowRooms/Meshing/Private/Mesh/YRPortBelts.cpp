@@ -424,7 +424,7 @@ void Band(Writer& w, const Base& b, double x, double half, double foot, double t
 }
 } // namespace
 double BagLies(int look) { const Make& m = kMakes[look]; return m.kind < 2 ? m.thick : 0; }
-Piece BuildBag(int look, bool tag) {
+Piece BuildBag(int look) {
   Piece p;
   const Make& m = kMakes[look];
   Base q; // x to its side, y up, z where it goes
@@ -432,9 +432,6 @@ Piece BuildBag(int look, bool tag) {
   const Tint t = m.t;
   Writer c = Of(p, m.kind == 0 ? Surface::Gloss : m.kind == 3 ? Surface::Timber : Surface::Cloth, t), d = Of(p, Surface::Cloth, t, .55), s = Of(p, Surface::Metal, kSteel), k = Of(p, Surface::CarTrim, kInk);
   s.a = 0; // its handle does not rust
-  V3 hold{0, m.high, 0}; // where a tag goes round, how thick that is, and where it falls from there: how high, how far out
-  double grip = .013;
-  std::vector<P2> falls;
   if (m.kind < 2) {
     const Base b = q.On(0, .045, 0);
     Soft(c, b, -m.half, 0, -m.thick, m.half, m.high, m.thick, m.kind ? .035 : .06);
@@ -448,59 +445,24 @@ Piece BuildBag(int look, bool tag) {
     for (double x : {-.09, .09}) Tube(d, b.At(x, m.high - .004, .03), b.At(x * .8, m.high + .03, .03), .009, .009, 6);
     Tube(d, b.At(-.072, m.high + .03, .03), b.At(.072, m.high + .03, .03), .012, .012, 7);
     for (double x : {-.072, .072}) Ball(d, b.At(x, m.high + .03, .03), .0125, 8, 5);
-    const double top = m.high + .045, front = m.thick + (m.kind ? .003 : .010), r = m.kind ? .035 : .06;
-    hold = {.02, top + .03, .03};
-    Falls(falls, top, m.thick, r);
-    falls.push_back({top - r - .008, front});
-    falls.push_back({top - r - .085, front});
   } else if (m.kind == 2) {
-    Holdall{m.half, m.high, m.thick, look * 1.7}.Put(p, q, t, {t.r * .5f, t.g * .5f, t.b * .5f}, tag);
+    Holdall{m.half, m.high, m.thick, look * 1.7}.Put(p, q, t, {t.r * .5f, t.g * .5f, t.b * .5f}, false);
     return p;
   } else if (m.kind == 3) {
     Bar(c, q, -m.half, 0, -m.thick, m.half, m.high, m.thick, false, 0);
     Writer e = Of(p, Surface::Cloth, {.62f, .56f, .42f});
     for (double x : {-.09, .09}) Bar(e, q, x - .008, -.001, -m.thick - .003, x + .008, m.high + .003, m.thick + .003, true, 0);
     Bar(e, q, -m.half - .003, -.001, -.008, m.half + .003, m.high + .003, .008, true, 0);
-    hold = {.03, m.high + .004, 0};
-    grip = .004;
-    falls = {{m.high + .006, .04}, {m.high + .005, m.thick - .02}, {m.high + .002, m.thick + .002}, {m.high - .02, m.thick + .006}, {m.high - .12, m.thick + .005}};
   } else {
     Soft(c, q, -m.half, 0, -m.thick, m.half, m.high, m.thick, .05);
     for (double x : {-.28, .28}) Band(d, q, x, .02, .002, m.high, m.thick, .05);
     Tube(d, q.At(-.09, m.high + .035, 0), q.At(.09, m.high + .035, 0), .013, .013, 7);
     for (double x : {-.09, .09}) Ball(d, q.At(x, m.high + .035, 0), .0135, 8, 5);
     for (double x : {-.10, .10}) Tube(d, q.At(x, m.high - .004, 0), q.At(x * .9, m.high + .035, 0), .009, .009, 6);
-    hold = {0, m.high + .035, 0};
-    falls.push_back({m.high + .006, .045});
-    Falls(falls, m.high, m.thick, .05);
-    falls.push_back({m.high - .12, m.thick + .003});
-  }
-  if (tag) { // a strip of white looped round it and stuck to itself, and nothing on it
-    std::vector<V3> path, out;
-    for (int j = 0; j <= 6; ++j) { const double a = -2.5 + 4.1 * j / 6; path.push_back(Add(hold, V3{0, std::cos(a), std::sin(a)}, grip + .003)); out.push_back({0, std::cos(a), std::sin(a)}); }
-    const size_t round = path.size();
-    for (const P2& f : falls) path.push_back({hold.x, f.x, f.z});
-    for (size_t j = round; j < path.size(); ++j) { const V3 on = Sub(path[std::min(j + 1, path.size() - 1)], path[j - 1]); out.push_back(Norm(V3{0, on.z, -on.y})); }
-    Writer w = Of(p, Surface::Gloss, {1.f, 1.f, .98f});
-    Strip(w, q, path, out, .026, .0008);
   }
   return p;
 }
 
-Piece BuildTag() {
-  // a strip stuck together at its end, as one wears it: print on the side towards one, a coloured edge on both
-  Piece p;
-  Writer w = Of(p, Surface::Gloss, {.92f, .92f, .88f}), k = Of(p, Surface::Gloss, {.05f, .05f, .055f}), g = Of(p, Surface::Gloss, {.10f, .42f, .42f});
-  const Base b, back = b.On(.006, .0, -.010).Turned(.16);
-  for (const Base& q : {b, back}) {
-    Bar(w, q, -.021, -.100, -.0007, .021, .056, .0007, false, 0);
-    for (double e : {-1.0, 1.0}) Bar(g, q, e < 0 ? -.021 : .0165, -.100, -.0010, e < 0 ? -.0165 : .021, .056, .0010, false, 0);
-  }
-  double at = -.012;
-  for (int q = 0; q < 17; ++q) { const double wide = .0009 + .0021 * Hash01(q, 5, 1711); Bar(k, b, -.0125, at, .0008, .0125, at + wide, .0011, false, 0); at += wide + .0010 + .0013 * Hash01(q, 9, 1711); }
-  for (int q = 0; q < 3; ++q) Bar(k, b, -.0125, -.034 - q * .011, .0008, -.0125 + .010 + .015 * Hash01(q, 3, 1712), -.0305 - q * .011, .0011, false, 0);
-  return p;
-}
 Piece BuildShutter(double wide, double high) {
   Piece p;
   const Base b;
@@ -524,15 +486,14 @@ Piece BuildPaddle() {
   Bar(s, b, kPaddleLong, .53, -.045, kPaddleLong + .02, 2.035, .045, true, 0);
   return p;
 }
-Piece BuildReaderLamps(int light) {
+Piece BuildReaderLamps() {
   Piece p;
   const Base b;
   Writer k = Of(p, Surface::Gloss, kInk);
   for (double e : {-1.0, 1.0}) {
     Bar(k, b, e < 0 ? -.40 : .35, 2.62, -.42, e < 0 ? -.35 : .40, 2.88, .42, false, 0);
     for (int q = 0; q < 2; ++q) {
-      const bool on = light == q + 1;
-      Writer w = Of(p, Surface::WindowGlass, q ? (on ? Tint{1.f, .10f, .05f} : Tint{.10f, .015f, .01f}) : (on ? Tint{.18f, 1.f, .36f} : Tint{.01f, .06f, .02f}));
+      Writer w = Of(p, Surface::WindowGlass, q ? Tint{.10f, .015f, .01f} : Tint{.01f, .06f, .02f});
       Disc(w, {e * .403, 2.75, q ? .20 : -.20}, {e, 0, 0}, .10, 20);
     }
   }
@@ -553,14 +514,65 @@ constexpr double kBridgeHigh = 2.5;
 const P2 kBridgeLamps[] = {{kMidU - 7.2, 0}, {kMidU - 3.4, 0}, {kMidU, kMidV}, {kMidU + 3.4, 2 * kMidV}, {kMidU + 7.2, 2 * kMidV}};
 } // namespace
 
-Piece BuildBridge() {
+namespace {
+/** The side of an aircraft across the end of a bridge, its door swung in and away: `b` stands on the floor in the middle, z
+    towards whoever comes. Behind the door the place where one is greeted, and a bulkhead. */
+void Aircraft(Piece& p, const Base& b, double half) {
+  constexpr double wide = .46, high = 1.92, deep = 1.75, round = .16;
+  Writer hull = Of(p, Surface::Gloss, {.86f, .87f, .87f}), rim = Of(p, Surface::Metal, {.60f, .61f, .62f}), dark = Of(p, Surface::CarTrim, {.05f, .05f, .055f}), in = Of(p, Surface::Plaster, {.80f, .77f, .70f}), wood = Of(p, Surface::Gloss, {.34f, .33f, .31f}), floor = Of(p, Surface::CarTrim, {.16f, .17f, .20f});
+  // the skin about the opening, rows of rivets on it
+  Bar(hull, b, -half, 0, -.10, -wide, kBridgeHigh, 0, false, 16 | 1 | 2);
+  Bar(hull, b, wide, 0, -.10, half, kBridgeHigh, 0, false, 16 | 1 | 2);
+  Bar(hull, b, -wide, high, -.10, wide, kBridgeHigh, 0, false, 16 | 4 | 8);
+  for (double e : {-1.0, 1.0}) for (int i = 0; i < 4; ++i) { // the corners of the opening are round: four steps
+    const double a0 = kPi / 2 * i / 4, a1 = kPi / 2 * (i + 1) / 4, x0 = round * (1 - std::cos(a0)), x1 = round * (1 - std::cos(a1)), y = round * std::sin((a0 + a1) / 2);
+    Bar(hull, b, e > 0 ? wide - x1 : -wide + x0, high - round + y, -.10, e > 0 ? wide - x0 : -wide + x1, high, 0, false, 63);
+  }
+  for (double e : {-1.0, 1.0}) {
+    Bar(rim, b, e < 0 ? -wide - .05 : wide + .005, .02, 0, e < 0 ? -wide - .005 : wide + .05, high + .05, .014, false, 0);
+    for (int i = 0; i < 14; ++i) Bar(rim, b, e * (wide + .11) - .006, .14 + i * .15, 0, e * (wide + .11) + .006, .152 + i * .15, .003, false, 16);
+  }
+  Bar(rim, b, -wide - .05, high + .005, 0, wide + .05, high + .05, .014, false, 0);
+  Bar(dark, b, -half, -.01, .001, half, .035, .10, false, 4 | 16);              // the lip of rubber against the hull
+  Bar(rim, b, -wide, -.01, -.14, wide, .040, .06, false, 4 | 16);                // the sill
+  // inside
+  const double side = 1.02;
+  Bar(floor, b, -side, -.02, -deep, side, .02, -.10, false, 4);
+  Bar(in, b, -side - .02, 0, -deep, -side, 2.12, -.10, false, 2);
+  Bar(in, b, side, 0, -deep, side + .02, 2.12, -.10, false, 1);
+  Bar(in, b, -side, 2.10, -deep, side, 2.12, -.10, false, 8);
+  Bar(in, b, -side, 0, -deep - .02, side, 2.12, -deep, false, 16);
+  for (double x : {-.62, .62}) { // lockers to both sides, and a curtain between them, drawn
+    Bar(wood, b, x - .36, .04, -deep, x + .36, .96, -deep + .16, false, 16 | 1 | 2 | 4);
+    Bar(wood, b, x - .36, 1.22, -deep, x + .36, 1.98, -deep + .10, false, 16 | 1 | 2 | 8);
+    for (int i = 0; i < 2; ++i) { Bar(rim, b, x - .10 + i * .0, .34 + i * .36, -deep + .16, x + .10, .37 + i * .36, -deep + .175, false, 0); }
+  }
+  Writer drape = Of(p, Surface::Cloth, {.17f, .22f, .30f});
+  for (int i = 0; i < 9; ++i) { const double x = -.25 + i * .056; Bar(drape, b, x, .05, -deep + .01, x + .050, 2.02, -deep + .035 + .022 * (i % 2), true, 0); }
+  Writer glow = W(p, Surface::TubeLens);
+  Bar(glow, b, -.70, 2.085, -.96, .70, 2.10, -.84, false, 8);
+}
+} // namespace
+
+Piece BuildCallLight(bool sign) {
+  Piece p;
+  const Base b;
+  Writer y = Of(p, Surface::WindowGlass, {1.f, .80f, .30f});
+  if (sign) for (double e : {-1.0, 1.0}) Bar(y, b, -1.05, e < 0 ? -.27 : .195, -.05, 1.05, e < 0 ? -.195 : .27, .05, false, 0); // a tube along its upper edge and its lower
+  else Bar(y, b, -.58, -.19, .125, .58, .19, .137, false, 0);
+  return p;
+}
+
+Piece BuildBridge(bool called) {
   Piece p;
   Writer w = Of(p, Surface::Gloss, {.70f, .72f, .71f}), r = Of(p, Surface::Metal, {.52f, .53f, .53f}), k = Of(p, Surface::CarTrim, kRubber), f = Of(p, Surface::CarTrim, {.24f, .25f, .26f}), c = Of(p, Surface::Panels, {.72f, .73f, .72f}), t = Of(p, Surface::Gloss, kTeal), s = Of(p, Surface::Metal, kSteel);
   for (const auto& q : BridgeWalls(kBridgeEnd)) {
     const P2 a = q.first, e = q.second, d = plan::Unit(e - a), n = plan::Left(d);
     const double l = plan::Length(e - a);
     const Base b = parts::Hanging((a + e) * .5, 0, n);
-    if (std::fabs(a.x - kBridgeEnd) < .01 && std::fabs(e.x - kBridgeEnd) < .01) { Writer h = Of(p, Surface::HoleDark, {1, 1, 1}); Bar(h, b, -l / 2, 0, -.02, l / 2, kBridgeHigh, 0, false, 1 | 2 | 4 | 8 | 16); continue; }
+    if (std::fabs(a.x - kBridgeEnd) < .01 && std::fabs(e.x - kBridgeEnd) < .01) {
+      if (called) { Aircraft(p, b, l / 2); continue; }
+      Writer h = Of(p, Surface::HoleDark, {1, 1, 1}); Bar(h, b, -l / 2, 0, -.02, l / 2, kBridgeHigh, 0, false, 1 | 2 | 4 | 8 | 16); continue; }
     Bar(w, b, -l / 2, 0, -.02, l / 2, kBridgeHigh, .003, false, 1 | 2 | 4 | 8 | 16); // before the wall it comes out of
     Bar(r, b, -l / 2, 0, 0, l / 2, .16, .02, false, 16 | 4);
     Bar(t, b, -l / 2, .98, 0, l / 2, 1.06, .008, false, 16);

@@ -27,11 +27,11 @@
 | Level 2: map, circuits, meshes, collision, textures, sounds | **verified here** (see "Level 2" below); not seen yet |
 | Level 2: streaming, lights, lamps that come out, iron door, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 3: map, what is put right again, meshes, collision, textures, sounds | **verified here** (see "Level 3" below); not seen yet |
-| Level 3: streaming, lights, lamps, pictures, lever, bolt and door, music, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
+| Level 3: streaming, lights, lamps, pictures, the door that comes and goes, music, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 4: map, clock and way out, meshes, collision, textures, sounds, the sum that puts the sun on the walls | **verified here** (see "Level 4" below); not seen yet |
 | Level 4: streaming, windows as lamps, sunlit materials, clock, shutters, organ and children, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 5: map, ages and way out, meshes of all four ages, collision, textures, sounds, music | **verified here** (see "Level 5" below); not seen yet |
-| Level 5: streaming, growing older and younger, bars, handles, escalator gate, music, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
+| Level 5: streaming, growing older and younger, bars, escalator gate, music, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 6: map, houses that are one, way out, meshes, collision, textures, sounds, the musical box's tune | **verified here** (see "Level 6" below); not seen yet |
 | Level 6: streaming out of doors, mist, street lamps, flags, front doors, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 7: map, ripples and way out, floors at different heights, meshes, collision, textures, sounds | **verified here** (see "Level 7" below); not seen yet |
@@ -44,7 +44,7 @@
 | Level 10: showing it, straps and door leaves that move, sounds, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 11: airport on two storeys, gates, belts, cases, tag, walking, light, meshes, sounds, way out | **verified here**, played through by the tests (see "Level 11" below); not seen yet |
 | Level 11: showing it, bags on the belts, shutters, sounds, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
-| Level 12: museum, pictures that lead into their rooms, the canvas, walking, light, meshes, painted pictures, sounds, way out | **verified here**, played through by the tests (see "Level 12" below); not seen yet |
+| Level 12: museum, pictures that lead into their rooms, the odd one, walking, light, meshes, painted pictures, sounds, way out | **verified here**, played through by the tests (see "Level 12" below); not seen yet |
 | Level 12: showing it, the picture one carries, pictures that change, sounds, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
 | Level 13: map, windows, the thirteen scenes behind them, what they tell of the player's own way, way out, meshes, collision, textures, sounds | **verified here** (see "Level 13" below); not seen yet |
 | Level 13: streaming, windows that change, climbing in, handing on what was done in Levels 8 to 12, what is heard at them, saving, way there and out | written; checked only against stand-ins for the engine; not built, not seen |
@@ -467,12 +467,14 @@ Three seeds are looked at closely, more of them briefly.
 
 ### The way out (this gives the answer away)
 
-- An iron door 23 to 26 m from the start is held by a magnet that hums; a red lamp burns over it.
-- One wire leaves the lock and runs under the ceiling with others, for 177 to 272 m. Only the shape of its brackets
-  tells it from the rest. It ends at the lamp of a tunnel.
-- Any lamp in a tunnel can be taken out of its holder. An ordinary one darkens the 2 to 8 on its circuit. The one the
-  wire ends at darkens its whole district and frees the door. Putting it back holds the door again.
-- The dark behind the door leads on to Level 3.
+- The way out is an iron door 85 to 117 m from the start, and it is not there: where it should be is a wall, as long as the
+  lamp in front of it burns. No seam gives it away.
+- A wire runs under the ceiling with others, from where one starts, for 149 to 271 m. Only the shape of its brackets tells it
+  from the rest. It ends at that lamp.
+- Any lamp in a tunnel can be taken out of its holder. An ordinary one darkens the 1 to 8 on its circuit. This one leaves its
+  whole surroundings dark, and in the dark wall 1.3 to 1.5 m away there is the door, with light behind it. Whoever puts the
+  lamp back has a wall before them again.
+- The door leads on to Level 3.
 
 ### Shapes and collision: tested here
 
@@ -520,12 +522,12 @@ Two seeds are looked at closely, six more briefly.
 
 ### The way out (this gives the answer away)
 
-- A dark door 26 to 49 m from the start is bolted. The lever that draws the bolt is in a staff room 120 to 176 m away on foot.
-- The inn puts everything right again that is out of order: one thing at a time, in the order it was disturbed, seven
-  seconds each, and only while nobody looks at it. The lever is one of these things.
-- Pulling the lever alone gives too little time. Putting out lamps and tilting pictures first keeps the inn busy: the row
-  of small lights over the lever shows how many things wait, and the waltz slows down with them.
-- The door leads on: for now back to Level 0.
+- A door without a number, 131 to 164 m from the start on foot, in a wall where mostly there is none.
+- Every 24 seconds the 6 or 7 lamps of that stretch of corridor falter, all in step, while every other lamp of the inn burns
+  steadily. Two seconds after they begin the door is there, for eight seconds. It opens to whoever comes up to it.
+- It never shuts on somebody who stands in it. Whoever comes late finds the wall and has to wait for the next time.
+- The door leads on to Level 4. The lever, the staff room's row of small lights and the bolt are gone; the inn still puts
+  everything right that is out of order, and that is no longer needed to get out.
 
 ### Shapes and collision: tested here
 
@@ -556,13 +558,12 @@ A school is a common kind of place in the genre; this one's name, plan, look, tu
 
 ### The way out (this gives the answer away)
 
-- Two shutters at the end of a corridor are closed. A large clock stands 120 to 215 m away on foot, stopped at twenty to six.
-- Its two red wheels move the hands on by an hour and by five minutes; the sun outside every window moves with them.
-- The right time is when today's lessons are over. Which day it is stands on every blackboard, as a sign. A timetable shows
-  how many lessons that day has. A row of eight clocks in each staff room shows when each lesson ends.
-- A wrong time: the clock strikes once for each lesson that is over by then. The right time: a bell, and the shutters open.
-- Afterwards every clock in the building shows the new time. A save keeps it.
-- The shutters lead on to Level 5.
+- Five to eight corridors end in a wall where stairs can go down, 122 to 278 m from the start on foot. Only at one of them, the
+  present one, are they there.
+- A hand bell is rung there every nine seconds or so. It is loud enough to be followed over a long way, and it comes from that place.
+- The stairs stay for as long as they are looked at. Whoever has seen them and looks away for a moment finds the wall, and
+  the bell rings from another of the corridors.
+- They lead down to Level 5. The clock's wheels, the timetable and the shutters are gone.
 
 ### Shapes and collision: tested here
 
@@ -601,11 +602,9 @@ out were made for this game.
 
 - In the middle is the Well, a court with a dead escalator, and a way leads all round it. Once round it, the way the brass leaves
   in the floor grow (acorn, sapling, tree, stump), makes everything one age older; once round the other way, one age younger.
-- The grille before the Well falls away only in the last age.
-- The gate at the escalator hangs on two bolts, drawn by two handles far behind the shops (205 and 197 m on foot; painted lines
-  on the floor lead there). One handle's room is shut off once the place is no longer new, the other's is boarded up while it
-  is new. In the later ages both handles are rusted fast. What has been drawn stays drawn.
-- A save keeps the age and the bolts. The gate leads on: for now back to Level 0.
+- In the last age, in ruins, the grille before the Well has fallen, and the bolts of the gate at the escalator are rusted
+  through: they give way when one comes within nine metres.
+- A save keeps the age. The gate leads on to Level 6. The two handles behind the shops are gone.
 
 ### Shapes and collision: tested here, for each age
 
@@ -853,16 +852,18 @@ the genre; this airport's plan, look, sounds and way out were made for this game
 
 ### The way out (this gives the answer away)
 
-- What has a tag leaves the airport by the belt behind the sorting hall. What has none is turned aside by an arm and comes out at the baggage claim: cases, and
-  people as well. A reader over the belt shows which: green, or red. Whoever slips through behind a tagged case still comes round again at the end.
-- Three cases have a tag. They stand at the far ends of three piers. The tag comes off, and it sticks to one's sleeve.
-- With it on, one lies down among the baggage: the ride from a desk takes about two and a half minutes and ends beyond the wall.
+- Every gate leads through its bridge to another gate of the same airport. Only the light outside is another one.
+- A flight is called every 48 seconds, the first after 14: a voice nobody could follow, all over the building and loudest at
+  its own gate, whose lights blink for 13 seconds. The bridge of that one gate has an aircraft at its end, and is the way out.
+- Whoever goes through another gate hears another flight called, at another gate.
+- Lying down among the baggage still takes one through the sorting hall, but only to the baggage claim. The tags and the
+  reader are gone.
 
 ### Shapes, light, sounds: tested here
 
 - 1,677 parts, at most 53 of them up at once while walking, the largest with 224,000 triangles; bags, belts, shutters, flaps and the arm move.
-- A floor of its own (large pale slabs) and twelve sounds: the airport's air, belts, moving walks, belts starting, shutters, the reader's two answers, a case taken
-  and set down, rubber flaps, a tag torn off, steps on carpet.
+- A floor of its own (large pale slabs) and ten sounds: the airport's air, belts, moving walks, belts starting, shutters, the voice that calls a flight, a case taken
+  and set down, rubber flaps, steps on carpet.
 
 ### The game layer: not compiled
 
@@ -891,16 +892,17 @@ It runs as a stage, like Levels 8 to 11.
 
 ### The way out (this gives the answer away)
 
-- No picture shows the yard. But in a studio without a door, which is reached by a picture in another room without a door, stands an empty canvas.
-- Four seconds after everybody has stopped looking at it, the canvas paints the farthest place it faces. In the long gallery across from the glass that is the yard.
-- One walks into it, and out by the gate on the far side.
+- Every picture shows a room of the museum, and is the way into it. One of the 118 shows no room of it: the open sky, bare
+  trees, a gate. It hangs in the last of the 14 rooms without a door, which only pictures lead to.
+- That is the yard behind the glass of the gallery in the middle. One steps into the picture and stands there, and goes out by the gate.
+- The empty canvas that painted what it faced is gone.
 
 ### Shapes, light, sounds: tested here
 
 - 324 parts of the building (the largest 137,000 corners, 14.7 million triangles in all) and one for each hook; at most 42 up at once on the whole way.
 - **The pictures are painted from the map**, not from photographs: rays from the picture's place into the plan, its furniture and lamps, in the colours and light the room has. Near by a picture has up to
   21,500 triangles, from afar 9,900. A fine one takes some 0.14 s on a worker.
-- Two textures (a damask wall covering and oil paint) and seven sounds: the museum's air, a picture taken down and hung, walking through paint, the canvas painting itself, something shifting far away, a creaking board.
+- Two textures (a damask wall covering and oil paint) and six sounds: the museum's air, a picture taken down and hung, walking through paint, something shifting far away, a creaking board.
 - The whole way takes some three minutes for somebody who knows it.
 
 ### The game layer: not compiled
@@ -941,24 +943,20 @@ windows that all look alike are a common sight in the genre; this one's name, pl
 ### The rules
 
 - Behind the open windows lie pieces of the thirteen levels before this one, 0 to 12. At first every one of them is as it was before
-  the player came: the canvas empty, the picture crooked, the sea away. However often the windows change by themselves, that stays so.
+  the player came: the picture crooked, the sea away. However often the windows change by themselves, that stays so.
 - One can climb in at any window whose curtains are open, and comes out at the window on the other side of the same yard.
 - **The one large change:** the first time somebody climbs through, it is dark for a moment, all curtain rings there are run on their
-  rails, and from then on the windows show what has been done. Three things can be seen in each place: in the inn, for one, the
-  picture hangs straight, the lever is down and the barred door stands open.
+  rails, and from then on the windows show what has been done. Up to three things can be seen in each place: in the baths,
+  for one, whether the basin still stands dark.
 - When the windows of a yard have been seen and then been out of sight for 0.7 s, other ones are open.
 
 ### The way out (this gives the answer away)
 
-- 12 yards show none of the three things (406 m from the right one, on average), 10 one at a time (257 m), 7 two (144 m). One window of
-  one yard shows a place with all three as **this** player left it: that is the way out. It is never the same window twice running.
-- Beside it another shows the same place, also with all three things done, but by somebody else: another can hangs on the rail, another
-  ship floats, the chairs of the train are another colour, another case was opened, another picture stands against the wall.
-- What counts is what the player really did in Levels 8 to 12: the colour of the can that caught (5), the ship at which the tide turned (6),
-  the car and the side of the brake (8), the case the tag came off (12), the wall the canvas was hung on (7). The place behind the right
-  window is one of these. Whoever starts in Level 13 without having played them gets one of the thirteen, and no second one like it.
-- Two ways that look much the same from outside never hang side by side (`court::Unlike`): a greenish can and a bluish one, a teal seat and a blue one.
-- The pale path of each yard leads to the gate that is on the way to the right one.
+- One comes in by a window and stands before it. The first window one climbs through takes one to a yard far away, and then
+  everything has changed. The way out is the window one came in by.
+- The pale path of each yard leads to the gate that is on the way to that yard. There three windows look alike and show the
+  place one came from. Only the one that hangs where it hung is it; the two others lead far off again. It has to be remembered.
+- What the windows show is still what the player really did in Levels 8 to 12.
 - It leads back to Level 0: there is no level after it. (Built as Level 8 and moved to the end when the stairs took that number.)
 
 ### Shapes and collision: tested here

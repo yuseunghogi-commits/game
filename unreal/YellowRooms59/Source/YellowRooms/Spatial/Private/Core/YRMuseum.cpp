@@ -481,7 +481,7 @@ struct Builder {
     const auto mix = [&](std::vector<int>& v) { for (size_t k = v.size(); k > 1; --k) std::swap(v[k - 1], v[static_cast<size_t>(r.Int(static_cast<int>(k)))]); };
     const auto free = [&](int room) { std::vector<int> v; for (size_t k = 0; k < L.hooks.size(); ++k) if (L.hooks[k].room == room && !full[k]) v.push_back(static_cast<int>(k)); mix(v); return v; };
     std::vector<int> open, far;
-    for (size_t k = 0; k < L.rooms.size(); ++k) { const Room& o = L.rooms[k]; if (o.kind != Shut && o.kind != Start && o.kind != Staff) open.push_back(static_cast<int>(k)); }
+    for (size_t k = 0; k < L.rooms.size(); ++k) { const Room& o = L.rooms[k]; if (o.kind != Shut && o.kind != Start && o.kind != Staff && o.kind != Glass) open.push_back(static_cast<int>(k)); }
     mix(open);
     // out of every shut room, painted on its wall, into a large one
     size_t next = 0;
@@ -535,12 +535,14 @@ struct Builder {
     int down = 0;
     for (const Picture& p : L.pictures) down += !p.mural;
     if (down < 70) return false;
-    // the canvas, its face to the wall, in the studio
+    // the odd one, in the studio: across the yard, its gate beside the middle
     const std::vector<int> v = free(shut[1]);
     if (v.empty()) return false;
     Picture c;
+    const P2 g = L.yard.Of(L.gate);
+    c.view = {L.yard.At(std::max(-L.yardU + 2, std::min(L.yardU - 3, g.x + 4.5)), L.yardV - 1.3), plan::YawOf(L.yard.V() * -1), kYardRoom};
     c.home = v[0];
-    c.frame = 5;
+    c.frame = r.Int(5);
     L.pictures.push_back(c);
     return true;
   }
@@ -740,45 +742,6 @@ bool Glazed(const Level& l, const plan::Side& s) {
   return false;
 }
 
-View Farthest(const Level& l, P2 from, P2 dir) {
-  // what it looks into, one after another
-  View v;
-  v.yaw = plan::YawOf(dir);
-  const auto mark = [&](P2 q) { const int s = l.map.FloorAt(q); if (s < 0) return -3; const int kind = l.map.shapes[static_cast<size_t>(s)].kind; return kind == Doorway ? -3 : kind == Yard || kind == Out ? kYardRoom : l.roomOf[static_cast<size_t>(s)]; };
-  P2 at = from + dir * .1;
-  int room = mark(at);
-  v.at = from + dir * 1.0;
-  v.room = room;
-  for (double t = .1; t < 400; t += .1) {
-    const P2 q = from + dir * t;
-    if (l.map.FloorAt(q) < 0) {
-      // a pane?
-      bool through = false;
-      for (const Pane& p : l.panes) {
-        const double by = Dot(dir, p.n);
-        if (std::fabs(by) < .05) continue;
-        const double far = Dot(p.a - q, p.n) / by;
-        if (far < -.3 || far > .5) continue;
-        const P2 e = plan::Unit(p.b - p.a), m = q + dir * far;
-        const double a = Dot(m - p.a, e);
-        if (a > .05 && a < plan::Length(p.b - p.a) - .05) through = true;
-      }
-      if (!through) return v;
-      while (l.map.FloorAt(from + dir * t) < 0 && t < 400) t += .05;
-      continue;
-    }
-    const int now = mark(q);
-    if (now == -3 || now == room) continue;
-    // far enough into it to stand there
-    const P2 in = from + dir * (t + 1.0);
-    if (mark(in) != now || l.map.Clear(in, .6) < .45) continue;
-    room = now;
-    v.at = in;
-    v.room = now;
-  }
-  return v;
-}
-
 // ---------------------------------------------------------------------------------------------------- what hangs where
 
 void Hung::Restart(const Level& l) {
@@ -813,31 +776,15 @@ bool Hung::Use(const Level& l, int hook) {
   int& there = on[static_cast<size_t>(hook)];
   if (there < 0 && hand < 0) return false;
   std::swap(there, hand);
-  if (there == l.Canvas()) alone = 0;
   if (hand >= 0) moved = true;
   ++turns;
   return true;
 }
 
-bool Hung::Step(const Level& l, double dt, bool seen) {
-  const int h = HookOf(l.Canvas());
-  if (h < 0 || !moved || seen || (h == l.pictures.back().home && !painted && turns == 0)) { alone = 0; return false; }
-  const bool was = alone >= kAlone;
-  alone += dt;
-  if (was || alone < kAlone) return false;
-  const Hook& o = l.hooks[static_cast<size_t>(h)];
-  const View v = Farthest(l, o.at, o.n);
-  const bool same = painted && plan::Length(v.at - canvas.at) < .01 && std::fabs(v.yaw - canvas.yaw) < 1e-6;
-  canvas = v;
-  painted = true;
-  if (!same) ++turns;
-  return !same;
-}
-
 int Hung::Enter(const Level& l, V3 eye, V3 dir, V3 going, P2* to, double* turn) const {
   const P2 d = plan::Unit({dir.x, dir.z});
   for (size_t k = 0; k < l.hooks.size(); ++k) {
-    if (on[k] < 0 || Blank(l, on[k])) continue;
+    if (on[k] < 0) continue;
     const Hook& h = l.hooks[k];
     const Size& z = SizeOf(h.mural);
     const P2 e = P2{eye.x, eye.z} - h.at, right = Right(h.n * -1);
@@ -855,7 +802,7 @@ int Hung::Enter(const Level& l, V3 eye, V3 dir, V3 going, P2* to, double* turn) 
 double Hung::Beside(const Level& l, V3 eye, V3 dir, V3 going, P2* right) const {
   const P2 d = plan::Unit({dir.x, dir.z});
   for (size_t k = 0; k < l.hooks.size(); ++k) {
-    if (on[k] < 0 || Blank(l, on[k])) continue;
+    if (on[k] < 0) continue;
     const Hook& h = l.hooks[k];
     const Size& z = SizeOf(h.mural);
     const P2 e = P2{eye.x, eye.z} - h.at;

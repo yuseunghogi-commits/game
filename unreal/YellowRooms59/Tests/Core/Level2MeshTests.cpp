@@ -190,6 +190,7 @@ TEST(nothing_in_the_way_is_a_ghost) {
   const Sample& s = The();
   const plan::Plan& m = s.level.map;
   const Solids solid;
+  const pipes::V3 loose = s.level.wires[0].at.front();
   int ghosts = 0, low = 0, shown = 0;
   for (const ChunkBuild& c : s.built)
     for (int k = 0; k < kSurfaces; ++k) {
@@ -201,6 +202,7 @@ TEST(nothing_in_the_way_is_a_ghost) {
         const double clear = m.Clear({x, z}, .5);
         // pipes along a wall: whoever walks keeps 0.32 m from it, and sees from 1.45 m
         if (clear < (y > 1.2 ? .27 : .36)) continue;
+        if (std::hypot(x - loose.x, y - loose.y, z - loose.z) < .5) continue; // the end of the first wire, hanging down where one sees it
         (y > 1.2 ? low : ghosts)++;
         if (shown++ % 12 == 0) std::printf("      %s at %.2f %.2f %.2f, %.2f m from the wall\n", SurfaceName(static_cast<Surface>(k)), x, y, z, clear);
       }
@@ -299,9 +301,27 @@ TEST(the_iron_door) {
   CHECK(plan::Dot(tip - P2{d.x, d.z}, in) > .8, "it opens towards the tunnel");
   // the way behind it
   for (double u = .3; u < 4; u += .1) for (double v : {-.33, 0.0, .33}) { const P2 q = P2{d.x, d.z} + in * u + across * v; CHECK(s.level.map.FloorAt(q) >= 0 && !solid.Has(q.x, 1, q.z), "blocked %.1f m behind the door", u); }
-  // the lock's lamp
-  const auto Red = [&](bool live) { const Piece p = BuildIronLock(s.level, live); float m = 0; const Buffer& b = Surf(p, Surface::KeyGlow); for (size_t v = 0; v < b.Verts(); ++v) m = std::max(m, b.col[v * 4]); for (int k = 0; k < kSurfaces; ++k) CHECK(Consistent(p.surf[k]) && Backwards(p.surf[k]) == 0, "lock"); return m; };
-  CHECK(Red(true) > .9f && Red(false) < .05f && Red(false) > 0, "its lamp");
+  const Piece frame = BuildIronFrame(s.level);
+  for (int k = 0; k < kSurfaces; ++k) CHECK(Consistent(frame.surf[k]) && Backwards(frame.surf[k]) == 0, "frame");
+  // while the lamp burns there is wall, as far as the wall over it, and nobody gets through
+  const pipes::Level::Place& p = s.level.place;
+  const ChunkBuild blank = BuildIronBlank(s.level);
+  const P2 e = plan::Unit(p.b - p.a);
+  const double wide = plan::Length(p.b - p.a);
+  double area = 0, beyond = 0;
+  for (int k = 0; k < kSurfaces; ++k) {
+    const Buffer& b = blank.main.surf[k];
+    CHECK(Consistent(b) && Backwards(b) == 0, "blank");
+    for (size_t t = 0; t < b.Tris() && static_cast<Surface>(k) != Surface::Stain; ++t) {
+      double q[3][2];
+      for (size_t c = 0; c < 3; ++c) { const uint32_t v = b.idx[t * 3 + c]; q[c][0] = plan::Dot(P2{b.pos[v * 3], b.pos[v * 3 + 2]} - p.a, e); q[c][1] = b.pos[v * 3 + 1]; beyond = std::max({beyond, -q[c][0], q[c][0] - wide, -q[c][1], q[c][1] - p.h}); }
+      area += std::abs((q[1][0] - q[0][0]) * (q[2][1] - q[0][1]) - (q[2][0] - q[0][0]) * (q[1][1] - q[0][1])) / 2;
+    }
+  }
+  CHECK(std::abs(area - wide * p.h) < .01 && beyond < .03, "%.3f m2 of wall in an opening of %.3f, %.3f m beyond it", area, wide * p.h, beyond);
+  int through = 0;
+  for (double t = .01; t < wide; t += .02) { const P2 q = p.a + e * t - p.n * .03; bool held = false; for (const TurnedBox& b : blank.solid) held = held || In(b, q.x, 1, q.z); through += !held; }
+  CHECK(through == 0, "%d gaps in the blank", through);
 }
 
 /** Lights as the game hands them out: 40, 24 of them with shadows. */

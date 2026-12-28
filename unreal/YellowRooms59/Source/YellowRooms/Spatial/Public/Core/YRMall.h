@@ -7,10 +7,8 @@
 //
 // The way out: in the middle stands the Well, a court with a dead escalator, and a way leads all round it. Once
 // round, the way the leaves in the floor grow, and everything is one age older; once round the other way and
-// it is one age younger. The grille before the Well only falls away in the last age. The gate at the foot of the
-// escalator hangs on two bolts that are drawn by two handles far off behind the shops; lines on the floor lead
-// there. One of them stands in a room that is shut off once the place is no longer new, the other in one that is
-// still boarded up while it is; and in the later ages both are rusted fast. What has been drawn stays drawn.
+// it is one age younger. The grille before the Well and the gate at the foot of the escalator hold until the
+// last age: then the one has fallen, and the other gives way to whoever comes to it.
 #pragma once
 
 #include "YRPlan.h"
@@ -41,25 +39,19 @@ Pane PaneOf(const Shut& s);
 constexpr double kPanePost = 0.10, kPaneFoot = 0.38, kPaneHead = 2.72, kPaneOut = 0.14, kPaneDeep = 0.62;
 /** A window in the ceiling, dark at night and bright in the last age; `hole`: only torn open by then. */
 struct Sky { plan::P2 at; double turn = 0, l = 3, w = 1.8; int shape = 0; int lamp = -1; bool hole = false; };
-/** A piece of the painted line that leads to a handle. */
-struct Line { plan::P2 a, b; int which = 0; int shape = 0; };
 /** One of the four pictures in the floor of the way round: acorn, sapling, tree, stump. */
 struct Medal { plan::P2 at; double turn = 0; int stage = 0; int shape = 0; };
 
-struct Dressing { std::vector<int> openings, signs, shuts, skies, lines, medals; }; // of one chunk
+struct Dressing { std::vector<int> openings, signs, shuts, skies, medals; }; // of one chunk
 
-struct Fixture { double x = 0, z = 0; plan::P2 n; int shape = 0; };
 struct DoorOut { double x = 0, z = 0, turn = 0; double w = 2.2, h = 2.9; }; // the middle of its sill; it is entered along +turn
 
-constexpr int kAges = 4, kFirstAge = 1;
+constexpr int kAges = 4, kFirstAge = 0;
 struct State {
   int age = kFirstAge;
-  bool drawn[2] = {false, false};
-  bool Open() const { return drawn[0] && drawn[1]; }
+  /** In the last age nothing holds any more: the grille before the Well has fallen, and the gate behind it gives way. */
+  bool Open() const { return age == kAges - 1; }
 };
-/** What may stand in the way: the grille before the Well, what shuts off the two handles, the gate of the escalator. */
-enum class Bar : int { Grille, Roller, Boards, Gate };
-bool Barred(const State& s, Bar what);
 
 struct Level {
   uint32_t seed = 0;
@@ -69,7 +61,6 @@ struct Level {
   std::vector<Sign> signs;
   std::vector<Shut> shuts;
   std::vector<Sky> skies;
-  std::vector<Line> lines;
   std::vector<Medal> medals;
   std::vector<Dressing> dressing;
   std::vector<int> skyOf;  // by lamp: index of its sky, -1 for a lamp
@@ -82,9 +73,6 @@ struct Level {
   double halfW = 0, halfD = 0; // of the ground within the way round, outer walls included
   DoorOut door;
   Opening grille;          // as an opening: from the way round into the Well
-  Opening shutOff[2];      // the doorway of each handle's room
-  Fixture handle[2];
-  double handleWalk[2] = {0, 0}; // m from the grille
   int rooms = 0;
 };
 
@@ -116,13 +104,6 @@ private:
 };
 /** The age after a round; the first and the last have no neighbour. */
 int After(int age, int way);
-
-// ---- the handles
-V3 PlaceOf(const Level& level, int which);
-/** The handle someone looking along `look` (unit, y up) from `eye` means, within reach; -1 for none. */
-int AimedAt(const Level& level, V3 eye, V3 look);
-/** Does it still turn at that age? */
-inline bool Turns(int age) { return age <= 1; }
 
 bool PastDoor(const Level& level, double x, double z);
 

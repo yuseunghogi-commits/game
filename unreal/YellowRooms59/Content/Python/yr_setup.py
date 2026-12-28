@@ -15,18 +15,18 @@ the first run takes a while. yr_setup.run(2048) is quicker and half as fine. Cre
     Audio/S_YRHumLoop      looping ballast hum; Audio/S_YRFlicker one-shot buzz
     Audio/S_YRGarageLoop   Level 1's looping ventilation; Audio/S_YRDrip one-shot drop
     Audio/S_YRExit*        the keypad and the door of Level 1's way out
-    Audio/S_YRPipeLoop, S_YRMagnetLoop, S_YRPipeKnock, S_YRTubeTurn, S_YRIronDoor   Level 2
-    Audio/S_YRInn*         Level 3: the waltz, the house at night, and what is put right in it
-    Audio/S_YRSchool*      Level 4: its corridors, far-off children, a reed organ, the clock, the bell, the shutters
-    Audio/S_YRMall*        Level 5: the music, the air, the ruin, the turn of an age, the handles, the bolts, the gate
+    Audio/S_YRPipeLoop, S_YRPipeKnock, S_YRTubeTurn, S_YRIronDoor   Level 2
+    Audio/S_YRInn*         Level 3: the waltz, the house at night, and what is put right in it; S_YRSchoolDoors, its dark door
+    Audio/S_YRSchool*      Level 4: its corridors, far-off children, a reed organ, the hand bell
+    Audio/S_YRMall*        Level 5: the music, the air, the ruin, the turn of an age, the gate
     Audio/S_YRNightLoop, S_YRMusicBox, S_YRBoxFlag, S_YRDoorRattle, S_YRDoorKnock, S_YRHouseLatch, S_YRHouseDoor   Level 6
     Audio/S_YRPool*, S_YRLapLoop, S_YRWade*   Level 7: its halls, moving water, steps in it, a drop, going under
     Audio/S_YRCourt*       Level 13: its yards, climbing in at a window, curtains drawn somewhere
     Audio/S_YRStair*, S_YRCan*, S_YRRingBreak, S_YRWindLoop   Level 8: the well, the can, the end of the ring, the open air at the bottom
     Audio/S_YRSeaLoop, S_YRTideLoop, S_YRUnderLoop, S_YRHornFar, S_YRHullCreak, S_YRSplash, S_YRMudStep*, S_YRPlankStep, S_YRHullStep   Level 9
     Audio/S_YRTrain*, S_YRStationLoop, S_YRRailBeat, S_YRBrakeHandle, S_YRLightsOut, S_YRTileStep   Level 10
-    Audio/S_YRAirportLoop, S_YRBelt*, S_YRWalkLoop, S_YRShutterUp, S_YRReader*, S_YRCase*, S_YRFlapBrush, S_YRTagTear, S_YRCarpetStep   Level 11
-    Audio/S_YRMuseumLoop, S_YRPicture*, S_YRPaintThrough, S_YRCanvasPaint, S_YRFarShift, S_YRBoardCreak   Level 12
+    Audio/S_YRAirportLoop, S_YRBelt*, S_YRWalkLoop, S_YRShutterUp, S_YRGateCall, S_YRCase*, S_YRFlapBrush, S_YRCarpetStep   Level 11
+    Audio/S_YRMuseumLoop, S_YRPicture*, S_YRPaintThrough, S_YRFarShift, S_YRBoardCreak   Level 12
     Audio/S_YRDrift*       Level 0.5: its air, a leap, a landing, the pieces of a picture that find their places
     Materials/M_YRSurface  master: BaseTex * Tint * vertex colour * macro variation (UV1), with the relief
                            and roughness of NormalTex and SurfTex where UseMaps is 1

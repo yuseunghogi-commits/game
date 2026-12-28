@@ -267,9 +267,9 @@ TEST(car_dust) {
 TEST(sounds_valid_and_seamless) {
   const struct { const char* name; Sound s; double least, most; } lock[] = {{"key", ExitKey(), 0.05, 0.5}, {"denied", ExitDenied(), 0.3, 2}, {"open", ExitOpen(), 2, 4},
       {"tube", TubeTurn(), 0.5, 1.5}, 
-      {"tidy", InnTidy(), .1, 1.5}, {"lever", InnLever(), .5, 4}, {"bolt", InnBolt(), .3, 3},
-      {"bell", SchoolBell(), 3, 6}, {"strike", SchoolStrike(), 1, 3}, {"wheel", SchoolWheel(), .5, 2}, 
-      {"turn", MallTurn(), 1.5, 4}, {"handle", MallHandle(), .8, 3}, {"stuck", MallStuck(), .3, 2}, {"drawn", MallBolt(), .5, 3}, {"gate", MallGate(), 2, 5},
+      {"tidy", InnTidy(), .1, 1.5}, 
+      {"hand bell", SchoolHandBell(), 2, 6}, 
+      {"turn", MallTurn(), 1.5, 4}, {"drawn", MallBolt(), .5, 3}, {"gate", MallGate(), 2, 5},
       {"flag", BoxFlag(), .3, 1.5}, 
       {"under", PoolUnder(), 1, 6},
       {"climbing in", CourtClimb(), .5, 3}, {"curtain rings", CourtRail(), .5, 3},
@@ -277,8 +277,8 @@ TEST(sounds_valid_and_seamless) {
       {"can taken", CanTake(), .3, 2}, {"can let go", CanLetGo(), .3, 2}, {"can set down", CanDown(), .3, 2}, {"can in passing", CanTing(), 1, 3}, {"can lands", CanLand(), 2, 5}, {"can caught", CanClang(), 3, 8}, {"the end", RingBreak(), 5, 12},
       {"horn", HornFar(), 5, 12}, 
       {"joint", RailBeat(), .3, 1.5}, {"train doors", TrainDoors(), 1, 3}, {"train chime", TrainChime(), 1, 3}, {"brake handle", BrakeHandle(), 1, 4}, 
-      {"belts start", BeltStart(), 1, 8}, {"shutter", ShutterUp(), 1, 8}, {"read", ReaderGood(), .1, 1.5}, {"nothing read", ReaderBad(), .1, 1.5}, {"case up", CaseUp(), .2, 1.5}, {"case down", CaseDown(), .2, 1.5}, {"flaps", FlapBrush(), .3, 2}, {"tag", TagTear(), .2, 1.5}, 
-      {"picture off", PictureTake(), .3, 2}, {"picture up", PictureHang(), .3, 2}, {"through", PaintThrough(), .5, 3}, {"canvas", CanvasPaint(), 2, 8}, {"far off", FarShift(), 2, 8}, 
+      {"belts start", BeltStart(), 1, 8}, {"shutter", ShutterUp(), 1, 8}, {"gate called", GateCall(), 8, 14}, {"case up", CaseUp(), .2, 1.5}, {"case down", CaseDown(), .2, 1.5}, {"flaps", FlapBrush(), .3, 2}, 
+      {"picture off", PictureTake(), .3, 2}, {"picture up", PictureHang(), .3, 2}, {"through", PaintThrough(), .5, 3}, {"far off", FarShift(), 2, 8}, 
       
       
       };
@@ -292,7 +292,7 @@ TEST(sounds_valid_and_seamless) {
     const bool swells = !std::strcmp(q.name, "horn") || !std::strcmp(q.name, "hull") || !std::strcmp(q.name, "canvas") || !std::strcmp(q.name, "far off") || !std::strcmp(q.name, "growl") || !std::strcmp(q.name, "mumble") || !std::strcmp(q.name, "shed") || !std::strcmp(q.name, "grin") || !std::strcmp(q.name, "moan") || !std::strcmp(q.name, "rising") || !std::strcmp(q.name, "flutter"); // come by themselves, from afar: nobody waits for them
     CHECK((swells || first > 0.1 * top) && std::abs(mean / static_cast<double>(q.s.samples.size())) < 100, "%s: answers at once, no offset", q.name);
   }
-  const struct { const char* name; Sound s; int seconds; double step; } bed[] = {{"magnet", MagnetLoop(), 4, 6000}, {"waltz", InnWaltz(), 0, 9000},
+  const struct { const char* name; Sound s; int seconds; double step; } bed[] = {{"waltz", InnWaltz(), 0, 9000},
       {"organ", SchoolOrgan(), 0, 9000},
       {"ruin", MallRuin(), 16, 7000}, {"music", MallMusic(), 0, 9000},
       {"box", MusicBox(), 0, 9000},
@@ -379,7 +379,7 @@ TEST(deterministic) {
   CHECK(ConcreteWall().px == ConcreteWall().px && Timber().px == Timber().px && ColumnMarks().px == ColumnMarks().px, "Level 1's too");
   CHECK(BlockWall().px == BlockWall().px && Stains().px == Stains().px && CarDust().px == CarDust().px && ExitKey().samples == ExitKey().samples && ExitDenied().samples == ExitDenied().samples && ExitOpen().samples == ExitOpen().samples, "and the cars' and the lock's");
   CHECK(PeelPaint().px == PeelPaint().px && BrickWall().px == BrickWall().px && PipeWrap().px == PipeWrap().px && RustMetal().px == RustMetal().px && TubeTurn().samples == TubeTurn().samples, "and Level 2's");
-  CHECK(BellPaper().px == BellPaper().px && WovenCarpet().px == WovenCarpet().px && Panelling().px == Panelling().px && Wood().px == Wood().px && Pictures().px == Pictures().px && InnWaltz().samples == InnWaltz().samples && InnLever().samples == InnLever().samples, "and Level 3's");
+  CHECK(BellPaper().px == BellPaper().px && WovenCarpet().px == WovenCarpet().px && Panelling().px == Panelling().px && Wood().px == Wood().px && Pictures().px == Pictures().px && InnWaltz().samples == InnWaltz().samples, "and Level 3's");
   CHECK(FloorTile().px == FloorTile().px && Books().px == Books().px && Ground().px == Ground().px && ChalkSheet().px == ChalkSheet().px && SchoolOrgan().samples == SchoolOrgan().samples, "and Level 4's");
   CHECK(Terrazzo().px == Terrazzo().px && Foliage().px == Foliage().px && Displays().px == Displays().px && SignBoxes().px == SignBoxes().px && MallMusic().samples == MallMusic().samples && MallRuin().samples == MallRuin().samples && MallGate().samples == MallGate().samples, "and Level 5's");
   CHECK(Siding().px == Siding().px && Lawn().px == Lawn().px && Crown().px == Crown().px && Panes().px == Panes().px && Waysigns().px == Waysigns().px && MusicBox().samples == MusicBox().samples, "and Level 6's");
@@ -389,7 +389,7 @@ TEST(deterministic) {
   CHECK(Mud().px == Mud().px && MudBump().px == MudBump().px && SeaBump().px == SeaBump().px && SeaLoop().samples == SeaLoop().samples, "Level 9's");
   CHECK(TrainLoop().samples == TrainLoop().samples, "Level 10's");
   CHECK(Slab().px == Slab().px && AirportLoop().samples == AirportLoop().samples && FlapBrush().samples == FlapBrush().samples, "Level 11's");
-  CHECK(Damask().px == Damask().px && Oil().px == Oil().px && MuseumLoop().samples == MuseumLoop().samples && CanvasPaint().samples == CanvasPaint().samples, "Level 12's");
+  CHECK(Damask().px == Damask().px && Oil().px == Oil().px && MuseumLoop().samples == MuseumLoop().samples, "Level 12's");
   CHECK(PileCarpet().px == PileCarpet().px && DriftLoop().samples == DriftLoop().samples && DriftWhole().samples == DriftWhole().samples, "and Level 0.5's");
   CHECK(MossBed().px == MossBed().px && LimeWall().px == LimeWall().px && Drape().px == Drape().px && CourtLoop().samples == CourtLoop().samples && CourtClimb().samples == CourtClimb().samples && CourtRail().samples == CourtRail().samples, "and Level 8's");
 }

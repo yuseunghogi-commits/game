@@ -138,10 +138,10 @@ int main() {
       for (int k = 0; k < yr::court::kScenes; ++k) d.how[static_cast<size_t>(k)] = (k * 3 + static_cast<int>(seed % 7)) % yr::court::kHows[k];
       yr::court::State t = yr::court::Begin(l, d);
       for (const auto& w : t.shows) s.Add(w.scene, w.marks, w.how);
-      yr::court::Stir(l, t);
+      yr::court::Climb(l, t, 0);
       for (int k = 0; k < static_cast<int>(l.yards.size()); ++k) yr::court::Draw(l, t, k);
       for (const auto& w : t.shows) s.Add(w.scene, w.marks, w.how);
-      s.Add(t.lead);
+      s.Add(l.home);
       s.Add(l.start.x, l.right, t.Right(l));
       Say("level13", seed, ok, s);
     }

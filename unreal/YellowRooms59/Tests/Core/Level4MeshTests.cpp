@@ -39,7 +39,7 @@ TEST(buffers_and_surfaces) {
   CHECK(!Used(Surface::Chalk, yr::Layout::Inn) && !Used(Surface::BellPaper, yr::Layout::School) && !Used(Surface::Louvre, yr::Layout::Pipes), "each level has its own");
 }
 TEST(nothing_lies_twice) { NothingLiesTwice(The().built); }
-TEST(floors_ceilings_and_walls_closed) { Closed(The().built, Glass); }
+TEST(floors_ceilings_and_walls_closed) { Closed(The().built, Glass, 0, nullptr, [](int k) { return The().level.map.shapes[static_cast<size_t>(k)].kind == school::Well ? -school::kSteps * school::kRise : 0.0; }); }
 TEST(collision_where_the_walls_are) { CollisionWhereTheWallsAre(The().built); }
 TEST(nothing_in_the_way_is_a_ghost) {
   NothingInTheWayIsAGhost(The().built, [](P2 q, Surface s) { // the hands of a bell or a lifted lid keep to their things; branches begin over one's head; grass gives way
@@ -205,38 +205,33 @@ TEST(the_works_of_the_clock) {
     for (const Buffer& q : p.surf) for (size_t v = 0; v < q.Verts(); ++v) { const P2 d = P2{q.pos[v * 3], q.pos[v * 3 + 2]} - at; out = std::max(out, plan::Dot(d, s.level.clock.n)); in = std::min(in, plan::Dot(d, s.level.clock.n)); high = std::max<double>(high, q.pos[v * 3 + 1]); wide = std::max(wide, std::abs(plan::Dot(d, right))); }
     CHECK(out < .33 && in > -.01 && high < school::HighOf(school::Clock) && wide < 1.55, "it takes %.2f %.2f %.2f %.2f m", in, out, high, wide);
   }
-  // the hand wheels are where they are taken hold of
-  const Piece p = BuildSchoolClock(s.level, 700);
-  const Buffer& g = Surf(p, Surface::Gloss);
-  for (school::Part w : {school::Part::Hours, school::Part::Minutes}) {
-    const school::V3 m = school::PlaceOf(s.level, w);
-    double lo[2] = {9, 9}, hi[2] = {-9, -9};
-    int n = 0;
-    for (size_t v = 0; v < g.Verts(); ++v) if (g.col[v * 4] > .5f && g.col[v * 4 + 1] < .15f) { const double x = plan::Dot(P2{g.pos[v * 3], g.pos[v * 3 + 2]} - P2{m.x, m.z}, right), y = g.pos[v * 3 + 1] - m.y; if (std::hypot(x, y) > .3) continue; ++n; lo[0] = std::min(lo[0], x); hi[0] = std::max(hi[0], x); lo[1] = std::min(lo[1], y); hi[1] = std::max(hi[1], y); }
-    CHECK(n > 50 && std::abs(lo[0] + hi[0]) < .02 && std::abs(lo[1] + hi[1]) < .02 && hi[0] > .19, "%d corners from %.2f %.2f to %.2f %.2f", n, lo[0], lo[1], hi[0], hi[1]);
-  }
 }
 
 TEST(the_way_out) {
   const Sample& s = The();
-  const school::DoorOut& d = s.level.door;
   const Solids solid(s.built);
-  const P2 sill{d.x, d.z}, in{std::cos(d.turn), std::sin(d.turn)}, across = plan::Left(in);
-  const DoorLeaf leaf[2] = {BuildSchoolDoor(s.level, 0), BuildSchoolDoor(s.level, 1)};
-  int open = 0;
-  for (double v = -d.w / 2 - .1; v <= d.w / 2 + .1; v += .01) { const P2 q = sill + in * -.02 + across * v; open += !In(leaf[0].shut, q.x, 1, q.z, 1e-6) && !In(leaf[1].shut, q.x, 1, q.z, 1e-6) && !solid.Has(q.x, 1, q.z) && std::abs(v) < d.w / 2 - .01; }
-  CHECK(open == 0, "%d gaps beside the leaves", open);
-  for (const DoorLeaf& l : leaf) {
-    PieceIsSound(l.piece, "leaf");
-    const double side = plan::Dot(P2{l.x, l.z} - sill, across), to = side > 0 ? -1 : 1; // which way it reaches from its hinge
-    double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-    for (const Buffer& b : l.piece.surf) for (size_t v = 0; v < b.Verts(); ++v) { const double x = to * plan::Dot(P2{b.pos[v * 3], b.pos[v * 3 + 2]}, across); x0 = std::min(x0, x); x1 = std::max(x1, x); y0 = std::min<double>(y0, b.pos[v * 3 + 1]); y1 = std::max<double>(y1, b.pos[v * 3 + 1]); }
-    CHECK(std::abs(std::abs(side) - d.w / 2) < 1e-6 && x0 > 0 && x0 < .02 && x1 < d.w / 2 && x1 > d.w / 2 - .02 && y0 >= 0 && y0 < .03 && y1 < d.h && y1 > d.h - .03, "leaf at %.2f: %.3f to %.3f, %.3f to %.3f", side, x0, x1, y0, y1);
-    const double a = l.swing * 80 * kPi / 180;
-    const P2 e = across * to, tip = P2{l.x, l.z} + P2{e.x * std::cos(a) - e.z * std::sin(a), e.x * std::sin(a) + e.z * std::cos(a)} * (d.w / 2);
-    CHECK(plan::Dot(tip - sill, in) > .6, "it opens towards what is behind it");
+  for (size_t k = 0; k < s.level.stairs.size(); ++k) {
+    const school::Stairs& i = s.level.stairs[k];
+    const P2 across = plan::Left(i.in);
+    PieceIsSound(BuildStairsFrame(s.level, static_cast<int>(k)), "frame");
+    TheBlank(s.built, BuildStairsBlank(s.level, static_cast<int>(k)), i.face, i.in * -1, school::kStairsWide, school::kStairsHigh);
+    for (double u = -1; u < school::kLanding + .3; u += .1) for (double v : {-.45, 0.0, .45}) { const P2 q = i.face + i.in * u + across * v; CHECK(s.level.map.FloorAt(q) >= 0 && !solid.Has(q.x, 1, q.z), "blocked %.1f m from the opening", u); }
+    // every step lies where it should, from one wall to the other
+    const ChunkBuild& c = s.built.chunks[static_cast<size_t>(s.level.map.ChunkOf(s.level.map.FloorAt(i.face + i.in * .5)))];
+    const Buffer& b = Surf(c.main, Surface::FloorTile);
+    double trod = 0;
+    for (size_t t = 0; t < b.Tris(); ++t) {
+      const Tri q = TriAt(b, t);
+      const std::array<double, 3> n = Facing3(q);
+      const P2 m = P2{(q.p[0][0] + q.p[1][0] + q.p[2][0]) / 3, (q.p[0][2] + q.p[1][2] + q.p[2][2]) / 3} - i.face;
+      const double u = plan::Dot(m, i.in);
+      if (std::abs(plan::Dot(m, across)) > school::kStairsWide / 2 || u < school::kLanding || u > school::kWellLong || std::hypot(n[0], n[2]) > 1e-9) continue;
+      const double y = -std::min(school::kSteps, std::floor((u - school::kLanding) / school::kTread) + 1) * school::kRise;
+      CHECK(std::abs(q.p[0][1] - y) < 1e-4, "a step at %.3f, not %.3f", q.p[0][1], y);
+      trod += std::abs(n[1]) / 2;
+    }
+    CHECK(std::abs(trod - (school::kWellLong - school::kLanding) * school::kStairsWide) < .01, "%.2f m2 of steps", trod);
   }
-  for (double u = .3; u < 5; u += .1) for (double v : {-.45, 0.0, .45}) { const P2 q = sill + in * u + across * v; CHECK(s.level.map.FloorAt(q) >= 0 && !solid.Has(q.x, 1, q.z), "blocked %.1f m behind the door", u); }
 }
 
 int main(int argc, char** argv) { return RunTests(argc, argv, "yr_level4_mesh_tests"); }

@@ -719,22 +719,6 @@ Sound ExitOpen() {
   return InHall(v, rate, 0.8, 0.40);
 }
 
-Sound MagnetLoop() {
-  // mains hum with a loose plate buzzing on it
-  Sound s;
-  s.loop = true;
-  const int n = s.rate * 4;
-  s.samples.resize(static_cast<size_t>(n));
-  for (int i = 0; i < n; ++i) {
-    const double t = static_cast<double>(i) / s.rate, a = 2 * kPi * 120 * t;
-    double v = 0.40 * std::sin(a) + 0.20 * std::sin(2 * a + 0.5) + 0.10 * std::sin(3 * a + 1.2);
-    const double plate = std::sin(a + 0.8), rattle = plate > 0.55 ? (plate - 0.55) * 2.2 : 0;
-    v += rattle * (0.45 + 0.25 * std::sin(2 * kPi * 1.25 * t) + 0.18 * std::sin(2 * kPi * 3.5 * t + 1)) * std::sin(2 * kPi * 1320 * t);
-    s.samples[static_cast<size_t>(i)] = static_cast<int16_t>(std::lround(std::max(-1.0, std::min(1.0, v * 0.36)) * 32767));
-  }
-  return s;
-}
-
 Sound TubeTurn() {
   const int rate = Sound().rate;
   std::vector<double> v(static_cast<size_t>(rate * 12 / 10), 0.0);

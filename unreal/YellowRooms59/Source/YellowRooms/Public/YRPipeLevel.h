@@ -1,27 +1,11 @@
 // Level 2, the pipe corridors (Core/YRPipes.h), in the game: lamps that can be taken out of their
-// holders, and the iron door whose lock lets go when the right one is.
+// holders, and the iron door that is there only while it is dark before it.
 #pragma once
 
 #include "CoreMinimal.h"
 #include "YRPlanLevel.h"
 #include "Core/YRPipes.h"
 #include "YRPipeLevel.generated.h"
-
-/** The iron door: its leaf on its hinge, the frame with the lock over it, and the hum of the lock while it holds. */
-UCLASS(NotPlaceable)
-class YELLOWROOMS_API AYRIronDoor : public AYRPlanDoor
-{
-	GENERATED_BODY()
-public:
-	AYRIronDoor();
-	void Build(const yr::pipes::Level& Level, const UYRMaterialLibrary* InLibrary);
-	/** Show the lock with or without current. */
-	void SetHeld(const yr::pipes::Level& Level, bool bHeld);
-
-private:
-	UPROPERTY(VisibleAnywhere) TObjectPtr<UAudioComponent> Magnet;
-	UPROPERTY() TObjectPtr<USoundAttenuation> Close;
-};
 
 UCLASS()
 class YELLOWROOMS_API UYRPipeLevel : public UYRPlanLevel
@@ -56,7 +40,7 @@ private:
 
 	const yr::pipes::Level* Pipes = nullptr; // in what the base holds
 	yr::pipes::Fuses Fuses;
-	UPROPERTY() TObjectPtr<AYRIronDoor> Door;
+	UPROPERTY() TObjectPtr<AYRPlanDoor> Door;
 	double DoorOpen = 0; // 0 shut, 1 open
 	double NextDrip = 8.0, NextKnock = 20.0;
 };

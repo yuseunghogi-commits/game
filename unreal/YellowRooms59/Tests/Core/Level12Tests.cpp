@@ -1,5 +1,5 @@
 // Tests for Level 12 (YRMuseum, YRMuseumMesh, the stage that runs it): the museum on foot, rooms that only their pictures
-// lead to, what hangs where and that it can never shut anybody in, the canvas, and the whole way out through it.
+// lead to, what hangs where and that it can never shut anybody in, the one picture of no room, and the whole way out through it.
 #include "StageChecks.h"
 
 #include "Core/YRMetro.h"
@@ -32,7 +32,7 @@ std::set<int> Reached(const Level& l, const Hung& h, int from) {
   std::set<int> in{part(from)};
   for (bool more = true; more;) {
     more = false;
-    for (size_t k = 0; k < l.hooks.size(); ++k) if (h.on[k] >= 0 && !h.Blank(l, h.on[k]) && in.count(part(l.hooks[k].room))) more = in.insert(part(h.ViewOf(l, h.on[k]).room)).second || more;
+    for (size_t k = 0; k < l.hooks.size(); ++k) if (h.on[k] >= 0 && in.count(part(l.hooks[k].room))) more = in.insert(part(h.ViewOf(l, h.on[k]).room)).second || more;
   }
   return in;
 }
@@ -97,19 +97,22 @@ TEST(every_shut_room_has_its_picture_and_a_way_back) {
     Hung h;
     h.Restart(l);
     const std::set<int> in = Reached(l, h, kNoRoom);
-    CHECK(in.size() == 15, "seed %u: %zu of 14 shut rooms are to be reached", l.seed, in.size() - 1);
+    CHECK(in.size() == 16 && in.count(kYardRoom), "seed %u: %zu of 14 shut rooms are to be reached", l.seed, in.size() - 2);
     for (int k : l.shut) {
       int own = 0, out = 0;
       for (const Picture& p : l.pictures) { own += p.view.room == k; out += p.mural && HookOf(l, p.home).room == k && !Shut_(l, p.view.room); }
       CHECK(own == 1 && out == 1, "seed %u: room %d: %d pictures of it, %d murals out", l.seed, k, own, out);
     }
-    // the canvas is in the second, whose picture is in the first, whose picture is where one walks
+    // the odd one is in the second, whose picture is in the first, whose picture is where one walks
     const auto of = [&](int room) { for (const Picture& p : l.pictures) if (p.view.room == room) return HookOf(l, p.home).room; return -9; };
-    CHECK(HookOf(l, l.pictures.back().home).room == l.shut[1] && of(l.shut[1]) == l.shut[0] && of(l.shut[0]) >= 0 && !Shut_(l, of(l.shut[0])), "seed %u: where the canvas is", l.seed);
-    // no picture shows the yard's inside, and none is hung twice
+    CHECK(HookOf(l, l.pictures.back().home).room == l.shut[1] && of(l.shut[1]) == l.shut[0] && of(l.shut[0]) >= 0 && !Shut_(l, of(l.shut[0])), "seed %u: where the odd one is", l.seed);
+    // no other picture shows the yard, not even through glass, and none is hung twice
     std::set<int> homes;
-    for (const Picture& p : l.pictures) { CHECK(p.view.room != kYardRoom, "none of the yard"); CHECK(homes.insert(p.home).second, "one on each hook"); }
-    CHECK(!in.count(kYardRoom), "the yard is not to be reached");
+    for (const Picture& p : l.pictures) { CHECK((p.view.room == kYardRoom) == (&p == &l.pictures.back()) && (p.view.room < 0 || RoomOf(l, p.view.room).kind != Glass), "one of the yard"); CHECK(homes.insert(p.home).second, "one on each hook"); }
+    const Picture& odd = l.pictures.back();
+    int without = 0; // and by it alone
+    for (size_t k = 0; k < l.hooks.size(); ++k) if (h.on[k] >= 0 && h.on[k] != l.Odd()) without += h.ViewOf(l, h.on[k]).room == kYardRoom;
+    CHECK(without == 0 && !odd.mural && RoomAt(l, odd.view.at) == kYardRoom && l.map.Clear(odd.view.at, 1) > .8 && l.map.Sees(odd.view.at, l.gate + l.yard.V() * .5) && Dot(plan::Unit(l.gate - odd.view.at), plan::Facing(odd.view.yaw)) > .78, "seed %u: the gate is to be seen in it", l.seed);
   }
 }
 
@@ -123,7 +126,7 @@ TEST(nobody_can_shut_himself_in) {
     for (int t = 0; t < 6000; ++t) {
       // the hooks where one is now
       std::vector<int> here, ways;
-      for (size_t k = 0; k < l.hooks.size(); ++k) if ((Shut_(l, room) ? l.hooks[k].room == room : !Shut_(l, l.hooks[k].room))) { if (!l.hooks[k].mural) here.push_back(static_cast<int>(k)); if (h.on[k] >= 0 && !h.Blank(l, h.on[k])) ways.push_back(static_cast<int>(k)); }
+      for (size_t k = 0; k < l.hooks.size(); ++k) if ((Shut_(l, room) ? l.hooks[k].room == room : !Shut_(l, l.hooks[k].room))) { if (!l.hooks[k].mural) here.push_back(static_cast<int>(k)); if (h.on[k] >= 0) ways.push_back(static_cast<int>(k)); }
       if (r.Chance(.5) || ways.empty()) h.Use(l, here[static_cast<size_t>(r.Int(static_cast<int>(here.size())))]);
       else {
         // gladly into a shut room
@@ -133,16 +136,17 @@ TEST(nobody_can_shut_himself_in) {
         if (to == kYardRoom) { ++yard; continue; }
         room = Shut_(l, to) ? to : kNoRoom;
       }
-      for (double s = 0; s < 6; s += .5) h.Step(l, .5, false);
       if (t % 5) continue;
       std::set<int> in = Reached(l, h, room);
-      if (h.hand >= 0 && !h.Blank(l, h.hand)) { const int to = h.ViewOf(l, h.hand).room; if (Shut_(l, to)) { in.insert(to); const std::set<int> more = Reached(l, h, to); in.insert(more.begin(), more.end()); } }
+      if (h.hand >= 0) { const int to = h.ViewOf(l, h.hand).room; if (Shut_(l, to)) { in.insert(to); const std::set<int> more = Reached(l, h, to); in.insert(more.begin(), more.end()); } }
+      if (h.hand == l.Odd()) in.insert(kYardRoom);
       if (!in.count(kNoRoom)) worst = 99;
+      worst += !in.count(kYardRoom);
       for (int k : l.shut) if (!in.count(k)) ++worst;
       if (worst) break;
     }
     CHECK(worst == 0, "seed %u: %d rooms were lost", l.seed, worst);
-    std::printf("    seed %u: 6000 things done at random, no room lost; the canvas showed the yard %d times\n", l.seed, yard);
+    std::printf("    seed %u: 6000 things done at random, no room lost; the yard was entered %d times\n", l.seed, yard);
   }
 }
 
@@ -154,7 +158,7 @@ TEST(a_picture_fits_the_room_it_shows) {
     Rng r(4);
     int through = 0;
     for (size_t k = 0; k < l.hooks.size(); ++k) {
-      if (h.on[k] < 0 || h.Blank(l, h.on[k])) continue;
+      if (h.on[k] < 0) continue;
       const Hook& o = l.hooks[k];
       const Size& z = SizeOf(o.mural);
       const double s = z.Near() - .02, a = r.Range(-.3, .3) * z.w;
@@ -174,39 +178,6 @@ TEST(a_picture_fits_the_room_it_shows) {
       CHECK(h.Enter(l, Eye(o.at + o.n * 2.0), in, in, &to, &turn) < 0 && h.Enter(l, Eye(q), in, in * -1, &to, &turn) < 0 && h.Enter(l, Eye(q), in * -1, in, &to, &turn) < 0, "not from far off, nor backwards, nor when one looks away");
     }
     CHECK(through > 130, "seed %u: %d pictures were gone through", l.seed, through);
-  }
-}
-
-TEST(the_canvas_paints_what_it_faces) {
-  for (const Level& l : Samples()) {
-    Hung h;
-    h.Restart(l);
-    CHECK(!h.Step(l, 100, false) && !h.painted, "with its face to the wall it paints nothing");
-    const int home = l.pictures.back().home;
-    CHECK(h.Reach(l, Eye(HookOf(l, home).at + HookOf(l, home).n * 1.5), {-HookOf(l, home).n.x, 0, -HookOf(l, home).n.z}) == home && h.Use(l, home) && h.hand == l.Canvas() && h.moved, "it can be taken");
-    // hung on every free hook in turn
-    int own = 0, on = 0, yard = 0, bad = 0;
-    double far = 0;
-    for (size_t k = 0; k < l.hooks.size(); ++k) {
-      if (l.hooks[k].mural || h.on[k] >= 0) continue;
-      h.Use(l, static_cast<int>(k));
-      CHECK(!h.Step(l, 60, true), "never while somebody looks");
-      h.Step(l, kAlone - .5, false);
-      CHECK(!h.Step(l, .2, true) && !h.Step(l, kAlone - .5, false), "and it has to be left alone for a while");
-      h.Step(l, 1, false);
-      const View& v = h.canvas;
-      const P2 e = v.at - l.hooks[k].at;
-      bad += !h.painted || std::fabs(Dot(e, plan::Left(l.hooks[k].n))) > 1e-6 || Dot(plan::Facing(v.yaw), l.hooks[k].n) < .9999 || l.map.FloorAt(v.at) < 0 || l.map.Clear(v.at, .5) < .4;
-      far = std::max(far, plan::Length(e));
-      ++(v.room == kYardRoom ? yard : v.room == l.hooks[k].room ? own : on);
-      if (v.room == kYardRoom) CHECK(RoomOf(l, l.hooks[k].room).kind == Glass, "only from behind the glass");
-      h.Use(l, static_cast<int>(k));
-    }
-    // across from the panes something hangs already; that can be changed for it
-    int behind = 0;
-    for (size_t k = 0; k < l.hooks.size(); ++k) behind += l.hooks[k].room == l.glass && Farthest(l, l.hooks[k].at, l.hooks[k].n).room == kYardRoom;
-    std::printf("    seed %u: %d hooks show their own room, %d another, at most %.0f m away, %d the yard; %d in the long gallery would\n", l.seed, own, on, far, yard, behind);
-    CHECK(bad == 0 && own > 20 && on > 20 && behind >= 3, "seed %u: %d wrong", l.seed, bad);
   }
 }
 
@@ -263,10 +234,10 @@ struct Play {
   P2 At() const { const V3 e = st->ViewNow().eye; return {e.x, e.z}; }
   bool Is(const char* what) const { return st->Doing().find(what) != std::string::npos; }
   int Room() const { return RoomAt(l, At()); }
-  int Entered() const { std::vector<double> v; st->Save(v); return static_cast<int>(v[15]); }
-  std::vector<int> On() const { std::vector<double> v; st->Save(v); std::vector<int> o; for (size_t k = 17; k < v.size(); ++k) o.push_back(static_cast<int>(v[k])); return o; }
+  int Entered() const { std::vector<double> v; st->Save(v); return static_cast<int>(v[9]); }
+  std::vector<int> On() const { std::vector<double> v; st->Save(v); std::vector<int> o; for (size_t k = 12; k < v.size(); ++k) o.push_back(static_cast<int>(v[k])); return o; }
   int Where(int picture) const { const std::vector<int> o = On(); for (size_t k = 0; k < o.size(); ++k) if (o[k] == picture) return static_cast<int>(k); return -1; }
-  int PictureOf(int room) const { for (size_t k = 0; k + 1 < l.pictures.size(); ++k) if (l.pictures[k].view.room == room) return static_cast<int>(k); return -1; }
+  int PictureOf(int room) const { for (size_t k = 0; k < l.pictures.size(); ++k) if (l.pictures[k].view.room == room) return static_cast<int>(k); return -1; }
   /** Right before a hook, looking at it. */
   void Before(int hook, double off, double side = 0) { const Hook& h = HookOf(l, hook); const P2 q = h.at + h.n * off + plan::Left(h.n * -1) * side; st->Stand({q.x, .02, q.z}, plan::YawOf(h.n * -1), 0); g.Wait(.1); }
   /** Straight on into the picture there. */
@@ -286,7 +257,7 @@ TEST(a_picture_is_a_door) {
   int through = 0, late = 0, all = 0;
   const std::vector<int> on = p.On();
   for (size_t k = 0; k < on.size(); k += 3) {
-    if (on[k] < 0 || on[k] == p.l.Canvas()) continue;
+    if (on[k] < 0) continue;
     const int hook = static_cast<int>(k);
     const Hook& h = HookOf(p.l, hook);
     if (p.l.map.FloorAt(h.at + h.n * 2.1) < 0) continue;
@@ -383,10 +354,10 @@ TEST(what_changes_in_pictures_changes_unseen) {
   const std::vector<int> on = p.On();
   int seen = 0, before = 0;
   for (size_t k = 0; k < on.size() && seen < 6; ++k) {
-    if (on[k] < 0 || on[k] == p.l.Canvas()) continue;
+    if (on[k] < 0) continue;
     const museum::View& v = p.l.pictures[static_cast<size_t>(on[k])].view;
     int in = -1;
-    for (int q : mesh::HooksIn(p.l, v, SizeOf(p.l.pictures[static_cast<size_t>(on[k])].mural))) if (q >= 0 && on[static_cast<size_t>(q)] >= 0 && !p.l.hooks[static_cast<size_t>(q)].mural && q != static_cast<int>(k) && on[static_cast<size_t>(q)] != p.l.Canvas()) in = q;
+    for (int q : mesh::HooksIn(p.l, v, SizeOf(p.l.pictures[static_cast<size_t>(on[k])].mural))) if (q >= 0 && on[static_cast<size_t>(q)] >= 0 && !p.l.hooks[static_cast<size_t>(q)].mural && q != static_cast<int>(k)) in = q;
     if (in < 0) continue;
     p.st->Restart();
     p.Before(static_cast<int>(k), 2.4);
@@ -426,43 +397,28 @@ TEST(the_whole_way) {
     before(second);
     CHECK(p.Into(second) && p.Room() == l.shut[1], "seed %u: into the studio, after %.0f s (%s)", seed, p.g.spent, p.st->Doing().c_str());
     Kept(*p.st, *twin, "in the studio");
-    // the canvas
-    const int canvas = p.Where(l.Canvas());
-    before(canvas);
-    CHECK(p.st->Hint() == "take the canvas" && !p.Into(canvas, 1.5), "seed %u: nothing is on it, and nobody gets through ('%s')", seed, p.st->Hint().c_str());
-    before(canvas);
-    p.st->Use();
-    CHECK(p.Is("carrying the canvas"), "seed %u: %s", seed, p.st->Doing().c_str());
-    Kept(*p.st, *twin, "with the canvas");
-    int out = -1;
-    for (size_t k = 0; k < l.hooks.size(); ++k) if (l.hooks[k].room == l.shut[1] && l.hooks[k].mural && p.On()[k] >= 0 && !Shut_(l, l.pictures[static_cast<size_t>(p.On()[k])].view.room)) out = static_cast<int>(k);
-    CHECK(out >= 0, "a way out of the studio");
-    before(out);
-    CHECK(p.Into(out) && !Shut_(l, p.Room()), "seed %u: out again (%s)", seed, p.st->Doing().c_str());
-    // on to a wall that looks at the glass
-    const double at = p.g.spent;
-    int glass = -1;
-    for (size_t k = 0; k < l.hooks.size(); ++k) if (l.hooks[k].room == l.glass && !l.hooks[k].mural && Farthest(l, l.hooks[k].at, l.hooks[k].n).room == kYardRoom) glass = static_cast<int>(k);
-    before(glass);
-    CHECK(stuck < 12 && (p.st->Hint() == "hang it here" || p.st->Hint() == "change them"), "seed %u: at the glass, after %.0f s (%s; '%s'; %d times stuck)", seed, p.g.spent - at, p.st->Doing().c_str(), p.st->Hint().c_str(), stuck);
-    p.st->Use();
-    p.g.Wait(8);
-    CHECK(!p.st->WayOutOpen() && p.g.Heard("CanvasPaint") == 0, "seed %u: while one looks nothing comes", seed);
-    // round a corner, and back
-    const Hook& h = HookOf(l, glass);
-    p.Turn(h.at + h.n * 9);
-    p.g.Wait(kAlone + 1);
-    CHECK(p.st->WayOutOpen() && p.g.Heard("CanvasPaint") == 1, "seed %u: turning one's back on it is enough (%s)", seed, p.st->Doing().c_str());
-    Kept(*p.st, *twin, "the yard painted");
-    p.Turn(h.at);
-    CHECK(p.Into(glass) && p.Room() == kYardRoom && p.Is("yard"), "seed %u: into the yard (%s)", seed, p.st->Doing().c_str());
+    // the odd one: wind comes from it, and one can carry it off like any other
+    const int odd = p.Where(l.Odd());
+    before(odd);
+    std::vector<stage::Loop> loops;
+    p.st->Hear(loops);
+    double wind = 0;
+    for (const stage::Loop& o : loops) if (std::string(o.name) == "WindLoop") wind = o.volume;
+    CHECK(wind > .1 && p.st->Hint() == "take the picture down" && !p.st->WayOutOpen(), "seed %u: wind %.2f, '%s'", seed, wind, p.st->Hint().c_str());
+    if (seed == 7u) {
+      p.st->Use();
+      CHECK(p.Is("carrying the odd one"), "seed %u: %s", seed, p.st->Doing().c_str());
+      Kept(*p.st, *twin, "with the odd one");
+      p.st->Use();
+      p.g.Wait(4);
+      before(odd);
+    }
+    CHECK(p.Into(odd) && p.Room() == kYardRoom && p.Is("yard") && p.st->WayOutOpen(), "seed %u: into the yard, after %.0f s (%s)", seed, p.g.spent, p.st->Doing().c_str());
     Kept(*p.st, *twin, "in the yard");
     to(l.bend, .5);
     to(l.end, .5);
     CHECK(p.st->PastWayOut() && stuck < 14, "seed %u: out (%s, %d times stuck)", seed, p.st->Doing().c_str(), stuck);
-    int hung = mesh::kWallsSeen - 1;
-    for (size_t k = 0; k < l.pictures.size(); ++k) if (static_cast<int>(k) != l.Canvas() && l.pictures[k].home == glass) hung = mesh::WallsSeen(l, l.pictures[k].view.room);
-    LeftAs(*p.st, yr::court::Scene::Museum, hung);
+    LeftAs(*p.st, yr::court::Scene::Museum, mesh::WallsSeen(l, l.shut[1]));
     CHECK(most < 130, "at most %zu parts on the way", most);
     std::printf("    seed %u: %.0f s in all, knowing the way; at most %zu parts at once, %d times stuck\n", seed, p.g.spent, most, stuck);
     p.st->Restart();
@@ -476,7 +432,9 @@ TEST(nowhere_can_one_fall_out) {
     Rng r(seed);
     int out = 0;
     for (int t = 0; t < 140; ++t) {
-      const P2 q = OpenPoint(p.l.map, r, .35);
+      P2 q = OpenPoint(p.l.map, r, .35);
+      const auto in = [&](P2 at) { for (const yr::plan::Prop& o : p.l.map.props) if (std::hypot(o.x - at.x, o.z - at.z) < 6 && yr::plan::Inside(o.Foot(.4), at)) return true; return false; };
+      while (in(q)) q = OpenPoint(p.l.map, r, .35); // nobody begins inside a bench
       const bool yard = RoomAt(p.l, q) == kYardRoom, shut = Shut_(p.l, RoomAt(p.l, q));
       p.st->Stand({q.x, .02, q.z}, r.Range(-3, 3), 0);
       const int was = p.Entered();
@@ -509,7 +467,7 @@ TEST(shapes_with_their_light) {
   std::printf("    %d parts: %.2f million triangles\n", chunks, static_cast<double>(all) / 1e6);
   std::vector<std::pair<int, int>> keys;
   for (size_t k = 0; k < l.hooks.size(); k += 5) {
-    if (kept[17 + k] < 0) continue;
+    if (kept[12 + k] < 0) continue;
     const P2 q = l.hooks[k].at + l.hooks[k].n * 1.5;
     st->Stand({q.x, 0, q.z}, plan::YawOf(l.hooks[k].n * -1), 0);
     Wants(*st, "before a picture", 130);

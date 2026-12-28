@@ -70,7 +70,13 @@ Finish FinishOf(const Level& L, int shape) {
       w.low = Surface::Wood; w.lowT = w.midT = Near(d.door, 1.1); w.mid = Surface::Plaster; w.upright = true; w.rail = w.skirt = 0; w.band = 2.2;
       f.under = {Surface::Wood, Near(d.wood, .8)}; f.over = {Surface::Wood, Near(d.door, 1.1)};
       break;
-    case school::WayOut: w.lowT = w.midT = {.94f, .94f, .92f}; w.rail = w.skirt = 0; f.under = {Surface::Plaster, {.80f, .80f, .78f}}; f.over = {Surface::Plaster, {.94f, .94f, .92f}}; break;
+    case school::WayOut: case school::Well: // plain wash, and the corridor's tiles go on
+      w.rail = w.skirt = 0;
+      w.foot = s.kind == school::Well ? -school::kSteps * school::kRise : 0;
+      w.courses = {{9, Surface::Plaster, {.80f, .78f, .70f}}};
+      f.under = {Surface::FloorTile, d.tile};
+      f.over = {Surface::Plaster, {.80f, .78f, .70f}};
+      break;
     default: break;
   }
   return f;
@@ -792,7 +798,7 @@ void Furnish(ChunkBuild& out, const Level& L, const plan::Prop& o) {
 void OnTheWall(Piece& p, const Level& L, int side, const school::Dressing& d, const std::vector<WallHole>& holes, const std::vector<int>& props) {
   const plan::Side& s = L.map.sides[static_cast<size_t>(side)];
   const plan::Shape& o = L.map.shapes[static_cast<size_t>(s.shape)];
-  if (s.y0 > 0 || o.kind == school::Doorway || o.kind == school::Folded || o.kind == school::WayOut) return;
+  if (s.y0 > 0 || o.kind == school::Doorway || o.kind == school::Folded || o.kind == school::WayOut || o.kind == school::Well) return;
   WallSpace w(L.map, side);
   if (w.l < .8) return;
   Rng r(Hash(static_cast<uint32_t>(side), 5, 341));
@@ -803,7 +809,7 @@ void OnTheWall(Piece& p, const Level& L, int side, const school::Dressing& d, co
   for (int k : d.hung) { const school::OnWall& i = L.hung[static_cast<size_t>(k)]; w.Take(i.at, i.w / 2 + .08, i.y - i.h / 2 - .08, i.y + i.h / 2 + .08, .1); }
   for (int k : d.shuts) w.Take(L.shuts[static_cast<size_t>(k)].at, .66, 0, 2.9, .1);
   w.Take({L.clock.x, L.clock.z}, 2.0, 0, 9, .4);
-  w.Take({L.door.x, L.door.z}, 1.5, 0, 3.3, .6);
+  for (const school::Stairs& i : L.stairs) w.Take(i.face, 1.5, 0, 3.3, .6);
   w.TakeThings(props);
   const bool yard = o.kind == school::Yard, plain = f.wall.low == Surface::Plaster;
   Wear age;
@@ -879,6 +885,33 @@ void OnTheWall(Piece& p, const Level& L, int side, const school::Dressing& d, co
 /** A starling on a branch, in brass: over the way out, and on the works of the clock. */
 void Bird(Piece& p, const Base& b, double size) { Drawn(p, b, 0, 0, size, size, .004, kChalkBird, {.80f, .58f, .24f}); }
 
+/** The steps down behind a landing, a rail along them, and at their foot only the dark. */
+void Flight(Piece& p, const Level& L, const school::Stairs& s) {
+  using namespace school;
+  const P2 across = plan::Left(s.in);
+  const V3 up{0, 1, 0}, back{-s.in.x, 0, -s.in.z};
+  constexpr double half = kStairsWide / 2, low = -kSteps * kRise;
+  const auto At = [&](double u, double v, double y) { const P2 q = s.face + s.in * u + across * v; return V3{q.x, y, q.z}; };
+  Writer t = W(p, Surface::FloorTile), e = W(p, Surface::Gloss), g = W(p, Surface::Gloss);
+  Paint(t, DecorOf(L, -1).tile);
+  Paint(e, {.34f, .32f, .28f});
+  Paint(g, {.20f, .11f, .06f});
+  for (int k = 0; k < static_cast<int>(kSteps); ++k) {
+    const double u = kLanding + k * kTread, y = -(k + 1) * kRise, dark = 1 - .055 * k, to = k + 1 < kSteps ? u + kTread : kWellLong;
+    const float a = static_cast<float>(dark * .72), b = static_cast<float>(dark);
+    Face(t, {At(u, -half, y), At(u, half, y), At(u, half, y + kRise), At(u, -half, y + kRise)}, {s.in.x, 0, s.in.z}, {-half, 0, half, 0, half, kRise, -half, kRise}, {a, a, b, b});
+    Face(t, {At(u, -half, y), At(u, half, y), At(to, half, y), At(to, -half, y)}, up, {-half, u, half, u, half, to, -half, to}, {a, a, b, b});
+    Face(e, {At(u - .045, -half, y + kRise + .002), At(u - .045, half, y + kRise + .002), At(u + .002, half, y + kRise + .002), At(u + .002, -half, y + kRise + .002)}, up, {0, 0, 1, 0, 1, .05, 0, .05}, {b, b, b, b});
+  }
+  for (double v : {-half + .06, half - .06}) {
+    const V3 a = At(kLanding - .1, v, .92), b = At(kLanding + kSteps * kTread, v, low + .92);
+    Tube(g, a, b, .022, .022, 8);
+    for (double q : {.04, .5, .96}) { const V3 c = Add(a, Add(b, a, -1), q); const P2 n = across * (v < 0 ? -1.0 : 1.0); Tube(e, c, {c.x + n.x * .062, c.y - .03, c.z + n.z * .062}, .007, .007, 5); }
+  }
+  Paint(g, {.012f, .012f, .012f});
+  Face(g, {At(kWellLong - .012, -.62, low), At(kWellLong - .012, .62, low), At(kWellLong - .012, .62, low + 2.3), At(kWellLong - .012, -.62, low + 2.3)}, back, {0, 0, 1, 0, 1, 2, 0, 2}, {1, 1, 1, 1});
+}
+
 } // namespace
 
 double HourHand(double minutes) { return std::fmod(6 + minutes / 60, 12) / 12 * 2 * kPi; }
@@ -931,9 +964,9 @@ ChunkBuild BuildSchoolChunk(const Level& L, int chunk, int minutes) {
     const plan::Shape& s = L.map.shapes[static_cast<size_t>(k)];
     if (s.solid) continue;
     const Finish f = FinishOf(L, k);
-    LayFlat(out.main, L.map, k, s.kind == school::Folded, f.under, f.over);
+    LayFlat(out.main, L.map, k, s.kind == school::Folded, f.under, f.over, 0, nullptr, s.kind == school::Well ? kNoFloor : 0);
     if (s.kind == school::Library || s.kind == school::Assembly || s.kind == school::Gym) Beams(out.main, s, DecorOf(L, s.zone).wood);
-    if (s.kind != school::Folded && s.kind != school::Doorway && s.kind != school::WayOut) {
+    if (s.kind != school::Folded && s.kind != school::Doorway && s.kind != school::WayOut && s.kind != school::Well) {
       const bool yard = s.kind == school::Yard, store = s.kind == school::Store;
       if (!yard) AgeCeiling(out.main, L.map, k, 30, .45);
       AgeFloor(out.main, L.map, k, yard ? 30 : 22, .38);
@@ -959,76 +992,44 @@ ChunkBuild BuildSchoolChunk(const Level& L, int chunk, int minutes) {
   for (int k : d.shuts) { ShutDoor(out.main, L, L.shuts[static_cast<size_t>(k)]); tag.To(L.shuts[static_cast<size_t>(k)].shape); }
   for (int k : d.windows) { WindowPiece(out.main, L, k); const int room = L.windows[static_cast<size_t>(k)].shape; tag.To(L.map.shapes[static_cast<size_t>(room)].kind == school::Yard ? room : -1); }
   for (int k : d.hung) { HungPiece(out.main, L, L.hung[static_cast<size_t>(k)], minutes); tag.To(L.hung[static_cast<size_t>(k)].shape); }
-  // over the way out: the bell, the dial that ought to be right, the bird
-  const school::DoorOut& w = L.door;
-  const P2 in{std::cos(w.turn), std::sin(w.turn)};
-  const int before = L.map.FloorAt(P2{w.x, w.z} - in * .7);
-  if (before >= 0 && L.map.ChunkOf(before) == chunk) {
-    const P2 face = P2{w.x, w.z} - in * .36;
-    const Base b = Hanging(face, 0, in * -1, 1.7);
-    Writer f = W(out.main, Surface::Wood), g = W(out.main, Surface::Gloss);
-    const Tint t{.19f, .27f, .22f};
-    Paint(f, t);
-    for (double s : {-1.0, 1.0}) Bar(f, b, std::min(s * .95, s * 1.12), 0, -.004, std::max(s * .95, s * 1.12), 2.80, .045, true, 4 | 16);
-    Bar(f, b, -1.12, 2.75, -.004, 1.12, 2.90, .055, false, 16);
-    // its frame, in the recess
-    const Base deep = Hanging(P2{w.x, w.z}, 0, in * -1, .4);
-    for (double s : {-1.0, 1.0}) Bar(f, deep, std::min(s * w.w / 2, s * .952), 0, -.03, std::max(s * w.w / 2, s * .952), 2.752, .09, true, 4 | 8);
-    Bar(f, deep, -w.w / 2, w.h, -.03, w.w / 2, 2.752, .09, false, 1 | 2 | 8);
-    tag.To(before);
-    DialPiece(out.main, b.On(-.45, 3.045, 0), .125, minutes, kEnamel, 18);
-    Paint(g, kBrass);
-    const Base bell = b.On(.45, 2.94, .13);
-    Lathe(g, bell, {{.105, .000}, {.098, .012}, {.075, .055}, {.062, .11}, {.036, .145}, {.012, .155}, {.012, .185}}, 14);
-    Paint(g, kIron);
-    Tube(g, bell.At(0, .18, 0), bell.At(0, .18, -.135), .011, .011, 6);
-    Bar(g, b, .42, 3.07, 0, .48, 3.17, .012, true, 16);
-    Bird(out.main, b.On(0, 3.045, 0), .22);
-    tag.To(-1);
+  for (const school::Stairs& s : L.stairs) {
+    const int before = L.map.FloorAt(s.face + s.in * .5);
+    if (before >= 0 && L.map.ChunkOf(before) == chunk) { Flight(out.main, L, s); tag.To(before); }
   }
   Settle(out.main);
   return out;
 }
 
-DoorLeaf BuildSchoolDoor(const Level& L, int leaf) {
-  const school::DoorOut& d = L.door;
-  DoorLeaf out;
-  const P2 in{std::cos(d.turn), std::sin(d.turn)}, across = plan::Left(in), at{d.x, d.z};
-  const double s = leaf ? 1 : -1, wide = d.w / 2;
-  const P2 hinge = at - in * .02 + across * (s * wide), mid = at - in * .02 + across * (s * wide / 2);
-  out.x = hinge.x;
-  out.z = hinge.z;
-  out.swing = s;
-  out.shut = {mid.x, mid.z, d.turn, .05, wide / 2, 0, d.h};
-  // seen from the corridor, looking along `in`; x runs along `across`, from the hinge or towards it
-  Base b;
-  b.o = {0, 0, 0};
-  b.x = {across.x, 0, across.z};
-  b.z = {-in.x, 0, -in.z};
-  b.off = 1.1 + leaf;
-  // a frame is right-handed, x to the right: seen from the corridor `across` runs to the left
-  b.x = {-b.x.x, 0, -b.x.z};
-  const double x0 = leaf ? .004 : -wide + .004, x1 = leaf ? wide - .004 : -.004; // leaf 1: from its hinge towards the middle
-  Writer w = W(out.piece, Surface::Wood), v = W(out.piece, Surface::Louvre), g = W(out.piece, Surface::Gloss);
-  const Tint t{.24f, .36f, .29f};
-  Paint(w, t);
-  Paint(v, t);
-  constexpr double r = .085, z = .024;
-  for (double a : {x0, x1 - r}) Bar(w, b, a, .008, -z, a + r, d.h - .006, z, true, 0);
-  const double y[] = {.008, .95, 1.75, d.h - .006 - r};
-  for (double a : y) Bar(w, b, x0 + r, a, -z, x1 - r, a + r, z, false, 1 | 2);
-  for (int k = 0; k < 3; ++k) for (double e : {-1.0, 1.0}) {
-    const double a = y[k] + r, c = y[k + 1];
-    const V3 q[4] = {b.At(x0 + r, a, e * .008), b.At(x1 - r, a, e * .008), b.At(x1 - r, c, e * .008), b.At(x0 + r, c, e * .008)};
-    Face(v, q, b.Dir(0, 0, e), {x0, -a, x1, -a, x1, -c, x0, -c}, {1, 1, 1, 1});
+Piece BuildStairsFrame(const Level& L, int stairs) {
+  Piece out;
+  const school::Stairs& s = L.stairs[static_cast<size_t>(stairs)];
+  const Base b = Hanging(s.face, 0, s.in * -1, 1.7);
+  Writer f = W(out, Surface::Wood), g = W(out, Surface::Gloss);
+  Paint(f, {.19f, .27f, .22f});
+  constexpr double half = school::kStairsWide / 2, high = school::kStairsHigh;
+  for (double e : {-1.0, 1.0}) Bar(f, b, std::min(e * (half - .004), e * (half + .13)), 0, -.004, std::max(e * (half - .004), e * (half + .13)), high - .004, .035, true, 4 | 16);
+  Bar(f, b, -half - .17, high - .004, -.004, half + .17, high + .13, .045, false, 16);
+  // somebody has left the bell on the landing
+  Paint(g, kBrass);
+  const P2 at = s.face + s.in * .55 + plan::Left(s.in) * .58;
+  const Base bell = Standing(at.x, at.z, .4, 1.1);
+  Lathe(g, bell, {{.066, .002}, {.062, .012}, {.046, .045}, {.038, .082}, {.020, .102}, {.008, .108}}, 16);
+  Paint(f, {.22f, .12f, .07f});
+  Lathe(f, bell.On(0, .106, 0), {{.009, 0}, {.014, .02}, {.012, .06}, {.017, .095}, {.010, .112}, {0, .115}}, 10);
+  Settle(out);
+  return out;
+}
+
+ChunkBuild BuildStairsBlank(const Level& L, int stairs) {
+  ChunkBuild out;
+  const school::Stairs& s = L.stairs[static_cast<size_t>(stairs)];
+  plan::Plan m = L.map;
+  for (const plan::Side& w : Blanks(L.map, s.face, s.in * -1, school::kStairsWide)) {
+    m.sides.push_back(w);
+    DressWall(out, m, static_cast<int>(m.sides.size()) - 1, FinishOf(L, w.shape).wall, {}, false);
+    BlankSolid(out, w);
   }
-  Paint(g, kIron, 1.2);
-  const double h = leaf ? x1 - .045 : x0 + .045;
-  Bar(g, b, h - .022, .98, z, h + .022, 1.20, z + .006, true, 16);
-  Tube(g, b.At(h, 1.02, z), b.At(h, 1.02, z + .045), .008, .008, 6);
-  Tube(g, b.At(h, 1.16, z), b.At(h, 1.16, z + .045), .008, .008, 6);
-  Tube(g, b.At(h, 1.01, z + .045), b.At(h, 1.17, z + .045), .010, .010, 6);
-  Settle(out.piece);
+  Settle(out.main);
   return out;
 }
 
@@ -1036,7 +1037,7 @@ Piece BuildSchoolClock(const Level& L, double shown) {
   Piece out;
   const Base b = Hanging({L.clock.x, L.clock.z}, 0, L.clock.n, .6);
   Writer w = W(out, Surface::Wood), g = W(out, Surface::Gloss), f = W(out, Surface::Plaster), c = W(out, Surface::Plate);
-  const double y = school::PlaceOf(L, school::Part::None).y;
+  const double y = school::kDialHigh;
   // the case that holds it
   const Tint dark{.30f, .18f, .10f};
   Paint(w, dark);
@@ -1085,24 +1086,6 @@ Piece BuildSchoolClock(const Level& L, double shown) {
   Paint(g, kBrass);
   Lathe(g, face.On(0, 0, .006).Tip(kPi / 2), {{.060, 0}, {.060, .050}, {.030, .060}, {0, .062}}, 14);
   Bird(out, face.On(0, -.40, .002), .30);
-  // the two hand wheels, each with the hand it moves over it
-  for (int k = 0; k < 2; ++k) {
-    const double x = k ? .62 : -.62, h = school::PlaceOf(L, k ? school::Part::Minutes : school::Part::Hours).y, r = .20;
-    const Base hub = b.On(x, h, .14), q = b.On(x, h, .22).Roll(k ? -MinuteHand(shown) : -HourHand(shown));
-    Paint(g, kIron, 1.4);
-    Tube(g, b.At(x, h, .01), b.At(x, h, .235), .022, .022, 10);
-    Paint(g, {.55f, .12f, .08f});
-    constexpr int n = 18;
-    for (int i = 0; i < n; ++i) { const double a = i * 2 * kPi / n, e = (i + 1) * 2 * kPi / n; Tube(g, q.At(r * std::cos(a), r * std::sin(a), 0), q.At(r * std::cos(e), r * std::sin(e), 0), .015, .015, 6); }
-    for (int i = 0; i < 5; ++i) Tube(g, q.At(0, 0, 0), q.At(r * std::sin(i * .4 * kPi), r * std::cos(i * .4 * kPi), 0), .010, .009, 6);
-    Lathe(g, q.On(0, 0, -.012).Tip(kPi / 2), {{.040, 0}, {.040, .022}, {.018, .034}, {0, .036}}, 12);
-    Paint(g, kBrass);
-    Lathe(g, q.On(0, r, .010).Tip(kPi / 2), {{.012, 0}, {.016, .02}, {.013, .055}, {0, .060}}, 8); // its handle
-    Paint(g, {.06f, .055f, .06f});
-    const Base sign = b.On(x, h + .27, .14); // a short thick hand, a long thin one
-    Bar(g, sign.Roll(-kPi / 2), k ? -.006 : -.014, k ? -.10 : -.06, .001, k ? .006 : .014, k ? .10 : .06, .008, true, 16);
-    (void)hub;
-  }
   Settle(out);
   return out;
 }

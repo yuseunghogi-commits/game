@@ -62,7 +62,7 @@ TEST(the_inn_is_large_and_varied) {
   }
 }
 
-TEST(it_can_be_walked) { for (const Level& l : Samples()) CanBeWalked(l.map, l.seed, Flat, {l.start.x, l.start.z}, {l.door.x, l.door.z}, l.door.turn, 2.0, {P2{l.lever.x, l.lever.z} + l.lever.n * .7}, l.openings); }
+TEST(it_can_be_walked) { for (const Level& l : Samples()) CanBeWalked(l.map, l.seed, Flat, {l.start.x, l.start.z}, {l.door.x, l.door.z}, l.door.turn, 2.0, {}, l.openings); }
 TEST(doorways_join_two_rooms) { for (const Level& l : Samples()) DoorwaysJoin(l.map, l.seed, l.openings, .99); }
 
 TEST(furniture_stands_clear) {
@@ -86,7 +86,6 @@ TEST(on_the_walls) {
     std::vector<On> on; // and none over another
     for (const hotel::Shut& s : l.shuts) { off += !Flush(s.at, s.n, .55, 2.1); on.push_back({s.at, s.n, .55}); CHECK(s.number >= 100 && s.number <= 999, "number %d", s.number); }
     for (const hotel::Picture& p : l.pictures) { const bool flush = Flush(p.at, p.n, p.w / 2 + .03, p.y + p.h / 2); off += !flush; if (!flush) std::printf("      picture %.3f %.3f n %.3f %.3f w %.2f\n", p.at.x, p.at.z, p.n.x, p.n.z, p.w); on.push_back({p.at, p.n, p.w / 2 + .03}); }
-    on.push_back({{l.lever.x, l.lever.z}, l.lever.n, .5});
     std::sort(on.begin(), on.end(), [](const On& a, const On& b) { return a.at.x < b.at.x; });
     for (size_t a = 0; a < on.size(); ++a) for (size_t b = a + 1; b < on.size() && on[b].at.x - on[a].at.x < 1.2; ++b)
       over += plan::Length(on[a].at - on[b].at) < on[a].half + on[b].half && plan::Dot(on[a].n, on[b].n) > .99 && std::abs(plan::Dot(on[a].at - on[b].at, on[a].n)) < .05;
@@ -135,22 +134,19 @@ TEST(lamps_and_pictures_in_reach) {
       blind += Aim({q.x, 1.45, q.z}, hotel::PlaceOf(l, hotel::PictureThing(static_cast<int>(k)))) != hotel::PictureThing(static_cast<int>(k));
     }
     CHECK(blind <= static_cast<int>(l.pictures.size() / 500), "seed %u: %d of %zu pictures cannot be aimed at", l.seed, blind, l.pictures.size());
-    const P2 q = P2{l.lever.x, l.lever.z} + l.lever.n * .9;
-    CHECK(Aim({q.x, 1.45, q.z}, hotel::PlaceOf(l, hotel::kLever)) == hotel::kLever, "seed %u: the lever", l.seed);
-    CHECK(hotel::AimedAt(l, {q.x, 1.45, q.z}, {0, -1, 0}) < 0, "looking at the floor");
     for (int k : {0, 1, 77}) CHECK(hotel::LampOf(hotel::LampThing(k)) == k && hotel::PictureOf(hotel::PictureThing(k)) == k && hotel::LampOf(hotel::PictureThing(k)) < 0 && hotel::PictureOf(hotel::LampThing(k)) < 0, "names");
-    CHECK(hotel::LampOf(hotel::kLever) < 0 && hotel::PictureOf(hotel::kLever) < 0, "names");
   }
 }
 
 TEST(put_right_one_by_one_unseen) {
   Keeper k;
-  CHECK(k.Tick(100, false) == -1 && k.Next() == -1 && !hotel::DoorFree(k), "nothing to do");
+  CHECK(k.Tick(100, false) == -1 && k.Next() == -1, "nothing to do");
   const int a = hotel::LampThing(3), b = hotel::PictureThing(9);
   k.Touch(a);
   k.Touch(b);
-  k.Touch(hotel::kLever);
-  CHECK(k.queue.size() == 3 && k.Next() == a && k.Untidy(b) && hotel::DoorFree(k), "in the order they were disturbed");
+  constexpr int kFirst = 0;
+  k.Touch(kFirst);
+  CHECK(k.queue.size() == 3 && k.Next() == a && k.Untidy(b), "in the order they were disturbed");
   for (int t = 0; t < 1000; ++t) CHECK(k.Tick(1, true) == -1, "nothing happens while it is watched");
   int right = -1;
   double t = 0;
@@ -162,10 +158,10 @@ TEST(put_right_one_by_one_unseen) {
   CHECK(k.Tick(50, true) == -1, "seen");
   while ((right = k.Tick(.1, false)) < 0 && t < 60) t += .1;
   CHECK(right == b && std::abs(t - hotel::kTidySeconds) < .35, "the second, after %.1f s unseen", t);
-  CHECK(hotel::DoorFree(k), "the lever is still down");
+  CHECK(k.Untidy(kFirst), "the first is not right yet");
   t = 0;
   while ((right = k.Tick(.1, false)) < 0 && t < 60) t += .1;
-  CHECK(right == hotel::kLever && !hotel::DoorFree(k) && k.queue.empty(), "and at last the bolt is back");
+  CHECK(right == kFirst && k.queue.empty(), "and at last the first");
   k.Touch(b);
   k.Touch(b);
   CHECK(k.queue.empty(), "put right by hand");
@@ -193,22 +189,51 @@ TEST(what_is_watched) {
 TEST(the_way_out) {
   for (const Level& l : Samples()) {
     const Plan& m = l.map;
-    const P2 in{std::cos(l.door.turn), std::sin(l.door.turn)}, door{l.door.x, l.door.z}, start{l.start.x, l.start.z}, lever{l.lever.x, l.lever.z};
-    std::printf("    seed %u: the door is %.0f m from the start, the lever %.0f m from the door on foot\n", l.seed, plan::Length(start - door), l.leverWalk);
-    // whoever only pulls the lever is always too late, running too; ten things out of order are enough at a run
-    const double run = 3.3, walk = 1.5;
-    CHECK(l.leverWalk >= 119 && l.leverWalk <= 176, "%.0f m", l.leverWalk);
-    CHECK(l.leverWalk / run > hotel::kTidySeconds * 2, "the lever alone is enough");
-    CHECK(l.leverWalk / run < hotel::kTidySeconds * 9 && l.leverWalk / walk < hotel::kTidySeconds * 18, "it takes too much");
-    CHECK(plan::Length(start - door) < 90 && plan::Length(lever - door) > 25, "distances");
+    const P2 in{std::cos(l.door.turn), std::sin(l.door.turn)}, door{l.door.x, l.door.z}, start{l.start.x, l.start.z};
+    std::printf("    seed %u: the door is %.0f m from the start on foot, %zu lamps falter before it\n", l.seed, l.doorWalk, l.faltering.size());
+    CHECK(l.doorWalk >= 79 && l.doorWalk <= 221 && plan::Length(start - door) > 25, "distances");
     CHECK(m.FloorAt(door + in * .2) >= 0 && m.FloorAt(door + in * 4.5) >= 0 && m.FloorAt(door + in * 5.1) < 0, "a way behind the door that ends");
+    CHECK(plan::Length(l.face + in * .34 - door) < 1e-6 && plan::Dot(l.out, in) < -.999 && m.FloorAt(l.face + l.out * .1) >= 0, "the wall it is in");
     const auto Past = [&](double t) { return hotel::PastDoor(l, (door + in * t).x, (door + in * t).z); };
     CHECK(!Past(-.5) && !Past(.9) && Past(2.0) && Past(3.5), "it counts from well inside");
-    CHECK(!hotel::PastDoor(l, start.x, start.z) && !hotel::PastDoor(l, lever.x, lever.z), "and from nowhere else");
+    CHECK(!hotel::PastDoor(l, start.x, start.z), "and from nowhere else");
     CHECK(m.Clear(door + in * 2, 1) > .5, "a person fits");
     CHECK(m.Clear(start, 1) > .9, "room to stand at the start");
-    CHECK(m.shapes[static_cast<size_t>(m.FloorAt(start))].kind == hotel::Lounge && m.shapes[static_cast<size_t>(m.FloorAt(lever + l.lever.n * .3))].kind == hotel::Staff, "a lounge and a staff room");
+    CHECK(m.shapes[static_cast<size_t>(m.FloorAt(start))].kind == hotel::Lounge, "a lounge");
+    CHECK(l.faltering.size() >= 2 && l.faltering.size() < 24, "seed %u: %zu lamps", l.seed, l.faltering.size());
+    for (int k : l.faltering) CHECK(plan::Length(P2{m.lamps[static_cast<size_t>(k)].x, m.lamps[static_cast<size_t>(k)].z} - l.face) < 25, "far off");
   }
+}
+
+TEST(the_lamps_falter) {
+  // nobody near: a door is there for eight seconds of each round, shut, and the lamps are low while it is
+  hotel::Falter f;
+  double there = 0, dim = 0, steady = 0, least = 1;
+  for (int k = 0; k < 24 * 60; ++k) {
+    f.Tick(1 / 60.0, 40);
+    there += f.There() / 60.0;
+    if (f.There()) dim = std::max(dim, f.Light());
+    steady += (f.Light() == 1) / 60.0;
+    least = std::min(least, f.Light());
+    CHECK(f.open == 0, "it opens to nobody");
+  }
+  CHECK(std::abs(there - 8) < .1 && dim < .6 && steady > 13 && least < .1, "%.1f s, up to %.2f, %.1f s steady, down to %.2f", there, dim, steady, least);
+  // whoever comes in time finds it open, and is not walled in
+  hotel::Falter g;
+  g.t = hotel::Falter::kThere;
+  double at = 9;
+  for (int k = 0; k < 60 * 6; ++k) { g.Tick(1 / 60.0, std::abs(at)); at -= 1.5 / 60; if (std::abs(at) < .4) CHECK(g.open > .7 && g.There(), "shut at the sill"); }
+  hotel::Falter in;
+  in.t = hotel::Falter::kThere + 1;
+  for (int k = 0; k < 60 * 60; ++k) in.Tick(1 / 60.0, 1.0);
+  CHECK(in.There() && in.open == 1, "it waits for whoever stands in it");
+  for (int k = 0; k < 60 * 3; ++k) in.Tick(1 / 60.0, 5.0);
+  CHECK(!in.There() && in.open == 0, "and goes after that");
+  // too late: it does not open any more
+  hotel::Falter late;
+  late.t = hotel::Falter::kGone - 1;
+  late.Tick(.5, 3);
+  CHECK(late.open == 0, "too late");
 }
 
 TEST(the_same_every_time) {
@@ -219,7 +244,7 @@ TEST(the_same_every_time) {
   CHECK(hotel::Build(again, l.seed), "again");
   const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t1).count();
   (void)t0;
-  bool same = again.map.sides.size() == l.map.sides.size() && again.map.lamps.size() == l.map.lamps.size() && again.pictures.size() == l.pictures.size() && again.map.props.size() == l.map.props.size() && again.lever.x == l.lever.x;
+  bool same = again.map.sides.size() == l.map.sides.size() && again.map.lamps.size() == l.map.lamps.size() && again.pictures.size() == l.pictures.size() && again.map.props.size() == l.map.props.size() && again.door.x == l.door.x;
   for (size_t k = 0; same && k < l.map.props.size(); ++k) same = again.map.props[k].x == l.map.props[k].x && again.map.props[k].turn == l.map.props[k].turn;
   for (size_t k = 0; same && k < l.pictures.size(); ++k) same = again.pictures[k].at.x == l.pictures[k].at.x;
   CHECK(same, "two builds of one seed differ");

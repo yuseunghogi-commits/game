@@ -92,10 +92,9 @@ V3 Sorter::Heading(const Belts& b, const Bag& q) {
   return (q.line == kBack ? b.back : q.line == kOut ? b.out : q.line == kFeed ? b.feed : b.in[q.line]).Way(q.s);
 }
 
-Sorter::Seen Sorter::Step(const Belts& b, double dt, double rider, bool tagged) {
-  Seen seen;
-  lit += dt;
-  if (!on) { arm = std::min(1.0, arm + 3 * dt); rider_ = rider; return seen; }
+std::vector<int> Sorter::Step(const Belts& b, double dt) {
+  std::vector<int> off;
+  if (!on) return off;
   turned += kBeltSpeed * dt;
   const auto line = [&](int k) -> const Line& { return k == kBack ? b.back : k == kOut ? b.out : k == kFeed ? b.feed : b.in[k]; };
   const auto left = [&](const Bag& q) { return line(q.line).Long() - q.s; }; // to the parting
@@ -106,10 +105,8 @@ Sorter::Seen Sorter::Step(const Belts& b, double dt, double rider, bool tagged) 
     Bag q;
     q.line = kFeed;
     q.look = static_cast<int>(Hash(static_cast<uint32_t>(come), 77, 5) & 0xffffff);
-    q.tag = come % 5 != 2 && come % 5 != 4;
     bags.push_back(q);
   }
-  const auto read = [&](bool tag) { light = tag ? 1 : 2; lit = 0; (tag ? seen.good : seen.bad) = true; };
   std::vector<V3> at(bags.size());
   for (size_t k = 0; k < bags.size(); ++k) at[k] = Where(b, bags[k]);
   std::vector<uint8_t> drop(bags.size(), 0);
@@ -128,14 +125,10 @@ Sorter::Seen Sorter::Step(const Belts& b, double dt, double rider, bool tagged) 
       for (size_t o = 0; o < bags.size() && !held; ++o) if (o != k && bags[o].line <= kFeed) { const double his = left(bags[o]); held = (his < mine || (his == mine && o < k)) && drift::Length(at[o] - at[k]) < .78; }
       if (held) continue;
     }
-    const double was = q.line <= kFeed ? left(q) : 0;
     q.s += kBeltSpeed * dt;
     if (q.line <= kFeed) {
       const double is = left(q);
-      if (was > kReader && is <= kReader) read(q.tag);
-      if (is <= 0) { q.line = q.tag ? kOut : kBack; q.s = -is; }
-    } else if (q.line == kOut) {
-      if (q.s >= b.out.Long()) { drop[k] = 1; if (q.own >= 0) seen.gone.push_back(q.own); }
+      if (is <= 0) { q.line = kBack; q.s = -is; }
     } else if (q.line == kBack) {
       if (q.s >= b.back.Long()) { q.line = kRound; q.s = 0; }
     } else q.s -= Loop::kAround * std::floor(q.s / Loop::kAround);
@@ -147,23 +140,49 @@ Sorter::Seen Sorter::Step(const Belts& b, double dt, double rider, bool tagged) 
     if (bags[k].line != kRound || !b.loops[0].Behind(bags[k].s)) continue;
     drop[k] = 1;
     --round;
-    if (bags[k].own >= 0) seen.off.push_back(bags[k].own);
+    if (bags[k].own >= 0) off.push_back(bags[k].own);
   }
   size_t to = 0;
   for (size_t k = 0; k < bags.size(); ++k) if (!drop[k]) bags[to++] = bags[k];
   bags.resize(to);
-  // the arm goes by whatever is the first to come
-  if (rider_ > kReader && rider <= kReader && rider_ < 1e8) read(tagged);
-  rider_ = rider;
-  double first = kReader + .4;
-  bool good = false;
-  for (const Bag& q : bags) if (q.line <= kFeed && left(q) < first) { first = left(q); good = q.tag; }
-  if (rider < first) good = tagged;
-  arm = good ? std::max(0.0, arm - 3 * dt) : std::min(1.0, arm + 3 * dt);
-  return seen;
+  return off;
 }
 
 // ---------------------------------------------------------------------------------------------------- the building
+
+int NextCall(const Level& l, int from, int times, int before) {
+  Rng r(Hash(l.seed, static_cast<uint32_t>(times), 1131));
+  const int n = static_cast<int>(l.gates.size()), pier = from >= 0 ? l.gates[static_cast<size_t>(from)].pier : -1;
+  int best = -1;
+  double most = -1;
+  for (int k = 0; k < n; ++k) {
+    const Gate& g = l.gates[static_cast<size_t>(k)];
+    const double much = r.Range(0, 1);
+    if (g.pier == pier || k == before || much <= most) continue;
+    if (from < 0 && g.along < l.piers[static_cast<size_t>(g.pier)].length * .3) continue; // the first one is some way down its pier
+    most = much;
+    best = k;
+  }
+  return best;
+}
+void CallLights(const Level& l, int gate, Lit (&out)[4]) {
+  const Gate& g = l.gates[static_cast<size_t>(gate)];
+  const PierOf& p = l.piers[static_cast<size_t>(g.pier)];
+  size_t n = 0;
+  const auto put = [&](P2 at, double turn, double y, bool sign) { Lit o; o.at = at; o.turn = turn; o.y = y; o.sign = sign; if (n < 4) out[n++] = o; };
+  put(g.at, g.turn + kPi / 2, 2.95, false);
+  const auto sign = [&](const Hanging& s) { const double top = l.storeys[s.storey].map.HeightAt(s.at); put(s.at, s.turn, std::min(top - .36, top > 5 ? 3.5 : 2.86), true); };
+  const Hanging* own = nullptr;
+  for (const Hanging& s : l.signs) if (s.storey && s.at.z > l.spine[3] && (!own || plan::Length(s.at - g.at) < plan::Length(own->at - g.at))) own = &s;
+  if (own) sign(*own);
+  for (const Hanging& s : l.signs) if (s.storey && s.at.z > l.spine[1] && s.at.z < l.spine[3] && std::fabs(s.at.x - p.at.x) < 7.5) sign(s);
+}
+int CaseNear(const Level& l, int gate) {
+  int best = 0;
+  double least = 1e9;
+  for (size_t k = 0; k < l.cases.size(); ++k) { const double d = plan::Length(l.cases[k].at - l.gates[static_cast<size_t>(gate)].at); if (l.cases[k].storey && d < least) { least = d; best = static_cast<int>(k); } }
+  return best;
+}
 
 int GateAt(const Level& l, P2 q) {
   for (size_t k = 0; k < l.gates.size(); ++k) {
@@ -745,7 +764,7 @@ bool Cases(Level& L, Builder& down, Builder& up, Rng& r) {
   for (const PierOf& p : L.piers) if (at(up, above, p.At(p.length - 3, 0)) > most) return false;
   if (at(down, below, {L.claim[0] + 3, L.claim[1] + 20}) > most) return false;
   // ---- cases
-  const auto put = [&](Builder& b, int storey, P2 q, bool tag, double close, double wide) {
+  const auto put = [&](Builder& b, int storey, P2 q, double close, double wide) {
     const std::vector<float>& w = storey ? above : below;
     const int s = b.K.Open(q), c = b.K.CellOf(q);
     if (s < 0 || c < 0 || static_cast<double>(w[static_cast<size_t>(c)]) > most) return false;
@@ -757,22 +776,15 @@ bool Cases(Level& L, Builder& down, Builder& up, Rng& r) {
     if (storey) { for (const Line& l : L.belts.in) { l.Near(q, &off); if (off < 2.9 && q.z < 88) return false; } for (const Moving& m : L.walks) if (plan::SegmentDistance(q, m.a, m.b) < 1.4) return false; for (const Gate& g : L.gates) if (plan::Length(g.at - q) < 3.2) return false; }
     else for (const Loop& l : L.belts.loops) { l.Near(q, &off); if (off < 1.7) return false; }
     Case o;
-    o.at = q; o.storey = storey; o.tag = tag;
+    o.at = q; o.storey = storey;
     o.turn = r.Range(-kPi, kPi);
     o.look = r.Int(1 << 24);
     L.cases.push_back(o);
     return true;
   };
   int near = 0;
-  for (int k = 0; k < 4000 && near < 8; ++k) { const double x = r.Range(L.hall[0] + 2, L.hall[2] - 2), z = r.Range(L.hall[1] + 3, L.hall[3] - 2); near += put(up, 1, {x, z}, false, .5, 60); }
-  // those with a tag stand at the far ends of three piers
-  std::vector<size_t> ends{0, 1, 2, 3, 4, 5};
-  for (size_t k = 6; k > 1; --k) std::swap(ends[k - 1], ends[static_cast<size_t>(r.Int(static_cast<int>(k)))]);
-  int tagged = 0;
-  for (size_t e = 0; e < 6 && tagged < 3; ++e) {
-    const PierOf& p = L.piers[ends[e]];
-    for (int k = 0; k < 400; ++k) { const double u = p.length - r.Range(1.2, 9), v = r.Range(-.42, .42) * p.wide; if (put(up, 1, p.At(u, v), true, .5, 60)) { ++tagged; break; } }
-  }
+  for (int k = 0; k < 4000 && near < 8; ++k) { const double x = r.Range(L.hall[0] + 2, L.hall[2] - 2), z = r.Range(L.hall[1] + 3, L.hall[3] - 2); near += put(up, 1, {x, z}, .5, 60); }
+  for (const PierOf& p : L.piers) for (int k = 0; k < 400; ++k) if (put(up, 1, p.At(p.length - r.Range(1.2, 9), r.Range(-.42, .42) * p.wide), .5, 60)) break; // one at the far end of each pier
   for (int k = 0; k < 40000 && L.cases.size() < 58; ++k) {
     const int s = r.Chance(.72) ? 1 : 0;
     const double x = r.Range(4, kWide - 4), z = r.Range(8, s ? kLong - 6 : 198);
@@ -782,9 +794,9 @@ bool Cases(Level& L, Builder& down, Builder& up, Rng& r) {
     const int kind = b.S.map.shapes[static_cast<size_t>(o)].kind;
     if (kind != Pier && kind != Spine && kind != Lounge && kind != Passage && kind != Claim) continue;
     if (kind == Passage && !r.Chance(.35)) continue;
-    put(b, s, {x, z}, false, .36, kind == Passage ? .6 : 1.6);
+    put(b, s, {x, z}, .36, kind == Passage ? .6 : 1.6);
   }
-  return near >= 6 && tagged == 3 && L.cases.size() > 30;
+  return near >= 6 && L.cases.size() > 30;
 }
 
 } // namespace
@@ -821,7 +833,7 @@ uint64_t PrintOf(const Level& l) {
   for (const PierOf& p : l.piers) { mix(p.at.x); mix(p.turn); mix(p.length); mix(p.wide); }
   for (const Gate& g : l.gates) { mix(g.at.x); mix(g.at.z); mix(g.to); }
   for (const Stairs& s : l.stairs) { mix(s.foot.x); mix(s.foot.z); mix(s.turn); }
-  for (const Case& c : l.cases) { mix(c.at.x); mix(c.at.z); mix(c.tag); }
+  for (const Case& c : l.cases) { mix(c.at.x); mix(c.at.z); }
   for (const Storey& s : l.storeys) { mix(static_cast<double>(s.map.shapes.size())); mix(static_cast<double>(s.map.sides.size())); mix(static_cast<double>(s.map.props.size())); mix(static_cast<double>(s.map.lamps.size())); }
   mix(l.rail.at.x); mix(l.rail.at.z); mix(l.walk);
   return h;

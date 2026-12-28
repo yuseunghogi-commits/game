@@ -682,17 +682,6 @@ void MedalPiece(Piece& p, const Site& s, const mall::Medal& m) {
   }
   InlayAt(p, {m.at.x, .0042, m.at.z}, {right.x * half, 0, right.z * half}, {-e.x * half, 0, -e.z * half}, {0, 1, 0}, m.stage < 4 ? m.stage : kInlayLeaf, t);
 }
-void LinePiece(Piece& p, const Site& s, const mall::Line& o) {
-  const P2 d = o.b - o.a, e = plan::Unit(d), side = plan::Left(e) * .045, mid = (o.a + o.b) * .5;
-  const double l = plan::Length(d);
-  constexpr double most = .8; // m one picture of the stripe covers
-  const int n = std::max(1, static_cast<int>(std::ceil(l / most)));
-  const Tint t = Aged(o.which ? Tint{.24f, .42f, .56f} : Tint{.80f, .56f, .16f}, s.age);
-  for (int k = 0; k < n; ++k) {
-    const P2 at = mid + e * (l * ((k + .5) / n - .5));
-    InlayAt(p, {at.x, .0032, at.z}, {e.x * l / n / 2, 0, e.z * l / n / 2}, {side.x, 0, side.z}, {0, 1, 0}, kInlayStripe, t, .96, .5);
-  }
-}
 /** Paper and rubbish in the third age, leaves in the last; stains from the second on. */
 void Litter(Piece& p, const Site& s, int shape) {
   const plan::Shape& o = s.L.map.shapes[static_cast<size_t>(shape)];
@@ -847,7 +836,6 @@ void OnTheWall(Piece& p, const Site& s, int side, const mall::Dressing& d, const
   Rng r(Hash(static_cast<uint32_t>(side), 5, 547));
   for (int k : d.shuts) { const mall::Shut& i = L.shuts[static_cast<size_t>(k)]; w.Take(i.at, i.w / 2 + .22, 0, 3.0, .1); }
   for (int k : d.signs) { const mall::Sign& i = L.signs[static_cast<size_t>(k)]; w.Take(i.at, i.w / 2 + .1, i.y - .4, i.y + .4, .1); }
-  for (int k = 0; k < 2; ++k) w.Take({L.handle[k].x, L.handle[k].z}, 1.3, 0, 3, .4);
   w.TakeThings(props);
   const int age = s.age;
   const Trade trade = o.kind == mall::Shop ? static_cast<Trade>(L.tradeOf[static_cast<size_t>(w0.shape)]) : Trade::Empty;
@@ -1437,45 +1425,26 @@ ChunkBuild BuildMallChunk(const Level& L, int chunk, int age) {
   for (int k : d.shuts) FrontPiece(out.main, s, L.shuts[static_cast<size_t>(k)], d);
   for (int k : d.signs) SignPiece(out.main, s, L.signs[static_cast<size_t>(k)]);
   for (int k : d.skies) SkyPiece(out.main, s, L.skies[static_cast<size_t>(k)]);
-  for (int k : d.lines) LinePiece(out.main, s, L.lines[static_cast<size_t>(k)]);
   for (int k : d.medals) MedalPiece(out.main, s, L.medals[static_cast<size_t>(k)]);
   Settle(out.main);
   return out;
 }
 
-BarBuild BuildMallBar(const Level& L, mall::Bar what) {
+BarBuild BuildMallGrille(const Level& L) {
   BarBuild out;
-  const mall::Opening& o = what == mall::Bar::Grille ? L.grille : L.shutOff[what == mall::Bar::Boards ? 1 : 0];
+  const mall::Opening& o = L.grille;
   const P2 mid = (o.a + o.b) * .5;
   const double half = o.w / 2, turn = std::atan2(o.n.z, o.n.x);
   out.solid = {mid.x, mid.z, turn, .06, half, 0, o.h};
   const Base b = Hanging(mid, 0, o.n * -1, .7);
   Writer m = W(out.piece, Surface::Gloss);
-  if (what == mall::Bar::Grille) {
-    Paint(m, {.50f, .42f, .26f});
-    const int rods = static_cast<int>(o.h / .115), links = static_cast<int>(o.w / .40);
-    for (int k = 0; k < rods; ++k) Tube(m, b.At(-half, .07 + .115 * k, 0), b.At(half, .07 + .115 * k, 0), .009, .009, 5);
-    for (int k = 0; k <= links; ++k) { const double x = -half + .02 + (o.w - .04) * k / links; for (double z : {-.014, .010}) Bar(m, b, x - .012, .03, z, x + .012, o.h, z + .004, true, 0); }
-    Paint(m, {.34f, .30f, .22f});
-    Bar(m, b, -half, .004, -.03, half, .06, .03, false, 0);
-    Bar(m, b, -.10, .02, .03, .10, .16, .05, false, 0);
-  } else if (what == mall::Bar::Roller) {
-    for (double e : {-1.0, 1.0}) { const Base q = e > 0 ? b : Hanging(mid, 0, o.n, .7); SlatFace(out.piece, q, -half, half, .06, o.h, .012, {.54f, .56f, .54f}); }
-    Paint(m, {.36f, .38f, .37f});
-    Bar(m, b, -half, .004, -.024, half, .07, .024, false, 0);
-    Bar(m, b, -.06, .08, .012, .06, .15, .030, false, 16);
-  } else {
-    Writer w = W(out.piece, Surface::Timber);
-    for (int side = 0; side < 2; ++side) {
-      const Base q = side ? b : Hanging(mid, 0, o.n, .7);
-      double x = -half + .005;
-      for (int k = 0; x < half - .03; ++k) { const double wide = std::min(.15 + .05 * Hash01(k, side, 151), half - x); Paint(w, {.72f, .58f, .40f}, .8 + .3 * Hash01(k, side, 152)); Bar(w, q, x, .01, .004, x + wide - .006, o.h - .01 - .05 * Hash01(k, side, 153), .026, true, 16); x += wide; }
-      Paint(w, {.62f, .48f, .32f});
-      for (double y : {.5, 1.6}) Bar(w, q.On(0, y, .026).Roll(.03 * (side ? 1 : -1)), -half + .01, -.05, 0, half - .01, .05, .024, false, 16);
-      Paint(m, kIron);
-      for (double y : {.5, 1.6}) for (double e : {-.36, 0.0, .36}) Lathe(m, q.On(e, y, .050).Tip(kPi / 2), {{.008, -.002}, {.008, .003}, {0, .004}}, 6);
-    }
-  }
+  Paint(m, {.50f, .42f, .26f});
+  const int rods = static_cast<int>(o.h / .115), links = static_cast<int>(o.w / .40);
+  for (int k = 0; k < rods; ++k) Tube(m, b.At(-half, .07 + .115 * k, 0), b.At(half, .07 + .115 * k, 0), .009, .009, 5);
+  for (int k = 0; k <= links; ++k) { const double x = -half + .02 + (o.w - .04) * k / links; for (double z : {-.014, .010}) Bar(m, b, x - .012, .03, z, x + .012, o.h, z + .004, true, 0); }
+  Paint(m, {.34f, .30f, .22f});
+  Bar(m, b, -half, .004, -.03, half, .06, .03, false, 0);
+  Bar(m, b, -.10, .02, .03, .10, .16, .05, false, 0);
   Settle(out.piece);
   return out;
 }
@@ -1528,34 +1497,6 @@ Piece BuildMallBolts(const Level& L, double first, double second) {
     for (double y : {.16, .72, 1.18}) { Bar(m, b, x - .055, y - .035, 0, x + .055, y + .035, .012, false, 16); Bar(m, b, x - .036, y - .025, .012, x - .024, y + .025, .064, true, 16); Bar(m, b, x + .024, y - .025, .012, x + .036, y + .025, .064, true, 16); Bar(m, b, x - .036, y - .025, .058, x + .036, y + .025, .068, false, 0); }
     Bar(m, b, x - .05, .0, .010, x + .05, .010, .080, false); // where it goes into the floor
   }
-  Settle(out);
-  return out;
-}
-
-Piece BuildMallHandle(const Level& L, int which, double turned, int age) {
-  Piece out;
-  const mall::Fixture& h = L.handle[which];
-  const Base b = Hanging({h.x, h.z}, 1.15, h.n, .4 + which);
-  Writer m = W(out, Surface::Gloss), r = W(out, Surface::Metal);
-  const bool stuck = !mall::Turns(age);
-  const Tint paint = which ? Tint{.24f, .42f, .56f} : Tint{.80f, .56f, .16f};
-  Paint(r, stuck ? kRust : Tint{.44f, .46f, .45f}, stuck ? 1.3 : 1);
-  Bar(r, b, -.20, -.30, -.004, .20, .34, .05, true, 16);
-  Bar(r, b, -.055, .34, 0, .055, L.map.shapes[static_cast<size_t>(h.shape)].height - 1.15, .045, true, 4 | 8 | 16); // the rod's housing goes up into the ceiling
-  Paint(m, stuck ? Tint{.24f, .13f, .07f} : Tint{.60f, .46f, .22f});
-  for (double x : {-.16, .16}) for (double y : {-.26, .30}) Lathe(m, b.On(x, y, .05).Tip(kPi / 2), {{.014, -.002}, {.014, .006}, {.006, .010}, {0, .010}}, 6);
-  const double a = std::clamp(turned, 0.0, 1.0) * 1.9;
-  Tube(m, b.At(0, 0, .05), b.At(0, 0, .17), .045, .038, 12);
-  Disc(m, b.At(0, 0, .17), b.z, .038, 12);
-  // the lever: straight up when the bolt is down, pulled over to the right
-  const Base l = b.On(0, 0, .14).Roll(-a);
-  Tube(m, l.At(0, -.05, 0), l.At(0, .27, .015), .020, .016, 8);
-  Paint(m, stuck ? Near(kRust, 1.25) : paint);
-  Tube(m, l.At(0, .19, .011), l.At(0, .36, .02), .024, .024, 10);
-  Disc(m, l.At(0, .36, .02), l.y, .024, 10);
-  Disc(m, l.At(0, .19, .011), l.Dir(0, -1, 0), .024, 10);
-  // what it moves
-  InlayAt(out, b.At(0, .22, .0525), b.Dir(.075, 0, 0), b.Dir(0, -.075, 0), b.z, kInlayBolt, stuck ? Tint{.30f, .20f, .12f} : Tint{.86f, .80f, .64f});
   Settle(out);
   return out;
 }

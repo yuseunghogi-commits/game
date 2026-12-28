@@ -4,6 +4,7 @@
 
 #include "Core/YRCourt.h"
 
+#include <set>
 #include <ctime>
 
 using namespace planchecks;
@@ -161,45 +162,48 @@ court::Deeds SomeDeeds(uint32_t pick) {
   return d;
 }
 
-/** Before anybody has climbed through one: every place as it was, and no way out. */
+/** Before anybody has climbed through one: every place as it was but the one just left, whose window is open until one looks away. */
 TEST(at_first_all_is_as_it_was) {
   for (const Level& l : Samples()) {
     for (const court::Deeds& d : {court::Deeds(), SomeDeeds(l.seed)}) {
       State s = court::Begin(l, d);
+      const court::Show left{court::kLead, court::kAll, s.HowOf(court::kLead)};
+      CHECK(s.shows[static_cast<size_t>(l.home)] == left, "seed %u: the window one came in by", l.seed);
       int marks = 0, few = 0, scenes = 0;
       for (const Yard_& y : l.yards) {
         int open = 0;
-        for (int t : y.stages) { const court::Show& w = s.shows[static_cast<size_t>(t)]; open += w.scene >= 0; marks += w.scene >= 0 && w.marks != 0; if (w.scene >= 0) scenes |= 1 << w.scene; }
-        few += !y.stages.empty() && open < 3;
+        for (int t : y.stages) { const court::Show& w = s.shows[static_cast<size_t>(t)]; open += w.scene >= 0; marks += t != l.home && w.scene >= 0 && w.marks != 0; if (w.scene >= 0) scenes |= 1 << w.scene; }
+        few += !y.stages.empty() && open < 2;
       }
       CHECK(marks == 0 && few == 0 && scenes == (1 << court::kScenes) - 1 && !s.stirred && s.Right(l) == -1, "seed %u: %d windows show what was done, %d yards too little, places %x", l.seed, marks, few, scenes);
-      for (int round = 0; round < 6; ++round) for (size_t k = 0; k < l.yards.size(); ++k) court::Draw(l, s, static_cast<int>(k)); // and so it stays, however often they change
+      for (int round = 0; round < 6; ++round) for (size_t k = 0; k < l.yards.size(); ++k) { // and so it stays, however often they change
+        court::Draw(l, s, static_cast<int>(k));
+        CHECK(s.shows[static_cast<size_t>(l.home)].scene < 0 || static_cast<int>(k) < l.right, "seed %u: it is shut once one has looked away", l.seed);
+      }
       marks = 0;
       for (const court::Show& w : s.shows) marks += w.marks != 0;
-      const int lead = s.lead;
       CHECK(marks == 0 && s.Right(l) == -1, "seed %u: %d windows changed by themselves", l.seed, marks);
       const std::vector<court::Show> before = s.shows;
-      CHECK(court::Stir(l, s) && !court::Stir(l, s), "seed %u: once only", l.seed);
-      int same = 0, all = 0;
-      for (const Yard_& y : l.yards) { int now = 0; for (int t : y.stages) now += !(s.shows[static_cast<size_t>(t)] == before[static_cast<size_t>(t)]); same += !y.stages.empty() && now == 0; ++all; }
-      CHECK(s.stirred && s.lead == lead && s.Right(l) >= 0 && same == 0, "seed %u: %d of %d yards are as before", l.seed, same, all);
+      const plan::Pose to = court::Climb(l, s, l.stages.empty() ? 0 : (l.home + 1) % static_cast<int>(l.stages.size()));
+      CHECK(to.x == l.away.x && to.z == l.away.z && s.stirred && s.Right(l) == l.home, "seed %u: the first one leads far off, whichever it is", l.seed);
+      int same = 0;
+      for (const Yard_& y : l.yards) { int now = 0; for (int t : y.stages) now += !(s.shows[static_cast<size_t>(t)] == before[static_cast<size_t>(t)]); same += !y.stages.empty() && now == 0; }
+      CHECK(same == 0, "seed %u: %d yards are as before", l.seed, same);
     }
   }
 }
 
-TEST(what_the_windows_show) {
-  int leads = 0;
+TEST(the_window_one_came_in_by) {
   for (const Level& l : Samples()) {
-    for (uint32_t v = 0; v < 5; ++v) { // never been anywhere, been everywhere, and in between
-      court::Deeds d = v ? SomeDeeds(l.seed + v) : court::Deeds();
-      if (v > 2) for (size_t k = 0; k < d.how.size(); ++k) if (k != 8 + (v + l.seed) % 5) d.how[k] = -1;
-      State s = court::Begin(l, d);
-      CHECK(s.lead >= 0 && s.lead < court::kScenes && (v == 0 || (court::kHows[s.lead] > 1 && d.how[static_cast<size_t>(s.lead)] >= 0)), "seed %u: the place of level %d", l.seed, s.lead);
-      leads |= 1 << s.lead;
-      CHECK(court::Stir(l, s), "seed %u", l.seed);
-      int near[4] = {}, seen[4] = {};
+    for (uint32_t v = 0; v < 4; ++v) {
+      State s = court::Begin(l, v ? SomeDeeds(l.seed + v) : court::Deeds());
+      court::Climb(l, s, l.home);
+      std::set<std::vector<int>> sets;
       for (int round = 0; round < 40; ++round) {
-        int all = 0, more = 0, few = 0, unread = 0, whole = 0, unlike = 0, odd = 0;
+        const court::Show home = s.shows[static_cast<size_t>(l.home)];
+        CHECK(home.scene == court::kLead && home.marks == court::kAll && home.how == s.HowOf(court::kLead) && s.Right(l) == l.home, "seed %u, round %d: it stays open, as one left the place", l.seed, round);
+        std::vector<int> like;
+        int more = 0, few = 0, wrong = 0;
         for (size_t k = 0; k < l.yards.size(); ++k) {
           const Yard_& y = l.yards[k];
           int open = 0, most = 0;
@@ -207,46 +211,30 @@ TEST(what_the_windows_show) {
             const court::Show& w = s.shows[static_cast<size_t>(t)];
             if (w.scene < 0) continue;
             ++open;
-            CHECK(w.scene < court::kScenes && w.marks >= 0 && w.marks <= court::kAll && w.how >= 0 && w.how < court::kHows[w.scene], "scene %d, marks %d, way %d", w.scene, w.marks, w.how);
-            const bool mine = w.how == std::max(0, s.deeds.how[static_cast<size_t>(w.scene)]);
-            all += w.scene == s.lead && w.marks == court::kAll && mine;
-            whole += w.marks == court::kAll;
-            if (!mine) { ++odd; unlike += w.scene == s.lead && w.marks == court::kAll && static_cast<int>(k) == l.right && court::Unlike(w.scene, w.how, s.HowOf(w.scene)); }
+            wrong += w.scene >= court::kScenes || w.marks < 0 || w.marks > court::kAll || w.how != s.HowOf(w.scene);
+            if (w == home) like.push_back(t);
             most = std::max(most, Bits(w.marks));
-            if (round == 0) { near[y.most] += Bits(w.marks); ++seen[y.most]; }
           }
           more += most > y.most;
-          unread += most < y.most; // each yard shows how near it is
-          few += open < 3 || open >= static_cast<int>(y.stages.size()) + (y.stages.size() > 4 ? 0 : 1);
+          few += !y.stages.empty() && open < 3;
         }
-        const int right = s.Right(l);
-        CHECK(all == 1 && right >= 0 && BayOf(l, right).yard == l.right, "seed %u, round %d: %d windows lead out", l.seed, round, all);
-        CHECK(whole == (v ? 2 : 1) && odd == unlike && unlike == (v ? 1 : 0), "seed %u, round %d: %d places all three things were done in, %d not as this player did, %d of them where they belong", l.seed, round, whole, odd, unlike);
-        CHECK(more == 0 && few == 0 && unread == 0, "seed %u, round %d: %d yards show too much, %d too little, %d open too few or all", l.seed, round, more, unread, few);
+        CHECK(like.size() == 3 && more == 0 && few == 0 && wrong == 0, "seed %u, round %d: %zu look like it, %d yards show too much, %d too little, %d wrong", l.seed, round, like.size(), more, few, wrong);
+        for (int t : like) CHECK(BayOf(l, t).yard == l.right, "seed %u: one of them in another yard", l.seed);
+        for (int t : l.yards[static_cast<size_t>(l.right)].stages) {
+          State o = s;
+          const plan::Pose to = court::Climb(l, o, t);
+          CHECK(to.x == l.away.x && to.z == l.away.z, "seed %u: a wrong one there leads far off again", l.seed);
+        }
+        sets.insert(like);
         for (size_t k = 0; k < l.yards.size(); ++k) court::Draw(l, s, static_cast<int>(k));
-        CHECK(s.Right(l) != right, "seed %u: the same window twice", l.seed);
       }
-      const auto Mean = [&](int k) { return static_cast<double>(near[k]) / std::max(1, seen[k]); };
-      int by[4] = {};
-      double far[4] = {};
-      for (const Yard_& y : l.yards) { ++by[y.most]; far[y.most] += y.walk; }
-      if (v == 0) std::printf("    seed %u: %d yards show nothing (%.0f m to walk), %d one thing (%.0f m), %d two (%.0f m); as a rule %.2f, %.2f, %.2f and in the right one %.2f a window\n", l.seed, by[0], far[0] / by[0], by[1], far[1] / by[1], by[2], far[2] / by[2], Mean(0), Mean(1), Mean(2), Mean(3));
-      CHECK(by[0] >= 6 && by[1] >= 6 && by[2] >= 5 && by[3] == 1 && Mean(0) == 0 && Mean(1) > .2 && Mean(2) > Mean(1) && Mean(3) > Mean(1), "in steps");
+      CHECK(sets.size() >= 2, "seed %u: always the same three", l.seed);
+      // elsewhere one comes out across the yard
+      for (size_t t = 0; t < l.stages.size(); ++t) if (BayOf(l, static_cast<int>(t)).yard != l.right) { const plan::Pose a = court::Climb(l, s, static_cast<int>(t)), b = court::Across(l, static_cast<int>(t)); CHECK(a.x == b.x && a.z == b.z, "across"); }
     }
-  }
-  std::printf("    places that led out: %x\n", leads);
-}
-
-/** Which ways can hang side by side: one is never unlike itself, both ways round it is the same, and each has at least two others. */
-TEST(ways_that_can_be_told_apart) {
-  for (int k = 0; k < court::kScenes; ++k) {
-    const int n = court::kHows[k];
-    if (n < 2) continue;
-    for (int a = 0; a < n; ++a) {
-      int others = 0;
-      for (int b = 0; b < n; ++b) { others += court::Unlike(k, a, b); CHECK(court::Unlike(k, a, b) == court::Unlike(k, b, a), "level %d: %d and %d", k, a, b); }
-      CHECK(!court::Unlike(k, a, a) && others >= 2, "level %d: %d has %d others", k, a, others);
-    }
+    int by[4] = {};
+    for (const Yard_& y : l.yards) ++by[y.most];
+    CHECK(by[0] >= 6 && by[1] >= 6 && by[2] >= 5 && by[3] == 1, "in steps");
   }
 }
 
@@ -307,16 +295,17 @@ TEST(climbing_through) {
   }
 }
 
-TEST(the_start_shows_the_rule) {
+TEST(where_it_begins) {
   for (const Level& l : Samples()) {
     const State s = court::Begin(l);
-    const P2 q{l.start.x, l.start.z};
-    const int k = KindAt(l, q);
-    CHECK((k == court::Yard || k == court::Stone) && l.map.Clear(q, 1.2) > .7, "seed %u: in a yard", l.seed);
+    const Bay& home = BayOf(l, l.home);
+    const P2 q{l.start.x, l.start.z}, a{l.away.x, l.away.z};
+    CHECK(home.yard == l.right && plan::Dot(plan::Facing(l.start.yaw), home.n) < -.999 && plan::Length(q - home.at) < 3.2 && court::InView(l, l.home, {q.x, q.z, l.start.yaw, 1.2}), "seed %u: before the window one came in by", l.seed);
+    for (P2 p : {q, a}) { const int k = KindAt(l, p); CHECK((k == court::Yard || k == court::Stone) && l.map.Clear(p, 1.2) > .65, "seed %u: in a yard", l.seed); }
     int open = 0;
-    for (size_t t = 0; t < l.stages.size(); ++t) open += s.shows[t].scene >= 0 && plan::Length(BayOf(l, static_cast<int>(t)).at - q) < 15 && court::InView(l, static_cast<int>(t), {q.x, q.z, l.start.yaw, 1.2});
+    for (size_t t = 0; t < l.stages.size(); ++t) open += s.shows[t].scene >= 0 && plan::Length(BayOf(l, static_cast<int>(t)).at - a) < 15 && court::InView(l, static_cast<int>(t), {a.x, a.z, l.away.yaw, 1.2});
     CHECK(open >= 2, "seed %u: %d open windows in view", l.seed, open);
-    CHECK(l.walk > 150 && l.walk < 420, "seed %u: %.0f m", l.seed, l.walk);
+    CHECK(l.walk > 150 && l.walk < 420, "seed %u: %.0f m back", l.seed, l.walk);
   }
 }
 

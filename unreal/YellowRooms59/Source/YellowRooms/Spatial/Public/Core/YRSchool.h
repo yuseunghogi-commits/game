@@ -5,12 +5,9 @@
 // Classrooms between corridors, classrooms inside classrooms, whole wings set in at an angle, yards with
 // walks round them, folded passages that come out elsewhere. Laid out once from the seed.
 //
-// The way out: time stands still here, so lessons never end and the door at the end of a corridor near the
-// start stays shut. In a room a long way off stands the works of the school clock: turned by hand, it takes
-// the sun with it, and every clock in the building. The right time is when today's lessons end. Which day it
-// is is drawn on every blackboard; how many lessons that day has is on the timetables; when each lesson ends
-// is shown by a row of small dials in the staff rooms. Left at a wrong time, the clock strikes once for every
-// lesson that would be over by then.
+// The way out: somewhere a hand bell is rung, and where it rings the end of a corridor is no wall but stairs
+// that go down. One finds them by ear. But they are only there for as long as they are looked at: whoever has
+// seen them and turns away hears the bell from somewhere else.
 #pragma once
 
 #include "YRPlan.h"
@@ -19,7 +16,7 @@
 namespace yr {
 namespace school {
 
-enum Kind : int { Hall, Class, Store, Odd, Staff, Clock, Library, Gym, Assembly, Yard, Doorway, Folded, WayOut };
+enum Kind : int { Hall, Class, Store, Odd, Staff, Clock, Library, Gym, Assembly, Yard, Doorway, Folded, WayOut, Well /* the stairs that go down from it */ };
 enum class Thing : int { Desk, SmallDesk, TeacherDesk, Cupboard, Shelf, Bench, Rail, Chair, Table, Horse, Bars, Organ, Stove, Tree, Radiator, Globe, Piled, Trough, Pigeonholes, Easel, Showcase, Stacked, WasteBin, Cartons };
 
 struct V3 { double x = 0, y = 0, z = 0; };
@@ -40,13 +37,15 @@ enum class Hung : int { Board, Timetable, Lessons /* the dials in a staff room *
 struct OnWall { Hung kind = Hung::Board; plan::P2 at, n; double y = 1.5, w = 1, h = 1; int look = 0; int shape = 0; };
 
 struct Fixture { double x = 0, z = 0; plan::P2 n; };
-struct DoorOut { double x = 0, z = 0, turn = 0; double w = 1.7, h = 2.5; }; // the middle of its sill; it is entered along +turn
+/** A corridor's end where stairs may go down: `face` its middle, in the wall there; one goes on along `in`. */
+struct Stairs { plan::P2 face, in; double walk = 0; /* m from the start */ };
+constexpr double kStairsWide = 1.7, kStairsHigh = 2.6, kLanding = 1.7, kSteps = 10, kRise = .17, kTread = .28, kWellLong = 6.2; // m; a landing behind the wall, then steps
 
 struct Dressing { std::vector<int> openings, shuts, windows, hung; }; // of one chunk
 
 /** Minutes on a twelve hour dial that begins at six in the morning and ends at six in the evening. */
 constexpr int kDay = 720, kStep = 5, kStopped = 700; // it stopped at twenty to six
-struct Week { int lessons[5] = {}; int today = 0; int ends[8] = {}; int Right() const { return ends[lessons[today] - 1]; } };
+struct Week { int lessons[5] = {}; int today = 0; int ends[8] = {}; };
 
 struct Level {
   uint32_t seed = 0;
@@ -62,10 +61,9 @@ struct Level {
   std::vector<plan::P2> organs;
   Week week;
   plan::Pose start;
-  DoorOut door;
-  Fixture clock;        // the great dial; its two hand wheels are under it
-  double clockWalk = 0; // m from the clock to the door
-  double staffWalk = 0; // m from the start to the nearest row of dials
+  std::vector<Stairs> stairs; // the nearest first
+  std::vector<int> under;     // by lamp: the stairs it hangs over, -1 for none
+  Fixture clock;        // the great dial, standing still
   int rooms = 0;
 };
 
@@ -94,28 +92,25 @@ double SunThrough(double u, double d, double y, plan::P2 n, int count, double he
 Light Daylight(const Level& level, int lamp, const Sun& sun);
 constexpr double kPaneShare = 0.3; // cd/m2 of a hazy pane the sun stands behind, for each lux
 
-// ---- the clock
-enum class Part : int { None, Hours, Minutes };
-/** The two hand wheels, on the wall under the dial. */
-V3 PlaceOf(const Level& level, Part wheel);
-/** What someone looking along `look` (unit, y up) from `eye` means, within reach. */
-Part AimedAt(const Level& level, V3 eye, V3 look);
+constexpr double kDialHigh = 2.75; // m, the middle of the great dial
 
-constexpr double kRestSeconds = 2.0;
-class Clockwork {
+// ---- the way out
+/** Can someone there see the end of that corridor now? */
+bool InView(const Level& level, int stairs, const Camera2D& cam);
+/** Which of the stairs are there, and when the bell rings. */
+class Bell {
 public:
-  int minutes = kStopped;
-  bool open = false;    // the bell has rung
-  double shown = kStopped; // where the hands are now; they follow
-  /** One turn of a wheel: an hour, or five minutes, onwards. */
-  void Turn(Part wheel);
-  /** Time passes. True once when the hands have rested: then either `open` has changed or it strikes. */
-  bool Tick(double seconds, const Week& week);
-  double rest = -1; // s since the last turn; below 0 when all is said
+  static constexpr double kEvery = 9, kLost = .7; // s from one ringing to the next; s out of sight until they are gone
+  enum class What { Nothing, Rings, Gone /* wall again; they are at `here` now */ };
+  What Tick(const Level& level, const Camera2D& cam, double seconds);
+  int here = 0;
+  int times = 0;      // how often they have gone
+  bool seen = false;  // since they are here
+  double unseen = 0;  // s
+  double next = 3;    // s until it rings
 };
-/** Lessons over at that time. */
-int Over(const Week& week, int minutes);
-bool PastDoor(const Level& level, double x, double z);
+/** Has someone gone down? */
+bool PastDoor(const Level& level, int stairs, double x, double z);
 
 } // namespace school
 } // namespace yr

@@ -507,8 +507,7 @@ void OnTheWall(Piece& p, const Level& L, int side, const hotel::Dressing& d, con
   if (f.rail < w.high) w.Rail(f.rail - .03, f.rail + .02, .022);
   for (int k : d.pictures) { const hotel::Picture& i = L.pictures[static_cast<size_t>(k)]; w.Take(i.at, i.w / 2 + .14, i.y - i.h / 2 - .12, i.y + i.h / 2 + .12, .1); }
   for (int k : d.shuts) w.Take(L.shuts[static_cast<size_t>(k)].at, .60, 0, 2.2, .1);
-  w.Take({L.lever.x, L.lever.z}, 1.1, 0, 2.7, .4);
-  w.Take({L.door.x, L.door.z}, 1.4, 0, 2.7, .4);
+    w.Take(L.face, 1.4, 0, 2.7, .4);
   w.TakeThings(props, [](const plan::Prop& q) { return static_cast<hotel::Thing>(q.kind) == hotel::Thing::Dresser ? GlassHigh(q) : 0.0; });
   const bool staff = o.kind == hotel::Staff || o.kind == hotel::Back, paper = f.mid == Surface::BellPaper, room = o.kind == hotel::Guest || o.kind == hotel::Lounge || o.kind == hotel::Odd;
   Wear age;
@@ -568,7 +567,7 @@ void OnTheWall(Piece& p, const Level& L, int side, const hotel::Dressing& d, con
   }
 }
 
-/** The sign of the house, in brass: on the way out, and on the lever that opens it. */
+/** The sign of the house, in brass: all there is on the way out. */
 void Emblem(Piece& p, const Base& b) {
   Writer g = W(p, Surface::Gloss);
   Paint(g, kBrass, 1.1);
@@ -633,7 +632,7 @@ DoorLeaf BuildHotelDoor(const Level& L) {
   b.x = {across.x, 0, across.z};
   b.z = {-in.x, 0, -in.z};
   b.off = 2.3;
-  Writer w = W(out.piece, Surface::Wood), g = W(out.piece, Surface::Gloss);
+  Writer w = W(out.piece, Surface::Wood);
   const Tint dark{.17f, .075f, .048f};
   Paint(w, dark, .85);
   Bar(w, b, .006, .008, -.024, d.w - .006, d.h - .006, .024, true, 0);
@@ -642,16 +641,11 @@ DoorLeaf BuildHotelDoor(const Level& L) {
   Leaf(w, mid, d.w / 2, d.h, .024, .014);
   Knob(out.piece, b.On(d.w - .09, .98, .024));
   Emblem(out.piece, b.On(d.w / 2, 1.60, .040));
-  // the hook the bar lies in
-  Paint(g, {.30f, .22f, .11f});
-  const double x = d.w - .20, y = 1.28;
-  Bar(g, b, x - .022, y - .05, .024, x + .022, y - .026, .088, false, 0);
-  Bar(g, b, x - .022, y - .05, .076, x + .022, y + .02, .088, false, 0);
   Settle(out.piece);
   return out;
 }
 
-Piece BuildHotelBolt(const Level& L, double drawn) {
+Piece BuildHotelFrame(const Level& L) {
   Piece out;
   const hotel::DoorOut& d = L.door;
   const P2 in{std::cos(d.turn), std::sin(d.turn)}, across = plan::Left(in);
@@ -659,65 +653,25 @@ Piece BuildHotelBolt(const Level& L, double drawn) {
   b.o = {d.x, 0, d.z};
   b.x = {across.x, 0, across.z};
   b.z = {-in.x, 0, -in.z};
-  Writer w = W(out, Surface::Wood), g = W(out, Surface::Gloss);
+  Writer w = W(out, Surface::Wood);
   // the frame fills the recess: 1.4 wide and 2.4 high
   const Tint dark{.20f, .09f, .058f};
   Paint(w, dark);
   for (double s : {-1.0, 1.0}) Bar(w, b, std::min(s * d.w / 2, s * .702), 0, -.03, std::max(s * d.w / 2, s * .702), 2.402, .10, true, 4 | 8);
   Bar(w, b, -d.w / 2, d.h, -.03, d.w / 2, 2.402, .10, false, 1 | 2 | 8);
-  // the bar turns about a pin in the frame, and a wire takes it up
-  const double y = 1.28;
-  const Base pin = b.On(d.w / 2 + .10, y, .10);
-  Paint(g, {.36f, .26f, .12f});
-  Lathe(g, pin.Tip(kPi / 2), {{.055, 0}, {.055, .008}, {.020, .014}, {.020, .050}, {.028, .056}, {0, .062}}, 12);
-  const Base bar = pin.Roll(-drawn * 1.45);
-  Paint(g, {.50f, .35f, .15f});
-  Bar(g, bar, -.44, -.020, .018, .07, .020, .042, false, 0);
-  Lathe(g, bar.On(-.44, 0, .030).Roll(kPi / 2), {{.020, 0}, {.030, .012}, {.024, .030}, {0, .036}}, 10);
-  Paint(g, {.20f, .16f, .10f});
-  const V3 eye = bar.At(.055, 0, .030);
-  Tube(g, eye, b.At(d.w / 2 + .15, 2.30, .115), .0022, .0022, 4);
-  Tube(g, b.At(d.w / 2 + .15, 2.30, .115), b.At(d.w / 2 + .15, 2.402, .115), .0022, .0022, 4);
   Settle(out);
   return out;
 }
 
-Piece BuildHotelLever(const Level& L, double over, int waiting) {
-  Piece out;
-  const Base b = Hanging({L.lever.x, L.lever.z}, 0, L.lever.n);
-  Writer w = W(out, Surface::Wood), g = W(out, Surface::Gloss), k = W(out, Surface::KeyGlow);
-  const Tint dark{.20f, .09f, .058f};
-  Paint(w, dark);
-  Soft(w, b.On(0, 1.13, -.004).Tip(kPi / 2), -.17, 0, -.30, .17, .034, .30, .02);
-  Soft(w, b.On(0, 1.62, -.004).Tip(kPi / 2), -.33, 0, -.055, .33, .030, .055, .015);
-  Emblem(out, b.On(0, 1.80, 0));
-  Paint(g, kBrass);
-  Bar(g, b, -.055, .90, .030, .055, 1.36, .036, true, 16);
-  Paint(g, kBlack);
-  Bar(g, b, -.010, .93, .0362, .010, 1.33, .0366, true, 1 | 2 | 4 | 8 | 16); // the slot it moves in
-  Paint(g, kBrass, 1.1);
-  const Base pin = b.On(0, 1.13, .036);
-  Tube(g, pin.At(-.045, 0, .012), pin.At(.045, 0, .012), .018, .018, 10);
-  for (double s : {-1.0, 1.0}) Disc(g, pin.At(s * .045, 0, .012), pin.Dir(s, 0, 0), .018, 10);
-  const Base arm = pin.On(0, 0, .012).Tip(.36 + over * 2.42);
-  Tube(g, arm.At(0, .01, 0), arm.At(0, .20, 0), .0105, .0085, 8);
-  Paint(g, {.42f, .06f, .055f});
-  Base ball = arm.On(0, .195, 0);
-  Lathe(g, ball, {{.009, 0}, {.026, .014}, {.031, .034}, {.024, .054}, {0, .064}}, 12);
-  // the bulbs
-  for (int i = 0; i < kBulbs; ++i) {
-    const Base q = b.On((i - (kBulbs - 1) / 2.0) * .050, 1.62, .026);
-    Paint(g, kBrass, .8);
-    Lathe(g, q.Tip(kPi / 2), {{.015, 0}, {.015, .006}, {.010, .009}}, 8);
-    Paint(k, {1.0f, .58f, .22f}, i < waiting ? 1.0 : .012);
-    const size_t first = k.b.Verts();
-    Lathe(k, q.Tip(kPi / 2), {{.010, .007}, {.0125, .016}, {.009, .025}, {0, .028}}, 8);
-    for (size_t j = first; j < k.b.Verts(); ++j) { k.b.uv0[j * 2] = (kMarkSolid % kMarkCols + .5f) / kMarkCols; k.b.uv0[j * 2 + 1] = (kMarkSolid / kMarkCols + .5f) / kMarkRows; }
+ChunkBuild BuildHotelBlank(const Level& L) {
+  ChunkBuild out;
+  Level with = L;
+  for (const plan::Side& s : Blanks(L.map, L.face, L.out, hotel::kGapWide)) {
+    with.map.sides.push_back(s);
+    Upright(out, with, static_cast<int>(with.map.sides.size()) - 1);
+    BlankSolid(out, s);
   }
-  // the wires that go off into the wall
-  Paint(g, {.20f, .16f, .10f});
-  for (double x : {-.30, .30}) Tube(g, b.At(x, 1.67, .008), b.At(x, L.map.HeightAt(P2{L.lever.x, L.lever.z} + L.lever.n * .1), .008), .004, .004, 5);
-  Settle(out);
+  Settle(out.main);
   return out;
 }
 

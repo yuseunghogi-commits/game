@@ -187,8 +187,8 @@ yr::plan::LampField  what a lamp     -> turned collision boxes    AYRPlanChunk  
                  lights, what is     -> which vertices are whose  AYRIronDoor    leaf, lock and its hum
                  in view               lamp                      AYRPlanDoor    a leaf on its hinge and two fixtures
 yr::pipes::Level the map of Level 2                               UYRHotelLevel  Level 3: what is put out of order and right again
-yr::hotel::Level the map of Level 3                               UYRSchoolLevel Level 4: the clock, the sun, the shutters
-yr::school::Level the map of Level 4                             UYRMallLevel   Level 5: the ages, the bars, the handles, the music
+yr::hotel::Level the map of Level 3                               UYRSchoolLevel Level 4: the bell, the stairs that come and go
+yr::school::Level the map of Level 4                             UYRMallLevel   Level 5: the ages, the bars, the gate, the music
 yr::mall::Level  the map of Level 5                               UYRSuburbLevel Level 6: the two houses that are one, flags, the mist
 yr::suburb::Level the map of Level 6                             UYRPoolsLevel  Level 7: wading, the lapping of the water
 yr::pools::Level the map of Level 7                               UYRCourtLevel  Level 13: windows that change, climbing in at them
@@ -214,20 +214,22 @@ yr::stage::Stage a level that runs by itself: stairs (Level 8), the sea (Level 9
   comes from three directional lights instead of two, because a wall may face any way.
 - **Which levels there are** and in what order: `YRPlanKinds()` in `YRPlanLevel.cpp`. Everything else asks that list: the
   start level, saves, and where a way out leads.
-- **What changes** in Level 2 is only which lamps are out (`pipes::Fuses`). A save holds the seed, those lamps and
+- **What changes** in Level 2 is only which lamps are out (`pipes::Fuses`); the door is there while `pipes::DoorFree`, wall otherwise. A save holds the seed, those lamps and
   the pose. Lamps are saved by number, so `pipes::Print` is saved too: if a later version lays the map out
   differently, the save starts at the level's beginning instead of darkening the wrong lamps.
-- **What changes** in Level 3 is a queue of things out of order (`hotel::Keeper`): the lever, lamps, pictures. The keeper
+- **What changes** in Level 3 is a queue of things out of order (`hotel::Keeper`): lamps, pictures; and `hotel::Falter`, by which the lamps before the door falter and the door comes and goes. The keeper
   takes the first while it is not in view. Only the chunk of a picture is built again (`Renew`: the old one stays until the new
   one is there); lamps just lose their current.
-- **What changes** in Level 4 is one number, the clock's time (`school::Clockwork`). The sun (`school::SunAt`), the power and
-  colour of every window (`school::Daylight`), the wall clocks and the shutters follow from it.
-- **What changes** in Level 5 is its age and two bolts (`mall::State`). The map is the same in every age; `BuildMallChunk(level,
+- **What changes** in Level 4 is at which corridor's end the stairs are (`school::Bell`): it is told every frame where the player
+  looks, and moves them once they have been seen and are no longer. The clocks and the sun stand still.
+- **What changes** in Level 5 is its age (`mall::State`). The map is the same in every age; `BuildMallChunk(level,
   chunk, age)` dresses it, `UYRPlanLevel::LampNow` says which lamps still burn, and `AYRLightRig::SetAmbient` sets the fill light.
 - **What changes** in Level 6 is which flags are up and whether the latch is turned (`suburb::State`); `suburb::Turn` moves both
   halves' flags. The flags about the player are one small mesh of their own; no chunk is ever built again.
 - **Nothing changes** in Level 7. Which way the ripples run (`pools::At`) is worked out from the map and laid into the water's
   corners; the material moves them. `pools::At` is also what decides how loud the lapping is.
+- **Walls that turn into ways** (Levels 2, 3 and 4): `AYRPlanDoor::Wall` gives a door the piece of wall that is there instead of it, with
+  its own collision; `Hide` swaps the two. The map knows the opening all the time, so nothing is laid out again.
 - **What changes** in Level 13 is which windows are open and on what (`court::State`; `court::Watch` changes a yard once nobody has
   looked for a moment, `court::Stir` all of them at the first climb). No chunk is built again: what the windows of a yard show is one
   mesh of its own (`BuildCourtScenes`), made when the yard comes near and when its windows change. A lamp behind drawn curtains has no
@@ -255,7 +257,7 @@ yr::stage::Stage a level that runs by itself: stairs (Level 8), the sea (Level 9
 - **Gates that are other gates** (Level 11): `port::Across` turns a place in one bridge into the same place in its partner's; `YRPortStage.cpp` moves the walker there half way
   along. The bridges are alike down to their lamps, so nothing seen from inside changes. The light outside is the look (`LookOf`) of every part.
 - **Belts** (Level 11): `port::Sorter` moves everything that lies on them in lengths along `port::Line` and `port::Loop`; the walker's `carry` gives the way of whatever one stands on. What
-  changes besides: where the cases are, the shutters, the arm, the light, and whether one has the tag on.
+  changes besides: where the cases are, the shutters, the light, and which gate is called (`port::NextCall`).
 - **Pictures that are places** (Level 12): `museum::Hung` knows what hangs where and turns a step into a picture into a place in the room it shows. `mesh::Painter` paints that room from the map: a grid of rays
   against the plan, its things and lamps, then patches of like colour, finer where there is much to see. What a picture shows of other pictures is in its look, so it is only made anew when that changes.
 - **Pieces made ahead** (`Stage::Kept`, `Stage::Likely`, Level 12): a moving piece that is not made at load, such as the picture one is about to take down, is asked for early and made by a worker.

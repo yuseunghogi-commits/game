@@ -37,7 +37,6 @@ public:
 	/** Level 2: a knock somewhere along a pipe, a lamp turned in its holder, the lock's magnet, the iron door letting go. */
 	USoundBase* Knock() const { return Find(TEXT("S_YRPipeKnock")); }
 	USoundBase* TubeTurn() const { return TubeTurnSound; }
-	USoundBase* MagnetLoop() const { return MagnetSound; }
 	USoundBase* IronDoor() const { return IronDoorSound; }
 	/** Any other sound of the level that is loaded, by its asset name. Of those recorded several times over it gives any but the one it gave last. */
 	USoundBase* Find(const TCHAR* Name) const;
@@ -93,7 +92,6 @@ private:
 	UPROPERTY() TObjectPtr<USoundBase> ExitDeniedSound;
 	UPROPERTY() TObjectPtr<USoundBase> ExitOpenSound;
 	UPROPERTY() TObjectPtr<USoundBase> TubeTurnSound;
-	UPROPERTY() TObjectPtr<USoundBase> MagnetSound;
 	UPROPERTY() TObjectPtr<USoundBase> IronDoorSound;
 	UPROPERTY() TMap<FString, TObjectPtr<USoundBase>> Named;
 	mutable TMap<FString, int32> Last; // of those there are several of: which it was

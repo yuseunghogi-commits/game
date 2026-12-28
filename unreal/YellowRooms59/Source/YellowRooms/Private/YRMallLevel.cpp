@@ -19,7 +19,7 @@ DEFINE_LOG_CATEGORY_STATIC(LogYRMall, Log, All);
 namespace
 {
 	/** S_YRMallTurn: the lamps strike again after this long (s). */
-	constexpr double kDarkSeconds = 1.45, kShallowSeconds = 0.9, kPullSeconds = 0.5, kShakeSeconds = 0.35, kBoltAfter = 1.3, kBoltSeconds = 0.6, kLeafSeconds = 2.2;
+	constexpr double kDarkSeconds = 1.45, kShallowSeconds = 0.9, kBoltSeconds = 0.6, kLeafSeconds = 2.2;
 	constexpr double kGateNearM = 9.0;
 	/** By age: the light that is everywhere, as a share of the setting, and its colour; how fast the music goes and how loud it, the air and the ruin are. */
 	struct FAge { float Even; FLinearColor Colour; float Pitch, Loud[3]; };
@@ -29,7 +29,6 @@ namespace
 		{1.05f, FLinearColor(0.86f, 0.95f, 0.88f), 0.80f, {0.20f, 0.50f, 0.f}},
 		{1.25f, FLinearColor(0.84f, 0.96f, 0.86f), 0.80f, {0.f, 0.f, 0.75f}},
 	};
-	yr::mall::V3 Core(const FVector& V, double Scale) { return {V.X / Scale, V.Z / Scale, V.Y / Scale}; }
 	double Eased(double T) { return T * T * (3.0 - 2.0 * T); }
 }
 
@@ -63,9 +62,8 @@ bool UYRMallLevel::Restore(const UYRSaveGame& From)
 {
 	State = yr::mall::State();
 	if (From.MapPrint != static_cast<int64>(yr::mall::Print(*Mall))) return false;
-	if (From.Changed.Num() != 3 || From.Changed[0] < 0 || From.Changed[0] >= yr::mall::kAges) return true;
+	if (From.Changed.Num() != 1 || From.Changed[0] < 0 || From.Changed[0] >= yr::mall::kAges) return true;
 	State.age = From.Changed[0];
-	for (int32 K = 0; K < 2; ++K) State.drawn[K] = From.Changed[K + 1] != 0;
 	return true;
 }
 
@@ -74,7 +72,6 @@ void UYRMallLevel::Save(UYRSaveGame& Into) const
 	Into.MapPrint = static_cast<int64>(yr::mall::Print(*Mall));
 	Into.Changed.Reset();
 	Into.Changed.Add(State.age);
-	for (bool bDrawn : State.drawn) Into.Changed.Add(bDrawn ? 1 : 0);
 }
 
 void UYRMallLevel::Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAudioComponent* InHum, USoundAttenuation* InRange)
@@ -86,31 +83,27 @@ void UYRMallLevel::Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAudi
 		P.Name = MakeUniqueObjectName(GetWorld()->PersistentLevel, AYRPlanDoor::StaticClass(), Name);
 		return GetWorld()->SpawnActor<AYRPlanDoor>(AYRPlanDoor::StaticClass(), FTransform::Identity, P);
 	};
-	GateOpen = 0;
+	GateOpen = Bolts = 0;
 	for (int32 K = 0; K < 2; ++K)
 	{
-		Pull[K] = Bolt[K] = State.drawn[K] ? 1.0 : 0.0;
 		Leaves[K] = Spawn(TEXT("YRMallGate"));
 		if (!Leaves[K]) continue;
 		Leaves[K]->Build(yr::mesh::BuildMallGate(*Mall, K), Library);
 		Leaves[K]->Swing(0.0);
 	}
-	if (Leaves[0]) { Leaves[0]->Fit(0, yr::mesh::BuildMallBolts(*Mall, Bolt[0], Bolt[1])); Leaves[0]->Fit(1, yr::mesh::BuildMallHandle(*Mall, 0, Pull[0], State.age)); }
-	if (Leaves[1]) Leaves[1]->Fit(0, yr::mesh::BuildMallHandle(*Mall, 1, Pull[1], State.age));
-	for (int32 K = 0; K < 3; ++K)
+	if (Leaves[0]) Leaves[0]->Fit(0, yr::mesh::BuildMallBolts(*Mall, Bolts, Bolts));
+	const yr::mesh::BarBuild Built = yr::mesh::BuildMallGrille(*Mall);
+	yr::mesh::DoorLeaf Leaf;
+	Leaf.piece = Built.piece;
+	Leaf.shut = Built.solid;
+	Leaf.x = Leaf.z = Leaf.swing = 0;
+	Grille = Spawn(TEXT("YRMallGrille"));
+	bGrilleUp = !State.Open();
+	if (Grille)
 	{
-		const yr::mall::Bar What = static_cast<yr::mall::Bar>(K);
-		const yr::mesh::BarBuild Built = yr::mesh::BuildMallBar(*Mall, What);
-		yr::mesh::DoorLeaf Leaf;
-		Leaf.piece = Built.piece;
-		Leaf.shut = Built.solid;
-		Leaf.x = Leaf.z = Leaf.swing = 0;
-		Bars[K] = Spawn(TEXT("YRMallBar"));
-		bUp[K] = yr::mall::Barred(State, What);
-		if (!Bars[K]) continue;
-		Bars[K]->Build(Leaf, Library);
-		Bars[K]->SetActorHiddenInGame(!bUp[K]);
-		Bars[K]->SetActorEnableCollision(bUp[K]);
+		Grille->Build(Leaf, Library);
+		Grille->SetActorHiddenInGame(!bGrilleUp);
+		Grille->SetActorEnableCollision(bGrilleUp);
 	}
 	const TCHAR* const Loops[3] = {TEXT("S_YRMallMusic"), TEXT("S_YRMallLoop"), TEXT("S_YRMallRuin")};
 	for (int32 K = 0; K < 3; ++K)
@@ -123,9 +116,8 @@ void UYRMallLevel::Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAudi
 	}
 	Dip = 1.f;
 	if (Rig) Rig->SetAmbient(Style.AmbientLux * kAges[State.age].Even, kAges[State.age].Colour);
-	UE_LOG(LogYRMall, Log, TEXT("The Well: at (%.0f, %.0f); the handles at (%.0f, %.0f) and (%.0f, %.0f), %.0f and %.0f m of walking away"),
-		Mall->middle.x * YRConv::M, Mall->middle.z * YRConv::M, Mall->handle[0].x * YRConv::M, Mall->handle[0].z * YRConv::M, Mall->handle[1].x * YRConv::M, Mall->handle[1].z * YRConv::M,
-		Mall->handleWalk[0], Mall->handleWalk[1]);
+	UE_LOG(LogYRMall, Log, TEXT("The Well: at (%.0f, %.0f); the gate at (%.0f, %.0f)"),
+		Mall->middle.x * YRConv::M, Mall->middle.z * YRConv::M, Mall->door.x * YRConv::M, Mall->door.z * YRConv::M);
 }
 
 void UYRMallLevel::Close()
@@ -133,7 +125,8 @@ void UYRMallLevel::Close()
 	for (UAudioComponent* Plays : Voices) if (Plays) { Plays->Stop(); Plays->DestroyComponent(); }
 	Voices.Reset();
 	for (TObjectPtr<AYRPlanDoor>& Leaf : Leaves) { if (Leaf) Leaf->Destroy(); Leaf = nullptr; }
-	for (TObjectPtr<AYRPlanDoor>& Bar : Bars) { if (Bar) Bar->Destroy(); Bar = nullptr; }
+	if (Grille) Grille->Destroy();
+	Grille = nullptr;
 	Super::Close();
 }
 
@@ -147,8 +140,7 @@ void UYRMallLevel::Tick(APawn* Pawn, const yr::Camera2D& Cam, float DeltaSeconds
 	if (const int32 Way = Round.Step(*Mall, Cam.x, Cam.z)) Turn(Way, Cam);
 	TickTurn(DeltaSeconds);
 	Super::Tick(Pawn, Cam, DeltaSeconds);
-	PoseBars(Cam);
-	PoseHandles(DeltaSeconds);
+	PoseGrille(Cam);
 	PoseGate(DeltaSeconds, Cam);
 	Listen(Cam, DeltaSeconds);
 }
@@ -164,7 +156,6 @@ void UYRMallLevel::Turn(int32 Way, const yr::Camera2D& Cam)
 	StateChanged();
 	for (const int32 Chunk : ChunksUp()) Renew(Chunk);
 	PowerChanged();
-	for (int32 K = 0; K < 2; ++K) if (Leaves[K]) Leaves[K]->Fit(K == 0 ? 1 : 0, yr::mesh::BuildMallHandle(*Mall, K, Eased(Pull[K]), State.age));
 	UE_LOG(LogYRMall, Log, TEXT("Once round: age %d is now %d (%d chunks to build again)"), Was, State.age, NumRenewing());
 }
 
@@ -180,50 +171,41 @@ void UYRMallLevel::TickTurn(float DeltaSeconds)
 	if (Rig) Rig->SetAmbient(Style.AmbientLux * Is.Even * FMath::Max(0.10f, Dip), Is.Colour);
 }
 
-void UYRMallLevel::PoseBars(const yr::Camera2D& Cam)
+void UYRMallLevel::PoseGrille(const yr::Camera2D& Cam)
 {
-	for (int32 K = 0; K < 3; ++K)
-	{
-		const bool bShut = yr::mall::Barred(State, static_cast<yr::mall::Bar>(K));
-		if (bShut == bUp[K] || !Bars[K]) continue;
-		const yr::mall::Opening& Way = K == 0 ? Mall->grille : Mall->shutOff[K - 1];
-		const yr::plan::P2 Middle = (Way.a + Way.b) * 0.5;
-		if (bShut && yr::plan::Length(Middle - yr::plan::P2{Cam.x, Cam.z}) < Way.w / 2 + 0.8) continue;
-		bUp[K] = bShut;
-		Bars[K]->SetActorHiddenInGame(!bShut);
-		Bars[K]->SetActorEnableCollision(bShut);
-	}
-}
-
-void UYRMallLevel::PoseHandles(float DeltaSeconds)
-{
-	bool bBolts = false;
-	for (int32 K = 0; K < 2; ++K)
-	{
-		const double WasPull = Pull[K], WasShake = Shake[K];
-		if (State.drawn[K]) Pull[K] = FMath::Min(1.0, Pull[K] + DeltaSeconds / kPullSeconds);
-		Shake[K] = FMath::Max(0.0, Shake[K] - DeltaSeconds / kShakeSeconds);
-		if ((Pull[K] != WasPull || Shake[K] != WasShake) && Leaves[K])
-			Leaves[K]->Fit(K == 0 ? 1 : 0, yr::mesh::BuildMallHandle(*Mall, K, Eased(Pull[K]) + 0.05 * Shake[K] * FMath::Abs(FMath::Sin(Shake[K] * 14.0)), State.age));
-		if (BoltIn[K] > 0.0)
-		{
-			BoltIn[K] -= DeltaSeconds;
-			// it runs through the whole house, so it is heard everywhere, faintly
-			if (BoltIn[K] <= 0.0) if (USoundBase* Sound = Library->Find(TEXT("S_YRMallBolt"))) UGameplayStatics::PlaySound2D(this, Sound, 0.22f, K ? 1.05f : 0.95f);
-		}
-		else if (State.drawn[K] && Bolt[K] < 1.0) { Bolt[K] = FMath::Min(1.0, Bolt[K] + DeltaSeconds / kBoltSeconds); bBolts = true; }
-	}
-	if (bBolts && Leaves[0]) Leaves[0]->Fit(0, yr::mesh::BuildMallBolts(*Mall, Eased(Bolt[0]), Eased(Bolt[1])));
+	const bool bShut = !State.Open();
+	if (bShut == bGrilleUp || !Grille) return;
+	const yr::mall::Opening& Way = Mall->grille;
+	if (bShut && yr::plan::Length((Way.a + Way.b) * 0.5 - yr::plan::P2{Cam.x, Cam.z}) < Way.w / 2 + 0.8) return;
+	bGrilleUp = bShut;
+	Grille->SetActorHiddenInGame(!bShut);
+	Grille->SetActorEnableCollision(bShut);
 }
 
 void UYRMallLevel::PoseGate(float DeltaSeconds, const yr::Camera2D& Cam)
 {
-	// both bolts are up: it gives way when somebody comes to it
-	if (!State.Open() || Bolt[0] < 1.0 || Bolt[1] < 1.0 || GateOpen >= 1.0) return;
-	if (GateOpen <= 0.0)
+	// nothing holds it any more: it gives way when somebody comes to it, and stays so in that age
+	if (!State.Open())
 	{
-		if (bUp[0] || yr::plan::Length(yr::plan::P2{Mall->door.x - Cam.x, Mall->door.z - Cam.z}) > kGateNearM) return;
-		Play(TEXT("S_YRMallGate"), Mall->door.x, Mall->door.z, 1.4, 1.f);
+		if (GateOpen <= 0.0 && Bolts <= 0.0) return;
+		if (Dark <= 0.0) return; // younger again: while the lights are out
+		GateOpen = Bolts = 0.0;
+		for (AYRPlanDoor* Leaf : Leaves) if (Leaf) Leaf->Swing(0.0);
+		if (Leaves[0]) Leaves[0]->Fit(0, yr::mesh::BuildMallBolts(*Mall, 0.0, 0.0));
+		return;
+	}
+	if (GateOpen >= 1.0 || bGrilleUp) return;
+	if (Bolts <= 0.0)
+	{
+		if (yr::plan::Length(yr::plan::P2{Mall->door.x - Cam.x, Mall->door.z - Cam.z}) > kGateNearM) return;
+		Play(TEXT("S_YRMallBolt"), Mall->door.x, Mall->door.z, 1.0, 1.f);
+	}
+	if (Bolts < 1.0)
+	{
+		Bolts = FMath::Min(1.0, Bolts + DeltaSeconds / kBoltSeconds);
+		if (Leaves[0]) Leaves[0]->Fit(0, yr::mesh::BuildMallBolts(*Mall, Eased(Bolts), Eased(Bolts)));
+		if (Bolts >= 1.0) Play(TEXT("S_YRMallGate"), Mall->door.x, Mall->door.z, 1.4, 1.f);
+		return;
 	}
 	GateOpen = FMath::Min(1.0, GateOpen + DeltaSeconds / kLeafSeconds);
 	for (AYRPlanDoor* Leaf : Leaves) if (Leaf) Leaf->Swing(Eased(GateOpen));
@@ -282,28 +264,6 @@ FLinearColor UYRMallLevel::LampColour(int32 Lamp) const
 	return Super::LampColour(Lamp);
 }
 
-FString UYRMallLevel::AimHint(const FVector& Eye, const FVector& Look) const
-{
-	const int32 Which = yr::mall::AimedAt(*Mall, Core(Eye, YRConv::M), Core(Look, 1.0));
-	return Which < 0 || State.drawn[Which] ? FString() : FString(TEXT("Left click / E: turn the handle"));
-}
-
-void UYRMallLevel::Use(const FVector& Eye, const FVector& Look)
-{
-	const int32 Which = yr::mall::AimedAt(*Mall, Core(Eye, YRConv::M), Core(Look, 1.0));
-	if (Which < 0 || State.drawn[Which] || Shake[Which] > 0.0) return;
-	const yr::mall::V3 At = yr::mall::PlaceOf(*Mall, Which);
-	if (!yr::mall::Turns(State.age))
-	{
-		Shake[Which] = 1.0; // rusted fast
-		Play(TEXT("S_YRMallStuck"), At.x, At.z, At.y, 0.9f);
-		return;
-	}
-	State.drawn[Which] = true;
-	BoltIn[Which] = kBoltAfter;
-	Play(TEXT("S_YRMallHandle"), At.x, At.z, At.y, 0.9f);
-}
-
 bool UYRMallLevel::IsPastWayOut(const FVector& Where) const
 {
 	double X, Z;
@@ -313,7 +273,6 @@ bool UYRMallLevel::IsPastWayOut(const FVector& Where) const
 
 FString UYRMallLevel::DebugText() const
 {
-	return FString::Printf(TEXT("level5 seed %u | age %d, %.0f%% round | the Well (%.0f, %.0f) | handles (%.0f, %.0f) %s, (%.0f, %.0f) %s\n"), Mall->seed, State.age, 100.0 * Round.gone / (2.0 * UE_DOUBLE_PI),
-		Mall->middle.x * YRConv::M, Mall->middle.z * YRConv::M, Mall->handle[0].x * YRConv::M, Mall->handle[0].z * YRConv::M, State.drawn[0] ? TEXT("drawn") : TEXT("in place"),
-		Mall->handle[1].x * YRConv::M, Mall->handle[1].z * YRConv::M, State.drawn[1] ? TEXT("drawn") : TEXT("in place")) + Super::DebugText();
+	return FString::Printf(TEXT("level5 seed %u | age %d, %.0f%% round | the Well (%.0f, %.0f) | the gate %s\n"), Mall->seed, State.age, 100.0 * Round.gone / (2.0 * UE_DOUBLE_PI),
+		Mall->middle.x * YRConv::M, Mall->middle.z * YRConv::M, State.Open() ? TEXT("gives way") : TEXT("holds")) + Super::DebugText();
 }

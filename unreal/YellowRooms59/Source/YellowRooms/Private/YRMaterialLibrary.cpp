@@ -189,7 +189,6 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 	ExitDeniedSound = bHall ? Sound(TEXT("S_YRExitDenied")) : nullptr;
 	ExitOpenSound = bHall ? Sound(TEXT("S_YRExitOpen")) : nullptr;
 	TubeTurnSound = bPipes ? Sound(TEXT("S_YRTubeTurn")) : nullptr;
-	MagnetSound = bPipes ? Sound(TEXT("S_YRMagnetLoop")) : nullptr;
 	IronDoorSound = bPipes ? Sound(TEXT("S_YRIronDoor")) : nullptr;
 	Named.Reset();
 	for (const TCHAR* Name : {TEXT("S_YRLampLoop"), TEXT("S_YRFar"), TEXT("S_YRStepCarpet"), TEXT("S_YRStepConcrete"), TEXT("S_YRStepTile"), TEXT("S_YRPlankStep")}) Named.Add(Name, Sound(Name));
@@ -198,15 +197,15 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 	if (Layout == yr::Layout::Inn)
 	{
 		Room = Sound(TEXT("S_YRInnLoop"));
-		for (const TCHAR* Name : {TEXT("S_YRInnWaltz"), TEXT("S_YRInnTidy"), TEXT("S_YRInnSwitch"), TEXT("S_YRInnLever"), TEXT("S_YRInnBolt")}) Named.Add(Name, Sound(Name));
+		for (const TCHAR* Name : {TEXT("S_YRInnWaltz"), TEXT("S_YRInnTidy"), TEXT("S_YRInnSwitch"), TEXT("S_YRSchoolDoors")}) Named.Add(Name, Sound(Name));
 	}
 	if (Layout == yr::Layout::School)
 	{
 		Room = Sound(TEXT("S_YRSchoolLoop"));
-		for (const TCHAR* Name : {TEXT("S_YRSchoolChildren"), TEXT("S_YRSchoolOrgan"), TEXT("S_YRSchoolBell"), TEXT("S_YRSchoolStrike"), TEXT("S_YRSchoolWheel"), TEXT("S_YRSchoolDoors")}) Named.Add(Name, Sound(Name));
+		for (const TCHAR* Name : {TEXT("S_YRSchoolChildren"), TEXT("S_YRSchoolOrgan"), TEXT("S_YRSchoolHandBell")}) Named.Add(Name, Sound(Name));
 	}
 	if (Layout == yr::Layout::Mall)
-		for (const TCHAR* Name : {TEXT("S_YRMallMusic"), TEXT("S_YRMallLoop"), TEXT("S_YRMallRuin"), TEXT("S_YRMallTurn"), TEXT("S_YRMallHandle"), TEXT("S_YRMallStuck"), TEXT("S_YRMallBolt"), TEXT("S_YRMallGate")}) Named.Add(Name, Sound(Name));
+		for (const TCHAR* Name : {TEXT("S_YRMallMusic"), TEXT("S_YRMallLoop"), TEXT("S_YRMallRuin"), TEXT("S_YRMallTurn"), TEXT("S_YRMallBolt"), TEXT("S_YRMallGate")}) Named.Add(Name, Sound(Name));
 	if (Layout == yr::Layout::Suburb)
 		for (const TCHAR* Name : {TEXT("S_YRNightLoop"), TEXT("S_YRMusicBox"), TEXT("S_YRBoxFlag"), TEXT("S_YRDoorRattle"), TEXT("S_YRDoorKnock"), TEXT("S_YRHouseLatch"), TEXT("S_YRHouseDoor")}) Named.Add(Name, Sound(Name));
 	if (Layout == yr::Layout::Pools)
@@ -231,10 +230,10 @@ void UYRMaterialLibrary::Load(yr::Layout Layout)
 		for (const TCHAR* Name : {TEXT("S_YRHumLoop"), TEXT("S_YRTrainLoop"), TEXT("S_YRTrainBrake"), TEXT("S_YRStationLoop"), TEXT("S_YRRailBeat"), TEXT("S_YRTrainChime"), TEXT("S_YRTrainDoors"),
 			TEXT("S_YRBrakeHandle"), TEXT("S_YRLightsOut"), TEXT("S_YRTileStep")}) Named.Add(Name, Sound(Name));
 	if (Layout == yr::Layout::Port)
-		for (const TCHAR* Name : {TEXT("S_YRHumLoop"), TEXT("S_YRAirportLoop"), TEXT("S_YRBeltLoop"), TEXT("S_YRWalkLoop"), TEXT("S_YRBeltStart"), TEXT("S_YRShutterUp"), TEXT("S_YRReaderGood"), TEXT("S_YRReaderBad"),
-			TEXT("S_YRCaseUp"), TEXT("S_YRCaseDown"), TEXT("S_YRFlapBrush"), TEXT("S_YRTagTear"), TEXT("S_YRCarpetStep"), TEXT("S_YRTileStep"), TEXT("S_YRHullStep")}) Named.Add(Name, Sound(Name));
+		for (const TCHAR* Name : {TEXT("S_YRHumLoop"), TEXT("S_YRAirportLoop"), TEXT("S_YRBeltLoop"), TEXT("S_YRWalkLoop"), TEXT("S_YRBeltStart"), TEXT("S_YRShutterUp"), TEXT("S_YRReaderBad"),
+			TEXT("S_YRGateCall"), TEXT("S_YRCaseUp"), TEXT("S_YRCaseDown"), TEXT("S_YRFlapBrush"), TEXT("S_YRCarpetStep"), TEXT("S_YRTileStep"), TEXT("S_YRHullStep")}) Named.Add(Name, Sound(Name));
 	if (Layout == yr::Layout::Museum)
-		for (const TCHAR* Name : {TEXT("S_YRHumLoop"), TEXT("S_YRMuseumLoop"), TEXT("S_YRWindLoop"), TEXT("S_YRPaintThrough"), TEXT("S_YRCanvasPaint"), TEXT("S_YRPictureHang"), TEXT("S_YRPictureTake"), TEXT("S_YRFarShift"),
+		for (const TCHAR* Name : {TEXT("S_YRHumLoop"), TEXT("S_YRMuseumLoop"), TEXT("S_YRWindLoop"), TEXT("S_YRPaintThrough"), TEXT("S_YRPictureHang"), TEXT("S_YRPictureTake"), TEXT("S_YRFarShift"),
 			TEXT("S_YRBoardCreak"), TEXT("S_YRPlankStep"), TEXT("S_YRTileStep"), TEXT("S_YRCarpetStep"), TEXT("S_YRHullStep")}) Named.Add(Name, Sound(Name));
 	if (bAdrift)
 	{

@@ -5,11 +5,11 @@
 // Blocks of rooms between corridors, whole wings set in at an angle, dining rooms and ballrooms with
 // corridors in rings round them, folded passages that come out elsewhere. Laid out once from the seed.
 //
-// The way out: a dark wooden door near the start is held by a bolt, and the lever that draws the bolt is in
-// a staff room a long way off. But the inn puts everything back that is out of order, one thing at a time,
-// in the order it was disturbed, and never while it is watched. The lever counts as out of order too. So
-// whoever only pulls it finds the door bolted again; whoever leaves enough lamps out and pictures crooked
-// first has time to walk back. A row of small lights over the lever shows how much is still to be done.
+// The way out: a door without a number, in a wall where mostly there is none. Every so often the lamps before
+// that wall falter, all of them in step, and for a few breaths it is there. Whoever walks through the inn
+// sees a corridor blink where every other lamp burns steadily, and has to be before it in time.
+//
+// Whatever is put out of order here is put right again, one thing at a time, and never while it is watched.
 #pragma once
 
 #include "YRPlan.h"
@@ -31,7 +31,6 @@ struct Opening { plan::P2 a, b, n; double w = 1, h = 2.1; int from = 0, to = 0; 
 struct Shut { plan::P2 at, n; int number = 0; int shape = 0; };
 struct Picture { plan::P2 at, n; double y = 1.55, w = .5, h = .4; int look = 0; int shape = 0; };
 
-struct Fixture { double x = 0, z = 0; plan::P2 n; }; // on a wall, facing n
 struct DoorOut { double x = 0, z = 0, turn = 0; double w = 1.0, h = 2.1; }; // the middle of its sill; it is entered along +turn
 
 struct Dressing { std::vector<int> openings, shuts, pictures; }; // of one chunk
@@ -47,8 +46,9 @@ struct Level {
   std::vector<plan::P2> music; // where a phonograph plays
   plan::Pose start;
   DoorOut door;
-  Fixture lever;
-  double leverWalk = 0; // m from the lever to the door
+  plan::P2 face, out;       // the wall the door is in where one stands before it, and its normal; mostly it is only wall
+  double doorWalk = 0;      // m from the start to the door
+  std::vector<int> faltering; // the lamps one sees that wall by
   int rooms = 0;
 };
 
@@ -59,8 +59,7 @@ bool Build(Level& level, uint32_t seed);
 /** Stands for the finished map: a save made on another one names other things (as pipes::Print). */
 uint32_t Print(const Level& level);
 
-// ---- what can be put out of order: the lever, lamps within reach, pictures
-constexpr int kLever = 0;
+// ---- what can be put out of order: lamps within reach, pictures
 inline int LampThing(int lamp) { return 1 + 2 * lamp; }
 inline int PictureThing(int picture) { return 2 + 2 * picture; }
 inline int LampOf(int thing) { return thing > 0 && (thing & 1) ? thing / 2 : -1; }
@@ -87,8 +86,24 @@ public:
   std::vector<int> queue; // in the order they were disturbed
   double done = 0;        // s spent on the first of them
 };
-/** The bolt is drawn while the lever is out of its place. */
-inline bool DoorFree(const Keeper& k) { return k.Untidy(kLever); }
+
+// ---- the way out
+constexpr double kGapWide = 1.4; // of the opening the door stands in
+/**
+ * The lamps before one wall falter, all of them together, and for a few breaths there is a door in it that has
+ * no number. Then they burn as before, and it is wall again: but not while somebody stands in it.
+ */
+class Falter {
+public:
+  static constexpr double kRound = 24, kFrom = 13, kThere = 15, kGone = 23, kEnd = 24; // s
+  /** Time passes; someone is `far` m from the door's sill. */
+  void Tick(double seconds, double far);
+  bool There() const { return t >= kThere && t < kGone; }
+  /** What the lamps before it burn at, 0 to 1. */
+  double Light() const;
+  double t = 0;    // s into the round
+  double open = 0; // the door, 0 shut to 1: it opens to whoever comes near
+};
 bool PastDoor(const Level& level, double x, double z);
 
 } // namespace hotel

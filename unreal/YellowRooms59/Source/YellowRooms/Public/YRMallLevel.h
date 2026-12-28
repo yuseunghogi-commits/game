@@ -22,8 +22,6 @@ public:
 	virtual void Tick(APawn* Pawn, const yr::Camera2D& Cam, float DeltaSeconds) override;
 	virtual FVector StartLocation() const override;
 	virtual FRotator StartRotation() const override;
-	virtual FString AimHint(const FVector& Eye, const FVector& Look) const override;
-	virtual void Use(const FVector& Eye, const FVector& Look) override;
 	virtual bool IsWayOutOpen() const override { return State.Open(); }
 	virtual bool IsPastWayOut(const FVector& Where) const override;
 	virtual void Save(UYRSaveGame& Into) const override;
@@ -42,9 +40,8 @@ private:
 	/** A round is complete: every light goes out, and what is about grows older or younger. */
 	void Turn(int32 Way, const yr::Camera2D& Cam);
 	void TickTurn(float DeltaSeconds);
-	/** Put up what bars a way in this age and take down what does not; nothing comes up on someone who stands in it. */
-	void PoseBars(const yr::Camera2D& Cam);
-	void PoseHandles(float DeltaSeconds);
+	/** Put the grille up in this age, or take it down; it does not come up on someone who stands in it. */
+	void PoseGrille(const yr::Camera2D& Cam);
 	void PoseGate(float DeltaSeconds, const yr::Camera2D& Cam);
 	/** The music, the air and the ruin, each as loud as its age and the player's place have it. */
 	void Listen(const yr::Camera2D& Cam, float DeltaSeconds);
@@ -53,16 +50,15 @@ private:
 	const yr::mall::Level* Mall = nullptr; // in what the base holds
 	yr::mall::State State;
 	yr::mall::Round Round;
-	/** The gate's two leaves; the first one's fixtures are the bolts and handle 0, the second one's is handle 1. */
+	/** The gate's two leaves; the first one's fixture is its bolts. */
 	UPROPERTY() TObjectPtr<AYRPlanDoor> Leaves[2];
-	/** The grille, the roller, the boards, as yr::mall::Bar numbers them. */
-	UPROPERTY() TObjectPtr<AYRPlanDoor> Bars[3];
+	UPROPERTY() TObjectPtr<AYRPlanDoor> Grille;
 	UPROPERTY() TArray<TObjectPtr<UAudioComponent>> Voices;
-	bool bUp[3] = {false, false, false};
+	bool bGrilleUp = false;
 	double Dark = 0;       // s for which the lights still stay out, at least
 	bool bShallow = false; // there is no older or younger age: the light only sinks
 	float Dip = 1.f;       // what is left of all light
-	double Pull[2] = {0, 0}, Shake[2] = {0, 0}, Bolt[2] = {0, 0}, BoltIn[2] = {-1, -1}; // each handle's turn, its trembling, its bolt and when that moves
+	double Bolts = 0;      // drawn up, 0 to 1: they go first, then the leaves
 	double GateOpen = 0;
 	float Heard[3] = {0, 0, 0};
 };

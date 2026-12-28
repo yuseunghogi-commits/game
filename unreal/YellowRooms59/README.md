@@ -148,7 +148,7 @@ calls that were most likely to have changed by 5.9.
 | Mouse | look |
 | Shift (hold) | run |
 | C or Left Ctrl | crouch (toggle) |
-| Left click or E | from close by: press the key of a keypad that is looked at; in Level 2, take a tunnel's lamp out of its holder or put it back; in Level 3, put a wall lamp out or light it, tilt or straighten a picture, pull the lever; in Level 4, turn one of the clock's two wheels; in Level 5, turn one of the two handles; in Level 6, raise or lower the flag of a letter box, try a front door, turn a latch |
+| Left click or E | from close by: press the key of a keypad that is looked at; in Level 2, take a tunnel's lamp out of its holder or put it back; in Level 3, put a wall lamp out or light it, tilt or straighten a picture; in Level 6, raise or lower the flag of a letter box, try a front door, turn a latch |
 | Space | in Level 0.5 (and in the last steps of the corridor that leads there): tap to hop; hold, look where to go and let go to leap there. On a gamepad: right shoulder |
 | Right click or Q | on a keypad, from close by: clear what was typed |
 | Esc or Tab | release / recapture the mouse (in the editor, Esc ends Play-In-Editor: use Tab) |

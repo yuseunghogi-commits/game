@@ -165,6 +165,11 @@ struct WallLook {
 struct WallHole { double t0, t1, y0, y1; };
 /** All of a wall but for its holes, and its collision (which has none). */
 void DressWall(ChunkBuild& out, const plan::Plan& m, int side, const WallLook& look, const std::vector<WallHole>& holes, bool folded);
+/** What closes an opening `w` wide, its middle at `mid` in a wall that faces `n`, as if there had never been one: the wall over it
+    carried down to the floor. */
+std::vector<plan::Side> Blanks(const plan::Plan& m, plan::P2 mid, plan::P2 n, double w);
+/** Nobody gets through it. */
+void BlankSolid(ChunkBuild& out, const plan::Side& blank);
 /** Beams under the ceiling of a hall, crossing over its whole width. */
 void Beams(Piece& p, const plan::Shape& s, Tint wood);
 

@@ -7,10 +7,9 @@
 #include "Core/YRSchool.h"
 
 using namespace planchecks;
-using yr::school::Clockwork;
+using yr::Camera2D;
 using yr::school::Hung;
 using yr::school::Level;
-using yr::school::Part;
 using yr::school::Sun;
 using yr::school::V3;
 namespace school = yr::school;
@@ -67,7 +66,12 @@ TEST(the_school_is_large_and_varied) {
   }
 }
 
-TEST(it_can_be_walked) { for (const Level& l : Samples()) CanBeWalked(l.map, l.seed, Flat, {l.start.x, l.start.z}, {l.door.x, l.door.z}, l.door.turn, 2.4, {P2{l.clock.x, l.clock.z} + l.clock.n * .9}, l.openings); }
+TEST(it_can_be_walked) { for (const Level& l : Samples()) {
+  std::vector<P2> to{P2{l.clock.x, l.clock.z} + l.clock.n * .9};
+  for (const school::Stairs& s : l.stairs) to.push_back(s.face - s.in * .8);
+  const school::Stairs& s = l.stairs[0];
+  CanBeWalked(l.map, l.seed, Flat, {l.start.x, l.start.z}, s.face, std::atan2(s.in.z, s.in.x), 2.4, to, l.openings);
+} }
 TEST(doorways_join_two_rooms) { for (const Level& l : Samples()) DoorwaysJoin(l.map, l.seed, l.openings, .94); }
 
 TEST(furniture_stands_clear) {
@@ -177,7 +181,7 @@ TEST(the_clues) {
     for (int k : l.week.lessons) { CHECK(k >= 4 && k <= 8, "%d lessons", k); many.insert(k); }
     CHECK(many.size() == 5 && l.week.today >= 0 && l.week.today < 5, "every day has another number of lessons");
     for (int k = 0; k < 8; ++k) CHECK(l.week.ends[k] % 5 == 0 && l.week.ends[k] > (k ? l.week.ends[k - 1] + 40 : 120) && l.week.ends[k] < school::kStopped, "lesson %d ends at %d", k, l.week.ends[k]);
-    std::printf("    seed %u: day %d has %d lessons, the last ends at %d:%02d\n", l.seed, l.week.today, l.week.lessons[l.week.today], 6 + l.week.Right() / 60, l.week.Right() % 60);
+    std::printf("    seed %u: day %d has %d lessons\n", l.seed, l.week.today, l.week.lessons[l.week.today]);
     int board = 0, table = 0;
     const int room = m.FloorAt({l.start.x, l.start.z});
     P2 dir;
@@ -189,68 +193,72 @@ TEST(the_clues) {
     }
     CHECK(board == 1 && table == 1, "seed %u: %d boards and %d timetables where it begins", l.seed, board, table);
     CHECK(plan::Dot(dir, plan::Facing(l.start.yaw)) > .8, "seed %u: one begins looking at the board", l.seed);
-    CHECK(l.staffWalk < 230, "seed %u: %.0f m to a staff room", l.seed, l.staffWalk);
     int dials = 0;
     for (const school::OnWall& h : l.hung) if (h.kind == Hung::Lessons) { ++dials; CHECK(KindAt(l, h.at + h.n * .2) == school::Staff, "the dials hang in a staff room"); }
     CHECK(dials > 20, "seed %u: %d rows of dials", l.seed, dials);
   }
 }
 
-TEST(the_clock) {
-  const school::Week& w = Samples()[0].week;
-  Clockwork c;
-  CHECK(c.minutes == school::kStopped && !c.open && !c.Tick(100, w), "it stands still");
-  c.Turn(Part::None);
-  CHECK(!c.Tick(100, w) && c.minutes == school::kStopped, "nothing turned");
-  c.Turn(Part::Minutes);
-  CHECK(c.minutes == school::kStopped + 5, "five minutes on");
-  for (int k = 0; k < 4; ++k) c.Turn(Part::Minutes);
-  CHECK(c.minutes == 5, "past six it is six in the morning");
-  // the hands follow, forwards, and only then it counts how long they rest
-  double t = 0;
-  bool said = false;
-  while (!said && t < 60) { const double was = c.shown; said = c.Tick(.05, w); t += .05; CHECK(std::fmod(c.shown - was + school::kDay, school::kDay) < 60, "never backwards"); }
-  CHECK(said && !c.open && c.shown == 5 && t > school::kRestSeconds && t < 8, "wrong: it strikes after %.1f s", t);
-  CHECK(!c.Tick(100, w), "once");
-  CHECK(school::Over(w, 5) == 0 && school::Over(w, w.ends[2]) == 3 && school::Over(w, w.ends[2] - 5) == 2 && school::Over(w, 719) == 8, "a stroke for every lesson that is over");
-  // to the right time, passing others
-  int turns = 0;
-  while (c.minutes / 60 != w.Right() / 60) { c.Turn(Part::Hours); ++turns; c.Tick(.1, w); }
-  while (c.minutes != w.Right()) { c.Turn(Part::Minutes); ++turns; c.Tick(.1, w); if (c.minutes % 60 == 0 && turns > 40) break; }
-  CHECK(!c.open, "not before it rests");
-  for (t = 0; !c.open && t < 20; t += .05) c.Tick(.05, w);
-  CHECK(c.open && turns < 26, "the bell rings after %d turns", turns);
-  const int at = c.minutes;
-  c.Turn(Part::Hours);
-  CHECK(c.minutes == at && c.open, "then it stays");
-}
-
-TEST(the_wheels) {
+TEST(the_stairs) {
   for (const Level& l : Samples()) {
-    const P2 at{l.clock.x, l.clock.z}, q = at + l.clock.n * 1.1;
-    const V3 eye{q.x, 1.45, q.z};
-    const auto Aim = [&](V3 to) { const double dx = to.x - eye.x, dy = to.y - eye.y, dz = to.z - eye.z, n = std::sqrt(dx * dx + dy * dy + dz * dz); return school::AimedAt(l, eye, {dx / n, dy / n, dz / n}); };
-    CHECK(Aim(school::PlaceOf(l, Part::Hours)) == Part::Hours && Aim(school::PlaceOf(l, Part::Minutes)) == Part::Minutes, "seed %u: the wheels can be aimed at", l.seed);
-    CHECK(Aim({at.x, 2.75, at.z}) == Part::None, "the dial is no wheel");
-    CHECK(FlatOnWall(l.map, at, l.clock.n, 1.7, 4.1), "seed %u: room for the dial", l.seed);
+    const Plan& m = l.map;
+    const P2 start{l.start.x, l.start.z}, clock{l.clock.x, l.clock.z};
+    std::printf("    seed %u: %zu flights of stairs, %.0f to %.0f m from the start on foot\n", l.seed, l.stairs.size(), l.stairs[0].walk, l.stairs.back().walk);
+    CHECK(l.stairs.size() >= 5 && l.stairs[0].walk > 60 && l.stairs[0].walk < 131, "%zu flights, the first at %.0f m", l.stairs.size(), l.stairs[0].walk);
+    CHECK(FlatOnWall(m, clock, l.clock.n, 1.7, 4.1) && KindAt(l, clock + l.clock.n * .3) == school::Clock, "seed %u: room for the dial", l.seed);
+    CHECK(m.Clear(start, 1) > .6 && KindAt(l, start) == school::Class, "a classroom");
+    int lamps = 0;
+    for (int k : l.under) lamps += k >= 0;
+    CHECK(l.under.size() == m.lamps.size() && lamps == static_cast<int>(l.stairs.size()), "a lamp over each: %d", lamps);
+    for (size_t k = 0; k < l.stairs.size(); ++k) {
+      const school::Stairs& s = l.stairs[k];
+      const auto At = [&](double t) { return s.face + s.in * t; };
+      CHECK(KindAt(l, At(.1)) == school::WayOut && KindAt(l, At(school::kLanding + .1)) == school::Well && m.FloorAt(At(school::kWellLong + .1)) < 0, "a landing, stairs, an end");
+      CHECK(school::kLanding + school::kSteps * school::kTread < school::kWellLong - 1, "room for them");
+      for (double t : {.4, 1.9, 3.4, 4.9}) CHECK(KindAt(l, At(-t)) == school::Hall, "seed %u: %.1f m before the stairs", l.seed, t);
+      CHECK(m.Sees(At(-6), At(-.1)), "one sees them from afar");
+      const auto Past = [&](double t) { return school::PastDoor(l, static_cast<int>(k), At(t).x, At(t).z); };
+      CHECK(!Past(-.5) && !Past(1.2) && Past(1.8) && Past(4.5), "it counts from the first step");
+      CHECK(!school::PastDoor(l, static_cast<int>(k), start.x, start.z), "and from nowhere else");
+      for (size_t o = 0; o < k; ++o) CHECK(plan::Length(l.stairs[o].face - s.face) > 24, "too near each other");
+    }
   }
 }
 
-TEST(the_way_out) {
+TEST(the_bell) {
+  using school::Bell;
   for (const Level& l : Samples()) {
-    const Plan& m = l.map;
-    const P2 in{std::cos(l.door.turn), std::sin(l.door.turn)}, door{l.door.x, l.door.z}, start{l.start.x, l.start.z}, clock{l.clock.x, l.clock.z};
-    std::printf("    seed %u: the door is %.0f m from the start, the clock %.0f m from the door on foot, the next staff room %.0f m from the start\n", l.seed, plan::Length(start - door), l.clockWalk, l.staffWalk);
-    CHECK(l.clockWalk >= 119 && l.clockWalk <= 216 && plan::Length(start - door) < 75 && plan::Length(clock - door) > 50, "distances");
-    CHECK(m.FloorAt(door + in * .2) >= 0 && m.FloorAt(door + in * 5.5) >= 0 && m.FloorAt(door + in * 5.8) < 0, "a way behind the door that ends");
-    // it closes the end of a corridor: one sees it from afar
-    for (double t : {1.0, 2.5, 4.0, 5.5}) CHECK(KindAt(l, door - in * (t + .4)) == school::Hall, "seed %u: %.1f m before the door", l.seed, t);
-    CHECK(m.Sees(door - in * 6, door - in * .5), "in plain view");
-    const auto Past = [&](double t) { return school::PastDoor(l, (door + in * t).x, (door + in * t).z); };
-    CHECK(!Past(-.5) && !Past(1.2) && Past(2.6) && Past(4.5), "it counts from well inside");
-    CHECK(!school::PastDoor(l, start.x, start.z) && !school::PastDoor(l, clock.x, clock.z), "and from nowhere else");
-    CHECK(m.Clear(door + in * 2, 1) > .5 && m.Clear(start, 1) > .6, "a person fits");
-    CHECK(KindAt(l, start) == school::Class && KindAt(l, clock + l.clock.n * .3) == school::Clock, "a classroom and the clock room");
+    const auto Look = [&](const school::Stairs& s, double back, bool at) { const P2 q = s.face - s.in * back, d = at ? s.in : s.in * -1; return Camera2D{q.x, q.z, plan::YawOf(d), 1.6}; };
+    Bell b;
+    const Camera2D start{l.start.x, l.start.z, l.start.yaw, 1.6};
+    int rings = 0;
+    for (double t = 0; t < 60; t += .1) rings += b.Tick(l, start, .1) == Bell::What::Rings;
+    CHECK(b.here == 0 && !b.seen && rings >= 6 && rings <= 8, "it rings from the nearest, %d times a minute", rings);
+    // seen from down the corridor, and kept in sight: they stay
+    for (double t = 0; t < 60; t += .1) CHECK(b.Tick(l, Look(l.stairs[0], 7, true), .1) != Bell::What::Gone, "they stay while they are seen");
+    CHECK(b.seen && b.here == 0, "seen");
+    // turned away from: gone, and never to where one can see them come
+    std::set<int> where{0};
+    for (int k = 0; k < 12; ++k) {
+      const int was = b.here;
+      const Camera2D see = Look(l.stairs[static_cast<size_t>(was)], 7, true), away = Look(l.stairs[static_cast<size_t>(was)], 7, false);
+      b.Tick(l, see, .1);
+      CHECK(b.Tick(l, away, .3) != Bell::What::Gone, "a glance aside does not matter");
+      b.Tick(l, see, .1);
+      bool gone = false;
+      for (double t = 0; t < 2 && !gone; t += .1) gone = b.Tick(l, away, .1) == Bell::What::Gone;
+      CHECK(gone && b.here != was && !school::InView(l, b.here, away) && b.times == k + 1, "gone, and not into view");
+      const P2 d = l.stairs[static_cast<size_t>(b.here)].face - P2{away.x, away.z};
+      CHECK(plan::Length(d) > 22, "%.0f m", plan::Length(d));
+      where.insert(b.here);
+    }
+    CHECK(where.size() >= 3, "only %zu places", where.size());
+    // on the way down one need not look back
+    Bell c;
+    c.here = b.here;
+    const school::Stairs& s = l.stairs[static_cast<size_t>(c.here)];
+    c.Tick(l, Look(s, 7, true), .1);
+    for (double u = 1; u > -1.8; u -= .1) CHECK(c.Tick(l, Look(s, u, false), .5) != Bell::What::Gone, "they went from under someone, %.1f m", u);
   }
 }
 

@@ -262,8 +262,8 @@ TEST(circuits_and_the_way_out) {
     pipes::Fuses none, one;
     CHECK(!pipes::DoorFree(l, none), "the door is held");
     int folds = 0, most = 0, fewest = 1000;
-    for (size_t k = 0; k < m.lamps.size(); ++k) { folds += m.lamps[k].zone < 0; CHECK(pipes::Live(l, none, static_cast<int>(k)), "all lamps have current"); }
-    CHECK(folds == 3 * static_cast<int>(m.folds.size()), "%d lamps of their own", folds);
+    for (size_t k = 0; k < m.lamps.size(); ++k) { folds += m.lamps[k].zone < 0; CHECK(pipes::Live(l, none, static_cast<int>(k)) == (static_cast<int>(k) != l.behind), "all lamps have current but the one behind the door"); }
+    CHECK(folds == 3 * static_cast<int>(m.folds.size()) + 1, "%d lamps of their own", folds);
     Rng r(8);
     for (int t = 0; t < 60; ++t) {
       const int k = r.Int(static_cast<int>(m.lamps.size()));
@@ -271,14 +271,14 @@ TEST(circuits_and_the_way_out) {
       one.out = {k};
       int dark = 0;
       double far = 0;
-      for (size_t o = 0; o < m.lamps.size(); ++o) if (!pipes::Live(l, one, static_cast<int>(o))) { ++dark; far = std::max(far, std::hypot(m.lamps[o].x - m.lamps[static_cast<size_t>(k)].x, m.lamps[o].z - m.lamps[static_cast<size_t>(k)].z)); }
+      for (size_t o = 0; o < m.lamps.size(); ++o) if (static_cast<int>(o) != l.behind && !pipes::Live(l, one, static_cast<int>(o))) { ++dark; far = std::max(far, std::hypot(m.lamps[o].x - m.lamps[static_cast<size_t>(k)].x, m.lamps[o].z - m.lamps[static_cast<size_t>(k)].z)); }
       most = std::max(most, dark);
       fewest = std::min(fewest, dark);
       CHECK(dark >= 1 && dark <= 8 && far < 53, "lamp %d darkens %d as far as %.0f m", k, dark, far);
       CHECK(!pipes::DoorFree(l, one), "lamp %d opens the door", k);
     }
     one.out = {l.keyLamp};
-    CHECK(pipes::DoorFree(l, one), "the lamp of the lock frees the door");
+    CHECK(pipes::DoorFree(l, one) && pipes::Live(l, one, l.behind), "without its lamp the door is there, and light behind it");
     int dark = 0, district = 0;
     for (size_t o = 0; o < m.lamps.size(); ++o) { dark += !pipes::Live(l, one, static_cast<int>(o)); district += m.lamps[o].zone >= 0 && l.DistrictOf(static_cast<int>(o)) == l.DistrictOf(l.keyLamp); }
     CHECK(dark == district && district > 20, "%d of the %d lamps of its district go dark", dark, district);
@@ -286,8 +286,11 @@ TEST(circuits_and_the_way_out) {
     CHECK(one.out.empty() && !pipes::DoorFree(l, one), "put back");
     const plan::Lamp& key = m.lamps[static_cast<size_t>(l.keyLamp)];
     const double away = std::hypot(key.x - l.door.x, key.z - l.door.z), start = std::hypot(l.start.x - l.door.x, l.start.z - l.door.z);
-    std::printf("    seed %u: the door is %.0f m from the start, its lamp %.0f m from the door along %.0f m of wire; other lamps darken %d to %d\n", l.seed, start, away, l.wireLength, fewest, most);
+    std::printf("    seed %u: the door is %.0f m from the start, its lamp %.1f m from it, %.0f m of wire lead there; other lamps darken %d to %d\n", l.seed, start, away, l.wireLength, fewest, most);
     CHECK(l.wireLength > 120 && l.wireLength < 420, "%.0f m of wire", l.wireLength);
+    CHECK(away < 2.2 && m.Sees({key.x, key.z}, {l.door.x, l.door.z}) && start > 50, "seed %u: %.1f m from its lamp, %.0f m from the start", l.seed, away, start);
+    const P2 wide = l.place.b - l.place.a, mid = (l.place.a + l.place.b) * .5;
+    CHECK(std::abs(plan::Length(wide) - 1.3) < 1e-6 && m.FloorAt(mid + l.place.n * .1) >= 0 && m.HeightAt(mid + l.place.n * .1) == pipes::kTunnelHeight && std::abs(m.HeightAt(mid - l.place.n * .1) - l.place.h) < 1e-6, "seed %u: its place in the wall", l.seed);
     CHECK(m.FloorAt({l.door.x + .2 * std::cos(l.door.turn), l.door.z + .2 * std::sin(l.door.turn)}) >= 0, "a way behind the door");
     // the way out counts from well inside the dark, where a person still fits, and from nowhere else
     const auto through = [&](double in) { return plan::P2{l.door.x + in * std::cos(l.door.turn), l.door.z + in * std::sin(l.door.turn)}; };
@@ -302,14 +305,15 @@ TEST(wires) {
   for (const Level& l : Samples()) {
     const Plan& m = l.map;
     CHECK(l.wires.size() >= 9, "%zu wires", l.wires.size());
-    CHECK(l.wires[0].lamp == l.keyLamp, "the first is the door's");
+    CHECK(l.wires[0].lamp == l.keyLamp, "the first leads to the door's lamp");
     const pipes::V3 &a = l.wires[0].at.front(), &b = l.wires[0].at.back();
     const plan::Lamp& key = m.lamps[static_cast<size_t>(l.keyLamp)];
-    CHECK(std::hypot(a.x - l.door.x, a.z - l.door.z) < .6 && std::hypot(b.x - key.x, b.z - key.z) < .05, "from the door to its lamp");
+    const P2 from = P2{a.x, a.z} - P2{l.start.x, l.start.z};
+    CHECK(plan::Length(from) < 2.6 && plan::Dot(plan::Unit(from), plan::Facing(l.start.yaw)) > .95 && a.y < 1.4 && std::hypot(b.x - key.x, b.z - key.z) < .05, "from before the start to the lamp");
     int beside = 0;
     for (size_t k = 0; k < l.wires.size(); ++k) {
       const pipes::Wire& w = l.wires[k];
-      CHECK(k == 0 || w.bracket != l.wires[0].bracket, "wire %zu hangs on the door's brackets", k);
+      CHECK(k == 0 || w.bracket != l.wires[0].bracket, "wire %zu hangs on the first one's brackets", k);
       CHECK(w.bracket >= 0 && w.bracket < pipes::kBracketShapes, "bracket");
       int inside = 0;
       bool with = false;
@@ -318,12 +322,12 @@ TEST(wires) {
         const double len = plan::Length(v - u);
         for (double t = .02; t < len - .02; t += .1) inside += m.FloorAt(u + plan::Unit(v - u) * t) < 0;
         for (size_t e = 1; k && !with && e < l.wires[0].at.size(); ++e) with = len > 3 && plan::SegmentDistance((u + v) * .5, {l.wires[0].at[e - 1].x, l.wires[0].at[e - 1].z}, {l.wires[0].at[e].x, l.wires[0].at[e].z}) < 1.2;
-        CHECK(w.at[p].y > 1.95 && w.at[p].y < 2.3, "wire %zu at %.2f m", k, w.at[p].y);
+        CHECK((w.at[p].y > 1.95 || (k == 0 && p == 0)) && w.at[p].y < 2.3, "wire %zu at %.2f m", k, w.at[p].y);
       }
       beside += with;
       CHECK(inside == 0, "seed %u: wire %zu runs through a wall for %d samples", l.seed, k, inside);
     }
-    CHECK(beside >= 4, "seed %u: only %d others run beside the door's", l.seed, beside);
+    CHECK(beside >= 4, "seed %u: only %d others run beside the first", l.seed, beside);
   }
 }
 
@@ -342,7 +346,7 @@ TEST(lamps_in_reach) {
       CHECK(pipes::LampAimedAt(l, eye, {dx / n, -dy / n, dz / n}) < 0, "looking at the floor");
     }
     CHECK(missed == 0 && clash == 0, "seed %u: %d of %d lamps cannot be aimed at, %d ends in walls", l.seed, missed, tried, clash);
-    CHECK(l.map.lamps[static_cast<size_t>(l.keyLamp)].within, "the lamp of the lock is in reach");
+    CHECK(l.map.lamps[static_cast<size_t>(l.keyLamp)].within, "the lamp before the door is in reach");
   }
 }
 

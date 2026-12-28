@@ -5,13 +5,14 @@
 // their curtains drawn; each yard faces another way. Behind every window of the ground floor there is a room one can
 // go into, and behind those rooms others, in layers. The windows further up are only looked at.
 //
-// The way out: in every yard a few windows have their curtains open, and behind them lies a piece of a level the
-// player has come through. At first all of them show it as it was before the player came. Any of them can be climbed
-// through, and leads out at the window across the same yard; once that has been done, they are not all as before any
-// more. The nearer the yard is to the right one, the more of what was done can be seen; one window of one yard shows
-// all of it, the way this player did it, and leads out. Beside it another shows all of it as somebody else would have
-// done it. When nobody looks, other windows are open. The pale path of each yard leads to the gate that is on the way
-// to the right one.
+// In every yard a few windows have their curtains open, and behind them lies a piece of a level the player has come
+// through. Any of them can be climbed through, and leads out at the window across the same yard. When nobody looks,
+// other windows are open.
+//
+// The way out: the player comes in by a window and stands before it. The first time they climb through one, it takes
+// them to another yard far off, and then everything has changed. The way back out is the window they came in by. The
+// pale path of each yard leads to the gate that is on the way to its yard; there three windows look alike and show the
+// place they came from, and only one of them is it. The others lead far off again.
 #pragma once
 
 #include "YRPlan.h"
@@ -39,13 +40,12 @@ constexpr double kNicheW = 2.9, kNicheDeep = 2.4, kNicheFloor = 0.45, kNicheHigh
 
 /** What a scene shows: a piece of the level of that number; and three things of each that the player did there. */
 enum class Scene : int { Yellow, Garage, Tunnel, Inn, School, Mall, Street, Pools, Stairs, Sea, Train, Airport, Museum };
+constexpr int kLead = static_cast<int>(Scene::Museum); // the level before this one
 constexpr int kScenes = 13, kAll = 7, kHowMost = 16;
 /** In so many ways it can have been done, as far as it shows: the colour of the can that was caught (5), the hull of the ship
     at which the water turned (6), the seats of the car whose brake was pulled and which of its two handles (4 x 2), the case
-    whose tag was torn off (12), the walls of the room in the picture that made place for the canvas (6, or neither of those). */
+    that stood nearest to the gate that was called (12), the walls of the room from which the picture was entered (6, or neither of those). */
 constexpr int kHows[kScenes] = {1, 1, 1, 1, 1, 1, 1, 1, 5, 6, 8, 12, 7};
-/** Can two ways of one scene be told apart at a glance? Only such ones are shown side by side. */
-bool Unlike(int scene, int a, int b);
 /** By level: how this player did it; below 0 when that is not known. */
 struct Deeds {
   std::array<int, kScenes> how;
@@ -79,7 +79,7 @@ struct Yard_ {
   double turn = 0;
   int zone = 0;
   std::vector<int> bays, stages, gates; // the last: bays
-  int most = 0;        // so many marks its scenes show at the most; kAll's three only in the right yard
+  int most = 0;        // so many marks its scenes show at the most; all three only in the right yard
   double walk = 0;     // m from here to the right yard
   int toward = -1;     // the gate the path leads to; -1 in the right yard
 };
@@ -99,9 +99,10 @@ struct Level {
   std::vector<Opening> openings;
   std::vector<Dressing> dressing;
   int right = -1;            // the yard with the way out
-  Scene scene = Scene::Tunnel; // behind the window that is, for whoever did none of the later levels
-  plan::Pose start;
-  double walk = 0;           // m from the start to the right yard
+  int home = -1;             // the stage of the window one comes in by, and goes out by
+  plan::Pose start;          // before it
+  plan::Pose away;           // where one gets to by the first window, whichever it is, and by a wrong one there
+  double walk = 0;           // m from there to the right yard
   int rooms = 0;
 
   std::vector<double> floor; // by shape; above 0 only in windows and behind them, where nobody stands
@@ -115,11 +116,10 @@ struct State {
   std::vector<uint8_t> seen;     // by yard: a scene of it was in view since then
   std::vector<double> away;      // and for how long (s) none has been
   bool stirred = false;          // somebody has climbed through one
-  int lead = -1;                 // the scene behind the one that leads out
   Deeds deeds;
   int HowOf(int scene) const { return std::max(0, deeds.how[static_cast<size_t>(scene)]); }
-  /** The stage that leads out; -1 until somebody has climbed through another. */
-  int Right(const Level& level) const;
+  /** The stage that leads out; -1 until somebody has climbed through one. */
+  int Right(const Level& level) const { return stirred ? level.home : -1; }
 };
 
 /** False when this seed gives no valid level; the caller takes another. */
@@ -128,9 +128,9 @@ bool Build(Level& level, uint32_t seed);
 uint32_t Print(const Level& level);
 
 State Begin(const Level& level, const Deeds& deeds = Deeds());
-/** Somebody climbs through a window. The first time every window of every yard changes, wherever one looks (it is dark then): true. */
-bool Stir(const Level& level, State& state);
-/** Other windows of this yard are open from now on. The one that leads out is never the same twice running. */
+/** Somebody climbs through the window of that stage: where they come out. The first time every window of every yard changes, wherever one looks (it is dark then). */
+plan::Pose Climb(const Level& level, State& state, int stage);
+/** Other windows of this yard are open from now on. The one that leads out stays open once somebody has climbed through one. */
 void Draw(const Level& level, State& state, int yard);
 /** Is the window of this stage in view, near enough to make out what is behind it? */
 bool InView(const Level& level, int stage, const Camera2D& cam);

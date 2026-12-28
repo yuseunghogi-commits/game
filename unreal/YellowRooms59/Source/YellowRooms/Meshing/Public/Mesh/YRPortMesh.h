@@ -17,8 +17,9 @@ Piece BuildPortStairs(const port::Level& level, int stairs);
 /** Both storeys, with one of the lights outside. */
 void PortLight(const port::Level& level, int tone, glow::Field& out);
 
-/** Behind a gate, in its own measure: x away from the pier, z to the left of that. All of them are alike. */
-Piece BuildBridge();
+/** Behind a gate, in its own measure: x away from the pier, z to the left of that. All of them are alike,
+    but for the one that is called: at the end of that an aircraft stands with its door open. */
+Piece BuildBridge(bool called);
 void BridgeLight(glow::Field& out);
 
 /** The ground outside with what stands on it, and the building seen from there: squares of 60 m. It shines by itself. */
@@ -55,11 +56,9 @@ std::vector<Runner> Runners(const port::Level& level);
 /** Its mesh, from Runner::at, not lit. */
 Piece BuildRunner(const port::Level& level, int runner);
 
-/** Baggage of so many kinds, standing on y = 0 with x where it is going; and with a tag. */
+/** Baggage of so many kinds, standing on y = 0 with x where it is going. */
 constexpr int kBagLooks = 12;
-Piece BuildBag(int look, bool tag);
-/** A tag that sticks to somebody. */
-Piece BuildTag();
+Piece BuildBag(int look);
 /** Half as thick as it is where it lies flat on a belt, its x upwards; 0 for what stands there too. */
 double BagLies(int look);
 /** What rolls up before an opening, from its foot in the middle: x across it, seen from +z. */
@@ -67,8 +66,10 @@ Piece BuildShutter(double wide, double high);
 /** What bars the way out, from where it turns: x along it. */
 constexpr double kPaddleLong = 1.5;
 Piece BuildPaddle();
-/** The lamps over the reader: 0 none on, 1 the good one, 2 the other. */
-Piece BuildReaderLamps(int light);
+/** The lamps on the frame over the belt, dark. */
+Piece BuildReaderLamps();
+/** What blinks while a flight is called, over a face that shines all the time: from its middle, seen from +z. Over a gate, or on a sign. */
+Piece BuildCallLight(bool sign);
 
 } // namespace mesh
 

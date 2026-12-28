@@ -1,4 +1,4 @@
-// Level 11: the polished floor of an airport, and its sounds: air, belts, shutters, and what a reader says of a tag.
+// Level 11: the polished floor of an airport, and its sounds: air, belts, shutters, and the voice that calls a flight.
 #include "YRAssetGenParts.h"
 
 namespace yrart {
@@ -111,19 +111,49 @@ Sound ShutterUp() {
   return InHall(v, rate, .26, .62 / Peak(v));
 }
 
-Sound ReaderGood() {
+Sound GateCall() {
+  // three notes from every loudspeaker, then somebody who speaks and cannot be understood: vowels one after the other on a
+  // tired tune, through a horn that lets half of it by, in a hall that answers for seconds
   const int rate = 24000;
-  std::vector<double> v(static_cast<size_t>(rate * 11 / 10), 0.0);
-  Beep(v, rate, .00, .09, 1175, .8);
-  Beep(v, rate, .13, .16, 1568, .8);
-  return InHall(v, rate, .22, .46 / Peak(v));
-}
-Sound ReaderBad() {
-  const int rate = 24000;
-  std::vector<double> v(static_cast<size_t>(rate * 14 / 10), 0.0);
-  Beep(v, rate, .00, .20, 311, 1);
-  Beep(v, rate, .26, .34, 233, 1);
-  return InHall(v, rate, .22, .50 / Peak(v));
+  std::vector<double> v(static_cast<size_t>(rate * 13), 0.0);
+  const double notes[] = {659.3, 523.3, 392.0};
+  for (int k = 0; k < 3; ++k) for (size_t i = static_cast<size_t>(k * .62 * rate); i < v.size(); ++i) {
+    const double t = static_cast<double>(i) / rate - k * .62;
+    if (t > 2.6) break;
+    v[i] += .42 * std::min(1.0, t / .006) * std::exp(-t * 1.9) * (std::sin(2 * kPi * notes[k] * t) + .30 * std::sin(2 * kPi * notes[k] * 2.01 * t) * std::exp(-t * 3) + .12 * std::sin(2 * kPi * notes[k] * 3.9 * t) * std::exp(-t * 7));
+  }
+  struct Vowel { double a, b, c; };
+  const Vowel vowels[] = {{310, 2250, 2950}, {660, 1720, 2500}, {780, 1180, 2550}, {500, 900, 2450}, {330, 820, 2350}, {520, 1450, 2480}};
+  std::vector<double> say(v.size(), 0.0);
+  Whiten w{11651}, hiss{11652};
+  Band f1, f2, f3, breath;
+  double at = 2.75, phase = 0;
+  size_t i = static_cast<size_t>(at * rate);
+  for (int s = 0; at < 11.0; ++s) {
+    const bool rest = s % 7 == 6;                          // it breathes
+    const double l = rest ? .42 : .135 + .11 * Hash2(s, 0, 11653), tail = s % 7 == 5 ? .16 : 0, first = s % 7 / 6.0;
+    const Vowel &a = vowels[static_cast<size_t>(Hash2(s, 1, 11653) * 5.99)], &b = vowels[static_cast<size_t>(Hash2(s, 2, 11653) * 5.99)];
+    const double hz = 214 * (1.10 - .20 * first + .10 * (Hash2(s, 3, 11653) - .5)), hard = Hash2(s, 4, 11653);
+    const size_t end = std::min(say.size(), i + static_cast<size_t>((l + tail) * rate));
+    for (size_t k = 0; i < end; ++i, ++k) {
+      const double t = static_cast<double>(k) / rate, u = t / (l + tail);
+      phase += 2 * kPi * hz * (1 - .05 * u + .008 * std::sin(2 * kPi * 5.2 * (at + t))) / rate;
+      const double p = std::fmod(phase, 2 * kPi) / (2 * kPi), puff = p < .6 ? std::sin(kPi * p / .6) : 0, voice = puff * puff - .30 + .03 * w();
+      const double m = Smooth(.15, .85, u), open = rest ? 0 : Smooth(0, .22, u) * (1 - Smooth(.74, 1, u));
+      const double x = voice * open;
+      say[i] = 1.0 * f1(x, a.a + (b.a - a.a) * m, .16, rate) + .75 * f2(x, a.b + (b.b - a.b) * m, .10, rate) + .40 * f3(x, a.c + (b.c - a.c) * m, .08, rate)
+               + (hard > .45 && !rest ? .10 * breath(hiss(), 2600, .7, rate) * (1 - Smooth(.02, .05, t)) : 0);
+    }
+    at += l + tail;
+  }
+  const double loud = Peak(say);
+  Band horn;
+  for (size_t k = 0; k < v.size(); ++k) { // the horn: nothing low, nothing high, and it is driven too hard
+    const double x = std::tanh(2.0 * say[k] / loud);
+    v[k] = .55 * v[k] + .85 * horn(x, 1150, .95, rate);
+  }
+  for (const double late : {.083, .171, .263}) for (size_t k = v.size(); k-- > static_cast<size_t>(late * rate);) v[k] += .34 * v[k - static_cast<size_t>(late * rate)]; // other loudspeakers, further off
+  return InHall(v, rate, .46, .60 / Peak(v));
 }
 
 Sound CaseUp() {
@@ -155,20 +185,6 @@ Sound FlapBrush() {
   for (size_t i = 0; i < v.size(); ++i) { const double t = static_cast<double>(i) / rate; v[i] = .7 * rub(w(), 780 - 260 * t, .6, rate) * std::min(1.0, t / .08) * std::exp(-t * 4.6); }
   for (int k = 0; k < 7; ++k) Knock(v, rate, .30 + .075 * k + .03 * Hash2(k, 0, 11802), .10, 190 + 60 * Hash2(k, 1, 11802), .012, .5, static_cast<uint32_t>(11810 + k));
   return InHall(v, rate, .16, .46 / Peak(v));
-}
-
-Sound TagTear() {
-  // paper that sticks to itself, pulled apart
-  const int rate = 24000;
-  std::vector<double> v(static_cast<size_t>(rate * 9 / 10), 0.0);
-  Whiten w{11901}, z{11902};
-  Band high, body;
-  for (size_t i = 0; i < v.size(); ++i) {
-    const double t = static_cast<double>(i) / rate, on = Smooth(.0, .02, t) * (1 - Smooth(.34, .40, t)), grain = .35 + .65 * Hash2(static_cast<int>(t * (260 + 500 * t)), 0, 11903);
-    v[i] = on * grain * (1.0 * high(w(), 3100, .8, rate) + .4 * body(z(), 900, .7, rate));
-  }
-  Knock(v, rate, .47, .10, 300, .01, .4, 11904); // pressed on to a sleeve
-  return InHall(v, rate, .10, .50 / Peak(v));
 }
 
 } // namespace yrart

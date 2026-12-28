@@ -406,6 +406,33 @@ inline void TheDoor(const Built& all, const yr::mesh::DoorLeaf& leaf, P2 sill, d
   for (double u = .3; u < 4; u += .1) for (double v : {-.33, 0.0, .33}) { const P2 q = sill + in * u + across * v; CHECK(all.map->FloorAt(q) >= 0 && !solid.Has(q.x, 1, q.z), "blocked %.1f m behind the door", u); }
 }
 
+/** The wall that stands in an opening while there is no way out: it closes it from the floor to the wall over it, in the wall's plane, and nobody gets through. */
+inline void TheBlank(const Built& all, const yr::mesh::ChunkBuild& blank, P2 mid, P2 n, double w, double h) {
+  PieceIsSound(blank.main, "blank");
+  const P2 e = yr::plan::Left(n);
+  double got = 0, off = 0;
+  for (int s = 0; s < yr::mesh::kSurfaces; ++s) {
+    const Buffer& b = blank.main.surf[s];
+    for (size_t t = 0; t < b.Tris(); ++t) {
+      const Tri q = TriAt(b, t);
+      const std::array<double, 3> f = Facing3(q);
+      double far = 0;
+      for (const auto& p : q.p) { far = std::max(far, std::abs(yr::plan::Dot(P2{p[0], p[2]} - mid, n))); off = std::max({off, std::abs(yr::plan::Dot(P2{p[0], p[2]} - mid, e)) - w / 2, p[1] - h, -p[1]}); }
+      if (far < 1e-4) got += std::hypot(f[0], f[1], f[2]) / 2;
+    }
+  }
+  CHECK(std::abs(got - w * h) < .01 && off < .03, "%.3f m2 of wall in an opening of %.3f, %.3f m beyond it", got, w * h, off);
+  const Solids solid(all);
+  int open = 0, before = 0;
+  for (double v = -w / 2 + .01; v < w / 2; v += .02) {
+    const P2 q = mid + e * v;
+    bool in = false, out = false;
+    for (const yr::mesh::TurnedBox& b : blank.solid) { in = in || In(b, q.x - n.x * .03, 1, q.z - n.z * .03); out = out || In(b, q.x + n.x * .05, 1, q.z + n.z * .05); }
+    open += !in; before += out;
+  }
+  CHECK(open == 0 && before == 0, "%d gaps in it, %d places before it", open, before);
+}
+
 /** Lights as the game hands them out: 40, 24 of them with shadows. Where more are wanted, the farthest go without. `over`: lamps that shine over the walls. */
 inline void LightPoolCoversTheView(const Plan& m, double reach, double far, int mayFallShort = 0, bool (*over)(const yr::plan::Lamp&) = nullptr) {
   yr::plan::LampField field(reach);

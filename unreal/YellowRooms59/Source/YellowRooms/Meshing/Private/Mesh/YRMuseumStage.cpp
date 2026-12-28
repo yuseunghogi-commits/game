@@ -1,5 +1,5 @@
 // Level 12 as it is played: rooms that are painted in pictures, pictures that are the way into those rooms, one of them at
-// a time under one's arm, and a canvas that paints what it faces when nobody looks.
+// a time under one's arm, and one picture among them that is of no room.
 #include "Mesh/YRMetroMesh.h"
 #include "Mesh/YRMuseumMesh.h"
 
@@ -27,6 +27,7 @@ constexpr double kFineIn = 13, kFineOut = 17; // m, where a picture is painted f
 constexpr double kReady = 5.5;             // m from a picture: what is behind it is made ready
 constexpr double kBaked = 30;              // the light that frames are made with
 constexpr double kFly = .38, kStay = 2.6;  // s from hand to hook, and until what hangs there has been made
+constexpr size_t kSavedHead = 12;           // numbers before those of the hooks in what is kept
 constexpr int kFlown = 2;                  // pictures under way at the same time
 
 double Smooth(double t) { t = std::max(0.0, std::min(1.0, t)); return t * t * (3 - 2 * t); }
@@ -47,11 +48,8 @@ public:
     outlook_.reset(new mesh::Outlook(L));
     Lay();
     sees_.assign(static_cast<size_t>(pictures_), {});
-    each(pictures_ - 1, [&](int k) { const Picture& p = L.pictures[static_cast<size_t>(k)]; sees_[static_cast<size_t>(k)] = mesh::HooksIn(L, p.view, SizeOf(p.mural)); });
-    canvases_.clear();
-    first_ = mesh::Shot();
+    each(pictures_, [&](int k) { const Picture& p = L.pictures[static_cast<size_t>(k)]; sees_[static_cast<size_t>(k)] = mesh::HooksIn(L, p.view, SizeOf(p.mural)); });
     hung_.Restart(L);
-    first_.on = hung_.on;
     Restart();
     return true;
   }
@@ -62,6 +60,7 @@ public:
     walker_.lift = -.04;
     clock_ = gone_ = 0;
     entered_ = 0;
+    from_ = -1;
     out_ = false;
     for (Flight& o : flight_) o = Flight();
     tight_ = 0;
@@ -167,7 +166,7 @@ public:
     m.x = at.x;
     m.y = at.y;
     m.z = at.z;
-    if (!paint || (picture == L.Canvas() && !hung_.painted)) m.light = here_ * (1 / kBaked);
+    if (!paint) m.light = here_ * (1 / kBaked);
     return m;
   }
   int Kept() const override { return mesh::kFrames; }
@@ -177,18 +176,11 @@ public:
     const P2 q = Flat(walker_.at);
     for (int k = 0; k < hooks_; ++k) { const int p = hung_.on[static_cast<size_t>(k)]; if (p >= 0 && !L.pictures[static_cast<size_t>(p)].mural && plan::Length(L.hooks[static_cast<size_t>(k)].at - q) < 6) out.push_back(PaintOf(p)); }
   }
-  int Pieces() const override { return mesh::kFrames + pictures_ + static_cast<int>(canvases_.size()); }
+  int Pieces() const override { return mesh::kFrames + pictures_; }
   Piece PieceOf(int k) const override {
     if (k < mesh::kFrames) { Piece p = mesh::BuildFrame(k); mesh::ShineEvenly(p, {kBaked, kBaked, kBaked}, mesh::kMuseumLens); return p; }
     k -= mesh::kFrames;
-    if (k < pictures_) return L.pictures[static_cast<size_t>(k)].mural ? Piece() : painter_->Face(k, first_);
-    std::shared_ptr<const mesh::Shot> shot;
-    {
-      const std::lock_guard<std::mutex> guard(lock_);
-      if (static_cast<size_t>(k - pictures_) >= canvases_.size()) return {};
-      shot = canvases_[static_cast<size_t>(k - pictures_)];
-    }
-    return painter_->Face(L.Canvas(), *shot);
+    return L.pictures[static_cast<size_t>(k)].mural ? Piece() : painter_->Face(k);
   }
   Air AirNow() const override {
     Air a;
@@ -222,16 +214,10 @@ public:
       walker_.vel = {walker_.vel.x * c + walker_.vel.z * n, walker_.vel.y, -walker_.vel.x * n + walker_.vel.z * c};
       for (Flight& f : flight_) if (f.hook < 0) f = Flight();
       ++entered_;
+      if (RoomAt(L, to) == kYardRoom) from_ = L.hooks[static_cast<size_t>(in)].room;
       gone_ = 0;
       here_ = Around();
       Sound("PaintThrough", walker_.at, true, .55f, .95f + .1f * static_cast<float>(entered_ % 2));
-    }
-    // the canvas
-    const int canvas = hung_.HookOf(L.Canvas());
-    if (hung_.Step(L, dt, canvas < 0 || Looked(canvas, 60))) {
-      Canvas();
-      const Hook& h = L.hooks[static_cast<size_t>(canvas)];
-      Sound("CanvasPaint", Up3(h.at, 1.4), false, .8f, 1);
     }
     Show(false);
     const V3 now = Around();
@@ -248,7 +234,7 @@ public:
     const int k = hung_.Reach(L, walker_.Eye(), walker_.Fore());
     if (k < 0) return {};
     const int there = hung_.on[static_cast<size_t>(k)];
-    if (hung_.hand < 0) return hung_.Blank(L, there) ? "take the canvas" : "take the picture down";
+    if (hung_.hand < 0) return "take the picture down";
     return there < 0 ? "hang it here" : "change them";
   }
   void Use() override {
@@ -265,13 +251,9 @@ public:
     if (first && hung_.moved) Sound("FarShift", walker_.at, true, .5f, 1);
     Show(false);
   }
-  bool WayOutOpen() const override { return hung_.painted && hung_.canvas.room == kYardRoom; }
+  bool WayOutOpen() const override { return from_ >= 0; }
   bool PastWayOut() const override { return out_; }
-  int Deed() const override { // what hung where the canvas hangs now
-    const int at = hung_.HookOf(L.Canvas());
-    for (const museum::Picture& p : L.pictures) if (at >= 0 && p.home == at && &p != &L.pictures[static_cast<size_t>(L.Canvas())]) return mesh::WallsSeen(L, p.view.room);
-    return mesh::kWallsSeen - 1;
-  }
+  int Deed() const override { return mesh::WallsSeen(L, from_); } // the walls about the picture by which one came into the yard
   void Hear(std::vector<Loop>& out) const override {
     out.clear();
     const P2 q = Flat(walker_.at);
@@ -280,7 +262,11 @@ public:
     const double off = std::hypot(std::max(0.0, std::fabs(o.x) - L.yardU), std::max(0.0, std::fabs(o.z) - L.yardV));
     const bool open = in == kYardRoom;
     out.push_back({"MuseumLoop", {}, true, open ? .10f : .46f, 1.f});
-    out.push_back({"WindLoop", Up3(L.yard.at, 6), open, static_cast<float>(open ? .30 : off < 26 ? .11 * (1 - off / 26) : 0), .8f});
+    const int odd = hung_.HookOf(L.Odd()); // it can be heard before one looks at it
+    const bool near = !open && odd >= 0 && in >= 0 && L.hooks[static_cast<size_t>(odd)].room == in;
+    const V3 from = near ? Up3(L.hooks[static_cast<size_t>(odd)].at, 1.5) : Up3(L.yard.at, 6);
+    const double by = near ? .20 * std::max(0.0, 1 - plan::Length(Flat(from) - q) / 14) : off < 26 ? .11 * (1 - off / 26) : 0;
+    out.push_back({"WindLoop", from, open, static_cast<float>(open ? .30 : by), .8f});
     out.push_back({"HumLoop", {}, true, in >= 0 && Bare(in) ? .15f : .03f, .96f});
   }
   std::string Doing() const override {
@@ -288,28 +274,26 @@ public:
     const int in = RoomAt(L, Flat(walker_.at)), s = L.map.FloorAt(Flat(walker_.at));
     std::string out = in >= 0 ? kinds[L.rooms[static_cast<size_t>(in)].kind] + std::string(" ") + std::to_string(in) : s < 0 ? "?" : kinds[L.map.shapes[static_cast<size_t>(s)].kind];
     out += ", entered " + std::to_string(entered_);
-    if (hung_.hand >= 0) out += hung_.hand == L.Canvas() ? ", carrying the canvas" : ", carrying " + std::to_string(hung_.hand);
-    out += !hung_.moved ? ", nothing moved" : !hung_.painted ? ", canvas blank" : ", canvas shows " + std::to_string(hung_.canvas.room);
+    if (hung_.hand >= 0) out += hung_.hand == L.Odd() ? ", carrying the odd one" : ", carrying " + std::to_string(hung_.hand);
+    out += hung_.moved ? ", some moved" : ", nothing moved";
     return out;
   }
 
   void Save(std::vector<double>& to) const override {
-    to = {1, walker_.at.x, walker_.at.y, walker_.at.z, walker_.yaw, walker_.lift, static_cast<double>(hung_.hand), static_cast<double>(hung_.moved), static_cast<double>(hung_.painted),
-          hung_.canvas.at.x, hung_.canvas.at.z, hung_.canvas.yaw, static_cast<double>(hung_.canvas.room), std::min(kAlone, hung_.alone), static_cast<double>(hung_.turns), static_cast<double>(entered_), static_cast<double>(hooks_)};
+    to = {2, walker_.at.x, walker_.at.y, walker_.at.z, walker_.yaw, walker_.lift, static_cast<double>(hung_.hand), static_cast<double>(hung_.moved),
+          static_cast<double>(hung_.turns), static_cast<double>(entered_), static_cast<double>(from_), static_cast<double>(hooks_)};
     for (int k : hung_.on) to.push_back(static_cast<double>(k));
   }
   bool Load(const std::vector<double>& v) override {
-    constexpr size_t kHead = 17;
-    if (v.size() < kHead || v[0] != 1) return false;
+    constexpr size_t kHead = kSavedHead;
+    if (v.size() < kHead || v[0] != 2) return false;
     for (double x : v) if (!std::isfinite(x) || std::fabs(x) > 1e9) return false;
-    if (v[16] != static_cast<double>(hooks_) || v.size() != kHead + static_cast<size_t>(hooks_)) return false;
+    if (v[11] != static_cast<double>(hooks_) || v.size() != kHead + static_cast<size_t>(hooks_)) return false;
     Hung h;
     h.hand = static_cast<int>(v[6]);
     h.moved = v[7] > .5;
-    h.painted = v[8] > .5;
-    h.canvas = {{v[9], v[10]}, v[11], static_cast<int>(v[12])};
-    h.alone = std::max(0.0, std::min(kAlone, v[13]));
-    h.turns = std::max(0, static_cast<int>(v[14]));
+    h.turns = std::max(0, static_cast<int>(v[8]));
+    if (v[10] < -1 || v[10] >= static_cast<double>(L.rooms.size())) return false;
     // every picture is somewhere, and once
     std::vector<int> times(static_cast<size_t>(pictures_), 0);
     const auto count = [&](int k) { if (k < 0 || k >= pictures_) return k == -1; return ++times[static_cast<size_t>(k)] == 1; };
@@ -323,11 +307,10 @@ public:
     }
     for (int t : times) if (t != 1) return false;
     if (h.hand >= 0 && (L.pictures[static_cast<size_t>(h.hand)].mural || !h.moved)) return false;
-    if (h.painted && L.map.FloorAt(h.canvas.at) < 0) return false;
     Restart();
     hung_ = h;
-    entered_ = std::max(0, static_cast<int>(v[15]));
-    if (h.painted) Canvas();
+    entered_ = std::max(0, static_cast<int>(v[9]));
+    from_ = static_cast<int>(v[10]);
     walker_.Put({v[1], v[2], v[3]}, v[4]);
     walker_.lift = v[5];
     here_ = Around();
@@ -348,8 +331,6 @@ private:
   foot::Walker walker_;
   Hung hung_;
   std::vector<std::vector<int>> sees_;  // by picture: the hooks to be seen in it
-  mesh::Shot first_;                    // as everything hangs before anything is moved
-  std::vector<std::shared_ptr<const mesh::Shot>> canvases_; // whatever has been on the canvas
   std::vector<int> shown_, meant_;      // by hook: the number of what is to be seen there, and of what should be
   std::vector<uint8_t> fine_;
   mutable std::mutex lock_;
@@ -357,6 +338,7 @@ private:
   Flight flight_[kFlown];
   double clock_ = 0, gone_ = 0, tight_ = 0;
   int chunks_ = 0, hooks_ = 0, pictures_ = 0, entered_ = 0, turns_ = -1;
+  int from_ = -1; // the room in which the picture hung by which one came into the yard
   bool out_ = false;
   V3 here_{20, 18, 15};
 
@@ -391,7 +373,7 @@ private:
     const P2 q = Flat(walker_.at);
     for (int k = 0; k < hooks_; ++k) {
       const int p = hung_.on[static_cast<size_t>(k)];
-      if (p < 0 || hung_.Blank(L, p)) continue;
+      if (p < 0) continue;
       const Hook& h = L.hooks[static_cast<size_t>(k)];
       const P2 e = h.at - q;
       const double l = plan::Length(e);
@@ -401,26 +383,15 @@ private:
   }
 
   // ---- what is to be seen at the hooks
-  void Canvas() {
-    sees_[static_cast<size_t>(L.Canvas())] = mesh::HooksIn(L, hung_.canvas, kPicture);
-    auto shot = std::make_shared<mesh::Shot>();
-    shot->on = hung_.on;
-    shot->canvas = hung_.canvas;
-    shot->painted = true;
-    const std::lock_guard<std::mutex> guard(lock_);
-    canvases_.push_back(shot);
-    turns_ = -1;
-  }
   /** The number of the mesh of a picture that is carried. */
-  int PaintOf(int picture) const { return mesh::kFrames + (picture == L.Canvas() && hung_.painted && !canvases_.empty() ? pictures_ + static_cast<int>(canvases_.size()) - 1 : picture); }
+  static int PaintOf(int picture) { return mesh::kFrames + picture; }
   int Number(int hook) const {
     const int picture = hung_.on[static_cast<size_t>(hook)];
     if (picture < 0) return 0;
     uint64_t h = 1469598103934665603ull;
     const auto mix = [&](double v) { h = (h ^ static_cast<uint64_t>(static_cast<int64_t>(std::llround(v * 1000)))) * 1099511628211ull; };
-    const auto one = [&](int p) { mix(p); if (p != L.Canvas()) return; mix(hung_.painted); if (hung_.painted) { mix(hung_.canvas.at.x); mix(hung_.canvas.at.z); mix(hung_.canvas.yaw); } };
-    one(picture);
-    if (hung_.moved && !hung_.Blank(L, picture)) { mix(7); for (int k : sees_[static_cast<size_t>(picture)]) one(hung_.on[static_cast<size_t>(k)]); }
+    mix(picture);
+    if (hung_.moved) { mix(7); for (int k : sees_[static_cast<size_t>(picture)]) mix(hung_.on[static_cast<size_t>(k)]); }
     return 1 + static_cast<int>((h ^ (h >> 31)) % 1000000007ull);
   }
   /** What has been changed is to be seen at once; what is changed in other pictures only when one looks again. */
@@ -430,8 +401,6 @@ private:
       meant_.resize(static_cast<size_t>(hooks_));
       auto shot = std::make_shared<mesh::Shot>();
       shot->on = hung_.on;
-      shot->canvas = hung_.canvas;
-      shot->painted = hung_.painted;
       shot->moved = hung_.moved;
       const std::lock_guard<std::mutex> guard(lock_);
       for (int k = 0; k < hooks_; ++k) { const int n = Number(k); meant_[static_cast<size_t>(k)] = n; if (n && !shots_.count(n)) shots_[n] = shot; }

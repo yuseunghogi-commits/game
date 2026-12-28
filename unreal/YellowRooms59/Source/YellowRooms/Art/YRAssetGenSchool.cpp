@@ -301,32 +301,22 @@ Sound SchoolOrgan() {
   return s;
 }
 
-Sound SchoolBell() {
-  // the electric bell over the door: school is out
-  const int rate = Sound().rate;
-  std::vector<double> v(static_cast<size_t>(rate * 46 / 10), 0.0);
-  for (int k = 0; k < 44; ++k) Knock(v, rate, .072 * k + .004 * (k % 3), .52, 1420 + 6 * (k % 2), .34, .08, 131 + static_cast<uint32_t>(k));
-  return InHall(v, rate, .8, .34);
-}
-
-Sound SchoolStrike() {
-  // one dull stroke of the clock: not yet
-  const int rate = Sound().rate;
-  std::vector<double> v(static_cast<size_t>(rate * 24 / 10), 0.0);
-  Knock(v, rate, 0, .9, 164, .46, 1.5, 141);
-  Knock(v, rate, .004, .4, 233, .30, .4, 142);
-  return InHall(v, rate, .8, .44);
-}
-
-Sound SchoolWheel() {
-  // a hand wheel turned once: a pawl over the teeth, and the train behind it
-  const int rate = Sound().rate;
-  std::vector<double> v(static_cast<size_t>(rate * 14 / 10), 0.0);
-  for (int k = 0; k < 9; ++k) { const double t = .055 * k + .004 * k * k * .5; Knock(v, rate, t, .52 + .06 * (k % 3), 880 + 60 * (k % 4), .018, .7, 151 + static_cast<uint32_t>(k)); }
-  Knock(v, rate, .70, .8, 300, .070, 1.1, 161);
-  double under = 0;
-  for (double& x : v) { under += .004 * (x - under); x -= under; } // nine knocks in a row add up to a push to one side
-  return InHall(v, rate, .7, .46);
+Sound SchoolHandBell() {
+  // brass, its clapper to and fro, six times; whoever swings it does not come round the corner
+  const int rate = 24000;
+  std::vector<double> v(static_cast<size_t>(rate * 5), 0.0);
+  const double part[] = {1.0, 2.02, 2.76, 4.10, 5.43, 6.81}, loud[] = {.55, 1.0, .62, .46, .30, .16}, dies[] = {2.2, 3.0, 4.6, 6.5, 9, 13};
+  for (int k = 0; k < 6; ++k) {
+    const double from = .02 + .335 * k + .02 * Hash2(k, 0, 4501), hard = (k % 2 ? .78 : 1) * (.85 + .3 * Hash2(k, 1, 4501)) * (k == 5 ? .6 : 1);
+    for (size_t i = static_cast<size_t>(from * rate); i < v.size(); ++i) {
+      const double t = static_cast<double>(i) / rate - from, sway = 1 + .10 * std::sin(2 * kPi * 1.5 * t + k * kPi); // its mouth turns away and back
+      double x = 0;
+      for (int p = 0; p < 6; ++p) x += loud[p] * std::exp(-t * dies[p]) * std::sin(2 * kPi * 742 * part[p] * (k % 2 ? 1.0012 : 1) * t + p);
+      v[i] += .20 * hard * sway * std::min(1.0, t / .0008) * x;
+    }
+    Knock(v, rate, from, .07 * hard, 2900, .004, .3, static_cast<uint32_t>(4510 + k));
+  }
+  return InHall(v, rate, .34, .62 / Peak(v));
 }
 
 } // namespace yrart

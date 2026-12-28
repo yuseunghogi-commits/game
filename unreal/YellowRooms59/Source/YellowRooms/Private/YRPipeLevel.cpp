@@ -23,32 +23,6 @@ namespace
 	yr::pipes::V3 Core(const FVector& V, double Scale) { return {V.X / Scale, V.Z / Scale, V.Y / Scale}; }
 }
 
-// ---------------------------------------------------------------------------------------- the door
-
-AYRIronDoor::AYRIronDoor()
-{
-	Magnet = CreateDefaultSubobject<UAudioComponent>(TEXT("Magnet"));
-	Magnet->SetupAttachment(Root);
-	Magnet->bAutoActivate = false;
-}
-
-void AYRIronDoor::Build(const yr::pipes::Level& Level, const UYRMaterialLibrary* InLibrary)
-{
-	AYRPlanDoor::Build(yr::mesh::BuildIronLeaf(Level), InLibrary);
-	Close = NewObject<USoundAttenuation>(this);
-	YRAcoustics::Shape(*Close, 80.f, 550.f); // heard at the door, not down the tunnel
-	Magnet->SetRelativeLocation(YRConv::ToUE(Level.door.x, Level.door.z, Level.door.h));
-	Magnet->AttenuationSettings = Close;
-	if (Library && Library->MagnetLoop()) Magnet->SetSound(Library->MagnetLoop());
-}
-
-void AYRIronDoor::SetHeld(const yr::pipes::Level& Level, bool bHeld)
-{
-	Fit(0, yr::mesh::BuildIronLock(Level, bHeld));
-	if (bHeld && Library && Library->MagnetLoop()) Magnet->Play();
-	else Magnet->Stop();
-}
-
 // ---------------------------------------------------------------------------------------- the level
 
 void UYRPipeLevel::Take(const FYRMapPtr& InMap)
@@ -96,18 +70,20 @@ void UYRPipeLevel::Open(AYRLightRig* InRig, UYRMaterialLibrary* InLibrary, UAudi
 {
 	Super::Open(InRig, InLibrary, InHum, InRange);
 	FActorSpawnParameters P;
-	P.Name = MakeUniqueObjectName(GetWorld()->PersistentLevel, AYRIronDoor::StaticClass(), TEXT("YRIronDoor"));
-	Door = GetWorld()->SpawnActor<AYRIronDoor>(AYRIronDoor::StaticClass(), FTransform::Identity, P);
+	P.Name = MakeUniqueObjectName(GetWorld()->PersistentLevel, AYRPlanDoor::StaticClass(), TEXT("YRIronDoor"));
+	Door = GetWorld()->SpawnActor<AYRPlanDoor>(AYRPlanDoor::StaticClass(), FTransform::Identity, P);
 	const bool bFree = yr::pipes::DoorFree(*Pipes, Fuses);
 	DoorOpen = bFree ? 1.0 : 0.0;
 	if (Door)
 	{
-		Door->Build(*Pipes, Library);
-		Door->SetHeld(*Pipes, !bFree);
+		Door->Build(yr::mesh::BuildIronLeaf(*Pipes), Library);
+		Door->Fit(0, yr::mesh::BuildIronFrame(*Pipes));
+		Door->Wall(yr::mesh::BuildIronBlank(*Pipes));
+		Door->Hide(!bFree);
 		Door->Swing(DoorOpen);
 	}
 	const yr::plan::Lamp& Key = Map->lamps[static_cast<size_t>(Pipes->keyLamp)];
-	UE_LOG(LogYRPipes, Log, TEXT("The iron door: at (%.0f, %.0f); its lock hangs on the lamp at (%.0f, %.0f), %.0f m of wire away"),
+	UE_LOG(LogYRPipes, Log, TEXT("The iron door: at (%.0f, %.0f); it is there while the lamp at (%.0f, %.0f) is out, %.0f m along the wire"),
 		Pipes->door.x * YRConv::M, Pipes->door.z * YRConv::M, Key.x * YRConv::M, Key.z * YRConv::M, Pipes->wireLength);
 }
 
@@ -127,6 +103,7 @@ void UYRPipeLevel::Tick(APawn* Pawn, const yr::Camera2D& Cam, float DeltaSeconds
 	if (!bFree && FMath::Square(Cam.x - Pipes->door.x) + FMath::Square(Cam.z - Pipes->door.z) < 1.6 * 1.6) return;
 	DoorOpen = FMath::Clamp(DoorOpen + (bFree ? DeltaSeconds : -DeltaSeconds) / kDoorSeconds, 0.0, 1.0);
 	Door->Swing(DoorOpen * DoorOpen * (3.0 - 2.0 * DoorOpen));
+	if (DoorOpen <= 0.0) Door->Hide(true); // the lamp burns again: it is wall
 }
 
 FVector UYRPipeLevel::StartLocation() const { return YRConv::ToUE(Pipes->start.x, Pipes->start.z, 0.0) + FVector(0, 0, 100); }
@@ -161,9 +138,9 @@ void UYRPipeLevel::Use(const FVector& Eye, const FVector& Look)
 	if (Library->TubeTurn()) UGameplayStatics::PlaySoundAtLocation(this, Library->TubeTurn(), YRConv::ToUE(L.x, L.z, L.y), 0.7f, 1.f, 0.f, Range);
 	const bool bFree = yr::pipes::DoorFree(*Pipes, Fuses);
 	if (bFree == bWasFree || !Door) return;
-	Door->SetHeld(*Pipes, !bFree);
-	// far away iron swings; down here only a trace of it arrives
-	if (bFree && Library->IronDoor()) UGameplayStatics::PlaySound2D(this, Library->IronDoor(), 0.16f, 0.8f);
+	// in the dark beside one iron swings that was not there
+	if (bFree) Door->Hide(false);
+	if (bFree && Library->IronDoor()) UGameplayStatics::PlaySoundAtLocation(this, Library->IronDoor(), YRConv::ToUE(Pipes->door.x, Pipes->door.z, 1.1), 0.9f, 1.f, 0.f, Range);
 }
 
 bool UYRPipeLevel::IsWayOutOpen() const { return yr::pipes::DoorFree(*Pipes, Fuses); }
@@ -194,6 +171,6 @@ FString UYRPipeLevel::DebugText() const
 {
 	const yr::plan::Lamp& Key = Map->lamps[static_cast<size_t>(Pipes->keyLamp)];
 	return FString::Printf(TEXT("level2 seed %u | door (%.0f, %.0f) %s | its lamp (%.0f, %.0f) | lamps out %d\n"), Pipes->seed,
-		Pipes->door.x * YRConv::M, Pipes->door.z * YRConv::M, yr::pipes::DoorFree(*Pipes, Fuses) ? TEXT("open") : TEXT("held"), Key.x * YRConv::M, Key.z * YRConv::M, static_cast<int32>(Fuses.out.size()))
+		Pipes->door.x * YRConv::M, Pipes->door.z * YRConv::M, yr::pipes::DoorFree(*Pipes, Fuses) ? TEXT("there") : TEXT("only wall"), Key.x * YRConv::M, Key.z * YRConv::M, static_cast<int32>(Fuses.out.size()))
 		+ Super::DebugText();
 }

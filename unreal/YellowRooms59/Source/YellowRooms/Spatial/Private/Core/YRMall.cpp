@@ -267,114 +267,6 @@ struct Builder {
     L.map.Finish();
   }
 
-  // ---------------------------------------------------------------- the handles
-  std::vector<uint8_t> plain; // by shape: all of its oblong is still there
-  void Plain() {
-    plain.assign(L.map.shapes.size(), 0);
-    for (const kit::Room& o : K.rooms) {
-      const std::vector<Poly> now = L.map.Showing(o.shape);
-      plain[static_cast<size_t>(o.shape)] = !L.map.shapes[static_cast<size_t>(o.shape)].solid && now.size() == 1 && std::abs(plan::Area(now[0]) - plan::Area(L.map.shapes[static_cast<size_t>(o.shape)].p)) < .02;
-    }
-  }
-  /** The way back to where `d` was measured from, its corners only. */
-  std::vector<P2> Trace(P2 from, const std::vector<float>& d, const std::vector<uint8_t>& passable) const {
-    std::vector<P2> all;
-    int c = K.NearCell(from, passable);
-    if (c < 0) return all;
-    const auto At = [&](int k) { return P2{(k % K.nx + .5) * kit::kCell, (static_cast<double>(k / K.nx) + .5) * kit::kCell}; };
-    all.push_back(At(c));
-    for (int step = 0; step < 6000 && d[static_cast<size_t>(c)] > .01f; ++step) {
-      int best = c;
-      for (int dz = -1; dz <= 1; ++dz) for (int dx = -1; dx <= 1; ++dx) { const int o = c + dz * K.nx + dx; if (passable[static_cast<size_t>(o)] && d[static_cast<size_t>(o)] < d[static_cast<size_t>(best)]) best = o; }
-      if (best == c) break;
-      c = best;
-      all.push_back(At(c));
-    }
-    const auto Straight = [&](P2 a, P2 b) {
-      const int n = std::max(1, static_cast<int>(plan::Length(b - a) / .12));
-      for (int k = 0; k <= n; ++k) { const int o = K.CellOf(a + (b - a) * (static_cast<double>(k) / n)); if (o < 0 || !passable[static_cast<size_t>(o)]) return false; }
-      return true;
-    };
-    std::vector<P2> out{all[0]};
-    for (size_t k = 0; k + 1 < all.size();) {
-      size_t far = k + 1;
-      for (size_t t = k + 1; t < all.size() && t < k + 260; ++t) if (Straight(all[k], all[t])) far = t;
-      out.push_back(all[far]);
-      k = far;
-    }
-    return out;
-  }
-  std::vector<P2> paths[2];
-  bool Handles() {
-    const std::vector<uint8_t> passable = K.Passable();
-    const P2 before = L.grille.a - L.grille.n * 1.3;
-    const std::vector<float> d = K.Walk(before, passable, 340);
-    std::vector<std::vector<size_t>> doors(L.map.shapes.size());
-    for (size_t k = 0; k < K.gaps.size(); ++k) for (P2 q : {K.gaps[k].a - K.gaps[k].n * .3, K.gaps[k].b + K.gaps[k].n * .3}) { const int s = K.Open(q); if (s >= 0) doors[static_cast<size_t>(s)].push_back(k); }
-    struct Found { const kit::Room* room; size_t gap; double far; P2 at, n; };
-    std::vector<Found> found;
-    for (const kit::Room& o : K.rooms) {
-      if (o.kind != Stock || !plain[static_cast<size_t>(o.shape)] || doors[static_cast<size_t>(o.shape)].size() != 1 || std::min(o.lot.W(), o.lot.D()) < 2.2) continue;
-      const kit::Gap& g = K.gaps[doors[static_cast<size_t>(o.shape)][0]];
-      const bool inA = K.Open(g.a - g.n * .3) == o.shape;
-      const P2 out = inA ? g.b + g.n * .7 : g.a - g.n * .7;
-      if (KindAt(out) != Back) continue;
-      const int c = K.NearCell(o.lot.Mid(), passable);
-      if (c < 0 || d[static_cast<size_t>(c)] < 70 || d[static_cast<size_t>(c)] > 240) continue;
-      Found f{&o, doors[static_cast<size_t>(o.shape)][0], static_cast<double>(d[static_cast<size_t>(c)]), {}, {}};
-      // on the wall across from the doorway, or else on the longest
-      const P2 look = inA ? g.n * -1 : g.n;
-      double most = 0;
-      for (size_t k = 0; k < L.map.sides.size(); ++k) {
-        const plan::Side& s = L.map.sides[k];
-        if (s.shape != o.shape || s.y0 > 0) continue;
-        const double l = plan::Length(s.b - s.a) * (plan::Dot(s.n, look) < -.9 ? 3 : 1);
-        if (plan::Length(s.b - s.a) > 1.5 && l > most) { most = l; f.at = (s.a + s.b) * .5; f.n = s.n; }
-      }
-      if (most > 0) found.push_back(f);
-    }
-    for (size_t k = found.size(); k > 1; --k) std::swap(found[k - 1], found[static_cast<size_t>(r.Int(static_cast<int>(k)))]);
-    // far from each other, on different sides of the Well
-    const Found* pick[2] = {nullptr, nullptr};
-    constexpr double kApart[3] = {80, 60, 40}, kAlike[3] = {.3, .7, 1.1};
-    for (int ease = 0; ease < 3 && !pick[0]; ++ease)
-      for (size_t a = 0; a < found.size() && !pick[0]; ++a)
-        for (size_t b = 0; b < found.size() && !pick[0]; ++b) {
-          const P2 p = found[a].at - L.middle, q = found[b].at - L.middle;
-          if (plan::Length(p - q) > kApart[ease] && plan::Dot(plan::Unit(p), plan::Unit(q)) < kAlike[ease]) { pick[0] = &found[a]; pick[1] = &found[b]; }
-        }
-    if (!pick[0]) return false;
-    for (int w = 0; w < 2; ++w) {
-      const Found& f = *pick[w];
-      const kit::Gap& g = K.gaps[f.gap];
-      L.handle[w] = {f.at.x, f.at.z, f.n, f.room->shape};
-      L.handleWalk[w] = f.far;
-      Opening& o = L.shutOff[w];
-      o.a = g.a; o.b = g.b; o.n = g.n; o.w = g.w;
-      o.h = L.map.shapes[static_cast<size_t>(g.shape)].height;
-      const bool inA = K.Open(g.a - g.n * .3) == f.room->shape;
-      o.from = inA ? Stock : Back;
-      o.to = inA ? Back : Stock;
-      paths[w] = Trace(f.at + f.n * .8, d, passable);
-      if (paths[w].size() < 2) return false;
-    }
-    return true;
-  }
-  void Lines() {
-    for (int w = 0; w < 2; ++w) {
-      const double aside = w ? .11 : -.11; // where both run together, side by side
-      for (size_t k = 0; k + 1 < paths[w].size(); ++k) {
-        const P2 a = paths[w][k], b = paths[w][k + 1], e = plan::Unit(b - a), s = plan::Left(e) * aside * (plan::Dot(e, {.8, .6}) > 0 ? 1.0 : -1.0);
-        const int n = std::max(1, static_cast<int>(std::ceil(plan::Length(b - a) / 5)));
-        for (int i = 0; i < n; ++i) {
-          const P2 p = a + (b - a) * (static_cast<double>(i) / n) + s, q = a + (b - a) * (static_cast<double>(i + 1) / n) + s;
-          const int shape = L.map.FloorAt((p + q) * .5);
-          if (shape >= 0) L.lines.push_back({p, q, w, shape});
-        }
-      }
-    }
-  }
-
   // ---------------------------------------------------------------- what faces the ways
   double Len(int side) const { const plan::Side& s = L.map.sides[static_cast<size_t>(side)]; return plan::Length(s.b - s.a); }
   P2 On(int side, double t) const { const plan::Side& s = L.map.sides[static_cast<size_t>(side)]; return s.a + plan::Unit(s.b - s.a) * t; }
@@ -611,7 +503,6 @@ struct Builder {
       const double s = r.Range(1.0, 1.8), dx = r.Range(-.2, .2), dz = r.Range(-.2, .2), tilt = r.Range(-.6, .6);
       if (torn && std::min(o.lot.W(), o.lot.D()) > 2.8) Skylight(o.lot.Mid() + o.lot.U() * (dx * o.lot.W()) + plan::Left(o.lot.U()) * (dz * o.lot.D()), o.lot.turn + tilt, s, s * .7, 1.0, true);
     }
-    for (int w = 0; w < 2; ++w) Bulb(P2{L.handle[w].x, L.handle[w].z} + L.handle[w].n * .9, 2.5, std::atan2(L.handle[w].n.z, L.handle[w].n.x), .5, .1, false, true);
   }
 
   // ---------------------------------------------------------------- furniture
@@ -685,10 +576,6 @@ struct Builder {
     F.Hold(plan::Strip(dr - in * 5, dr, 3.4));
     F.Hold(plan::Strip(L.grille.a - L.grille.n * 2.4, L.grille.b + L.grille.n * 4, 5.4));
     F.Hold(plan::Oblong({L.start.x, L.start.z}, 2, 2, 0));
-    for (int w = 0; w < 2; ++w) {
-      F.Hold(plan::Strip({L.handle[w].x, L.handle[w].z}, P2{L.handle[w].x, L.handle[w].z} + L.handle[w].n * 1.3, 1.2));
-      for (size_t k = 0; k + 1 < paths[w].size(); ++k) F.Hold(plan::Strip(paths[w][k], paths[w][k + 1], .9, .3));
-    }
     for (const Medal& m : L.medals) if (m.stage < 4) F.Hold(plan::Oblong(m.at, 2.6, 2.6, m.turn));
     // round the Well
     const Lot& q = well;
@@ -702,7 +589,6 @@ struct Builder {
       switch (o.kind) {
         case Shop: FitShop(o, static_cast<Trade>(L.tradeOf[static_cast<size_t>(o.shape)])); break;
         case Stock: {
-          if (o.shape == L.handle[0].shape || o.shape == L.handle[1].shape) { Against(Thing::Crate, .7, .5, .6, o.shape, true); break; }
           for (int k = 1 + static_cast<int>(w * d / 7); k > 0; --k) { const int what = r.Int(6); if (what < 3) Against(Thing::Shelf, r.Range(1.0, 1.7), .45, 2.0, o.shape); else if (what < 5) { const double cw = r.Range(.5, 1.0), ch = r.Range(.4, 1.3); Against(Thing::Crate, cw, .6, ch, o.shape, true); } else Against(Thing::Ladder, .55, .35, 1.9, o.shape); }
           break;
         }
@@ -785,7 +671,6 @@ struct Builder {
     for (size_t k = 0; k < L.signs.size(); ++k) Of(L.signs[k].shape).signs.push_back(static_cast<int>(k));
     for (size_t k = 0; k < L.shuts.size(); ++k) Of(L.shuts[k].shape).shuts.push_back(static_cast<int>(k));
     for (size_t k = 0; k < L.skies.size(); ++k) Of(L.skies[k].shape).skies.push_back(static_cast<int>(k));
-    for (size_t k = 0; k < L.lines.size(); ++k) Of(L.lines[k].shape).lines.push_back(static_cast<int>(k));
     for (size_t k = 0; k < L.medals.size(); ++k) if (L.medals[k].shape >= 0) Of(L.medals[k].shape).medals.push_back(static_cast<int>(k));
     for (const kit::Room& o : K.rooms) L.rooms += L.map.FloorAt(o.lot.Mid()) >= 0 && !F.Walls(o.shape).empty();
   }
@@ -815,18 +700,14 @@ bool Lay(Level& level, uint32_t seed, uint32_t again) {
   b.K.Folds(26, Back, Folded, HighOf(Back), [&](const Poly& p) { for (const Poly& o : b.halo) if (plan::Meet(p, o)) return false; return true; });
   b.K.Join(Doorway, kFrontHigh, [&](const kit::Space& x, const kit::Space& y, const Kit&) { return b.RuleOf(x, y); });
   b.Heights();
-  b.Plain();
-  if (!b.Handles()) return false;
   b.F.Begin();
   b.Medals();
-  b.Lines();
   b.Lamps();
   b.Fronts();
   b.Furnish();
   const P2 in{std::cos(level.door.turn), std::sin(level.door.turn)};
   std::vector<P2> need{{level.start.x, level.start.z}, level.grille.a - level.grille.n * 1.2, P2{level.door.x, level.door.z} - in * 1.6};
-  for (const Fixture& h : level.handle) need.push_back(P2{h.x, h.z} + h.n * .9);
-  if (!b.F.ClearWays(need, 5, -1)) return false;
+  if (!b.F.ClearWays(need, 3, -1)) return false;
   b.Depths();
   b.Tubes();
   b.Shiners();
@@ -836,7 +717,7 @@ bool Lay(Level& level, uint32_t seed, uint32_t again) {
 }
 } // namespace
 
-/** Now and then a plan has no two rooms far enough apart for its handles: then it is laid once more. */
+/** A plan that does not work out is laid once more. */
 bool Build(Level& level, uint32_t seed) {
   for (uint32_t again = 0; again < 4; ++again) if (Lay(level, seed, again)) return true;
   return false;
@@ -845,17 +726,7 @@ bool Build(Level& level, uint32_t seed) {
 uint32_t Print(const Level& level) {
   uint32_t h = Hash(level.seed, static_cast<uint32_t>(level.map.lamps.size()), static_cast<uint32_t>(level.signs.size()));
   for (const plan::Lamp& l : level.map.lamps) h = Hash(h, static_cast<uint32_t>(std::lround(l.x * 20)), static_cast<uint32_t>(std::lround(l.z * 20)));
-  for (const Fixture& f : level.handle) h = Hash(h, static_cast<uint32_t>(std::lround(f.x * 20)), static_cast<uint32_t>(std::lround(f.z * 20)));
   return h;
-}
-
-bool Barred(const State& s, Bar what) {
-  switch (what) {
-    case Bar::Grille: return s.age < kAges - 1;
-    case Bar::Roller: return s.age > 0;
-    case Bar::Boards: return s.age == 0;
-    default: return !s.Open();
-  }
 }
 
 Pane PaneOf(const Shut& s) {
@@ -912,20 +783,6 @@ int Round::Step(const Level& level, double x, double z) {
   return way;
 }
 int After(int age, int way) { return std::clamp(age + way, 0, kAges - 1); }
-
-// ------------------------------------------------------------------ the handles
-V3 PlaceOf(const Level& level, int which) {
-  const Fixture& h = level.handle[which];
-  return {h.x + h.n.x * .20, 1.15, h.z + h.n.z * .20};
-}
-int AimedAt(const Level& level, V3 eye, V3 look) {
-  for (int w = 0; w < 2; ++w) {
-    const V3 at = PlaceOf(level, w), d{at.x - eye.x, at.y - eye.y, at.z - eye.z};
-    const double far2 = d.x * d.x + d.y * d.y + d.z * d.z, ahead = d.x * look.x + d.y * look.y + d.z * look.z;
-    if (far2 < 2.0 * 2.0 && ahead > 0 && std::sqrt(std::max(0.0, far2 - ahead * ahead)) < .38) return w;
-  }
-  return -1;
-}
 
 bool PastDoor(const Level& level, double x, double z) {
   const P2 in{std::cos(level.door.turn), std::sin(level.door.turn)}, d = P2{x, z} - P2{level.door.x, level.door.z};

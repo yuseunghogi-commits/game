@@ -156,24 +156,17 @@ Image Drape();           // 512 px per kDrapeRepeat: coarse linen; pale, takes t
 Sound ExitKey();     // a key of the pad beside the way out
 Sound ExitDenied();  // the wrong number
 Sound ExitOpen();    // the right one: the bolt, then old hinges
-Sound MagnetLoop();  // 4 s seamless loop: the magnet that holds the iron door
 Sound TubeTurn();    // one-shot: a tube turned in its holder, glass and tin
 
 Sound InnWaltz();    // 30 s seamless loop: what the inn's phonographs play, written for this game
 Sound InnTidy();     // one-shot: something small put back
-Sound InnLever();    // one-shot: the lever, and what it moves far away
-Sound InnBolt();     // one-shot: the bolt of the way out
 
 Sound SchoolOrgan();    // 36 s seamless loop: what the reed organ plays, written for this game
-Sound SchoolBell();     // one-shot: lessons are over
-Sound SchoolStrike();   // one-shot: one dull stroke of the clock
-Sound SchoolWheel();    // one-shot: a hand wheel turned once
+Sound SchoolHandBell(); // one-shot: a hand bell, swung in a corridor somewhere
 
 Sound MallMusic();   // 41.7 s seamless loop: what comes from the loudspeakers, written for this game; the game plays it slower with every age
 Sound MallRuin();    // 16 s seamless loop: wind through torn roofs, water, two birds
 Sound MallTurn();    // one-shot: the light goes and comes back, a year or thirty later
-Sound MallHandle();  // one-shot: a handle turned, and what runs from it through the walls
-Sound MallStuck();   // one-shot: the same handle when rust holds it
 Sound MallBolt();    // one-shot: a long bolt drawn out of the floor
 Sound MallGate();    // one-shot: the two leaves of the gate
 
@@ -231,12 +224,10 @@ Sound BeltLoop();     // 6 s seamless loop: a belt for baggage, running
 Sound WalkLoop();     // 6 s seamless loop: a floor that carries people
 Sound BeltStart();    // one-shot: all the belts begin to run
 Sound ShutterUp();    // one-shot: a shutter goes up
-Sound ReaderGood();   // one-shots: a tag was found, or none
-Sound ReaderBad();
+Sound GateCall();     // one-shot: a flight is called: three notes, and a voice that says nothing
 Sound CaseUp();       // one-shots: a case is taken, and set down
 Sound CaseDown();
 Sound FlapBrush();    // one-shot: rubber strips over something that comes through them
-Sound TagTear();      // one-shot: a paper tag torn off
 
 // Level 12: a museum (YRAssetGenMuseum.cpp)
 constexpr double kDamaskRepeat = 1.2, kOilRepeat = 0.8;
@@ -246,7 +237,6 @@ Sound MuseumLoop();   // 16 s seamless loop: warm rooms behind rooms
 Sound PictureTake();  // one-shots: a frame off its hooks, and on to others
 Sound PictureHang();
 Sound PaintThrough(); // one-shot: through a picture
-Sound CanvasPaint();  // one-shot: a brush, when nobody is there
 Sound FarShift();     // one-shot: far off, something heavy moves
 
 // The creatures (YRAssetGenBeast.cpp)

@@ -417,32 +417,6 @@ Sound MallTurn() {
   return InHall(v, rate, .7, .46);
 }
 
-Sound MallHandle() {
-  // the lever goes over, and rods run through the walls, farther and farther
-  const int rate = Sound().rate;
-  std::vector<double> v(static_cast<size_t>(rate * 23 / 10), 0.0);
-  Knock(v, rate, 0, .8, 420, .05, 1.3, 191);
-  Knock(v, rate, .21, 1.0, 260, .09, 1.6, 192);
-  for (int k = 0; k < 8; ++k) Knock(v, rate, .40 + .105 * k + .006 * k * k, .46 * std::pow(.80, k), 520 - 34 * k, .05, .8, 193 + static_cast<uint32_t>(k));
-  double under = 0;
-  for (double& x : v) { under += .004 * (x - under); x -= under; }
-  return InHall(v, rate, .8, .44);
-}
-
-Sound MallStuck() {
-  // rust: a dry creak, and nothing gives
-  const int rate = Sound().rate;
-  std::vector<double> v(static_cast<size_t>(rate * 9 / 10), 0.0);
-  Knock(v, rate, 0, .8, 190, .035, 1.7, 201);
-  Whiten w{7719};
-  double a = 0, b = 0;
-  for (size_t i = 0; i < static_cast<size_t>(.34 * rate); ++i) { const double t = static_cast<double>(i) / rate, p = t / .34, f = 2 * kPi * (780 + 240 * p) / rate, grip = std::pow(.5 + .5 * std::sin(2 * kPi * 46 * t), 4); a += f * (w() * grip - .12 * a - b); b += f * a; v[static_cast<size_t>(.03 * rate) + i] += .24 * a * std::sin(kPi * p); }
-  Knock(v, rate, .37, .6, 170, .035, 1.5, 202);
-  double under = 0;
-  for (double& x : v) { under += .004 * (x - under); x -= under; }
-  return InHall(v, rate, .6, .44);
-}
-
 Sound MallBolt() {
   // a long bolt comes up out of the floor
   const int rate = Sound().rate;

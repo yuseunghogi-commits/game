@@ -217,7 +217,6 @@ Piece BuildFrame(int frame) {
     break;
   }
   case 4: { Writer g = Of(Surface::Gloss, black), d = Of(Surface::Gloss, gold); Round4(d, 0, .012, back, .010); Round4(g, .012, .085, back, .018); Round4(d, .085, .100, back, .030); break; }
-  default: { Writer g = Of(Surface::Cloth, {.78f, .74f, .64f}); Round4(g, 0, .006, back, -.001); break; }
   }
   return p;
 }
@@ -246,12 +245,11 @@ struct Painter::Inner {
   Outlook outlook;
   std::array<Piece, kFrames> frames;
   mutable std::mutex lock;
-  mutable std::vector<std::shared_ptr<const Small>> small; // by picture; the canvas as it was seen last
-  mutable View canvas;
+  mutable std::vector<std::shared_ptr<const Small>> small; // by picture
 
   Inner(const Level& l, const glow::Field& f) : L(l), field(f), outlook(l), small(l.pictures.size()) { for (int k = 0; k < kFrames; ++k) frames[static_cast<size_t>(k)] = BuildFrame(k); }
 
-  const View& ViewOf(const Shot& s, int picture) const { return picture == L.Canvas() ? s.canvas : L.pictures[static_cast<size_t>(picture)].view; }
+  const View& ViewOf(int picture) const { return L.pictures[static_cast<size_t>(picture)].view; }
 
   static void Take(std::vector<Tri>& out, const Piece& p, const Sight& s, double least, const Base* at = nullptr) {
     for (int k = 0; k < kSurfaces; ++k) {
@@ -307,11 +305,10 @@ struct Painter::Inner {
       if (!h.mural) Take(out.tris, frames[static_cast<size_t>(L.pictures[static_cast<size_t>(picture)].frame)], s, each * .6, &b);
       const V3 c[4] = {b.At(-z.w / 2, z.y1 - kEye, .002), b.At(z.w / 2, z.y1 - kEye, .002), b.At(z.w / 2, z.y0 - kEye, .002), b.At(-z.w / 2, z.y0 - kEye, .002)};
       static const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
-      const bool blank = picture == L.Canvas() && !shot->painted;
       for (int t = 0; t < 2; ++t) {
         Tri o;
-        o.hook = blank ? -1 : k;
-        for (int i = 0; i < 3; ++i) { const int j = i ? t + i : 0; o.v[i] = {c[j], b.z, blank ? Tint{.80f, .78f, .72f} : Tint{uv[j][0], uv[j][1], 0}}; }
+        o.hook = k;
+        for (int i = 0; i < 3; ++i) { const int j = i ? t + i : 0; o.v[i] = {c[j], b.z, Tint{uv[j][0], uv[j][1], 0}}; }
         out.tris.push_back(o);
       }
     }
@@ -358,18 +355,15 @@ struct Painter::Inner {
     return out;
   }
   /** What hangs at a hook, small. */
-  std::shared_ptr<const Small> Known(int picture, const Shot& shot, const Size& z) const {
-    const View v = ViewOf(shot, picture);
-    const bool own = picture == L.Canvas();
+  std::shared_ptr<const Small> Known(int picture, const Size& z) const {
     {
       const std::lock_guard<std::mutex> guard(lock);
       const auto& have = small[static_cast<size_t>(picture)];
-      if (have && (!own || (plan::Length(canvas.at - v.at) < 1e-9 && std::fabs(canvas.yaw - v.yaw) < 1e-12))) return have;
+      if (have) return have;
     }
-    const std::shared_ptr<const Small> made = Tiny(v, z);
+    const std::shared_ptr<const Small> made = Tiny(ViewOf(picture), z);
     const std::lock_guard<std::mutex> guard(lock);
     small[static_cast<size_t>(picture)] = made;
-    if (own) canvas = v;
     return made;
   }
 
@@ -380,7 +374,7 @@ struct Painter::Inner {
     Look(v, s, each, shot, g);
     std::map<int, std::shared_ptr<const Small>> other;
     if (shot) for (const Tri& t : g.tris) if (t.hook >= 0 && !other.count(t.hook)) other[t.hook] = nullptr;
-    for (auto& o : other) { const int picture = shot->on[static_cast<size_t>(o.first)]; o.second = Known(picture, *shot, SizeOf(L.pictures[static_cast<size_t>(picture)].mural)); }
+    for (auto& o : other) { const int picture = shot->on[static_cast<size_t>(o.first)]; o.second = Known(picture, SizeOf(L.pictures[static_cast<size_t>(picture)].mural)); }
     const int w = g.w, h = g.h;
     // the hand is not quite steady
     const double shake = std::min(1.3, .008 / each);
@@ -474,7 +468,6 @@ struct Painter::Inner {
       for (size_t k = 0; k < ring.size(); ++k) out.idx.insert(out.idx.end(), {m, ring[(k + 1) % ring.size()], ring[k]});
     }
   }
-  void Blank_(Piece& p, const Base& b, const Size& z) const { Writer w = W(p, Surface::Cloth); parts::Paint(w, {1.f, .99f, .93f}); Bar(w, b, -z.w / 2, z.y0 - kEye, -.004, z.w / 2, z.y1 - kEye, 0, false, 63 & ~32); }
 };
 
 Painter::Painter(const Level& level, const glow::Field& field) : in_(new Inner(level, field)) {}
@@ -488,7 +481,6 @@ Piece Painter::At(int hook, const Shot& shot, bool fine) const {
   if (picture < 0) return p;
   const Size& z = SizeOf(h.mural);
   const Base b = parts::Hanging(h.at + h.n * kDeep, kEye, h.n);
-  const bool own = picture == L.Canvas(), away = own && hook == L.pictures.back().home && !shot.painted; // it stood with its face to the wall
   if (h.mural) { // on a bed of plaster that is a little smaller than it
     Writer w = W(p, Surface::Plaster);
     parts::Paint(w, {.72f, .67f, .56f});
@@ -511,25 +503,21 @@ Piece Painter::At(int hook, const Shot& shot, bool fine) const {
         for (uint32_t i : f.idx) to.idx.push_back(first + i);
       }
     };
-    Base at = b;
-    if (away) { at.o = b.At(0, 0, -kDeep + .004); at.x = b.Dir(-1, 0, 0); at.z = b.Dir(0, 0, -1); }
-    add(in_->frames[static_cast<size_t>(L.pictures[static_cast<size_t>(picture)].frame)], at);
-    if (!own) Plate(p, b.On(0, z.y0 - kEye - .058, .030), L, in_->ViewOf(shot, picture));
-    else if (!shot.painted && !away) in_->Blank_(p, b, z);
+    add(in_->frames[static_cast<size_t>(L.pictures[static_cast<size_t>(picture)].frame)], b);
+    Plate(p, b.On(0, z.y0 - kEye - .058, .030), L, in_->ViewOf(picture));
   }
   Shining how;
   how.lens = kMuseumLens;
   how.more = kMuseumMore;
   Shine(p, in_->field, how);
-  if (!own || shot.painted) in_->Paint_(p, b, in_->ViewOf(shot, picture), z, shot.moved ? &shot : nullptr, fine ? kFineEach : kSmallEach, h.mural);
+  in_->Paint_(p, b, in_->ViewOf(picture), z, shot.moved ? &shot : nullptr, fine ? kFineEach : kSmallEach, h.mural);
   return p;
 }
 
-Piece Painter::Face(int picture, const Shot& shot) const {
+Piece Painter::Face(int picture) const {
   Piece p;
   Base b;
-  if (picture == in_->L.Canvas() && !shot.painted) { in_->Blank_(p, b, kPicture); ShineEvenly(p, {30, 28, 24}); return p; }
-  in_->Paint_(p, b, in_->ViewOf(shot, picture), kPicture, nullptr, kHeldEach, false);
+  in_->Paint_(p, b, in_->ViewOf(picture), kPicture, nullptr, kHeldEach, false);
   return p;
 }
 
