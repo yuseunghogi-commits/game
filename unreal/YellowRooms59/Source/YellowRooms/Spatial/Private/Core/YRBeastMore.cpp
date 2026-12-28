@@ -29,6 +29,7 @@ void Pack::Stroll(Beast& b, double from, double to, double speed, double rest0, 
     P2 q;
     if (t_ - b.asked > 1 && SomewhereNear(b, from, to, q)) b.last = q;
     else if (t_ - b.asked <= 1) { Halt(b); return; }
+    else if (Apart(b.last, b.at) < .5) { b.pause = .5; Halt(b); return; } // nowhere to go that it could think of: it soon thinks again, it does not rest once more
   }
   if (Go(b, b.last, speed)) { b.pause = rng_.Range(rest0, rest1); b.last = b.at; }
 }
