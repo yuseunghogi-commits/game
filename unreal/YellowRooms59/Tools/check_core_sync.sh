@@ -21,8 +21,8 @@ if [ ! -d "$base/Source/YRSpatial" ]; then echo "baseline project not found at $
 #   YRPlanKit.*     new: what the layouts from Level 3 on are drawn with
 #   YRHotel.*       new: Level 3's layout, what can be put out of order, and way out
 #   YRPlanFit.*     new: furniture and lamps for the layouts from Level 3 on
-#   YRSchool.*      new: Level 4's layout, the sun, the clock and way out
-#   YRMall.*        new: Level 5's layout, its ages, the handles and way out
+#   YRSchool.*      new: Level 4's layout, the sun, the hand bell and way out
+#   YRMall.*        new: Level 5's layout, its ages, the rounds that bring them, and way out
 #   YRSuburb.*      new: Level 6's layout, the letter boxes, the two houses that are one and way out
 #   YRPools.*       new: Level 7's layout, its floors at two heights, how the ripples spread and way out
 #   YRCourt.*       new: Level 13's layout, what its windows show and when that changes, and way out
