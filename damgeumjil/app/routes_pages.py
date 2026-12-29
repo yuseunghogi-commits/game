@@ -40,7 +40,7 @@ def manifest():
     return Response(json.dumps({
         "id": "/", "name": name, "short_name": name, "lang": "ko", "start_url": "/", "scope": "/",
         "display": "standalone", "orientation": "portrait",
-        "background_color": "#241a3a", "theme_color": "#241a3a", "icons": icons,
+        "background_color": "#241a3a", "theme_color": "#ffffff", "icons": icons,
     }, ensure_ascii=False), mimetype="application/manifest+json")
 
 

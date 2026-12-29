@@ -35,8 +35,14 @@ What the task left open, and what was chosen. Newest topics are not more importa
 
 ## Client
 - **Korean units** drop the last four digits from 1,000,000 up (`1,234만`). Tapping shows the exact number.
-- **Attendance and gift** sit on both sides of the level number, so they are always visible without scrolling.
-- **The sword shrinks before the buttons do.** Its size comes from the height the odds and the buttons leave free. Below 620 px of height only the main button stays pinned.
+- **The forge is a group chat, at the owner's request** ("make it just like KakaoTalk"). This replaces the home, battle and feed screens of the task: the layout, bubbles, unread numbers, chat list, friend list and pop-ups follow the messenger the friends already use. Its name, logo, icons, characters and emoticons are **not** used; icons and the host are drawn for this game, and the sign-in page stays in the game's own look.
+- **Tabs** are 친구, 채팅, 도감, 랭킹, 더보기. The app opens in the room, where there are no tabs, like in a messenger.
+- **What stays visible.** The pinned notice holds the sword, gold, shards, fever and the three odds. Cost and sell price sit on the quick replies. Attendance and gift are the first quick replies until they are claimed. While the keyboard is up only the sword line stays.
+- **Typed words are commands only when the whole message is a command**, with or without `/`, `!` or `@깍지`. Everything else is talk.
+- **Talk** (`POST /api/chat`): 1 to 300 characters, 8 messages per 10 seconds, plain text. It uses the same request ids as every action, so a retry never posts twice.
+- **Unread numbers** count the friends whose `players.read_id` is older than the message. A phone reports it with `GET /api/sync?read=<event id>` only while the room is open on the screen. The number is dark amber, because yellow on the blue ground is not readable (1.3:1).
+- **The feed filter stays as in the task.** Small results are visible to their owner only, so the room does not fill up with +2 swords. The last 40 cards are kept on the phone.
+- **Results while away** arrive as a message from the host instead of a pop-up.
 - **If all four tries fail**, a dialog keeps asking with the same request id. The game never sends a new action before the first result is known.
 - **`APP_NAME` is part of the service worker version**, so renaming the game also reaches installed phones.
 

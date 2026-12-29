@@ -120,6 +120,9 @@ def sync():
     seen = request.args.get("seen", type=int)
     if seen:
         services.mark_seen(c, seen)
+    read = request.args.get("read", type=int)
+    if read:
+        services.mark_read(c, read)
     return jsonify(services.full_state(c, request.args.get("after", 0, type=int)))
 
 
@@ -147,6 +150,12 @@ def battle():
     if mode == "choose" and (not isinstance(foe, int) or isinstance(foe, bool)):
         foe = None      # the service answers in the documented order of checks
     return act(services.battle, mode=mode, opponent_id=foe)
+
+
+@api.post("/chat")
+def chat():
+    signed_in()
+    return act(services.chat, text=body().get("text"))
 
 
 # --- views ---------------------------------------------------------------------------

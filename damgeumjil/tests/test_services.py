@@ -335,3 +335,30 @@ def test_new_season(game):
     assert S.codex(game.ctx(a))["count"] == 1
     assert game.sql("SELECT COUNT(*) FROM badges WHERE player_id=? AND badge='level_10'", a)[0][0] == 1
     game.check_invariants()
+
+
+def test_chat_does_not_disturb_the_forge(game):
+    """Chat messages must not reset the keep streak or the memory of recent host lines."""
+    p = game.join("가람")
+    pid = p if isinstance(p, int) else 1
+    game.setup(pid, level=15, gold=10 ** 9)
+    seen = []
+    for i in range(4):
+        seen.append(game.act(pid, S.enhance, 0.6, 0.0)["result"]["line"])
+        for _ in range(3):
+            game.clock.now += 5
+            game.act(pid, S.chat, text="ㅋㅋ")
+    assert seen[-1] in game.content.lines["keep_streak"]
+
+
+def test_migration_from_version_1(tmp_path):
+    from app import db
+    path = tmp_path / "old.db"
+    conn = db.connect(path)
+    with db.transaction(conn):
+        db._migration_1(conn)
+        conn.execute("PRAGMA user_version=1")
+    conn.execute("INSERT INTO players (name, pin_hash, gold, created_at) VALUES ('가람', 'x', 7, 0)")
+    db.migrate(path)
+    row = conn.execute("SELECT gold, read_id FROM players").fetchone()
+    assert tuple(row) == (7, 0) and conn.execute("PRAGMA user_version").fetchone()[0] == 2

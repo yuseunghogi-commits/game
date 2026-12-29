@@ -31,5 +31,9 @@ export function ago(at, now) {
   if (s < 86400) return `${Math.floor(s / 3600)}시간 전`;
   return `${Math.floor(s / 86400)}일 전`;
 }
+const TIME = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "numeric", minute: "2-digit", hour12: true });
+const DAY = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "full" });
+export const timeOf = at => TIME.format(at * 1000);
+export const dayOf = at => DAY.format(at * 1000);
 export const clock = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 export const stageOf = lv => lv >= 21 ? 5 : lv >= 19 ? 4 : lv >= 15 ? 3 : lv >= 10 ? 2 : lv >= 5 ? 1 : 0;

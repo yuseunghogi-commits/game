@@ -10,7 +10,9 @@ from .db import transaction
 from .errors import GameError
 
 REQUEST_TTL = 24 * 3600
-FEED_PAGE = 60
+FEED_PAGE = 150
+CHAT_MAX, CHAT_BURST, CHAT_WINDOW = 300, 8, 10     # characters; messages per seconds
+CHAT_REPLY = '{"ok": true, "result": {"type": "chat"%'      # how a stored answer to a chat message starts
 
 
 @dataclass
@@ -22,6 +24,7 @@ class Ctx:
     pid: int = 0
     recent: list = field(default_factory=list)
     new_badges: list = field(default_factory=list)
+    event_ids: list = field(default_factory=list)
 
     @property
     def day(self):
@@ -77,8 +80,14 @@ def bump_daily(ctx, column, amount=1):
 
 
 def feed(ctx, kind, pid=None, **payload):
-    ctx.run("INSERT INTO events (season, player_id, kind, payload_json, created_at) VALUES (?, ?, ?, ?, ?)",
-            ctx.room["season"], pid or ctx.pid, kind, json.dumps(payload, ensure_ascii=False), ctx.now)
+    cur = ctx.run("INSERT INTO events (season, player_id, kind, payload_json, created_at) VALUES (?, ?, ?, ?, ?)",
+                  ctx.room["season"], pid or ctx.pid, kind, json.dumps(payload, ensure_ascii=False), ctx.now)
+    ctx.event_ids.append(cur.lastrowid)
+
+
+def feed_sword(ctx, kind, family, level, **payload):
+    """A feed row about one sword. The family lets every phone draw it."""
+    feed(ctx, kind, sword=ctx.content.name(family, level), family=family, level=level, **payload)
 
 
 def award(ctx, badge, pid=None):
@@ -128,7 +137,7 @@ def reach_level(ctx, sword, level, family_id=None):
         if done == 20:
             award(ctx, "family_complete")
     if ctx.content.is_hidden(fam) and sword["level"] < 5 <= level < 10:
-        feed(ctx, "hidden", sword=ctx.content.name(fam, level), level=level)
+        feed_sword(ctx, "hidden", fam, level)
 
 
 def say(ctx, *categories):
@@ -159,13 +168,14 @@ def run_action(ctx, request_id, fingerprint, action, **kwargs):
         # Lazy cleanup: only looks at the oldest rows, so the cost stays constant.
         ctx.run("DELETE FROM requests WHERE rowid IN (SELECT rowid FROM requests ORDER BY rowid LIMIT 20)"
                 " AND created_at < ?", ctx.now - REQUEST_TTL)
-        rows = ctx.all("SELECT response_json FROM requests WHERE +player_id = ? ORDER BY rowid DESC LIMIT 12",
-                       ctx.pid)
+        rows = ctx.all("SELECT response_json FROM requests WHERE +player_id = ?"
+                       " AND response_json NOT LIKE ? ORDER BY rowid DESC LIMIT 12", ctx.pid, CHAT_REPLY)
         ctx.recent = [json.loads(r[0]) for r in rows]
         result = action(ctx, **kwargs)
         result["new_badges"] = ctx.new_badges
         response = {"ok": True, "result": result, "me": snapshot(ctx),
-                    "server_now": ctx.now, "last_event_id": last_event_id(ctx)}
+                    "server_now": ctx.now, "last_event_id": last_event_id(ctx),
+                    "event_ids": ctx.event_ids}
         ctx.run("INSERT INTO requests (player_id, request_id, fingerprint, response_json, created_at)"
                 " VALUES (?, ?, ?, ?, ?)", ctx.pid, request_id, fingerprint,
                 json.dumps(response, ensure_ascii=False), ctx.now)
@@ -213,7 +223,7 @@ def enhance(ctx):
         reach_level(ctx, sword, level + 1)
         result["to"] = level + 1
         if level + 1 >= 10:
-            feed(ctx, "success", sword=ctx.content.name(sword["family_id"], level + 1), level=level + 1)
+            feed_sword(ctx, "success", sword["family_id"], level + 1)
         result["line"] = say(ctx, f"success_{stage_of(level + 1)}")
     elif outcome == rules.KEEP:
         result["line"] = say(ctx, "keep_streak" if _keep_streak(ctx) >= 3 else "keep")
@@ -227,7 +237,7 @@ def _destroy(ctx, sword, name, result):
     result["to"] = 0
     result["old_sword"] = ctx.content.sword(sword["family_id"], level)
     if level >= 7:
-        feed(ctx, "destroy", sword=name, level=level)
+        feed_sword(ctx, "destroy", sword["family_id"], level)
     if level >= 15:
         award(ctx, "broke_15")
     shards = rules.break_shards(level, ctx.daily()["break_shards"], ctx.rng)
@@ -257,7 +267,7 @@ def sell(ctx):
     pay(ctx, price, 0, "sell")
     old = ctx.content.sword(fam, level)
     if price > 1_000_000:
-        feed(ctx, "sell", sword=old["name"], level=level, price=price)
+        feed_sword(ctx, "sell", fam, level, price=price)
     new = replace_active(ctx, sword)
     line = "new_hidden" if new["hidden"] else "sell_high" if level >= 10 else "sell_low"
     return {"type": "sell", "outcome": "sold", "from": level, "to": 0, "price": price,
@@ -275,7 +285,7 @@ def advanced(ctx):
     to = rules.roll_advanced(level, ctx.rng)
     reach_level(ctx, sword, to)
     if to >= 10:
-        feed(ctx, "success", sword=ctx.content.name(sword["family_id"], to), level=to, advanced=True)
+        feed_sword(ctx, "success", sword["family_id"], to, advanced=True)
     return {"type": "advanced", "outcome": "success", "from": level, "to": to,
             "shard_cost": cost, "line": say(ctx, f"success_{stage_of(to)}")}
 
@@ -305,9 +315,9 @@ def fusion(ctx):
         ids = [w["id"] for w in ctx.content.weapons]
         weapon = rules.pick_weighted(ids, [1] * len(ids), ctx.rng)
         reach_level(ctx, active, 21, family_id=weapon)
-        feed(ctx, "fusion_success", sword=ctx.content.name(weapon, 21), level=21)
+        feed_sword(ctx, "fusion_success", weapon, 21)
     else:
-        feed(ctx, "fusion_fail", sword=old["name"], level=20, material=stored["level"])
+        feed_sword(ctx, "fusion_fail", active["family_id"], 20, material=stored["level"])
     return {"type": "fusion", "outcome": "success" if won else "fail", "from": 20, "to": 21 if won else 20,
             "cost": C.SYNTH_GOLD, "shard_cost": C.SYNTH_SHARDS, "old_sword": old, "material": material,
             "line": say(ctx, "fusion_success" if won else "fusion_fail")}
@@ -367,7 +377,7 @@ def battle(ctx, mode, opponent_id=None):
             ctx.room["season"], ctx.day, me["id"], foe["id"], my_level, foe_level, winner["id"], reward, ctx.now)
     upset = lose_level - win_level >= 3
     feed(ctx, "battle", opponent=foe["name"], won=i_won, my_level=my_level, foe_level=foe_level,
-         reward=reward, upset=upset)
+         my_family=mine["family_id"], foe_family=theirs["family_id"], reward=reward, upset=upset)
     award_steps(ctx, "wins", winner["wins"] + 1, (10, 50, 100), winner["id"])
     if upset:
         award(ctx, "upset", winner["id"])
@@ -398,6 +408,21 @@ def gift(ctx):
 
 
 # --- read-only views ------------------------------------------------------------
+def chat(ctx, text):
+    """A message to everybody in the room. It never touches gold, swords or luck."""
+    if not isinstance(text, str):
+        raise GameError("BAD_MESSAGE", max=CHAT_MAX)
+    text = "".join(ch for ch in text.replace("\r\n", "\n") if ch == "\n" or ch.isprintable()).strip()
+    if not 1 <= len(text) <= CHAT_MAX:
+        raise GameError("BAD_MESSAGE", max=CHAT_MAX)
+    last = ctx.all("SELECT created_at FROM events WHERE id > ? AND player_id = ? AND kind = 'chat'"
+                   " ORDER BY id DESC LIMIT ?", last_event_id(ctx) - 200, ctx.pid, CHAT_BURST)
+    if len(last) == CHAT_BURST and last[-1]["created_at"] > ctx.now - CHAT_WINDOW:
+        raise GameError("TOO_FAST")
+    feed(ctx, "chat", text=text)
+    return {"type": "chat", "outcome": "sent"}
+
+
 def last_event_id(ctx):
     return ctx.one("SELECT COALESCE(MAX(id), 0) FROM events")[0]
 
@@ -482,8 +507,36 @@ def events_after(ctx, after=None):
     rows = ctx.all("SELECT e.*, p.name FROM events e LEFT JOIN players p ON p.id = e.player_id"
                    " WHERE e.season = ? AND e.id > ? ORDER BY e.id DESC LIMIT ?",
                    ctx.room["season"], after or 0, FEED_PAGE)
-    return [{"id": r["id"], "player_id": r["player_id"], "name": r["name"], "kind": r["kind"],
-             "at": r["created_at"], **json.loads(r["payload_json"])} for r in reversed(rows)]
+    out = []
+    for r in reversed(rows):
+        e = {"id": r["id"], "player_id": r["player_id"], "name": r["name"], "kind": r["kind"],
+             "at": r["created_at"], **json.loads(r["payload_json"])}
+        for key, level in (("family", "level"), ("my_family", "my_level"), ("foe_family", "foe_level")):
+            if key in e:
+                e[key.replace("family", "card")] = _card(ctx, e.pop(key), e[level])
+        out.append(e)
+    return out
+
+
+def _card(ctx, family, level):
+    """Just enough to draw and name a sword."""
+    s = ctx.content.sword(family, level)
+    return {k: s[k] for k in ("family", "level", "name", "hidden", "month", "art")}
+
+
+def members(ctx):
+    """Everybody in the room: profile picture and how far they have read."""
+    rows = ctx.all("SELECT p.id, p.name, p.read_id, s.family_id, s.level FROM players p JOIN swords s"
+                   " ON s.player_id = p.id AND s.slot = p.active_slot ORDER BY p.id")
+    return [{"id": r["id"], "name": r["name"], "read": r["read_id"],
+             "sword": _card(ctx, r["family_id"], r["level"])} for r in rows]
+
+
+def mark_read(ctx, up_to):
+    """Remembers the newest message this player has seen. Writes only when it moves."""
+    up_to = min(up_to, last_event_id(ctx))
+    if ctx.player()["read_id"] < up_to:
+        ctx.run("UPDATE players SET read_id = ? WHERE id = ? AND read_id < ?", up_to, ctx.pid, up_to)
 
 
 def notices(ctx):
@@ -501,7 +554,7 @@ def mark_seen(ctx, up_to):
 
 def full_state(ctx, after=None):
     return {"ok": True, "me": snapshot(ctx), "events": events_after(ctx, after), "notices": notices(ctx),
-            "fever_until": ctx.room["fever_until"], "server_now": ctx.now, "last_event_id": last_event_id(ctx)}
+            "members": members(ctx), "fever_until": ctx.room["fever_until"], "server_now": ctx.now, "last_event_id": last_event_id(ctx)}
 
 
 def players(ctx):

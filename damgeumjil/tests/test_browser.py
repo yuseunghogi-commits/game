@@ -116,12 +116,20 @@ class Phone:
         self.page.click(selector)
         self.idle()
 
-    def meta(self):
-        return self.page.inner_text(".stage .meta")
+    def card(self, part=""):
+        """The newest card from the host."""
+        return self.page.locator(f".msg.them .card{part}").last
+
+    def level(self):
+        return self.page.inner_text(".who .lv")
+
+    def say(self, text):
+        self.page.fill(".say textarea", text)
+        self.page.press(".say textarea", "Enter")
 
     def reload(self):
         self.page.reload()
-        self.page.wait_for_selector("#tabs a")
+        self.page.wait_for_selector("#enhance, #fusion")
 
 
 @pytest.fixture
@@ -141,11 +149,12 @@ def phone(browser, server):
 def test_first_session(phone, server):
     a = phone("하늘")
     g = a.page
+    assert "어서 와요, 하늘" in g.inner_text(".msgs")
     a.tap("#attend")
     a.tap("#gift")
     assert g.locator("#attend, #gift").count() == 0
     assert a.me()["gold"] == 10_050_000 and a.me()["shards"] == 10_000
-    assert "1,005만 골드" in g.inner_text("#top")
+    assert "1,005만 골드" in g.inner_text(".purse")
 
     seen = set()
     for _ in range(80):
@@ -154,16 +163,17 @@ def test_first_session(phone, server):
         if len(seen) < 2:
             # The answer is there long before the hammer stops, but nothing may change yet.
             time.sleep(0.25)
-            assert g.inner_text(".stage .level") == f"+{before['active']['level']}"
-            assert g.inner_text(".purse .num >> nth=0") != "" and "두드" in a.meta()
+            assert a.level() == f"+{before['active']['level']}"
+            assert "두드" in a.card(" .tag").inner_text()
+            assert a.card(" .lv").inner_text() == f"+{before['active']['level']}"
         else:
-            g.mouse.click(195, 250)                      # skip to the reveal
+            g.mouse.click(195, 300)                      # skip to the reveal
         a.idle()
         after = a.me()
-        assert g.inner_text(".stage .level") == f"+{after['active']['level']}"
-        assert g.inner_text(".stage h1") == after["active"]["name"]
+        assert a.level() == a.card(" .lv").inner_text() == f"+{after['active']['level']}"
+        assert a.card(" .nm").inner_text() == after["active"]["name"] == g.inner_text(".who .nm")
         for word in ("성공", "유지", "파괴"):
-            if a.meta().startswith(word):
+            if a.card(" .tag").inner_text().startswith(word):
                 seen.add(word)
         if {"성공", "파괴"} <= seen and after["active"]["level"] >= 3:
             break
@@ -173,13 +183,16 @@ def test_first_session(phone, server):
     a.tap("#sell")
     sold = a.me()
     assert sold["active"]["level"] == 0 and sold["gold"] > before["gold"]
-    assert "팔았어요" in a.meta()
+    assert "팔았어요" in a.card().inner_text()
 
-    a.tap("#enhance")
+    a.say("강화")                                        # a typed command is the same as the button
+    a.idle()
     first, purse = a.me()["active"], a.me()["shards"]
+    assert first["level"] == 1 and server.sql("SELECT COUNT(*) FROM events WHERE kind='chat'")[0][0] == 0
     a.tap("#swap")
     assert a.me()["stored"] == first and a.me()["active"]["level"] == 0
-    a.tap("#swap")
+    a.say("/교체")
+    a.idle()
     assert a.me()["active"] == first
 
     g.click("#advanced")
@@ -191,7 +204,8 @@ def test_first_session(phone, server):
     assert first["level"] < up["active"]["level"] <= 15
     assert up["shards"] == purse - ADVANCED_COST[first["level"]]
     a.reload()
-    assert g.inner_text(".stage .level") == f"+{up['active']['level']}"
+    assert a.level() == a.card(" .lv").inner_text() == f"+{up['active']['level']}"
+    assert "상급강화" in a.card(" .tag").inner_text()       # the conversation survives a reload
     gold, shards = server.sql("SELECT SUM(gold_delta), SUM(shard_delta) FROM ledger")[0]
     assert (gold, shards) == (up["gold"], up["shards"])
 
@@ -201,23 +215,21 @@ def test_two_friends(phone, server):
     server.give("하늘", level=11)
     server.give("바다", level=9)
     a.reload(), b.reload()
-    a.go("battle")
-    a.page.click(".rows .item:has-text('바다')")
-    assert "87.5%" in a.page.inner_text("dialog") and "9,000" in a.page.inner_text("dialog")
-    a.page.click("dialog [data-yes]")
-    a.page.wait_for_selector("dialog.fight .ring .lost", timeout=6000)
-    start = time.time()
-    a.page.click("dialog.fight .btn")
+    a.page.click("#battle")
+    foe = a.page.locator(".foe:has-text('바다')").last
+    assert "87.5%" in foe.inner_text() and "9,000" in foe.inner_text()
+    foe.locator(".btn").click()
+    a.page.wait_for_selector(".ring .lost", timeout=6000)
     a.idle()
-    b.go("more/feed")
-    b.page.wait_for_selector(".feed li:has-text('+11 하늘이 +9 바다에게 도전')", timeout=10_000)
+    start = time.time()
+    b.page.wait_for_selector(".msg .mini:has-text('+11 하늘이 +9 바다에게 도전')", timeout=10_000)
     assert time.time() - start < 10
     assert a.me()["daily"]["battles_left"] == 9 and b.me()["daily"]["battles_left"] == 10
 
-    a.page.click("#auto")
-    a.page.wait_for_selector("dialog.fight")
-    a.page.click("dialog.fight .btn")                     # skip
-    a.page.click("dialog.fight .btn")                     # close
+    a.page.click("#battle")
+    a.page.locator("#auto").last.click()
+    a.page.wait_for_selector(".ring .go")
+    a.page.mouse.click(195, 300)                          # skip
     a.idle()
     assert a.me()["daily"]["battles_left"] == 8
     won, lost = server.sql("SELECT SUM(wins), SUM(losses) FROM players")[0]
@@ -225,16 +237,18 @@ def test_two_friends(phone, server):
 
     # The defender hears about battles that happened while away.
     b.page.close()
-    a.page.click("#auto")
-    a.page.wait_for_selector("dialog.fight")
-    a.page.click("dialog.fight .btn")
-    a.page.click("dialog.fight .btn")
+    a.go("friends")
+    a.page.click(".rows .item:has-text('바다')")
+    a.page.click("#duel")
+    a.page.locator(".foe:has-text('바다') .btn").last.click()
+    a.page.wait_for_selector(".ring .go")
+    a.page.mouse.click(195, 300)
+    a.idle()
     b.page = b.ctx.new_page()
     b.page.goto(server.url)
-    b.page.wait_for_selector("dialog:has-text('자리를 비운 사이')")
-    b.page.click("dialog .btn")
+    b.page.wait_for_selector(".bubble:has-text('자리를 비운 사이')")
 
-    # Admin fever reaches everybody, with the admin's name in the feed.
+    # Admin fever reaches everybody, with the admin's name in the room.
     a.go("more/settings")
     a.page.click("#admin-unlock")
     a.page.fill("dialog input", "dev-admin")
@@ -242,10 +256,62 @@ def test_two_friends(phone, server):
     a.page.click("#admin-fever")
     a.page.click("dialog [data-yes]")
     b.page.wait_for_selector("#fever-left", timeout=10_000)
-    assert "+10" not in b.page.inner_text(".odds-key") and "90%" in b.page.inner_text(".odds-key")
+    assert "90%" in b.page.inner_text(".odds-key")
+    b.page.wait_for_selector(".sys:has-text('관리자 하늘이 피버를')")
     b.go("ranking")
     b.page.wait_for_selector(".rows li")
     assert b.page.inner_text(".rows li >> nth=0").split("\n")[1] == "하늘"
+
+
+def test_group_chat(phone, server):
+    a, b = phone("하늘"), phone("바다")
+    a.page.wait_for_selector(".count:has-text('2')", timeout=10_000)
+    b.go("chats")
+    nasty = "<img src=x onerror=alert(1)> 안녕"
+    a.say(nasty)
+    mine = a.page.locator(".msg.me").last
+    a.page.wait_for_selector(".msg.me .n:text-is('1')")       # one friend has not read it
+    assert mine.locator(".bubble").inner_text() == nasty
+    b.page.wait_for_selector("#tabs .badge:text-is('1')", timeout=10_000)
+    assert "안녕" in b.page.inner_text("#open-room")
+    b.page.click("#open-room")
+    b.page.wait_for_selector(".mark:has-text('여기까지 읽었어요')")
+    theirs = b.page.locator(".msg.them:has(.name:text-is('하늘'))").last
+    assert theirs.locator(".bubble").inner_text() == nasty and b.page.locator(".msgs img").count() == 0
+    a.page.wait_for_selector(".msg.me .n:text-is('1')", state="detached", timeout=10_000)
+    b.page.click("[aria-label='채팅 목록으로']")
+    assert b.page.locator("#tabs .badge").count() == 0
+
+    # Words inside a sentence are talk, not commands.
+    a.say("강화 언제 해?")
+    b.page.wait_for_selector("#tabs .badge", timeout=10_000)
+    assert server.paid("하늘") == 0
+
+    # A message whose answer got lost is not sent twice.
+    ids = []
+
+    def lose_first(route):
+        ids.append(route.request.headers["x-request-id"])
+        if len(ids) == 1:
+            route.fetch()
+            return route.abort()
+        route.continue_()
+    a.page.route("**/api/chat", lose_first)
+    a.say("한 번만 가야 해")
+    a.page.wait_for_selector(".msg.me:has-text('한 번만 가야 해') .n:text-is('1')")
+    assert len(ids) == 2 and ids[0] == ids[1]
+    assert server.sql("SELECT COUNT(*) FROM events WHERE payload_json LIKE '%한 번만%'")[0][0] == 1
+
+    # When nothing works the message stays, with a button to send it again.
+    a.page.unroute("**/api/chat")
+    a.page.route("**/api/chat", lambda route: route.abort())
+    a.say("이건 막혔어")
+    a.page.wait_for_selector(".retry")
+    a.page.unroute("**/api/chat")
+    a.page.click(".retry")
+    a.page.wait_for_selector(".retry", state="detached")
+    a.page.wait_for_selector(".msg.me:has-text('이건 막혔어') .n:text-is('1')")
+    assert server.sql("SELECT COUNT(*) FROM events WHERE payload_json LIKE '%막혔어%'")[0][0] == 1
 
 
 def test_double_tap_and_bad_network(phone, server):
@@ -295,9 +361,11 @@ def test_double_tap_and_bad_network(phone, server):
     g.wait_for_selector("#net:has-text('인터넷이 끊겼어요')")
     assert g.get_attribute("#enhance", "aria-disabled") == "true"
     g.click("#enhance", force=True)
+    a.say("들려?")
+    assert g.input_value(".say textarea") == "들려?"         # nothing typed is lost
     for button in ("#sell", "#advanced", "#swap", "#attend", "#gift"):
         assert g.get_attribute(button, "aria-disabled") == "true", button
-        g.click(button, force=True)
+        g.dispatch_event(button, "click")
     time.sleep(0.3)
     assert server.paid("하늘") == count + 1
     a.ctx.set_offline(False)
@@ -327,7 +395,7 @@ def test_top_levels_and_every_screen(phone, server):
         after = a.me()
         assert after["stored"] is None and me["gold"] - after["gold"] == 1_000_000 and me["shards"] - after["shards"] == 100
         assert after["active"]["level"] in (20, 21)
-    assert g.inner_text(".stage .level") == "+21" and g.locator("#enhance[aria-disabled]").count() == 1
+    assert a.level() == "+21" and g.locator("#enhance[aria-disabled]").count() == 1
 
     a.go("codex")
     g.wait_for_selector(".cells button")
@@ -336,9 +404,9 @@ def test_top_levels_and_every_screen(phone, server):
     assert g.locator(".cells.months button").count() == 12 and g.locator(".cells.months .got").count() == 1
     g.click(".cells.months .got")
     g.click("dialog .btn")
-    for tab, text in (("more/odds", "피버 때"), ("more/hall", "첫 시즌이 진행 중"), ("more/players", "하늘"),
-                      ("more/player/1", "최고 기록"), ("more/feed", "합성"), ("ranking", "+21"), ("more", "명예의 전당"),
-                      ("battle", "아직 다른 친구가 없어요")):
+    for tab, text in (("more/odds", "피버 때"), ("more/hall", "첫 시즌이 진행 중"), ("friends", "아직 혼자예요"),
+                      ("more/player/1", "최고 기록"), ("room", "합성"), ("ranking", "+21"), ("more", "명예의 전당"),
+                      ("chats", "대장간")):
         a.go(tab)
         g.wait_for_selector(f"#screen:has-text('{text}')")
         assert g.evaluate("document.documentElement.scrollWidth <= innerWidth"), tab
@@ -387,7 +455,7 @@ def test_installable_shell(phone, server):
     # A new release offers a button; the page never reloads by itself.
     server.start(APP_NAME="새담금질")
     g.goto(server.url)
-    g.wait_for_selector("#tabs a")
+    g.wait_for_selector("#enhance")
     g.wait_for_selector(".update")
     assert g.title() == "담금질"
     g.click(".update")

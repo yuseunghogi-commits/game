@@ -14,8 +14,13 @@ def _migration_1(conn):
     conn.execute("INSERT INTO room (id, season_started_at) VALUES (1, ?)", (int(time.time()),))
 
 
+def _migration_2(conn):
+    """Chat room: the newest event each player has read."""
+    conn.execute("ALTER TABLE players ADD COLUMN read_id INTEGER NOT NULL DEFAULT 0")
+
+
 # Append new functions here. Never edit or reorder a migration that has shipped.
-MIGRATIONS = [_migration_1]
+MIGRATIONS = [_migration_1, _migration_2]
 
 
 def connect(path):

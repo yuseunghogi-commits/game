@@ -1,6 +1,7 @@
 # 담금질: guide for maintainers and coding agents
 
 A private mobile web game for five friends: Flask + SQLite on the server, plain ES modules on the client, no build step.
+The forge itself is a group chat (`#room`): commands are my bubbles, the host answers with cards, friends can talk.
 
 ## The one rule that matters most
 
@@ -12,7 +13,7 @@ value are the owner's decisions. Never edit them to make a test or a simulation 
 ```bash
 python -m venv .venv && . .venv/bin/activate && pip install -r requirements-dev.txt
 APP_ENV=development python wsgi.py            # http://127.0.0.1:5000, invite code "dev-invite", admin "dev-admin"
-sh tools/check.sh                             # every test suite, side by side (about 20 s)
+sh tools/check.sh                             # every test suite, side by side (about 30 s)
 python -m pytest tests/test_services.py       # one suite
 node --test tests/sprites.test.mjs            # sprite tests, needs Node 20+
 python tools/validate_content.py              # names, stories, lines, art fields
@@ -38,7 +39,9 @@ Browser tests need Chromium: `python -m playwright install chromium`, or set `CH
 | `app/static/js/art/` | pure pixel renderer (`renderSword`), canvas painting, effects | use the DOM in `render.js`, `pen.js`, `shapes.js`, `motifs.js`, `months.js` |
 | `app/static/js/actions.js` | lock, send, wait, reveal, unlock | |
 | `app/static/js/state.js` | last server snapshot, request tickets | compute costs or odds |
-| `app/static/js/screens/` | one module per tab | |
+| `app/static/js/log.js` | turns server events and this phone's own results into messages | send anything |
+| `app/static/js/screens/room.js` | the group chat: pinned odds, messages, commands, animations | show a result before its reveal |
+| `app/static/js/screens/` | `lists` (friends, chat list), `codex`, `ranking`, `more` (profile, odds, hall, settings), `gate` | |
 
 ## Invariants
 
@@ -49,6 +52,8 @@ Browser tests need Chromium: `python -m playwright install chromium`, or set `CH
 - One web worker: no threads, sockets, long polling or scheduled jobs. Lazy work runs inside normal requests.
 - SQLite stays on `journal_mode=DELETE`; the host's disk is network storage, so WAL is unsafe.
 - Text from players goes through `textContent`. The CSP forbids inline scripts and styles in HTML.
+- Small results (below the feed limits) are kept only in this phone's `localStorage`; the server never sends them to friends.
+- A result's feed rows are hidden from their owner through `event_ids`, because the owner already has the card.
 - `/api/*` is never cached. The service worker version is a hash of the shell files, so any change offers "새 버전".
 - Family ids are stored in the database. Never rename or remove one that players may own; names can change freely.
 - New art must pass `tests/sprites.test.mjs`; look at `/dev/sprites` as well.

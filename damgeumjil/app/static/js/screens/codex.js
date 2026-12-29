@@ -1,8 +1,7 @@
 import { get } from "../api.js";
 import { paint } from "../art/paint.js";
 import { pct, stageOf } from "../fmt.js";
-import { h, head, load, toast } from "../ui.js";
-import { showSword } from "./home.js";
+import { h, head, load, showSword, toast } from "../ui.js";
 
 export function codex(root) {
   let filter = "all", data, seen;

@@ -4,7 +4,7 @@ from .rules import won
 STATUS = {
     "AUTH_REQUIRED": 401, "LOGIN_FAILED": 401, "BAD_INVITE": 403, "ADMIN_ONLY": 403,
     "BAD_ORIGIN": 403, "BAD_ADMIN_CODE": 403, "REQUEST_CONFLICT": 409, "NAME_TAKEN": 409,
-    "TOO_MANY_ATTEMPTS": 429, "NOT_FOUND": 404, "METHOD_NOT_ALLOWED": 405,
+    "TOO_MANY_ATTEMPTS": 429, "TOO_FAST": 429, "NOT_FOUND": 404, "METHOD_NOT_ALLOWED": 405,
     "SERVER_ERROR": 500, "BUSY": 503,
 }
 
@@ -30,6 +30,8 @@ MESSAGES = {
     "NAME_TAKEN": "이미 있는 이름이에요. 내 이름이면 로그인하고, 아니면 다른 이름을 골라 주세요.",
     "ROOM_FULL": lambda d: f"방이 꽉 찼어요. 최대 {d['max']}명까지 들어올 수 있어요.",
     "TOO_MANY_ATTEMPTS": "여러 번 틀려서 잠시 잠겼어요. 15분 뒤에 다시 해 주세요.",
+    "BAD_MESSAGE": lambda d: f"메시지는 1자부터 {d['max']}자까지 보낼 수 있어요.",
+    "TOO_FAST": "메시지를 너무 빨리 보내고 있어요. 몇 초 뒤에 다시 보내 주세요.",
     "ADMIN_ONLY": "관리자만 할 수 있어요. 설정에서 관리자 코드를 먼저 넣어 주세요.",
     "BAD_ADMIN_CODE": "관리자 코드가 맞지 않아요. 서버를 만든 친구에게 확인해 주세요.",
     "FEVER_ACTIVE": "이미 피버가 켜져 있어요. 끝난 뒤에 다시 켜 주세요.",

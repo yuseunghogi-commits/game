@@ -12,7 +12,7 @@ wait $pids
 for f in rules services random_play api; do
   run "$f" "$PY" -m pytest -q -p no:cacheprovider "tests/test_$f.py"
 done
-BROWSER="first_session two_friends double_tap top_levels installable"
+BROWSER="first_session two_friends group_chat double_tap top_levels installable"
 for t in $BROWSER; do
   run "browser_$t" "$PY" -m pytest -q -p no:cacheprovider tests/test_browser.py -k "$t"
 done

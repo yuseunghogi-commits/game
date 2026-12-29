@@ -90,7 +90,7 @@ def test_action_shape_and_idempotency(client):
     a.join("가람")
     rid = str(uuid.uuid4())
     one = a.post("/enhance", rid=rid).get_json()
-    assert set(one) == {"ok", "result", "me", "server_now", "last_event_id"}
+    assert set(one) == {"ok", "result", "me", "server_now", "last_event_id", "event_ids"}
     assert one["result"]["type"] == "enhance" and one["me"]["gold"] == 49_990
     assert a.post("/enhance", rid=rid).get_json() == one
     assert a.post("/enhance", rid=rid.upper()).get_json() == one
@@ -130,6 +130,54 @@ def test_battle_and_sync_between_two(game, client):
     assert b.get(f"/sync?after={s['last_event_id']}&seen={s['notices'][0]['id']}").get_json()["notices"] == []
     assert "gold" not in a.get("/players/2").get_json()["player"]
     assert a.get("/players/99").status_code == 404
+
+
+def test_chat_and_unread_counts(game, client):
+    a, b = client(), client(ip="10.0.0.2")
+    a.join("가람")
+    b.join("나래")
+    rid = str(uuid.uuid4())
+    first = a.post("/chat", {"text": "  다들 뭐 해?\u0000 "}, rid=rid).get_json()
+    assert a.post("/chat", {"text": "  다들 뭐 해?\u0000 "}, rid=rid).get_json() == first     # sent once
+    s = b.get("/sync?after=0").get_json()
+    talk = [e for e in s["events"] if e["kind"] == "chat"]
+    assert [(e["name"], e["text"]) for e in talk] == [("가람", "다들 뭐 해?")]
+    assert first["event_ids"] == [talk[0]["id"]]
+
+    def read(who):
+        return {m["name"]: m["read"] for m in who.get("/me").get_json()["members"]}
+    assert read(a) == {"가람": 0, "나래": 0}
+    b.get(f"/sync?after={talk[0]['id']}&read={talk[0]['id']}")
+    assert read(a) == {"가람": 0, "나래": talk[0]["id"]}
+    b.get("/sync?read=999999")                                  # never further than what exists
+    b.get("/sync?read=1")                                       # never backwards
+    assert read(a)["나래"] == a.get("/me").get_json()["last_event_id"]
+
+    for bad in ("", "   ", "\u0000", "가" * 301, None, 5, ["x"]):
+        assert code(a.post("/chat", {"text": bad})) == (400, "BAD_MESSAGE")
+    for i in range(7):
+        assert a.post("/chat", {"text": f"{i}"}).status_code == 200
+    assert code(a.post("/chat", {"text": "8"})) == (429, "TOO_FAST")
+    assert b.post("/chat", {"text": "나는 괜찮지"}).status_code == 200
+    game.clock.now += 11
+    assert a.post("/chat", {"text": "이제 돼"}).status_code == 200
+    assert a.get("/me").get_json()["me"]["gold"] == 50_000
+
+
+def test_events_carry_what_a_phone_needs_to_draw(game, client):
+    a, b = client(), client(ip="10.0.0.2")
+    a.join("가람")
+    b.join("나래")
+    game.setup(1, level=12, shards=0)
+    game.setup(2, level=3)
+    a.post("/sell")
+    game.setup(1, level=3)
+    r = a.post("/battle", {"mode": "auto"}).get_json()
+    events = {e["kind"]: e for e in b.get("/me").get_json()["events"]}
+    fight = events["battle"]
+    assert fight["id"] in r["event_ids"]
+    assert fight["my_card"]["level"] == fight["foe_card"]["level"] == 3 and fight["my_card"]["name"]
+    assert "my_family" not in fight
 
 
 def test_admin(game, client, tmp_path):

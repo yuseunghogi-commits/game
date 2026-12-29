@@ -1,80 +1,93 @@
 import { get, hooks } from "./api.js";
-import { icon } from "./art/icons.js";
-import { ago, clock, josa, won } from "./fmt.js";
+import { line } from "./art/line.js";
+import { clock, josa, won } from "./fmt.js";
+import { forget } from "./log.js";
 import { register } from "./pwa.js";
-import { S, apply, emit, feverLeft, now, onChange, reset, ticket } from "./state.js";
-import { failed, h, modal, num, toast } from "./ui.js";
-import { battle } from "./screens/battle.js";
+import { S, apply, emit, feverLeft, onChange, reset, ticket, unread } from "./state.js";
+import { failed, h, toast } from "./ui.js";
 import { codex } from "./screens/codex.js";
 import { gate } from "./screens/gate.js";
-import { home } from "./screens/home.js";
+import { chats, friends } from "./screens/lists.js";
 import { more } from "./screens/more.js";
 import { ranking } from "./screens/ranking.js";
+import { room } from "./screens/room.js";
 
 const $ = id => document.getElementById(id);
-const TABS = [["home", "대장간", "forge"], ["battle", "배틀", "battle"], ["codex", "도감", "codex"], ["ranking", "랭킹", "rank"], ["more", "더보기", "more"]];
-const SCREENS = { home, battle, codex, ranking, more };
-let view = null, seen = 0;
+const TABS = [["friends", "친구"], ["chats", "채팅"], ["codex", "도감"], ["ranking", "랭킹"], ["more", "더보기"]];
+const SCREENS = { room, friends, chats, codex, ranking, more };
+let view = null, seen = 0, told = 0, name = "";
 
 // --- frame ----------------------------------------------------------------------------
-function drawTop() {
-  if (!S.me) return;
-  const left = feverLeft();
-  $("top").replaceChildren(h("div", { class: "purse" }, num(S.me.gold, { suffix: " 골드" }), num(S.me.shards, { prefix: "별조각 " })),
-    left > 0 ? h("div", { class: "fever" }, h("span", { text: "피버! 성공 확률 1.5배" }), h("span", { id: "fever-left", text: clock(left) })) : "");
+function drawTabs() {
+  const n = unread();
+  $("tabs").replaceChildren(...TABS.map(([k, t]) => h("a", { href: `#${k}`, "aria-current": k === name ? "page" : null }, h("span", { class: "ico" }, line(k, 26), k === "chats" && n > 0 && h("span", { class: "badge", "aria-label": `안 읽은 메시지 ${n}개`, text: n > 99 ? "99+" : n })), t)));
 }
 function drawNet() {
   const n = $("net");
   n.hidden = !(S.offline || S.waiting);
   n.textContent = S.waiting ? "연결 확인 중" : "인터넷이 끊겼어요. 연결되면 자동으로 이어져요.";
-  document.body.classList.toggle("offline", S.offline);
+  document.body.classList.toggle("netbar", !n.hidden);
 }
 function setOffline(v) { if (S.offline !== v) { S.offline = v; drawNet(); emit("net"); if (!v) sync(); } }
 
 function route() {
   if (!S.me) return;
-  const [tab, page, arg] = (location.hash.slice(1) || "home").split("/"), name = SCREENS[tab] ? tab : "home";
+  const hash = location.hash.slice(1) || "room", [tab, page, arg] = hash.split("/");
+  name = SCREENS[tab] ? tab : "room";
+  // Going back must shorten the trail, so that a page knows whether there is a way back inside the app.
+  if (S.trail[S.trail.length - 2] === hash) S.trail.pop(); else if (S.trail[S.trail.length - 1] !== hash) S.trail.push(hash);
   if (view) view.close();
-  $("tabs").replaceChildren(...TABS.map(([k, t, i]) => h("a", { href: `#${k}`, "aria-current": k === name ? "page" : null }, icon(i, k === name ? "#ff7a2f" : "#cfc5e6"), t)));
+  document.body.classList.toggle("in-room", name === "room");
+  document.querySelector("[name=theme-color]").content = name === "room" ? "#bacee0" : "#ffffff";
+  $("tabs").hidden = name === "room" || !!page;
   const root = $("screen");
   root.replaceChildren();
   view = SCREENS[name](root, page, arg);
+  drawTabs();
   scrollTo(0, 0);
+  if (view.reading) sync();
 }
 
 // --- sync --------------------------------------------------------------------------------
 let timer = 0, touched = Date.now(), syncing = false;
 for (const e of ["pointerdown", "keydown", "scroll"]) addEventListener(e, () => { const idle = Date.now() - touched > 120000; touched = Date.now(); if (idle) sync(); }, { passive: true });
 
-export async function sync() {
+async function sync() {
+  let soon = 0;
   clearTimeout(timer);
   if (!S.me || document.hidden) return;
   if (!S.busy && !syncing) {
     syncing = true;
     const no = ticket();
+    if (view && view.reading) S.read = Math.max(S.read, S.last);
     try {
-      const data = await get(`/sync?after=${S.last}${seen ? `&seen=${seen}` : ""}`);
-      if (!S.busy && apply(data, no)) { emit("sync"); told(false); }
+      const data = await get(`/sync?after=${S.last}&read=${S.read}${seen ? `&seen=${seen}` : ""}`);
+      // An answer that arrives while a hammer is swinging would give the result away: drop it, ask again later.
+      if (!S.busy && apply(data, no)) {
+        S.stale = false;
+        const more = view && view.reading && S.last > S.read;
+        emit("sync"); tell(false);
+        if (more) soon = 300;                                    // let the others know quickly that it was read
+      }
     } catch { /* the offline banner already says it */ }
     syncing = false;
   }
   clearTimeout(timer);
-  timer = setTimeout(sync, S.offline ? 5000 : Date.now() - touched > 120000 ? 20000 : 5000);
+  timer = setTimeout(sync, soon ? soon : S.offline ? 5000 : Date.now() - touched > 120000 ? 20000 : 5000);
 }
 document.addEventListener("visibilitychange", () => { if (document.hidden) clearTimeout(timer); else sync(); });
 
-// Battles that happened to this player.
-function told(first) {
-  const fresh = S.notices.filter(n => n.id > seen);
+// Battles that happened to this player. In the room the messages themselves tell the story.
+function tell(first) {
+  const fresh = S.notices.filter(n => n.id > told);
   if (!fresh.length) return;
-  const words = n => `${josa(n.challenger, "이/가")} 도전해서 ${n.won ? `내가 이겼어요. ${won(n.reward)} 골드` : "졌어요. 검은 그대로예요"}`;
-  if (first) {
-    const wins = fresh.filter(n => n.won), gold = wins.reduce((a, n) => a + n.reward, 0);
-    modal(close => h("div", { class: "in" }, h("h2", { text: "자리를 비운 사이" }), h("p", { text: `도전 ${fresh.length}번, ${wins.length}번 이기고 ${won(gold)} 골드를 벌었어요.` }),
-      h("ul", { class: "feed", style: { margin: "8px -16px 12px" } }, fresh.slice(0, 8).map(n => h("li", { class: n.won ? "good" : "lost" }, h("span", { class: "mark", text: n.won ? "승리" : "패배" }), h("span", { text: words(n) }), h("time", { text: ago(n.at, now()) })))),
-      h("button", { type: "button", class: "btn hot wide", onclick: () => close() }, "확인")), { label: "자리를 비운 사이" });
-  } else fresh.slice(0, 2).forEach(n => toast(words(n), 4500));
-  seen = Math.max(seen, ...fresh.map(n => n.id));
+  told = Math.max(told, ...fresh.map(n => n.id));
+  const wins = fresh.filter(n => n.won), gold = wins.reduce((a, n) => a + n.reward, 0);
+  const summary = `도전 ${fresh.length}번을 받아서 ${wins.length}번 이겼어요.${gold ? ` ${won(gold)} 골드를 벌었어요.` : ""} 져도 검은 그대로예요.`;
+  if (view && view.say) { if (first) view.say(`자리를 비운 사이 ${summary}`); }
+  else if (first) toast(`자리를 비운 사이 ${summary}`, 5000);
+  else fresh.slice(0, 2).forEach(n => toast(`${josa(n.challenger, "이/가")} 도전해서 ${n.won ? `내가 이겼어요. ${won(n.reward)} 골드` : "졌어요. 검은 그대로예요"}`, 4500));
+  seen = told;
 }
 
 // --- start ----------------------------------------------------------------------------------
@@ -82,15 +95,15 @@ function enter(data) {
   reset();
   apply(data, ticket());
   document.body.classList.remove("guest");
-  $("top").hidden = $("tabs").hidden = false;
-  drawTop(); route(); told(true);
+  S.trail = [];
+  route(); tell(true);
   timer = setTimeout(sync, 5000);
 }
 function leave() {
   if (view) view.close();
-  reset(); clearTimeout(timer); seen = 0;
-  document.body.classList.add("guest");
-  $("top").hidden = $("tabs").hidden = true;
+  reset(); forget(); clearTimeout(timer); seen = told = 0;
+  document.body.classList.add("guest"); document.body.classList.remove("in-room");
+  $("tabs").hidden = true;
   $("screen").replaceChildren();
   view = gate($("screen"), enter);
 }
@@ -110,7 +123,12 @@ hooks.signedOut = () => { if (S.me) { leave(); toast("로그인이 풀렸어요.
 addEventListener("offline", () => setOffline(true));
 addEventListener("online", () => { if (S.me) sync(); });
 addEventListener("hashchange", route);
-onChange(what => { if (what === "me" || what === "sync") drawTop(); if (view && S.me) view.update(what); });
+onChange(what => {
+  if (!S.me) return;
+  if (view) view.update(what);
+  if (what === "sync") drawTabs();
+  if (what === "idle" && S.stale) sync();
+});
 
 setInterval(() => {
   const el = $("fever-left"), left = feverLeft();

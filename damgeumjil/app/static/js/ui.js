@@ -1,6 +1,7 @@
 // Small DOM helpers. Text always goes through textContent, never through HTML.
 import { exact, stageOf, won } from "./fmt.js";
 import { paint } from "./art/paint.js";
+import { line } from "./art/line.js";
 import { S } from "./state.js";
 
 export function h(tag, props, ...kids) {
@@ -63,8 +64,8 @@ export function modal(build, { cls = "", label } = {}) {
 
 export function ask(title, body, yes, no = "그만두기", { danger } = {}) {
   return modal(close => h("div", { class: "in" }, h("h2", { text: title }), body, h("div", { class: "two" },
-    h("button", { type: "button", class: "btn", onclick: () => close(false) }, no),
-    h("button", { type: "button", class: `btn ${danger ? "night" : "hot"}`, onclick: () => close(true), data: { yes: "1" } }, yes))), { label: title });
+    no && h("button", { type: "button", class: "btn", onclick: () => close(false) }, no),
+    h("button", { type: "button", class: `btn ${danger ? "danger" : "hot"}`, onclick: () => close(true), data: { yes: "1" } }, yes))), { label: title });
 }
 
 export const loading = () => h("p", { class: "empty", role: "status", text: "불러오는 중…" });
@@ -81,4 +82,20 @@ export async function load(root, get, draw) {
     if (root.isConnected) root.replaceChildren(failed(e, () => load(root, get, draw)));
   }
 }
-export const head = (title, ...right) => h("div", { class: "head" }, h("h1", { text: title }), ...right);
+export const head = (title, ...right) => h("header", { class: "head" }, h("h1", { text: title }), ...right);
+
+// Header of a page that was opened from somewhere else.
+export const page = title => h("header", { class: "bar" }, h("button", { type: "button", class: "round", "aria-label": "뒤로", onclick: () => S.trail.length > 1 ? history.back() : location.replace("#more") }, line("back")), h("h1", { text: title }), h("span"));
+
+// A round profile picture: the sword somebody is holding right now.
+export function face(s, css = 40) {
+  const el = h("span", { class: "face", "aria-hidden": "true", data: { stage: stageOf(s.level) }, style: { width: `${css}px`, height: `${css}px` } });
+  const c = h("canvas"); paint(c, s.family, s.art, s.level, { css: css === 40 ? 48 : css }); el.append(c);
+  if (css < 40) c.style.width = c.style.height = `${css}px`;
+  return el;
+}
+export function showSword(s) {
+  return modal(close => h("div", null, h("div", { class: "show", data: { stage: stageOf(s.level) } }, sword(s, 192), h("p", { class: "lv", text: `+${s.level}` })),
+    h("div", { class: "in" }, h("h2", { text: s.name }), h("p", { class: "soft", text: `${s.hidden ? "숨은 검 · " : ""}${s.month ? `${s.month}월의 무기` : [s.title, s.group].filter(Boolean).join(" · ")}` }), s.story && h("p", { text: s.story }),
+      h("button", { type: "button", class: "btn wide", style: { marginTop: "16px" }, onclick: () => close() }, "닫기"))), { label: s.name });
+}
