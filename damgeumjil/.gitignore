@@ -1,0 +1,9 @@
+instance/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.db
+*.db-journal
+node_modules/
+screenshots/
