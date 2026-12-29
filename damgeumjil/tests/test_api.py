@@ -205,6 +205,15 @@ def test_production_config(tmp_path, monkeypatch):
         config.load(SECRETS)
 
 
+def test_tests_never_read_the_real_secrets(tmp_path, monkeypatch):
+    for k in ("SECRET_KEY", "INVITE_CODE", "ADMIN_CODE", "TEST_SEED", "APP_ENV"):
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setattr(config, "INSTANCE", tmp_path)
+    (tmp_path / "config.py").write_text("".join(f"{k} = {v!r}\n" for k, v in SECRETS.items()))
+    assert config.load({})["INVITE_CODE"] == SECRETS["INVITE_CODE"]
+    assert config.load({"APP_ENV": "test"})["INVITE_CODE"] == "dev-invite"
+
+
 def test_action_speed(game, client):
     a = client()
     a.join("가람")

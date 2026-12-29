@@ -22,10 +22,12 @@ class ConfigError(RuntimeError):
 
 def load(overrides=None):
     """Order: overrides > environment > instance/config.py > defaults."""
-    file_values = {}
-    if (INSTANCE / "config.py").exists():
-        file_values = runpy.run_path(str(INSTANCE / "config.py"))
     overrides = overrides or {}
+    # Tests never see the real server's secrets or database.
+    testing = (overrides.get("APP_ENV") or os.environ.get("APP_ENV")) == "test"
+    file_values = {}
+    if not testing and (INSTANCE / "config.py").exists():
+        file_values = runpy.run_path(str(INSTANCE / "config.py"))
 
     def get(key, default=None):
         return overrides.get(key) or os.environ.get(key) or file_values.get(key) or default
