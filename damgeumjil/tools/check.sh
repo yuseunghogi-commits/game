@@ -6,6 +6,9 @@ LOG="$(mktemp -d)"
 trap 'rm -rf "$LOG"' EXIT
 pids=""
 run() { name="$1"; shift; ( "$@" >"$LOG/$name" 2>&1; echo $? >"$LOG/$name.code" ) & pids="$pids $!"; }
+# The sprite suite measures rendering time, so it runs alone first (about a second).
+run sprites node --test tests/sprites.test.mjs
+wait $pids
 for f in rules services random_play api; do
   run "$f" "$PY" -m pytest -q -p no:cacheprovider "tests/test_$f.py"
 done
@@ -14,7 +17,6 @@ for t in $BROWSER; do
   run "browser_$t" "$PY" -m pytest -q -p no:cacheprovider tests/test_browser.py -k "$t"
 done
 run content "$PY" tools/validate_content.py
-run sprites node --test tests/sprites.test.mjs
 wait $pids
 bad=0
 names="rules services random_play api content sprites"
