@@ -573,7 +573,7 @@
     "grip": "#c9a36a",
     "gem": "#ff8f6b",
     "len": 1.1,
-    "wid": 0.75
+    "wid": 0.84
    }
   },
   {
@@ -1241,9 +1241,9 @@
     "shape": "birdpole",
     "motif": "bird",
     "blade": "#c9a77a",
-    "trim": "#5b6f86",
+    "trim": "#2f6f9f",
     "grip": "#6b4a2e",
-    "gem": "#f7e3b0",
+    "gem": "#ff8a4a",
     "len": 1.05,
     "wid": 1.0
    }
@@ -1768,7 +1768,7 @@
    "art": {
     "shape": "reaper",
     "motif": "feather",
-    "blade": "#6f7391",
+    "blade": "#8088b0",
     "trim": "#2a2838",
     "grip": "#4b2f45",
     "gem": "#b06cff",
@@ -2908,10 +2908,10 @@
    "art": {
     "shape": "moonth02",
     "motif": "flower",
-    "blade": "#f6d5df",
+    "blade": "#ffb3cb",
     "trim": "#c23a5e",
     "grip": "#4a3440",
-    "gem": "#ffffff"
+    "gem": "#fff3c0"
    }
   },
   {

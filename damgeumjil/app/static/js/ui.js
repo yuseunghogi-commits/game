@@ -1,6 +1,7 @@
 // Small DOM helpers. Text always goes through textContent, never through HTML.
 import { exact, stageOf, won } from "./fmt.js";
-import { paint, portrait } from "./art/paint.js";
+import { paint } from "./art/paint.js";
+import { Stage } from "./art/effects.js";
 import { line } from "./art/line.js";
 import { S } from "./state.js";
 
@@ -34,9 +35,9 @@ export function num(n, { suffix = "", cls = "", prefix = "" } = {}) {
     h("span", { text: `${prefix}${won(n)}${suffix}` }));
 }
 
-export function sword(s, css, opts) {
-  const c = h("canvas", { class: "thumb", "aria-hidden": "true", data: { stage: stageOf(s.level) } });
-  paint(c, s.family, s.art, s.level, { css, ...opts });
+export function sword(s, w, opts) {
+  const c = h("canvas", { class: "thumb", "aria-hidden": "true" });
+  paint(c, s, { w, ...opts });
   return c;
 }
 
@@ -90,11 +91,13 @@ export const page = title => h("header", { class: "bar" }, h("button", { type: "
 // A round profile picture: the sword somebody is holding right now.
 export function face(s, css = 40) {
   const el = h("span", { class: "face", "aria-hidden": "true", data: { stage: stageOf(s.level) }, style: { width: `${css}px`, height: `${css}px` } });
-  const c = h("canvas"); portrait(c, s.family, s.art, s.level, css); el.append(c);
+  const c = h("canvas"); paint(c, s, { w: css, fill: 0.82 }); el.append(c);
   return el;
 }
 export function showSword(s) {
-  return modal(close => h("div", null, h("div", { class: "show", data: { stage: stageOf(s.level) } }, sword(s, 192), h("p", { class: "lv", text: `+${s.level}` })),
+  const big = h("canvas", { "aria-hidden": "true" }), stage = new Stage(big);
+  stage.fit(Math.min(360, innerWidth - 40), innerHeight < 620 ? 168 : 252); stage.show(s); stage.start();
+  return modal(close => h("div", null, h("div", { class: "show", data: { stage: stageOf(s.level) } }, big, h("p", { class: "lv", text: `+${s.level}` })),
     h("div", { class: "in" }, h("h2", { text: s.name }), h("p", { class: "soft", text: `${s.hidden ? "숨은 검 · " : ""}${s.month ? `${s.month}월의 무기` : [s.title, s.group].filter(Boolean).join(" · ")}` }), s.story && h("p", { text: s.story }),
       h("button", { type: "button", class: "btn wide", style: { marginTop: "16px" }, onclick: () => close() }, "닫기"))), { label: s.name });
 }

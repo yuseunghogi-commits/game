@@ -9,7 +9,7 @@ export function gate(root, onDone) {
   const form = h("form", { onsubmit: submit });
   const seg = h("div", { class: "seg" });
   root.append(h("section", { class: "gate" }, h("h1", { text: document.title }),
-    h("div", { class: "host" }, host(), h("p", { text: "깍! 저는 깍지예요. 검은 제가 두드릴게요. 이름만 알려 주세요." })), seg, form));
+    h("div", { class: "host" }, host(112), h("p", { text: "깍! 저는 깍지예요. 검은 제가 두드릴게요. 이름만 알려 주세요." })), seg, form));
 
   function draw() {
     seg.replaceChildren(...[["join", "처음 왔어요"], ["login", "다시 왔어요"]].map(([m, t]) => h("button", { type: "button", "aria-pressed": String(m === mode), onclick: () => { mode = m; again = null; draw(); } }, t)));

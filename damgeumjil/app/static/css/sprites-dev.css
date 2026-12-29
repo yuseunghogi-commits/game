@@ -2,5 +2,5 @@ body { margin: 0; background: #6a6390; color: #fff; font: 12px sans-serif; }
 body.mono { background: #ddd; color: #000; }
 .row { display: flex; align-items: center; }
 .row b { width: 84px; padding-left: 4px; }
-canvas { image-rendering: pixelated; margin: 1px; }
-.mono canvas { filter: brightness(0); }
+canvas { margin: 1px; }
+

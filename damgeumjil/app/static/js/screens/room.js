@@ -92,7 +92,7 @@ export function room(root) {
 
   // --- messages ---
   const picture = m => {
-    if (m.who === "host") return h("span", { class: "face host", "aria-hidden": "true" }, host(1.5));
+    if (m.who === "host") return h("span", { class: "face host", "aria-hidden": "true" }, host(40, { head: true }));
     const member = S.members.find(x => x.id === m.who);
     return member ? h("button", { type: "button", "aria-label": `${m.name} 프로필`, onclick: () => { location.hash = `more/player/${m.who}`; } }, face(member.sword, 40)) : h("span", { class: "face", style: { width: "40px", height: "40px" } });
   };
@@ -108,6 +108,7 @@ export function room(root) {
   }
 
   // The big picture card. Only the newest one is alive; older ones keep their last frame.
+  const room = () => [innerWidth < 360 ? 208 : 240, innerHeight < 620 ? 112 : 184];
   function card(b, id) {
     const canvas = h("canvas", { "aria-hidden": "true" }), hid = h("span", { class: "hid", text: "숨은 검" }), lv = h("span", { class: "lv", text: `+${b.sword.level}` });
     const art = h("button", { type: "button", class: "art", "aria-label": `+${b.sword.level} ${b.sword.name} 자세히 보기`, data: { stage: stageOf(b.sword.level) }, onclick: () => showSword(b.sword) }, canvas, hid, lv);
@@ -120,7 +121,7 @@ export function room(root) {
     };
     el.set(b);
     el.stage = new Stage(canvas);
-    el.stage.fit(236, innerHeight < 620 ? 112 : 184);
+    el.stage.fit(...room());
     el.stage.show(b.sword);
     if (id === stageKey || b.live) alive(el.stage, id);
     return el;
@@ -128,7 +129,7 @@ export function room(root) {
   function alive(s, id) { if (stage && stage !== s) { stage.stop(); stage.clear(); } stage = s; stageKey = id; s.start(); }
 
   function versus(b) {
-    const side = (cls, s, name) => h("div", { class: `${cls} ${b.running ? "go" : ""}` }, sword(s, 96), h("b", { text: name }), h("span", { text: `+${s.level}` }));
+    const side = (cls, s, name) => h("div", { class: `${cls} ${b.running ? "go" : ""}` }, sword(s, 104, { back: false }), h("b", { text: name }), h("span", { text: `+${s.level}` }));
     const ring = h("div", { class: "ring" }, side("a", b.sword, S.me.name), side("b", b.foe.sword, b.foe.name)), tag = h("b", { class: "tag" }), text = h("p", { class: "soft" });
     const el = h("div", { class: "card" }, ring, h("div", { class: "txt" }, tag, text));
     el.set = x => { el.className = `card ${x.cls || ""}`; tag.textContent = x.title; text.textContent = x.text; if (!x.running) { ring.children[0].classList.remove("go"); ring.children[1].classList.remove("go"); ring.children[x.won ? 1 : 0].classList.add("lost"); } };
@@ -139,7 +140,7 @@ export function room(root) {
   function foes(b) {
     const el = h("div", { class: "cards" });
     const auto = h("div", { class: "card foe" }, h("div", { class: "art q", "aria-hidden": "true" }, line("fight", 56)), h("div", { class: "txt" }, h("b", { text: "자동 매칭" }), h("p", { class: "soft", text: "단계가 비슷한 친구를 골라 드려요." })), button("도전", { id: "auto", cls: "wide", blocked: net() || S.me.next.blocked.battle, onclick: () => fight("auto") }));
-    el.append(...[!b.only && auto, ...b.list.map(p => h("div", { class: "card foe", data: { foe: p.id } }, h("div", { class: "art", data: { stage: stageOf(p.sword.level) } }, sword(p.sword, 96), h("span", { class: "lv", text: `+${p.sword.level}` })),
+    el.append(...[!b.only && auto, ...b.list.map(p => h("div", { class: "card foe", data: { foe: p.id } }, h("div", { class: "art", data: { stage: stageOf(p.sword.level) } }, sword(p.sword, 172, { h: 116 }), h("span", { class: "lv", text: `+${p.sword.level}` })),
       h("div", { class: "txt" }, h("b", { text: p.name }), h("p", { class: "soft", text: p.can_battle ? `승률 ${pct(p.win_rate)}` : p.sword.level ? "내 검이 +0이에요" : "+0 검이라 못 싸워요" }), h("p", { class: "soft", text: p.can_battle ? `이기면 약 ${won(p.reward)} 골드` : "강화한 뒤에 만나요" })),
       button("도전", { cls: "wide", blocked: net() || S.me.next.blocked.battle || (p.can_battle ? null : { message: p.sword.level ? "먼저 한 번 강화해 주세요." : "상대가 +0 검을 들고 있어요. 조금 뒤에 다시 도전해 주세요." }), onclick: () => challenge(p, b) })))].filter(Boolean));
     return el;
@@ -216,10 +217,10 @@ export function room(root) {
       const r = data.result, x = show(r, data);
       if (r.outcome === "destroy") {
         el.set({ ...x, sword: r.old_sword }); el.querySelector(".lv").textContent = "파괴"; play("destroy");
-        el.stage.sp = null; el.stage.show(r.old_sword); announce(`${x.title}. ${x.text}`); bottom();
+        el.stage.show(r.old_sword); announce(`${x.title}. ${x.text}`); bottom();
         await waitOrSkip(el.stage.shatter(r.old_sword));
       }
-      el.set(x); el.stage.clear(); el.stage.show(x.sword); el.stage.fit(236, innerHeight < 620 ? 112 : 184);
+      el.set(x); el.stage.clear(); el.stage.show(x.sword);
       if (r.outcome === "success") { el.stage.flash(); play("success", r.to); pop(el.querySelector(".lv"), "pop"); }
       else if (r.outcome === "destroy") pop(el.querySelector("canvas"), "fade");
       else { play("keep"); pop(el.querySelector("canvas"), "shake"); }
@@ -252,7 +253,7 @@ export function room(root) {
   async function fusion() {
     if (refuse("fusion")) return;
     const { next, active, stored } = S.me, f = next.fusion;
-    const yes = await ask("+21에 도전할까요?", h("div", null, h("div", { class: "duo" }, ...[[active, "지킬 검"], [stored, "재료 검"]].map(([s, t]) => h("div", { data: { stage: stageOf(s.level) } }, t, sword(s, 96), h("b", { text: `+${s.level} ${s.name}` })))),
+    const yes = await ask("+21에 도전할까요?", h("div", null, h("div", { class: "duo" }, ...[[active, "지킬 검"], [stored, "재료 검"]].map(([s, t]) => h("div", { data: { stage: stageOf(s.level) } }, t, sword(s, 150, { h: 104 }), h("b", { text: `+${s.level} ${s.name}` })))),
       h("p", { class: "big", text: `성공 확률 ${pct(f.rate)}` }), h("p", { text: `비용 ${won(f.gold)} 골드, 별조각 ${pieces(f.shards)}` }), h("p", { class: "warn", text: "재료 검은 실패해도 사라져요" })), "합성하기", "그만두기", { danger: true });
     if (yes) return forge("합성", "/fusion", 1800, (r, d) => r.outcome === "success" ? { cls: "warm", title: "합성 성공! 열두 달 무기가 깨어났어요", sword: d.me.active, text: r.line }
       : { cls: "bad", title: "합성 실패. +20 검은 그대로예요", sword: d.me.active, text: `+${r.material.level} ${josa(r.material.name, "은/는")} 사라졌어요. ${r.line}` }, "두 검을 하나로 두드려요…");

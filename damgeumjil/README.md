@@ -223,4 +223,3 @@ python tools/simulate.py                  # 확률 시뮬레이션
 ## 저작권과 라이선스
 
 - 검 이름, 이야기, 그림, 소리, 까치 깍지는 이 게임을 위해 새로 만든 것입니다.
-- 숫자와 제목 글꼴은 [갈무리11](https://github.com/quiple/galmuri)(SIL Open Font License 1.1)의 일부 글자만 담은 것입니다. 라이선스 전문은 `app/static/fonts/OFL.txt`에 있어요.

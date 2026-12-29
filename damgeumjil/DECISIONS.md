@@ -30,8 +30,12 @@ What the task left open, and what was chosen. Newest topics are not more importa
 - **`group` is the weapon kind** (no more than 8 types each); being hidden is a separate flag.
 - **Host.** Kkakji (깍지), a magpie who keeps the forge's notebook. Cheerful, curious, polite speech, never blames the player.
 - **Locked hidden types** show `???` as their title until the first cell is unlocked. Their silhouettes are visible, as the task asks.
-- **Font.** "Forge Pixel" is a subset of Galmuri11 Bold (OFL 1.1): ASCII and the 2,350 KS X 1001 syllables, 40 KB, so that player names and all titles render in it. Rarer syllables fall back to the system font.
-- **Stage colours** follow the colours steel takes while it is tempered: grey, straw, bronze, purple, blue.
+- **Font.** The system font everywhere. The first version bundled a pixel font for titles and numbers; it went away together with the pixel art.
+- **Illustration instead of pixel art, at the owner's request** ("change everything to the illustration style"). This replaces the 48x48 pixel renderer of the task. Weapons, the host, the hammer, the scenery and the app icons are smooth shaded drawings, still made by code: `renderSword` returns drawing steps in a 48x48 box and the painter draws them at any size. All shapes are new; nothing is taken from another game's pictures.
+- **The sprite rules of the task still hold.** The tests fill the outlines on a 48x48 grid: every picture is unique, neighbouring levels differ in at least 16 cells, 6-65 % of the grid is filled, nothing touches the border.
+- **+0 to +4 look worn on purpose** (rust, a bandage at +0), so that every early success shows. Trims turn golden from +10.
+- **The two 512 px icons are not in the offline cache.** Only the phone's installer reads them.
+- **Stage colours** follow the light in the forge as a sword grows: brown workshop, teal, blue, red, violet, and the colour of the month for +21.
 
 ## Client
 - **Korean units** drop the last four digits from 1,000,000 up (`1,234만`). Tapping shows the exact number.

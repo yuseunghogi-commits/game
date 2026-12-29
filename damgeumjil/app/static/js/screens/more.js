@@ -26,7 +26,7 @@ function player(root, id) {
   const box = h("div");
   root.append(page("프로필"), box);
   load(box, () => get(`/players/${id}`), ({ player: p }) => {
-    const slot = (s, t) => s ? h("button", { type: "button", data: { stage: stageOf(s.level) }, onclick: () => showSword(s) }, t, sword(s, 96), h("b", { text: `+${s.level} ${s.name}` })) : h("div", { class: "none", text: `${t} 없음` });
+    const slot = (s, t) => s ? h("button", { type: "button", data: { stage: stageOf(s.level) }, onclick: () => showSword(s) }, t, sword(s, 170, { h: 118 }), h("b", { text: `+${s.level} ${s.name}` })) : h("div", { class: "none", text: `${t} 없음` });
     const got = new Set(p.badges.map(b => b.badge));
     return [h("section", { class: "cover", data: { stage: stageOf(p.active.level) } }, face(p.active, 96), h("h2", { text: p.name }), h("p", { text: `+${p.active.level} ${p.active.name}` }),
       h("div", { class: "doing" }, p.is_me ? h("a", { href: "#room" }, line("chats"), "대장간 가기") : [h("a", { href: "#room" }, line("chats"), "채팅하기"), h("button", { type: "button", id: "duel", onclick: () => duel(p.id) }, line("fight"), "도전하기")])),

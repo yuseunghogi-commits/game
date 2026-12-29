@@ -7,7 +7,8 @@ from flask import Blueprint, Response, abort, current_app, render_template
 
 pages = Blueprint("pages", __name__)
 STATIC = Path(__file__).with_name("static")
-SKIP = {"sprites-dev.js", "sprites-dev.css"}
+# The big icons are fetched by the phone when it installs the app; the running game never shows them.
+SKIP = {"sprites-dev.js", "sprites-dev.css", "icon-512.png", "maskable-512.png"}
 
 
 def shell_files():
