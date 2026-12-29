@@ -1,6 +1,6 @@
 // Small DOM helpers. Text always goes through textContent, never through HTML.
 import { exact, stageOf, won } from "./fmt.js";
-import { paint } from "./art/paint.js";
+import { paint, portrait } from "./art/paint.js";
 import { line } from "./art/line.js";
 import { S } from "./state.js";
 
@@ -90,8 +90,7 @@ export const page = title => h("header", { class: "bar" }, h("button", { type: "
 // A round profile picture: the sword somebody is holding right now.
 export function face(s, css = 40) {
   const el = h("span", { class: "face", "aria-hidden": "true", data: { stage: stageOf(s.level) }, style: { width: `${css}px`, height: `${css}px` } });
-  const c = h("canvas"); paint(c, s.family, s.art, s.level, { css: css === 40 ? 48 : css }); el.append(c);
-  if (css < 40) c.style.width = c.style.height = `${css}px`;
+  const c = h("canvas"); portrait(c, s.family, s.art, s.level, css); el.append(c);
   return el;
 }
 export function showSword(s) {

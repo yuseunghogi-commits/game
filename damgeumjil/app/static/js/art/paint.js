@@ -36,6 +36,26 @@ function shadow(family, art, level) {
   return shadows.get(key);
 }
 
+// A profile picture: the whole sword, centred, small enough for the rounded corners not to cut its tips.
+export function portrait(canvas, family, art, level, css) {
+  const { pixels, canvas: whole } = sprite(family, art, level), dpr = window.devicePixelRatio || 1, size = Math.round(css * dpr);
+  let x0 = SIZE, y0 = SIZE, x1 = 0, y1 = 0;
+  pixels.forEach((v, i) => { if (v) { const x = i % SIZE, y = Math.floor(i / SIZE); x0 = Math.min(x0, x); x1 = Math.max(x1, x + 1); y0 = Math.min(y0, y); y1 = Math.max(y1, y + 1); } });
+  const fit = size * 0.78 / Math.max(36, x1 - x0, y1 - y0), scale = fit >= 3 ? Math.floor(fit) : fit;   // 36: a young sword stays small
+  // Between whole numbers, enlarge first and then shrink smoothly, so that no pixel row gets lost.
+  const big = document.createElement("canvas"), up = scale >= 3 ? scale : 6;
+  big.width = big.height = SIZE * up;
+  const b = big.getContext("2d");
+  b.imageSmoothingEnabled = false;
+  b.drawImage(whole, 0, 0, big.width, big.height);
+  canvas.width = canvas.height = size;
+  canvas.style.width = canvas.style.height = `${css}px`;
+  const g = canvas.getContext("2d"), at = (lo, hi) => Math.round(size / 2 - (lo + hi) / 2 * scale);
+  g.imageSmoothingEnabled = scale < 3;
+  g.imageSmoothingQuality = "high";
+  g.drawImage(big, at(x0, x1), at(y0, y1), SIZE * scale, SIZE * scale);
+}
+
 // Paint into a canvas at the largest whole-number scale that fits its CSS size.
 export function paint(canvas, family, art, level, { css = 48, locked = false } = {}) {
   const dpr = Math.max(1, Math.round(window.devicePixelRatio || 1));
