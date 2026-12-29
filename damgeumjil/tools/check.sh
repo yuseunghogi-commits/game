@@ -1,5 +1,5 @@
 #!/bin/sh
-# Runs every fast suite side by side. Usage: tools/check.sh   (PYTHON=... to pick an interpreter)
+# Runs every suite side by side. Usage: tools/check.sh   (PYTHON=... to pick an interpreter)
 cd "$(dirname "$0")/.." || exit 1
 PY="${PYTHON:-python3}"
 LOG="$(mktemp -d)"
@@ -9,13 +9,19 @@ run() { name="$1"; shift; ( "$@" >"$LOG/$name" 2>&1; echo $? >"$LOG/$name.code" 
 for f in rules services random_play api; do
   run "$f" "$PY" -m pytest -q -p no:cacheprovider "tests/test_$f.py"
 done
+BROWSER="first_session two_friends double_tap top_levels installable"
+for t in $BROWSER; do
+  run "browser_$t" "$PY" -m pytest -q -p no:cacheprovider tests/test_browser.py -k "$t"
+done
 run content "$PY" tools/validate_content.py
 run sprites node --test tests/sprites.test.mjs
 wait $pids
 bad=0
-for f in rules services random_play api content sprites; do
+names="rules services random_play api content sprites"
+for t in $BROWSER; do names="$names browser_$t"; done
+for f in $names; do
   code="$(cat "$LOG/$f.code")"
-  if [ "$code" = 0 ]; then echo "ok    $f: $(grep -E 'passed|^OK|^# pass' "$LOG/$f" | tail -1)"
+  if [ "$code" = 0 ]; then echo "ok    $f: $(grep -E ' passed|^OK|^# pass|^ℹ pass' "$LOG/$f" | tail -1)"
   else echo "FAIL  $f"; tail -40 "$LOG/$f"; bad=1; fi
 done
 exit $bad

@@ -447,6 +447,10 @@ def snapshot(ctx):
         "attend": lambda: daily["attended"] and stop("ALREADY_CLAIMED"),
         "gift": lambda: daily["gifted"] and stop("ALREADY_CLAIMED"),
     }
+    blocked = {k: _blocked(f) for k, f in checks.items()}
+    if blocked["enhance"] and blocked["enhance"]["code"] == "NOT_ENOUGH_GOLD":
+        pool = ctx.content.lines["no_gold"]
+        blocked["enhance"]["line"] = pool[ctx.now // 60 % len(pool)]
     return {
         "id": p["id"], "name": p["name"], "is_admin": bool(p["is_admin"]),
         "gold": p["gold"], "shards": p["shards"], "wins": p["wins"], "losses": p["losses"],
@@ -468,7 +472,7 @@ def snapshot(ctx):
                                for t, w in rules.advanced_table(level)] if can_advance else [],
             "fusion": {"gold": C.SYNTH_GOLD, "shards": C.SYNTH_SHARDS, "min_material": C.SYNTH_MIN_MATERIAL,
                        "rate": rules.fusion_rate(stored["level"]) if stored else 0},
-            "blocked": {k: _blocked(f) for k, f in checks.items()},
+            "blocked": blocked,
         },
     }
 

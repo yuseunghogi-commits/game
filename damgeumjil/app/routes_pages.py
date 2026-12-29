@@ -15,8 +15,8 @@ def shell_files():
                   if p.is_file() and p.name not in SKIP and not p.name.startswith(".") and p.suffix != ".txt")
 
 
-def shell_version():
-    h = hashlib.sha256()
+def shell_version(app_name=""):
+    h = hashlib.sha256(app_name.encode())
     for p in [*shell_files(), *sorted(Path(__file__).with_name("templates").glob("*"))]:
         h.update(p.relative_to(STATIC.parent).as_posix().encode())
         h.update(p.read_bytes())

@@ -37,7 +37,7 @@ def create_app(overrides=None):
     app.register_blueprint(api)
     app.register_blueprint(pages)
     app.teardown_appcontext(close_ctx)
-    app.extensions["shell_version"] = shell_version()
+    app.extensions["shell_version"] = shell_version(cfg["APP_NAME"])
 
     @app.after_request
     def harden(resp):

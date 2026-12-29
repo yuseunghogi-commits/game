@@ -1,1 +1,31 @@
 <!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>{{ app_name }}</title>
+<meta name="description" content="친구 다섯이 함께하는 검 강화 게임">
+<meta name="theme-color" content="#241a3a">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-title" content="{{ app_name }}">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/static/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/static/icons/icon-192.png">
+<link rel="preload" href="/static/fonts/galmuri11-bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/static/css/app.css">
+<script type="module" src="/static/js/main.js"></script>
+</head>
+<body>
+<div id="app">
+  <header id="top" hidden></header>
+  <div id="net" role="status" hidden></div>
+  <main id="screen" tabindex="-1"><p class="boot">화로에 불을 지피는 중…</p></main>
+  <nav id="tabs" aria-label="주 메뉴" hidden></nav>
+</div>
+<div id="live" class="sr" aria-live="polite"></div>
+<div id="toasts" role="alert"></div>
+<noscript>이 게임은 자바스크립트가 켜져 있어야 해요. 브라우저 설정에서 켜 주세요.</noscript>
+</body>
+</html>
