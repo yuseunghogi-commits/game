@@ -11,7 +11,8 @@ export function won(n) {
 // "600개", but "1만 개".
 export const pieces = n => won(n) + (n >= 10000 && n % 10000 === 0 || n >= 1e6 ? " 개" : "개");
 export const exact = n => n.toLocaleString("ko-KR");
-export const pct = n => `${+(+n).toFixed(2)}%`;
+// Never rounds an uncertain result to a certain 0% or 100%.
+export const pct = n => `${n > 0 && n < 100 ? Math.min(99.99, Math.max(0.01, +(+n).toFixed(2))) : +n}%`;
 
 // "이/가", "을/를" ... by the last syllable.
 export function josa(word, pair) {

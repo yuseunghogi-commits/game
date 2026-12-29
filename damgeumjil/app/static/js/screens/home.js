@@ -59,7 +59,7 @@ export function home(root) {
   function drawPanel() {
     const { next, active } = S.me, o = next.odds;
     const facts = h("div", { class: "facts line" },
-      h("div", null, "비용", o ? num(next.cost, { suffix: " 골드" }) : h("strong", { text: "없음" })),
+      o && h("div", null, "비용", num(next.cost, { suffix: " 골드" })),
       h("div", null, "판매가", next.sell_max ? h("button", { type: "button", class: "num", "aria-label": `${won(Math.round((next.sell_min + next.sell_max) / 2))} ±10%, ${exact(next.sell_min)}에서 ${exact(next.sell_max)} 골드`, onclick: () => toast(`${exact(next.sell_min)} ~ ${exact(next.sell_max)} 골드`) }, h("span", { text: `${won(Math.round((next.sell_min + next.sell_max) / 2))} ±10%` })) : h("strong", { text: "팔 수 없어요" })));
     if (!o) { panel.replaceChildren(h("p", { text: active.level === 21 ? "열두 달 무기예요. 더 오를 곳이 없어요." : S.me.stored && next.fusion.rate ? `보관함의 +${S.me.stored.level} 검을 재료로 +21에 도전해요. 재료 검은 실패해도 사라져요.` : `+21에 도전하려면 +${next.fusion.min_material} 이상 재료 검을 보관함에 넣어 주세요.` }), facts); return; }
     const bar = h("div", { class: "odds", role: "img", "aria-label": `성공 ${pct(o.success)}, 유지 ${pct(o.keep)}, 파괴 ${pct(o.destroy)}` });
@@ -72,7 +72,7 @@ export function home(root) {
     const { next, active, stored } = S.me, no = next.blocked;
     const max = active.level >= 20;
     if (max && active.level === 20) {
-      main.id = "fusion"; main.replaceChildren("합성", h("small", { text: stored ? `성공 확률 ${pct(next.fusion.rate)}` : "재료 검이 필요해요" }));
+      main.id = "fusion"; main.replaceChildren("합성", h("small", { text: `${next.fusion.rate ? `성공 확률 ${pct(next.fusion.rate)}, ` : ""}${won(next.fusion.gold)} 골드와 별조각 ${pieces(next.fusion.shards)}` }));
     } else {
       main.id = "enhance"; main.replaceChildren("강화", h("small", { text: next.cost ? `${won(next.cost)} 골드` : "최고 단계" }));
     }
