@@ -18,7 +18,7 @@ export function feedRow(e) {
     case "destroy": return ["파괴", "lost", `${who}의 ${josa(it, "이/가")} 부서졌어요.`];
     case "hidden": return ["숨은", "warm", `${who}의 숨은 검이 ${it}까지 자랐어요.`];
     case "sell": return ["판매", "", `${me} ${josa(it, "을/를")} ${won(e.price)} 골드에 팔았어요.`];
-    case "battle": return [e.won ? "승리" : "패배", e.won ? "good" : "", `${who}(+${e.my_level})의 도전, ${e.won ? who : e.opponent}(+${e.won ? e.my_level : e.foe_level}) 승리!${e.upset ? " 뒤집었어요!" : ""} ${won(e.reward)} 골드`];
+    case "battle": return [e.won ? "승리" : "패배", e.won ? "good" : "", `+${e.my_level} ${me} +${e.foe_level} ${e.opponent}에게 도전해 ${e.won ? (e.upset ? "뒤집기로 이겼어요!" : "이겼어요.") : "졌어요. 상금은 " + e.opponent + "에게!"} ${won(e.reward)} 골드`];
     case "fusion_success": return ["합성", "warm", `${me} 합성에 성공해 ${josa(it, "을/를")} 깨웠어요!`];
     case "fusion_fail": return ["합성", "", `${who}의 합성이 실패했어요. +${e.material} 재료 검이 사라졌어요.`];
     case "fever": return ["피버", "warm", `${who}의 부서진 검에서 불이 옮겨 붙었어요! ${e.minutes}분 동안 모두 피버!`];

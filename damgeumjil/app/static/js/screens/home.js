@@ -5,7 +5,7 @@ import { ago, exact, josa, pct, pieces, stageOf, won } from "../fmt.js";
 import { play } from "../sound.js";
 import { S, now } from "../state.js";
 import { feedRow } from "../text.js";
-import { announce, ask, button, h, modal, num, sword, toast } from "../ui.js";
+import { announce, ask, button, h, modal, net, num, sword, toast } from "../ui.js";
 
 let line = null, outcome = null, skip = null;
 
@@ -58,10 +58,10 @@ export function home(root) {
 
   function drawPanel() {
     const { next, active } = S.me, o = next.odds;
-    const facts = h("div", { class: "facts" },
+    const facts = h("div", { class: "facts line" },
       h("div", null, "비용", o ? num(next.cost, { suffix: " 골드" }) : h("strong", { text: "없음" })),
-      h("div", null, "판매가", next.sell_max ? h("button", { type: "button", class: "num", "aria-label": `${exact(next.sell_min)}에서 ${exact(next.sell_max)} 골드`, onclick: () => toast(`${exact(next.sell_min)} ~ ${exact(next.sell_max)} 골드`) }, h("span", { text: `${won(Math.round((next.sell_min + next.sell_max) / 2))} ±10%` })) : h("strong", { text: "팔 수 없어요" })));
-    if (!o) { panel.replaceChildren(h("p", { text: active.level === 21 ? "열두 달 무기예요. 더 오를 곳이 없어요." : "+20이에요. 보관함에 +10 이상 재료를 넣고 합성하면 +21에 도전할 수 있어요." }), facts); return; }
+      h("div", null, "판매가", next.sell_max ? h("button", { type: "button", class: "num", "aria-label": `${won(Math.round((next.sell_min + next.sell_max) / 2))} ±10%, ${exact(next.sell_min)}에서 ${exact(next.sell_max)} 골드`, onclick: () => toast(`${exact(next.sell_min)} ~ ${exact(next.sell_max)} 골드`) }, h("span", { text: `${won(Math.round((next.sell_min + next.sell_max) / 2))} ±10%` })) : h("strong", { text: "팔 수 없어요" })));
+    if (!o) { panel.replaceChildren(h("p", { text: active.level === 21 ? "열두 달 무기예요. 더 오를 곳이 없어요." : S.me.stored && next.fusion.rate ? `보관함의 +${S.me.stored.level} 검을 재료로 +21에 도전해요. 재료 검은 실패해도 사라져요.` : `+21에 도전하려면 +${next.fusion.min_material} 이상 재료 검을 보관함에 넣어 주세요.` }), facts); return; }
     const bar = h("div", { class: "odds", role: "img", "aria-label": `성공 ${pct(o.success)}, 유지 ${pct(o.keep)}, 파괴 ${pct(o.destroy)}` });
     for (const [k, v] of [["s", o.success], ["k", o.keep], ["d", o.destroy]]) if (v) bar.append(h("i", { class: k, style: { width: `${v}%` } }));
     panel.replaceChildren(bar, h("div", { class: "odds-key" },
@@ -77,14 +77,14 @@ export function home(root) {
       main.id = "enhance"; main.replaceChildren("강화", h("small", { text: next.cost ? `${won(next.cost)} 골드` : "최고 단계" }));
     }
     const why = main.id === "fusion" ? no.fusion : no.enhance;
-    main.toggleAttribute("aria-disabled", !!why || S.offline); if (why || S.offline) main.setAttribute("aria-disabled", "true");
+    if (net() || why) main.setAttribute("aria-disabled", "true"); else main.removeAttribute("aria-disabled");
     rest.replaceChildren(
-      button("판매", { id: "sell", sub: next.sell_max ? won(Math.round((next.sell_min + next.sell_max) / 2)) : "+1부터", blocked: no.sell, onclick: sell }),
-      button("상급강화", { id: "advanced", sub: next.advanced_cost ? `별조각 ${won(next.advanced_cost)}` : "+14까지", blocked: no.advanced, onclick: advanced }),
-      button("교체", { id: "swap", sub: stored ? `보관 +${stored.level}` : "빈 보관함", onclick: swap }));
+      button("판매", { id: "sell", sub: next.sell_max ? won(Math.round((next.sell_min + next.sell_max) / 2)) : "+1부터", blocked: net() || no.sell, onclick: sell }),
+      button("상급강화", { id: "advanced", sub: next.advanced_cost ? `별조각 ${won(next.advanced_cost)}` : "+14까지", blocked: net() || no.advanced, onclick: advanced }),
+      button("교체", { id: "swap", sub: stored ? `보관 +${stored.level}` : "빈 보관함", blocked: net() || no.swap, onclick: swap }));
     const d = S.me.daily;
-    claims[0].replaceChildren(d.attended ? "" : button("출석", { id: "attend", sub: `${won(d.attend_gold)} 골드`, onclick: () => claim("/attend", `출석 골드 ${won(d.attend_gold)}을 받았어요.`) }));
-    claims[1].replaceChildren(d.gifted ? "" : button("선물", { id: "gift", sub: `별조각 ${pieces(d.gift_shards)}`, onclick: () => claim("/gift", `별조각 ${pieces(d.gift_shards)}를 받았어요.`) }));
+    claims[0].replaceChildren(d.attended ? "" : button("출석", { id: "attend", sub: `${won(d.attend_gold)} 골드`, blocked: net(), onclick: () => claim("/attend", `출석 골드 ${won(d.attend_gold)}을 받았어요.`) }));
+    claims[1].replaceChildren(d.gifted ? "" : button("선물", { id: "gift", sub: `별조각 ${pieces(d.gift_shards)}`, blocked: net(), onclick: () => claim("/gift", `별조각 ${pieces(d.gift_shards)}를 받았어요.`) }));
   }
 
   function drawFeed() {
@@ -105,6 +105,7 @@ export function home(root) {
   async function enhance() {
     if (main.id === "fusion") return fuse();
     if (S.busy) return;
+    if (net()) return toast(net().message);
     if (S.me.next.blocked.enhance) return toast(S.me.next.blocked.enhance.message);
     const from = S.me.active.level;
     outcome = from >= 10 ? "숨을 고르고, 두드려요…" : "두드리는 중…";
@@ -164,6 +165,7 @@ export function home(root) {
   async function fuse() {
     const { next, active, stored } = S.me, f = next.fusion;
     if (S.busy) return;
+    if (net()) return toast(net().message);
     if (next.blocked.fusion) return toast(next.blocked.fusion.message);
     const yes = await ask("+21에 도전할까요?", h("div", null, h("div", { class: "duo" }, ...[[active, "지킬 검"], [stored, "재료 검"]].map(([s, t]) => h("div", { data: { stage: stageOf(s.level) } }, t, sword(s, 96), h("b", { text: `+${s.level} ${s.name}` })))),
       h("p", { class: "big", text: `성공 확률 ${pct(f.rate)}` }), h("p", { text: `비용 ${won(f.gold)} 골드, 별조각 ${pieces(f.shards)}` }), h("p", { class: "warn", text: "재료 검은 실패해도 사라져요" })), "합성하기", "그만두기", { danger: true });

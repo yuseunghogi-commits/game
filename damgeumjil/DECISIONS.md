@@ -1,0 +1,44 @@
+# Decisions
+
+What the task left open, and what was chosen. Newest topics are not more important; the list follows the task's sections.
+
+## Project
+- **Folder.** The repository already held another game, so this app lives in `damgeumjil/` and touches nothing outside it.
+- **Tests run side by side.** `tools/check.sh` starts every suite at once. Random play has its own file because it is the slowest.
+- **`package.json`** only says `"type": "module"` so that Node can import the renderer in tests. There are no npm packages.
+
+## Rules
+- **Fever and the hidden pool** use the same injected generator as everything else, in a fixed draw order, so seeded tests are stable.
+- **Admin fever** is refused while a fever is active. It does not stack or extend, like the natural one.
+- **The defender can earn win badges** ("10, 50, 100 wins"), because the win counts for both sides. The "3 or more levels higher" badge also goes to a defender who wins that way.
+- **First hidden sword** is awarded when the sword is issued, not when it is enhanced.
+- **New season.** Every player gets `START_GOLD` again through a ledger row, daily rows are cleared, and wins and losses restart. `fever_triggers` stays, because it only feeds a badge and badges are kept.
+- **Auto match** ignores opponents at +0, and halves the weight per battle already started against them today.
+
+## Server
+- **Joining with an existing name and the right PIN logs in.** The first answer may have been lost on a bad network.
+- **A missing `Origin` header is rejected** on state-changing requests, like a wrong one. Browsers always send it.
+- **`GET /api/sync?seen=<battle id>`** marks battle notices as read. This keeps the API at the paths in the task.
+- **Recent host lines and keep streaks** are read from the stored responses in `requests`. No extra table or column was needed.
+- **Request fingerprints** are keyed with `SECRET_KEY`, because join and login bodies contain a PIN.
+- **Admin endpoints** are `/api/admin/unlock`, `reset-pin`, `fever`, `season`, `backup`. Backup is a POST because it writes a feed event.
+- **Client address.** In production the login limit per address reads `X-Real-IP`, set by the host's load balancer. `CLIENT_IP_HEADER` changes it. Without the header the direct address is used.
+- **`APP_ENV` defaults to production**, so a forgotten setting is the safe one.
+- **`tools/setup.py`** writes `instance/config.py` with random secrets, so nobody has to invent a key.
+
+## Content and art
+- **`group` is the weapon kind** (no more than 8 types each); being hidden is a separate flag.
+- **Host.** Kkakji (깍지), a magpie who keeps the forge's notebook. Cheerful, curious, polite speech, never blames the player.
+- **Locked hidden types** show `???` as their title until the first cell is unlocked. Their silhouettes are visible, as the task asks.
+- **Font.** "Forge Pixel" is a subset of Galmuri11 Bold (OFL 1.1): ASCII and the 2,350 KS X 1001 syllables, 40 KB, so that player names and all titles render in it. Rarer syllables fall back to the system font.
+- **Stage colours** follow the colours steel takes while it is tempered: grey, straw, bronze, purple, blue.
+
+## Client
+- **Korean units** drop the last four digits from 1,000,000 up (`1,234만`). Tapping shows the exact number.
+- **Attendance and gift** sit on both sides of the level number, so they are always visible without scrolling.
+- **The sword shrinks before the buttons do.** Its size comes from the height the odds and the buttons leave free. Below 620 px of height only the main button stays pinned.
+- **If all four tries fail**, a dialog keeps asking with the same request id. The game never sends a new action before the first result is known.
+- **`APP_NAME` is part of the service worker version**, so renaming the game also reaches installed phones.
+
+## Known difference from the reference numbers
+- The simulation reaches the first +20 on day 2 (reference: 3) and the first +21 on day 4 (reference: 6). Both are inside the allowed 2 days, and the expected-cost golden values match exactly, so no constant was touched.

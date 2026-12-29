@@ -1,6 +1,7 @@
 // Small DOM helpers. Text always goes through textContent, never through HTML.
 import { exact, stageOf, won } from "./fmt.js";
 import { paint } from "./art/paint.js";
+import { S } from "./state.js";
 
 export function h(tag, props, ...kids) {
   const el = document.createElement(tag);
@@ -28,7 +29,7 @@ export const announce = text => { document.getElementById("live").textContent = 
 
 // A number in Korean units; tapping it shows the exact value.
 export function num(n, { suffix = "", cls = "", prefix = "" } = {}) {
-  return h("button", { type: "button", class: `num ${cls}`, "aria-label": `${prefix}${exact(n)}${suffix}`, onclick: e => { e.stopPropagation(); toast(`${prefix}${exact(n)}${suffix}`); } },
+  return h("button", { type: "button", class: `num ${cls}`, "aria-label": n < 10000 ? null : `${prefix}${won(n)}${suffix}, 정확히 ${exact(n)}`, onclick: e => { e.stopPropagation(); toast(`${prefix}${exact(n)}${suffix}`); } },
     h("span", { text: `${prefix}${won(n)}${suffix}` }));
 }
 
@@ -37,6 +38,9 @@ export function sword(s, css, opts) {
   paint(c, s.family, s.art, s.level, { css, ...opts });
   return c;
 }
+
+// The reason every server action is refused while there is no network.
+export const net = () => S.offline ? { message: "인터넷이 끊겨 있어요. 연결되면 다시 눌러 주세요." } : null;
 
 // A button that explains itself instead of being silently dead.
 export function button(label, { sub, cls = "", blocked, onclick, id } = {}) {

@@ -5,7 +5,7 @@ import { installGuide } from "../pwa.js";
 import { play } from "../sound.js";
 import { S, now, prefs } from "../state.js";
 import { BADGES } from "../text.js";
-import { ask, empty, h, head, load, modal, num, sword, toast } from "../ui.js";
+import { ask, empty, h, head, load, modal, net, num, sword, toast } from "../ui.js";
 import { feedList } from "./home.js";
 
 const back = () => h("a", { class: "link", href: "#more" }, "더보기로");
@@ -84,7 +84,8 @@ function hall(root) {
 
 function settings(root) {
   const toggle = (label, key) => { const b = h("button", { type: "button", class: "switch", role: "switch", "aria-checked": String(prefs[key]), onclick: () => { prefs[key] = !prefs[key]; b.setAttribute("aria-checked", String(prefs[key])); b.lastChild.textContent = prefs[key] ? "켜짐" : "꺼짐"; if (prefs[key]) play("coin"); } }, h("span", { text: label }), h("span", { text: prefs[key] ? "켜짐" : "꺼짐" })); return h("li", null, b); };
-  const row = (label, sub, onclick, id) => h("li", null, h("button", { type: "button", class: "item", id, onclick }, h("div", null, h("b", { text: label }), sub && h("small", { text: sub }))));
+  // Everything here except the install guide talks to the server.
+  const row = (label, sub, onclick, id) => h("li", null, h("button", { type: "button", class: "item", id, "aria-disabled": net() && id !== "install" ? "true" : null, onclick: () => net() && id !== "install" ? toast(net().message) : onclick() }, h("div", null, h("b", { text: label }), sub && h("small", { text: sub }))));
   const admin = h("div");
   root.append(head("설정", back()), h("ul", { class: "rows" }, toggle("소리", "sound"), "vibrate" in navigator ? toggle("진동", "vibrate") : null,
     row("홈 화면에 설치", "앱처럼 바로 열 수 있어요", installGuide, "install"),
@@ -121,7 +122,7 @@ function settings(root) {
     if (v !== null && await act("/admin/season", { season: Number(v) })) { toast(`시즌 ${S.me.season}이 시작됐어요.`); drawAdmin(); }
   }
   drawAdmin();
-  return noop;
+  return { close() {}, update(what) { if (what === "net") { root.replaceChildren(); settings(root); } } };
 }
 
 const PAGES = { feed, players, player, odds, hall, settings };

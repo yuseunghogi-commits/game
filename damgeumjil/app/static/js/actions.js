@@ -1,7 +1,7 @@
 // Runs one server action at a time: lock, wait, reveal, unlock.
 import { NetError, post } from "./api.js";
 import { S, apply, emit, ticket } from "./state.js";
-import { ask, h, toast } from "./ui.js";
+import { ask, h, net, toast } from "./ui.js";
 import { play } from "./sound.js";
 import { BADGES } from "./text.js";
 
@@ -22,7 +22,7 @@ async function settle(path, body, opts) {
 // reveal(data, commit) may delay commit() until its animation is over.
 export async function act(path, body, { wait, reveal, raw } = {}) {
   if (S.busy) return null;
-  if (S.offline) { toast("인터넷이 끊겨 있어요. 연결되면 다시 눌러 주세요."); return null; }
+  if (net()) { toast(net().message); return null; }
   lock(true);
   const no = ticket();
   try {

@@ -210,7 +210,7 @@ def test_two_friends(phone, server):
     a.page.click("dialog.fight .btn")
     a.idle()
     b.go("more/feed")
-    b.page.wait_for_selector(".feed li:has-text('하늘(+11)의 도전')", timeout=10_000)
+    b.page.wait_for_selector(".feed li:has-text('+11 하늘이 +9 바다에게 도전')", timeout=10_000)
     assert time.time() - start < 10
     assert a.me()["daily"]["battles_left"] == 9 and b.me()["daily"]["battles_left"] == 10
 
@@ -295,7 +295,9 @@ def test_double_tap_and_bad_network(phone, server):
     g.wait_for_selector("#net:has-text('인터넷이 끊겼어요')")
     assert g.get_attribute("#enhance", "aria-disabled") == "true"
     g.click("#enhance", force=True)
-    g.click("#swap", force=True)
+    for button in ("#sell", "#advanced", "#swap", "#attend", "#gift"):
+        assert g.get_attribute(button, "aria-disabled") == "true", button
+        g.click(button, force=True)
     time.sleep(0.3)
     assert server.paid("하늘") == count + 1
     a.ctx.set_offline(False)
