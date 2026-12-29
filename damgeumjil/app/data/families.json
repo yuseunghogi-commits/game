@@ -38,7 +38,7 @@
     "무엇이 곧은지는 이 검을 보고 정해졌다."
    ],
    "art": {
-    "shape": "straight",
+    "shape": "ruler",
     "motif": "star",
     "blade": "#d9b77a",
     "trim": "#7a4a22",
@@ -86,7 +86,7 @@
     "비가 무엇인지 세상에 처음 가르친 검이다."
    ],
    "art": {
-    "shape": "straight",
+    "shape": "rapier",
     "motif": "drop",
     "blade": "#7fb2d9",
     "trim": "#2f5d8a",
@@ -283,7 +283,7 @@
     "blade": "#a9e3f2",
     "trim": "#5a9ec4",
     "grip": "#e9f4fa",
-    "gem": "#ffffff",
+    "gem": "#b7a4ff",
     "len": 1.0,
     "wid": 1.0
    }
@@ -614,12 +614,12 @@
     "산도 바다도 처음엔 이 연필로 그린 선이었다."
    ],
    "art": {
-    "shape": "cutter",
+    "shape": "pencil",
     "motif": "diamond",
     "blade": "#f2c230",
     "trim": "#d85a3a",
     "grip": "#3f5a8a",
-    "gem": "#ffffff",
+    "gem": "#59c9f2",
     "len": 0.95,
     "wid": 0.9
    }
@@ -806,7 +806,7 @@
     "만남과 헤어짐을 모두 이 바늘이 꿰맸다."
    ],
    "art": {
-    "shape": "fork",
+    "shape": "spider",
     "motif": "web",
     "blade": "#b9b4cc",
     "trim": "#5b3f77",
@@ -1099,7 +1099,7 @@
     "blade": "#ffe14d",
     "trim": "#3d5fc4",
     "grip": "#2a2f4f",
-    "gem": "#ffffff",
+    "gem": "#7fd0ff",
     "len": 1.05,
     "wid": 0.95
    }
@@ -1339,7 +1339,7 @@
     "blade": "#bfe3ee",
     "trim": "#3e6fa3",
     "grip": "#54616f",
-    "gem": "#ffffff",
+    "gem": "#ff7f6b",
     "len": 0.95,
     "wid": 1.0
    }
@@ -1579,7 +1579,7 @@
     "blade": "#d8a866",
     "trim": "#2f4f8f",
     "grip": "#b23a35",
-    "gem": "#ffffff",
+    "gem": "#ffd447",
     "len": 1.0,
     "wid": 0.95
    }
@@ -1675,7 +1675,7 @@
     "blade": "#ead9b8",
     "trim": "#9a6b3f",
     "grip": "#c0483b",
-    "gem": "#fff6df",
+    "gem": "#ff9d5c",
     "len": 0.95,
     "wid": 1.0
    }
@@ -2107,7 +2107,7 @@
     "blade": "#2f2d38",
     "trim": "#b3252b",
     "grip": "#a97b47",
-    "gem": "#f3ead8",
+    "gem": "#ffcf5a",
     "len": 1.0,
     "wid": 0.95
    }
@@ -2875,7 +2875,7 @@
     "blade": "#bfe6ea",
     "trim": "#9a7bd1",
     "grip": "#d9a84e",
-    "gem": "#ffffff",
+    "gem": "#ff9fd0",
     "len": 0.95,
     "wid": 1.05
    }
