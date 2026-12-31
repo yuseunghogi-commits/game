@@ -1,9 +1,10 @@
 import { NetError, post } from "../api.js";
 import { host } from "../art/icons.js";
+import { stored } from "../state.js";
 import { h } from "../ui.js";
 
 export function gate(root, onDone) {
-  let mode = localStorage.getItem("played") ? "login" : "join", again = null;
+  let mode = stored.get("played") ? "login" : "join", again = null;
   const error = h("p", { class: "error", role: "alert" });
   const field = (label, name, attrs) => h("label", null, label, h("input", { name, required: true, ...attrs }));
   const form = h("form", { onsubmit: submit });
@@ -30,7 +31,7 @@ export function gate(root, onDone) {
     go.disabled = true; error.textContent = "";
     try {
       const data = await (again ? again() : post(`/auth/${mode}`, Object.fromEntries(new FormData(form))));
-      localStorage.setItem("played", "1");
+      stored.set("played", "1");
       onDone(data);
     } catch (err) {
       again = err instanceof NetError ? err.again : null;

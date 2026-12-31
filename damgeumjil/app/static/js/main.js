@@ -32,7 +32,7 @@ function setOffline(v) { if (S.offline !== v) { S.offline = v; drawNet(); emit("
 
 function route() {
   if (!S.me) return;
-  const hash = location.hash.slice(1) || "room", [tab, page, arg] = hash.split("/");
+  const hash = location.hash.slice(1) || "room", [tab, page, arg] = hash.split(/[-/]/);
   name = SCREENS[tab] ? tab : "room";
   // Going back must shorten the trail, so that a page knows whether there is a way back inside the app.
   if (S.trail[S.trail.length - 2] === hash) S.trail.pop(); else if (S.trail[S.trail.length - 1] !== hash) S.trail.push(hash);
@@ -120,6 +120,8 @@ async function boot() {
 hooks.online = v => setOffline(!v);
 hooks.waiting = v => { S.waiting = v; drawNet(); };
 hooks.signedOut = () => { if (S.me) { leave(); toast("로그인이 풀렸어요. 다시 들어와 주세요."); } };
+// Only the version without a server asks for this: another game was loaded underneath.
+hooks.restart = () => { forget(); seen = told = 0; boot(); };
 addEventListener("offline", () => setOffline(true));
 addEventListener("online", () => { if (S.me) sync(); });
 addEventListener("hashchange", route);

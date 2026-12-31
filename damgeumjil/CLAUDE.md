@@ -19,6 +19,7 @@ node --test tests/sprites.test.mjs            # sprite tests, needs Node 20+
 python tools/validate_content.py              # names, stories, lines, art fields
 python tools/simulate.py                      # days to +15, +20, +21
 python tools/backup.py [list | restore FILE]
+python tools/make_solo.py                     # the version without a server, one file: dist/solo/index.html
 python tools/make_icons.py                    # redraw the PWA icons with the game's own painter
 ```
 
@@ -41,10 +42,14 @@ Browser tests need Chromium: `python -m playwright install chromium`, or set `CH
 | `app/static/js/state.js` | last server snapshot, request tickets | compute costs or odds |
 | `app/static/js/log.js` | turns server events and this phone's own results into messages | send anything |
 | `app/static/js/screens/room.js` | the group chat: pinned odds, messages, commands, animations | show a result before its reveal |
-| `app/static/js/screens/` | `lists` (friends, chat list), `codex`, `ranking`, `more` (profile, odds, hall, settings), `gate` | |
+| `app/static/js/screens/` | `lists` (friends, chat list), `codex`, `ranking`, `more` (profile, odds, hall), `settings`, `gate` | |
+| `solo/js/engine.js` | `rules.py` and `services.py` in JavaScript, for the version without a server | hold a number of its own: they come from `constants.py` at build time |
+| `solo/js/` | `api.js`, `pwa.js` and `settings.js` replace the app's files of the same name; `friends.js` plays the four computer friends | |
 
 ## Invariants
 
+- A change to `rules.py`, `services.py` or an answer's shape also goes into `solo/js/engine.js`. `tests/test_solo.py` feeds both the same random numbers and compares 4,000 answers.
+- `tools/make_solo.py` joins the modules into one script: keep imports and exports at the start of a line, one per line, and never let two modules import each other.
 - The client sends intent only. `me.next` tells it the odds, costs and which buttons are allowed.
 - Every state change is one `BEGIN IMMEDIATE` transaction that also stores the idempotent response.
 - Sum of a player's `ledger` rows in the current season equals `gold` and `shards`. Any new way to earn or pay goes through `pay()`.

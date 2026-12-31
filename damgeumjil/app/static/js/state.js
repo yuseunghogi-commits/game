@@ -39,10 +39,14 @@ export const unread = () => S.me ? S.events.filter(e => e.id > S.read && e.playe
 
 export function reset() { Object.assign(S, { me: null, events: [], members: [], notices: [], last: 0, read: 0 }); applied = ++started; }
 
+// Some browsers refuse storage in private windows or inside another page.
+export const stored = { get(k) { try { return localStorage.getItem(k); } catch { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch { /* the choice lasts until the page closes */ } } };
+const chosen = {};
+const pref = k => chosen[k] || stored.get(k), choose = (k, v) => { chosen[k] = v ? "on" : "off"; stored.set(k, chosen[k]); };
 export const prefs = {
-  get sound() { return localStorage.getItem("sound") === "on"; },
-  set sound(v) { localStorage.setItem("sound", v ? "on" : "off"); },
-  get vibrate() { return localStorage.getItem("vibrate") !== "off"; },
-  set vibrate(v) { localStorage.setItem("vibrate", v ? "on" : "off"); },
+  get sound() { return pref("sound") === "on"; },
+  set sound(v) { choose("sound", v); },
+  get vibrate() { return pref("vibrate") !== "off"; },
+  set vibrate(v) { choose("vibrate", v); },
 };
 export const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;

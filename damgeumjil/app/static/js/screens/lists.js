@@ -4,7 +4,7 @@ import { preview } from "../log.js";
 import { S, now, unread } from "../state.js";
 import { face, h, head } from "../ui.js";
 
-const row = (m, css) => h("li", null, h("a", { class: "item", href: `#more/player/${m.id}` }, face(m.sword, css), h("div", null, h("b", { text: m.name }), h("small", { text: `+${m.sword.level} ${m.sword.name}` }))));
+const row = (m, css) => h("li", null, h("a", { class: "item", href: `#more-player-${m.id}` }, face(m.sword, css), h("div", null, h("b", { text: m.name }), h("small", { text: `+${m.sword.level} ${m.sword.name}` }))));
 
 export function friends(root) {
   const box = h("div");

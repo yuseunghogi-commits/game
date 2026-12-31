@@ -50,5 +50,14 @@ What the task left open, and what was chosen. Newest topics are not more importa
 - **If all four tries fail**, a dialog keeps asking with the same request id. The game never sends a new action before the first result is known.
 - **`APP_NAME` is part of the service worker version**, so renaming the game also reaches installed phones.
 
+## Version without a server (`solo/`)
+- **Why.** The owner asked for a link that plays at once. The real room needs a server, and only the owner can open that account. This version runs in one browser and starts without a name or PIN.
+- **Not a shared room.** Four computer friends, all named "봇 …", play by the same rules so that battles, ranking and the feed have a meaning. They act about every 90 seconds, and up to 160 times in all while the page is closed.
+- **One file.** Pages of several files may be refused to visitors who are not signed in, so everything is joined into `index.html`.
+- **Saving.** Always in the browser. On claude.ai also in the viewer's own private document, where the copy with more actions wins. A new game is saved there only after the first action.
+- **Fairness is up to the player.** Nothing stops someone from editing their own browser's save. Nobody else sees it.
+- **Left out:** seasons, administrator, backup, install guide.
+- **Addresses** use dashes (`#more-odds`), because the outer page accepts only letters, digits and dashes. Old addresses with slashes still work.
+
 ## Known difference from the reference numbers
 - The simulation reaches the first +20 on day 2 (reference: 3) and the first +21 on day 4 (reference: 6). Both are inside the allowed 2 days, and the expected-cost golden values match exactly, so no constant was touched.

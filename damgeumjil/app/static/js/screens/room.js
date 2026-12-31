@@ -1,6 +1,6 @@
 // The forge as a group chat. Commands go out as yellow bubbles, the host answers with cards.
 import { act, noSkip, waitOrSkip } from "../actions.js";
-import { NetError, get, post, uuid } from "../api.js";
+import { NetError, SOLO, get, post, uuid } from "../api.js";
 import { Stage } from "../art/effects.js";
 import { host } from "../art/icons.js";
 import { line } from "../art/line.js";
@@ -12,7 +12,7 @@ import { announce, ask, button, face, h, modal, net, num, showSword, sword, toas
 
 const swingTime = lv => lv >= 17 ? 1500 : lv >= 10 ? 1000 : 600;
 const beats = () => { play("hammer"); const id = setInterval(() => play("hammer"), 340); return () => clearInterval(id); };
-const HELP = "이렇게 보내면 제가 알아들어요.\n강화 · 상급강화 · 합성\n판매 · 교체 · 내 검\n배틀 · 배틀 (친구 이름)\n출석 · 선물 · 확률 · 랭킹\n다른 말은 친구들에게 그대로 전해져요.";
+const HELP = "이렇게 보내면 제가 알아들어요.\n강화 · 상급강화 · 합성\n판매 · 교체 · 내 검\n배틀 · 배틀 (친구 이름)\n출석 · 선물 · 확률 · 랭킹\n" + (SOLO ? "다른 말은 채팅으로 남아요." : "다른 말은 친구들에게 그대로 전해져요.");
 const WORDS = { 강화: "enhance", 판매: "sell", 팔기: "sell", 상급강화: "advanced", 상강: "advanced", 교체: "swap", 합성: "fusion", 배틀: "battle", 대결: "battle", 출석: "attend", 선물: "gift", 내검: "mine", 프로필: "mine", 확률: "odds", 랭킹: "ranking", 도감: "codex", 도움말: "help", 명령어: "help" };
 
 let wanted = null;                                     // a duel asked for from another screen
@@ -30,9 +30,9 @@ export function room(root) {
   const peek = h("button", { type: "button", class: "peek", hidden: true, onclick: () => bottom(true) });
   const main = h("button", { type: "button", class: "chip main", id: "enhance", onclick: () => run(main.id) }), chips = h("div", { class: "chips" });
   const input = h("textarea", { rows: 1, maxlength: 300, "aria-label": "메시지 입력", placeholder: "메시지 입력", enterkeyhint: "send" });
-  const go = h("button", { type: "submit", class: "round send", "aria-label": "보내기", hidden: true }, line("send", 22));
+  const go = h("button", { type: "button", class: "round send", "aria-label": "보내기", hidden: true, onclick: () => submit() }, line("send", 22));
   const more = h("button", { type: "button", class: "round", "aria-label": "메뉴 펼치기", "aria-expanded": "false", onclick: () => openTray(!tray) }, line("plus"));
-  const form = h("form", { class: "say", onsubmit: submit }, more, input, go), grid = h("div", { class: "tray", hidden: true });
+  const form = h("div", { class: "say" }, more, input, go), grid = h("div", { class: "tray", hidden: true });
   const box = h("section", { class: "room" },
     h("header", { class: "bar" }, h("a", { class: "round", href: "#chats", "aria-label": "채팅 목록으로" }, line("back")), h("h1", null, "대장간 ", count), h("button", { type: "button", class: "round", "aria-label": "채팅방 서랍", onclick: drawer }, line("menu"))),
     pin, talk, peek, h("div", { class: "quick" }, main, chips), form, grid);
@@ -86,15 +86,15 @@ export function room(root) {
   function drawer() {
     const link = (href, icon, text) => h("li", null, h("a", { class: "item", href, onclick: e => e.target.closest("dialog").querySelector(".shut").click() }, line(icon), h("b", { text })));
     modal(close => h("div", { class: "in" }, h("header", null, h("h2", { text: "대장간" }), h("button", { type: "button", class: "round shut", "aria-label": "닫기", onclick: () => close() }, line("close"))),
-      h("ul", { class: "rows" }, link("#codex", "codex", "도감"), link("#ranking", "ranking", "랭킹"), link("#more/odds", "odds", "확률표"), link("#more/hall", "hall", "명예의 전당"), link("#more/settings", "gear", "설정")),
-      h("h3", { text: `대화상대 ${S.members.length}` }), h("ul", { class: "rows" }, S.members.map(m => h("li", null, h("a", { class: "item", href: `#more/player/${m.id}`, onclick: () => close() }, face(m.sword, 40), h("b", null, m.id === S.me.id && h("span", { class: "metag", text: "나" }), m.name), h("span", { class: "end", text: `+${m.sword.level}` })))))), { cls: "drawer", label: "채팅방 서랍" });
+      h("ul", { class: "rows" }, link("#codex", "codex", "도감"), link("#ranking", "ranking", "랭킹"), link("#more-odds", "odds", "확률표"), SOLO ? null : link("#more-hall", "hall", "명예의 전당"), link("#more-settings", "gear", "설정")),
+      h("h3", { text: `대화상대 ${S.members.length}` }), h("ul", { class: "rows" }, S.members.map(m => h("li", null, h("a", { class: "item", href: `#more-player-${m.id}`, onclick: () => close() }, face(m.sword, 40), h("b", null, m.id === S.me.id && h("span", { class: "metag", text: "나" }), m.name), h("span", { class: "end", text: `+${m.sword.level}` })))))), { cls: "drawer", label: "채팅방 서랍" });
   }
 
   // --- messages ---
   const picture = m => {
     if (m.who === "host") return h("span", { class: "face host", "aria-hidden": "true" }, host(40, { head: true }));
     const member = S.members.find(x => x.id === m.who);
-    return member ? h("button", { type: "button", "aria-label": `${m.name} 프로필`, onclick: () => { location.hash = `more/player/${m.who}`; } }, face(member.sword, 40)) : h("span", { class: "face", style: { width: "40px", height: "40px" } });
+    return member ? h("button", { type: "button", "aria-label": `${m.name} 프로필`, onclick: () => { location.hash = `more-player-${m.who}`; } }, face(member.sword, 40)) : h("span", { class: "face", style: { width: "40px", height: "40px" } });
   };
 
   function body(m) {
@@ -202,7 +202,7 @@ export function room(root) {
 
   const DO = { enhance, sell, advanced, swap, fusion, battle, attend: () => claim("attend", "출석"), gift: () => claim("gift", "선물"),
     mine: () => { const a = S.me.active; tell({ type: "card", temp: true, sword: a, title: "지금 들고 있는 검", text: `골드 ${won(S.me.gold)}, 별조각 ${pieces(S.me.shards)}. 배틀 ${S.me.wins}승 ${S.me.losses}패.` }, "내 검"); },
-    odds: () => tell({ type: "note", temp: true, text: S.me.next.odds ? `지금 +${S.me.active.level}에서 한 번 더 강화하면\n성공 ${pct(S.me.next.odds.success)}, 유지 ${pct(S.me.next.odds.keep)}, 파괴 ${pct(S.me.next.odds.destroy)}예요.` : "이 검은 강화로 더 오를 수 없어요.", href: "#more/odds", link: "확률표 전체 보기" }, "확률"),
+    odds: () => tell({ type: "note", temp: true, text: S.me.next.odds ? `지금 +${S.me.active.level}에서 한 번 더 강화하면\n성공 ${pct(S.me.next.odds.success)}, 유지 ${pct(S.me.next.odds.keep)}, 파괴 ${pct(S.me.next.odds.destroy)}예요.` : "이 검은 강화로 더 오를 수 없어요.", href: "#more-odds", link: "확률표 전체 보기" }, "확률"),
     ranking: async () => { try { const d = await get("/ranking"); tell({ type: "note", temp: true, text: d.enhance.map((r, i) => `${i + 1}위 ${r.name} +${r.sword.level}`).join("\n"), href: "#ranking", link: "랭킹 자세히 보기" }, "랭킹"); } catch (e) { toast(e.message); } },
     codex: () => { location.hash = "codex"; }, help: () => tell({ type: "note", temp: true, text: HELP }, "도움말") };
   function run(id) { if (!S.busy) DO[id](); }
@@ -312,8 +312,7 @@ export function room(root) {
   }
 
   // --- chat ---
-  async function submit(ev) {
-    ev.preventDefault();
+  async function submit() {
     const text = input.value.trim();
     if (!text) return;
     if (net()) return toast(net().message);
@@ -343,13 +342,13 @@ export function room(root) {
   input.addEventListener("input", grow);
   input.addEventListener("focus", () => { if (tray) openTray(false); fit(); setTimeout(() => bottom(), 60); });
   input.addEventListener("blur", () => fit());
-  input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); form.requestSubmit(); } });
+  input.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
 
   // --- start ---
   function welcome() {
     const last = entries().filter(e => e.type === "card").pop(), a = S.me.active;
     if (last && last.sword.family === a.family && last.sword.level === a.level) { stageKey = last.key; return; }
-    if (!entries().length) keep({ key: `a${uuid()}`, ord: after(), at: now(), type: "text", text: `어서 와요, ${S.me.name}! 저는 대장간 지키는 깍지예요.\n아래 강화를 누르거나 "강화"라고 보내면 제가 두드릴게요. 다른 말은 친구들에게 전해져요.` });
+    if (!entries().length) keep({ key: `a${uuid()}`, ord: after(), at: now(), type: "text", text: `어서 와요, ${S.me.name}! 저는 대장간 지키는 깍지예요.\n아래 강화를 누르거나 "강화"라고 보내면 제가 두드릴게요. ${SOLO ? "여기는 혼자 하는 방이라, 이름에 '봇'이 붙은 넷은 컴퓨터예요." : "다른 말은 친구들에게 전해져요."}` });
     const e = { key: `a${uuid()}`, ord: after(), at: now(), type: "card", temp: true, sword: a, title: "지금 들고 있는 검", text: S.me.stored ? `보관함에는 +${S.me.stored.level} ${josa(S.me.stored.name, "이/가")} 있어요.` : "보관함은 비어 있어요." };
     keep(e); stageKey = e.key;
   }

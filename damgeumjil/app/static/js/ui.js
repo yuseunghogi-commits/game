@@ -1,4 +1,5 @@
 // Small DOM helpers. Text always goes through textContent, never through HTML.
+import { SOLO } from "./api.js";
 import { exact, stageOf, won } from "./fmt.js";
 import { paint } from "./art/paint.js";
 import { Stage } from "./art/effects.js";
@@ -86,7 +87,7 @@ export async function load(root, get, draw) {
 export const head = (title, ...right) => h("header", { class: "head" }, h("h1", { text: title }), ...right);
 
 // Header of a page that was opened from somewhere else.
-export const page = title => h("header", { class: "bar" }, h("button", { type: "button", class: "round", "aria-label": "뒤로", onclick: () => S.trail.length > 1 ? history.back() : location.replace("#more") }, line("back")), h("h1", { text: title }), h("span"));
+export const page = title => h("header", { class: "bar" }, h("button", { type: "button", class: "round", "aria-label": "뒤로", onclick: () => S.trail.length < 2 ? location.replace("#more") : SOLO ? location.replace(`#${S.trail[S.trail.length - 2]}`) : history.back() }, line("back")), h("h1", { text: title }), h("span"));
 
 // A round profile picture: the sword somebody is holding right now.
 export function face(s, css = 40) {

@@ -1,4 +1,6 @@
 // Talks to the server. An action keeps ONE request id until its result is known.
+// solo/js/api.js takes this file's place in the version that runs without a server.
+export const SOLO = false;
 const TIMEOUT = 10000, WAITS = [500, 1200, 2500];
 
 export class ApiError extends Error {
@@ -8,7 +10,7 @@ export class NetError extends Error {
   constructor() { super("서버에 연결하지 못했어요. 인터넷 상태를 확인해 주세요."); this.code = "NETWORK"; }
 }
 
-export const hooks = { waiting: () => {}, online: () => {}, signedOut: () => {} };
+export const hooks = { waiting: () => {}, online: () => {}, signedOut: () => {}, restart: () => {} };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 export const uuid = () => crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, c => (+c ^ crypto.getRandomValues(new Uint8Array(1))[0] & 15 >> +c / 4).toString(16));
 
